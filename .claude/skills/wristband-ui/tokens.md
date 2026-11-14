@@ -19,10 +19,13 @@ sets with Any/Dark appearances, exposed as `Color` statics.
 | `.wbOrangeText` | `#C43507` | TBD | Links and orange text on paper (5.44:1). |
 | `.wbDanger` | `#B02C08` | TBD | Destructive text and actions (6.54:1 on paper). |
 | `.wbNight` | `#0E0E11` | `#0E0E11` | Collected and Share screens only. |
+| `.wbTicketmaster` | `#026CDF` | — | Ticketmaster import row only (brand). |
+| `.wbAvatar1…4` | `#FFE3D6` `#E3E8FF` `#DDF5EC` `#F3E3FF` | — | Initials avatar backgrounds only, picked by a stable hash of the user id. |
 
 Rules:
 - Text on Orange `#E4410A` never passes 4.5:1 (ink 4.43, white 4.15). Use Band orange for
   wristband surfaces. The orange button's label colour is an **open item**; don't pick one.
+- **MVP is light-only** (app locked to light appearance); dark values come in F12.
 - Dark values marked TBD must reach ≥ 4.5:1 on `#0E0E11` (Secondary `#6E6E7A` is only
   3.83:1, Orange text `#C43507` only 3.54:1). Ask before choosing values.
 
@@ -41,6 +44,12 @@ Line height = leading; apply with `.lineSpacing(lineHeight - size)` or a text st
 | `.wbBody` | 15 / 22 | Medium | 0 | `.body` | Body copy |
 | `.wbCaption` | 13 / 18 | Medium | 0 | `.footnote` | Metadata; colour Secondary |
 | `.wbOverline` | 11 / 14 | ExtraBold | +1.2 | `.caption2` | Uppercase; colour Secondary |
+| `.wbRowTitle` | 14 / 18 | ExtraBold | +0.3 | `.subheadline` | Row wristband name (uppercase) |
+| `.wbHeroDay` | 30 / per spec | ExtraBold | per spec | `.title` | Hero wristband day digits |
+| `.wbMeta` | 13 / 18 | SemiBold | 0 | `.footnote` | Counts, wristband venue line, metadata in SemiBold per spec |
+
+The spec also uses SemiBold (600); bundle it. Check exact sizes/tracking against the
+spec file the ticket names: the spec wins.
 
 Bagel Fat One: the wordmark only. Never for headings or numbers.
 

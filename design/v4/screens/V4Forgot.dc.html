@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Reset password</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 54px; flex-shrink: 0"></div><div style="height: 44px; padding: 0 12px; display: flex; align-items: center; flex-shrink: 0">
+<a href="V4SignIn.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#141418" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<div style="flex: 1"></div>
+<div style="width: 44px"></div>
+</div><div style="flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 20px 34px">
+<sc-if value="{{asking}}" hint-placeholder-val="{{ true }}">
+<div style="font-size: 34px; font-weight: 800; letter-spacing: -1.1px; line-height: 38px; ">Reset your<br>password.</div><div style="font-size: 16px; font-weight: 500; line-height: 24px; color: #4A4A55; margin-top: 10px; ">Enter the email on your account and we'll send a link to set a new password.</div>
+<div style="margin-top: 26px"><label style="display: block"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Email</div>
+<div style="margin-top: 8px; height: 52px; border-radius: 12px; background: #F4F4F7; box-shadow: inset 0 0 0 1.5px #141418; display: flex; align-items: center; gap: 8px; padding: 0 14px"><input type="email" value="jordan@ualberta.ca" placeholder="" style="flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-size: 17px; font-weight: 600; color: #141418"></div>
+</label></div>
+<button onClick="{{send}}" style="margin-top: 22px; height: 54px; border: none; border-radius: 27px; background: #141418; color: #FFFFFF; font-size: 17px; font-weight: 700; cursor: pointer">Send reset link</button>
+</sc-if>
+<sc-if value="{{sent}}" hint-placeholder-val="{{ false }}">
+<div style="width: 56px; height: 56px; border-radius: 28px; background: #DDF5EC; display: flex; align-items: center; justify-content: center; margin-bottom: 20px"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0B6B50" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></div>
+<div style="font-size: 34px; font-weight: 800; letter-spacing: -1.1px; line-height: 38px; ">Link sent.</div><div style="font-size: 16px; font-weight: 500; line-height: 24px; color: #4A4A55; margin-top: 10px; ">If <span style="font-weight: 700; color: #141418">jordan@ualberta.ca</span> has an account, a reset link is on its way. It works for 30 minutes.</div>
+<div style="margin-top: 26px"><a href="V4SignIn.dc.html" style="height: 54px; border-radius: 27px; background: #141418; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 700; text-decoration: none; flex-shrink: 0">Back to sign in</a></div>
+<button onClick="{{again}}" style="height: 48px; border: none; background: transparent; font-size: 16px; font-weight: 600; color: #141418; cursor: pointer">Send again</button>
+</sc-if></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { sent: false }; }
+  renderVals() { return { asking: !this.state.sent, sent: this.state.sent, send: () => this.setState({ sent: true }), again: () => this.setState({ sent: false }) }; }
+}
+</script>
+</body>
+</html>

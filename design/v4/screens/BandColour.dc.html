@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Colour on wristbands</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F4F7}
+a{color:#C43507}a:hover{color:#9E2A05}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 1800px; height: 1290px; box-sizing: border-box; background: #F4F4F7; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: 48px 56px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between">
+<div><div style="font-size: 12px; font-weight: 800; letter-spacing: 1.4px; color: #C43507">WRISTBAND COLOUR</div><div style="font-size: 44px; font-weight: 800; letter-spacing: -1.6px; line-height: 48px; margin-top: 6px">Colour on the band, never on the app.</div>
+<div style="font-size: 16px; font-weight: 500; color: #4A4A55; margin-top: 8px; max-width: 1080px">Six ways to bring colour into the wristbands while the rest of the interface stays white, ink and one orange. Every option uses the same six soft tones, the same shape and ink type, so they still read as one collection. Try each one on the phone.</div></div>
+<svg width="64" height="64" viewBox="0 0 200 200" aria-hidden="true"><ellipse cx="100" cy="62" rx="68" ry="24" fill="none" stroke="#141418" stroke-width="22" transform="rotate(-8 100 62)"></ellipse><ellipse cx="100" cy="100" rx="68" ry="24" fill="none" stroke="#E4410A" stroke-width="22" transform="rotate(6 100 100)"></ellipse><ellipse cx="100" cy="138" rx="68" ry="24" fill="none" stroke="#141418" stroke-width="22" transform="rotate(-6 100 138)"></ellipse></svg>
+</div>
+<div style="display: flex; gap: 40px; align-items: flex-start">
+<div style="width: 390px; height: 844px; flex-shrink: 0; border-radius: 40px; background: #FFFFFF; box-shadow: 0 0 0 1px #E9E9EE, 0 20px 40px rgba(20,20,24,0.08); overflow: hidden; display: flex; flex-direction: column; padding: 70px 20px 0; box-sizing: border-box">
+<div style="font-size: 34px; font-weight: 800; letter-spacing: -1.1px; line-height: 38px">Wristbands</div>
+<div style="font-size: 15px; font-weight: 500; color: #6E6E7A; margin-top: 4px">7 shows · 8.3 average</div>
+<div role="radiogroup" aria-label="Colour approach" style="display: flex; gap: 6px; overflow-x: auto; margin: 16px -20px 0; padding: 0 20px 2px"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="6"><button onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for></div>
+<div style="font-size: 13px; font-weight: 500; color: #4A4A55; line-height: 18px; margin-top: 12px; min-height: 36px">{{note}}</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px"><sc-for list="{{rows}}" as="b" hint-placeholder-count="7"><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: {{b.bg}}; color: {{b.ink}}">
+<div style="width: 52px; flex-shrink: 0; background: {{b.stub}}; color: {{b.stubInk}}; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">{{b.mon}}</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">{{b.day}}</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{b.upper}}</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">{{b.meta}}</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">{{b.score}}</div>
+</div>
+<div style="width: {{b.edgeW}}; flex-shrink: 0; background: {{b.edge}}"></div>
+</div></sc-for></div>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 24px">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px"><div style="background: #FFFFFF; border-radius: 20px; padding: 20px 22px; box-sizing: border-box; display: flex; flex-direction: column">
+<div style="font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #6E6E7A">17 · You pick</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 14px"><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #E8470E; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">NOV</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">07</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">NIGHT FEVER</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Rogers Place · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #8DB7F0; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">AUG</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">08</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">FOLK FEST · DAY 2</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Gallagher Park · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #F2B53A; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">OCT</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">31</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">LOW SATELLITES</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">The Starlite Room · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">7</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #E8470E; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">JUL</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">22</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">HARBOR LIGHTS</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Commonwealth Stadium · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">10</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div></div>
+<div style="display: flex; gap: 10px; margin-top: 12px"><div style="width: 34px; height: 34px; border-radius: 17px; background: #E8470E; box-shadow: none"></div><div style="width: 34px; height: 34px; border-radius: 17px; background: #8DB7F0; box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #141418"></div><div style="width: 34px; height: 34px; border-radius: 17px; background: #F2B53A; box-shadow: none"></div><div style="width: 34px; height: 34px; border-radius: 17px; background: #8FC1A0; box-shadow: none"></div><div style="width: 34px; height: 34px; border-radius: 17px; background: #B9A6F2; box-shadow: none"></div><div style="width: 34px; height: 34px; border-radius: 17px; background: #F2A0B4; box-shadow: none"></div></div>
+<div style="font-size: 13px; font-weight: 500; line-height: 19px; color: #4A4A55; margin-top: 14px">Orange by default. On the Log sheet you can tap one of six colours for that night. Personal, and most bands stay orange because most people never change it.</div></div><div style="background: #FFFFFF; border-radius: 20px; padding: 20px 22px; box-sizing: border-box; display: flex; flex-direction: column">
+<div style="font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #6E6E7A">18 · By kind of show</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 14px"><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #E8470E; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">NOV</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">07</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">NIGHT FEVER</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Rogers Place · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #F2B53A; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">AUG</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">08</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">FOLK FEST · DAY 2</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Gallagher Park · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #B9A6F2; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">OCT</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">31</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">LOW SATELLITES</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">The Starlite Room · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">7</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #8DB7F0; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">JUL</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">22</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">HARBOR LIGHTS</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Commonwealth Stadium · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">10</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 12px"><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #E8470E"></span>Concert</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #F2B53A"></span>Festival</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #B9A6F2"></span>Club</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #8FC1A0"></span>Theatre</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #8DB7F0"></span>Sports</span></div>
+<div style="font-size: 13px; font-weight: 500; line-height: 19px; color: #4A4A55; margin-top: 14px">Colour carries meaning: concert orange, festival yellow, club lilac, theatre green, sports blue. The Lineup reads at a glance.</div></div><div style="background: #FFFFFF; border-radius: 20px; padding: 20px 22px; box-sizing: border-box; display: flex; flex-direction: column">
+<div style="font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #6E6E7A">19 · Colour stub</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 14px"><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #141418; color: #FFFFFF">
+<div style="width: 52px; flex-shrink: 0; background: #E8470E; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">NOV</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">07</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">NIGHT FEVER</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Rogers Place · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #141418; color: #FFFFFF">
+<div style="width: 52px; flex-shrink: 0; background: #F2B53A; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">AUG</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">08</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">FOLK FEST · DAY 2</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Gallagher Park · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #141418; color: #FFFFFF">
+<div style="width: 52px; flex-shrink: 0; background: #B9A6F2; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">OCT</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">31</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">LOW SATELLITES</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">The Starlite Room · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">7</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #141418; color: #FFFFFF">
+<div style="width: 52px; flex-shrink: 0; background: #8DB7F0; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">JUL</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">22</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">HARBOR LIGHTS</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Commonwealth Stadium · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">10</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 12px"><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #E8470E"></span>Concert</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #F2B53A"></span>Festival</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #B9A6F2"></span>Club</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #8FC1A0"></span>Theatre</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #8DB7F0"></span>Sports</span></div>
+<div style="font-size: 13px; font-weight: 500; line-height: 19px; color: #4A4A55; margin-top: 14px">The band body stays ink, and only the date stub takes colour. The quietest version; colour is about a sixth of the band.</div></div><div style="background: #FFFFFF; border-radius: 20px; padding: 20px 22px; box-sizing: border-box; display: flex; flex-direction: column">
+<div style="font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #6E6E7A">20 · Edge stripe</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 14px"><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #E8470E; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">NOV</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">07</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">NIGHT FEVER</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Rogers Place · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 14px; flex-shrink: 0; background: #E8470E"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #E8470E; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">AUG</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">08</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">FOLK FEST · DAY 2</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Gallagher Park · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 14px; flex-shrink: 0; background: #F2B53A"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #E8470E; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">OCT</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">31</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">LOW SATELLITES</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">The Starlite Room · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">7</div>
+</div>
+<div style="width: 14px; flex-shrink: 0; background: #B9A6F2"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #E8470E; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">JUL</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">22</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">HARBOR LIGHTS</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Commonwealth Stadium · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">10</div>
+</div>
+<div style="width: 14px; flex-shrink: 0; background: #8DB7F0"></div>
+</div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 12px"><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #E8470E"></span>Concert</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #F2B53A"></span>Festival</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #B9A6F2"></span>Club</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #8FC1A0"></span>Theatre</span><span style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #4A4A55"><span style="width: 10px; height: 10px; border-radius: 5px; background: #8DB7F0"></span>Sports</span></div>
+<div style="font-size: 13px; font-weight: 500; line-height: 19px; color: #4A4A55; margin-top: 14px">Every band stays orange. A thin coloured strip at the end, like the snap tag on a real band, marks the kind of show.</div></div><div style="background: #FFFFFF; border-radius: 20px; padding: 20px 22px; box-sizing: border-box; display: flex; flex-direction: column">
+<div style="font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #6E6E7A">21 · Soft set</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 14px"><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #F2A0B4; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">NOV</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">07</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">NIGHT FEVER</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Rogers Place · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #8DB7F0; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">AUG</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">08</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">FOLK FEST · DAY 2</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Gallagher Park · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #F2B53A; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">OCT</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">31</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">LOW SATELLITES</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">The Starlite Room · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">7</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #8FC1A0; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">JUL</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">22</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">HARBOR LIGHTS</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Commonwealth Stadium · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">10</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div></div>
+
+<div style="font-size: 13px; font-weight: 500; line-height: 19px; color: #4A4A55; margin-top: 14px">Each band gets one of six soft tones, always with ink type. Lively in a list, but no two adjacent bands match.</div></div><div style="background: #FFFFFF; border-radius: 20px; padding: 20px 22px; box-sizing: border-box; display: flex; flex-direction: column">
+<div style="font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #6E6E7A">22 · By season</div>
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 14px"><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #E8470E; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">NOV</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">07</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">NIGHT FEVER</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Rogers Place · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #F2B53A; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">AUG</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">08</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">FOLK FEST · DAY 2</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Gallagher Park · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">9</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #E8470E; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">OCT</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">31</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">LOW SATELLITES</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">The Starlite Room · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">7</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div><div style="position: relative; height: 56px; border-radius: 10px; overflow: hidden; display: flex; background: #F2B53A; color: #141418">
+<div style="width: 52px; flex-shrink: 0; background: transparent; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.2px">JUL</div><div style="font-size: 20px; font-weight: 800; line-height: 20px; letter-spacing: -0.5px">22</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 46px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 46px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px">
+<div style="flex: 1; min-width: 0"><div style="font-weight: 800; font-size: 14px; letter-spacing: 0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">HARBOR LIGHTS</div><div style="font-size: 11px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Commonwealth Stadium · 2026</div></div>
+<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex-shrink: 0">10</div>
+</div>
+<div style="width: 0px; flex-shrink: 0; background: transparent"></div>
+</div></div>
+
+<div style="font-size: 13px; font-weight: 500; line-height: 19px; color: #4A4A55; margin-top: 14px">Colour from the month: winter blue, spring green, summer yellow, autumn orange. A year of bands reads like a year.</div></div></div>
+<div style="background: #FFFFFF; border-radius: 20px; padding: 22px 24px; display: flex; gap: 36px">
+<div style="flex-shrink: 0"><div style="font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #6E6E7A">The six band colours</div>
+<div style="display: flex; gap: 12px; margin-top: 14px"><div style="width: 76px"><div style="height: 56px; border-radius: 10px; background: #E8470E; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #141418">4.7:1</div><div style="font-size: 13px; font-weight: 700; margin-top: 6px">Band orange</div><div style="font-size: 11px; font-weight: 600; color: #6E6E7A">#E8470E · Default</div></div><div style="width: 76px"><div style="height: 56px; border-radius: 10px; background: #F2B53A; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #141418">10.0:1</div><div style="font-size: 13px; font-weight: 700; margin-top: 6px">Sun</div><div style="font-size: 11px; font-weight: 600; color: #6E6E7A">#F2B53A</div></div><div style="width: 76px"><div style="height: 56px; border-radius: 10px; background: #8FC1A0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #141418">9.0:1</div><div style="font-size: 13px; font-weight: 700; margin-top: 6px">Sage</div><div style="font-size: 11px; font-weight: 600; color: #6E6E7A">#8FC1A0</div></div><div style="width: 76px"><div style="height: 56px; border-radius: 10px; background: #8DB7F0; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #141418">8.9:1</div><div style="font-size: 13px; font-weight: 700; margin-top: 6px">Sky</div><div style="font-size: 11px; font-weight: 600; color: #6E6E7A">#8DB7F0</div></div><div style="width: 76px"><div style="height: 56px; border-radius: 10px; background: #B9A6F2; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #141418">8.6:1</div><div style="font-size: 13px; font-weight: 700; margin-top: 6px">Lilac</div><div style="font-size: 11px; font-weight: 600; color: #6E6E7A">#B9A6F2</div></div><div style="width: 76px"><div style="height: 56px; border-radius: 10px; background: #F2A0B4; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #141418">9.2:1</div><div style="font-size: 13px; font-weight: 700; margin-top: 6px">Rose</div><div style="font-size: 11px; font-weight: 600; color: #6E6E7A">#F2A0B4</div></div></div></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 8px; font-size: 13px; font-weight: 500; line-height: 19px; color: #4A4A55">
+<div style="font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #6E6E7A; margin-bottom: 4px">Rules that keep it clean</div>
+<div><b style="color: #141418">Colour lives on the band only.</b> Buttons, tabs, links and text stay ink and orange. Orange is still the only action colour.</div>
+<div><b style="color: #141418">Type on a band is always ink.</b> Every tone passes 4.5:1 with ink (numbers on the swatches). Bands use #E8470E, a hair lighter than brand orange #E4410A (4.4:1), so ink type passes too.</div>
+<div><b style="color: #141418">Same shape, stub, perforation and score ring.</b> Colour is the only thing that changes.</div>
+<div><b style="color: #141418">Friends' bands stay black.</b> Colour means "yours", so a feed never turns into confetti.</div>
+</div></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1800,"height":1290}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { a: 'kind' }; }
+  renderVals() {
+    const OR='#E8470E', INK='#141418', SUN='#F2B53A', SAGE='#8FC1A0', SKY='#8DB7F0', LILAC='#B9A6F2', ROSE='#F2A0B4';
+    const KIND = { concert: OR, festival: SUN, club: LILAC, theater: SAGE, sports: SKY };
+    const SEASON = [SKY, SKY, SAGE, SAGE, SAGE, SUN, SUN, SUN, OR, OR, OR, SKY];
+    const PICK = [OR, SKY, SUN, OR, SAGE, LILAC, ROSE], SOFT = [ROSE, SKY, SUN, SAGE, LILAC, OR, SKY];
+    const shows = [{"k":"nf","mon":"NOV","day":"07","upper":"NIGHT FEVER","meta":"Rogers Place · 2026","score":"9","vtype":"concert","m":10},{"k":"ff","mon":"AUG","day":"08","upper":"FOLK FEST · DAY 2","meta":"Gallagher Park · 2026","score":"9","vtype":"festival","m":7},{"k":"ls","mon":"OCT","day":"31","upper":"LOW SATELLITES","meta":"The Starlite Room · 2026","score":"7","vtype":"club","m":9},{"k":"hl","mon":"JUL","day":"22","upper":"HARBOR LIGHTS","meta":"Commonwealth Stadium · 2026","score":"10","vtype":"sports","m":6},{"k":"bq","mon":"SEP","day":"12","upper":"BIG QUIET","meta":"Winspear Centre · 2025","score":"9","vtype":"theater","m":8},{"k":"gc","mon":"APR","day":"18","upper":"GLASS COAST","meta":"Rogers Place · 2026","score":"8","vtype":"concert","m":3},{"k":"mw","mon":"JAN","day":"20","upper":"MOTH & WIRE","meta":"Union Hall · 2025","score":"8","vtype":"club","m":0}];
+    const a = this.state.a;
+    const look = (s, i) => {
+      const b = { bg: OR, ink: INK, stub: 'transparent', stubInk: INK, edge: 'transparent', edgeW: '0px' };
+      if (a === 'pick') b.bg = PICK[i];
+      if (a === 'kind') b.bg = KIND[s.vtype];
+      if (a === 'stub') { b.bg = INK; b.ink = '#FFFFFF'; b.stub = KIND[s.vtype]; }
+      if (a === 'edge') { b.edge = KIND[s.vtype]; b.edgeW = '14px'; }
+      if (a === 'soft') b.bg = SOFT[i];
+      if (a === 'season') b.bg = SEASON[s.m];
+      if (a === 'mono') {}
+      return Object.assign({}, s, b);
+    };
+    const opts = [['mono', 'Orange only'], ['pick', 'You pick'], ['kind', 'By kind'], ['stub', 'Stub'], ['edge', 'Edge'], ['soft', 'Soft set'], ['season', 'Season']];
+    const notes = { mono: 'Today\'s v4: every band you own is orange.', pick: 'Most stay orange; a few nights got their own colour.', kind: 'Concert orange, festival yellow, club lilac, theatre green, sports blue.', stub: 'Ink bands; only the date stub is coloured by kind.', edge: 'Orange bands with a coloured end tag for the kind of show.', soft: 'Soft tones rotate through the list, ink type throughout.', season: 'Colour follows the month the show was in.' };
+    return {
+      note: notes[a], rows: shows.map(look),
+      tabs: opts.map((o) => { const on = o[0] === a; return { label: o[1], pick: () => this.setState({ a: o[0] }), style: 'flex-shrink: 0; height: 36px; padding: 0 14px; border-radius: 18px; border: none; cursor: pointer; font-family: inherit; font-size: 14px; font-weight: ' + (on ? '700' : '600') + '; background: ' + (on ? '#141418' : '#F4F4F7') + '; color: ' + (on ? '#FFFFFF' : '#141418') }; })
+    };
+  }
+}
+</script>
+</body>
+</html>

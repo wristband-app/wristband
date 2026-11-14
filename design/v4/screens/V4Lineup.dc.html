@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Lineup</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 54px; flex-shrink: 0"></div>
+<div style="flex: 1; overflow-y: auto; padding: 0 20px 120px">
+<div style="height: 44px"></div>
+<div style="font-size: 34px; font-weight: 800; letter-spacing: -1.1px; line-height: 38px">Lineup</div>
+<div style="font-size: 15px; font-weight: 500; color: #6E6E7A; margin-top: 4px">{{summary}}</div>
+<div style="margin: 16px 0 8px"><div role="radiogroup" aria-label="Time range" style="display: flex; background: #F4F4F7; border-radius: 10px; padding: 2px; gap: 2px"><sc-for list="{{scopes}}" as="g" hint-placeholder-count="3"><button onClick="{{g.pick}}" style="{{g.style}}">{{g.label}}</button></sc-for></div></div>
+<sc-for list="{{rows}}" as="b" hint-placeholder-count="7">
+<div style="display: flex; align-items: center; gap: 10px; padding: 8px 0 0">
+<div style="width: 26px; flex-shrink: 0; font-size: 17px; font-weight: 800; color: {{b.rankColor}}; text-align: left">{{b.rank}}</div>
+<a href="V4Ticket.dc.html" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-decoration: none; color: #141418; padding: 4px 0 12px; border-bottom: 1px solid #E9E9EE">
+<div style="width: 44px; height: 44px; border-radius: 10px; background: #E4410A; color: #141418; display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1px">{{b.mon}}</div><div style="font-size: 16px; font-weight: 800; line-height: 16px">{{b.day}}</div></div>
+<div style="flex: 1; min-width: 0"><div style="font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{b.title}}</div><div style="font-size: 13px; font-weight: 500; color: #6E6E7A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{b.meta}}</div></div>
+<div style="font-size: 22px; font-weight: 800; letter-spacing: -0.5px; width: 30px; text-align: right">{{b.score}}</div>
+</a>
+</div>
+</sc-for>
+<div style="margin-top: 14px; font-size: 13px; font-weight: 500; color: #6E6E7A; text-align: center">Same score? Touch and hold a row to drag it up or down.</div>
+</div>
+<div style="position: absolute; left: 16px; right: 16px; bottom: 26px; display: flex; gap: 10px; align-items: center">
+<nav aria-label="Tabs" style="flex: 1; height: 64px; border-radius: 32px; background: rgba(255,255,255,0.76); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); box-shadow: 0 0 0 1px rgba(20,20,24,0.06), 0 12px 28px rgba(20,20,24,0.12); display: flex; align-items: center; padding: 6px; box-sizing: border-box; gap: 2px">
+<a href="V4Home.dc.html" style="flex: 1; height: 52px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 600; color: #5C5C68; text-decoration: none; background: transparent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5C5C68" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"></path></svg>Feed</a><a href="V4Lineup.dc.html" style="flex: 1; height: 52px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 800; color: #141418; text-decoration: none; background: rgba(20,20,24,0.07)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#141418" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"></path><path d="M4 5.5 5.5 4.5V8M4 11h2.5L4 14h2.5M4 17h2.5l-1 1.5 1 1.5H4"></path></svg>Lineup</a><a href="V4Profile.dc.html" style="flex: 1; height: 52px; border-radius: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 600; color: #5C5C68; text-decoration: none; background: transparent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5C5C68" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4.5 20.5c1.3-3.6 4-5.5 7.5-5.5s6.2 1.9 7.5 5.5"></path></svg>Profile</a>
+</nav>
+<a href="V4SearchStart.dc.html" aria-label="Log a show" style="width: 64px; height: 64px; border-radius: 32px; background: #E4410A; box-shadow: 0 12px 28px rgba(228,65,10,0.32); display: flex; align-items: center; justify-content: center; color: #FFFFFF; text-decoration: none"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { scope: 'All time' }; }
+  renderVals() {
+    const s = this.state;
+    const segStyle = (on) => 'flex: 1; height: 32px; border-radius: 8px; border: none; font: inherit; font-size: 13px; font-weight: ' + (on ? '700' : '600') + '; background: ' + (on ? '#FFFFFF' : 'transparent') + '; color: ' + (on ? '#141418' : '#4A4A55') + '; box-shadow: ' + (on ? '0 1px 3px rgba(20,20,24,0.14)' : 'none') + '; cursor: pointer; padding: 0 10px; white-space: nowrap';
+    const all = [{"bg":"#E4410A","ink":"#141418","mon":"NOV","day":"07","upper":"NIGHT FEVER","meta":"Rogers Place · 2026","score":9,"title":"Night Fever","year":"2026","venue":"Rogers Place","c1":"#E4410A","date":"2026-11-07"},{"bg":"#E4410A","ink":"#141418","mon":"OCT","day":"31","upper":"LOW SATELLITES","meta":"The Starlite Room · 2026","score":7,"title":"Low Satellites","year":"2026","venue":"The Starlite Room","c1":"#E4410A","date":"2026-10-31"},{"bg":"#E4410A","ink":"#141418","mon":"AUG","day":"08","upper":"FOLK FEST · DAY 2","meta":"Gallagher Park · 2026","score":9,"title":"Folk Fest · Day 2","year":"2026","venue":"Gallagher Park","c1":"#E4410A","date":"2026-08-08"},{"bg":"#E4410A","ink":"#141418","mon":"JUL","day":"22","upper":"HARBOR LIGHTS","meta":"Commonwealth Stadium · 2026","score":10,"title":"Harbor Lights","year":"2026","venue":"Commonwealth Stadium","c1":"#E4410A","date":"2026-07-22"},{"bg":"#E4410A","ink":"#141418","mon":"MAY","day":"03","upper":"AFTERGLOW","meta":"Midway · 2026","score":6,"title":"Afterglow","year":"2026","venue":"Midway","c1":"#E4410A","date":"2026-05-03"},{"bg":"#E4410A","ink":"#141418","mon":"APR","day":"18","upper":"GLASS COAST","meta":"Rogers Place · 2026","score":8,"title":"Glass Coast","year":"2026","venue":"Rogers Place","c1":"#E4410A","date":"2026-04-18"},{"bg":"#E4410A","ink":"#141418","mon":"MAR","day":"02","upper":"BATTLE OF THE BANDS","meta":"Dinwoodie Lounge · 2026","score":7,"title":"Battle of the Bands","year":"2026","venue":"Dinwoodie Lounge","c1":"#E4410A","date":"2026-03-02"},{"bg":"#E4410A","ink":"#141418","mon":"SEP","day":"12","upper":"BIG QUIET","meta":"Winspear Centre · 2025","score":9,"title":"Big Quiet","year":"2025","venue":"Winspear Centre","c1":"#E4410A","date":"2025-09-12"},{"bg":"#E4410A","ink":"#141418","mon":"JUN","day":"21","upper":"CASSETTE HEARTS","meta":"The Starlite Room · 2025","score":8,"title":"Cassette Hearts","year":"2025","venue":"The Starlite Room","c1":"#E4410A","date":"2025-06-21"},{"bg":"#E4410A","ink":"#141418","mon":"JAN","day":"20","upper":"MOTH & WIRE","meta":"Union Hall · 2025","score":8,"title":"Moth & Wire","year":"2025","venue":"Union Hall","c1":"#E4410A","date":"2025-01-20"},{"bg":"#E4410A","ink":"#141418","mon":"AUG","day":"30","upper":"NIGHT FEVER","meta":"Midway · 2024","score":8,"title":"Night Fever","year":"2024","venue":"Midway","c1":"#E4410A","date":"2024-08-30"}];
+    const src = all.filter((b) => s.scope === 'All time' || b.year === s.scope).slice().sort((a, b) => b.score - a.score || (a.date < b.date ? 1 : -1));
+    const rows = src.map((b, i) => Object.assign({}, b, { rank: String(i + 1), rankColor: i < 3 ? '#141418' : '#6E6E7A' }));
+    const avg = (src.reduce((a, b) => a + b.score, 0) / (src.length || 1)).toFixed(1);
+    const scopes = ['All time', '2026', '2025'].map((k) => ({ label: k, pick: () => this.setState({ scope: k }), style: segStyle(k === s.scope) }));
+    return { rows: rows, scopes: scopes, summary: src.length + ' shows ranked · ' + avg + ' average' };
+  }
+}
+</script>
+</body>
+</html>

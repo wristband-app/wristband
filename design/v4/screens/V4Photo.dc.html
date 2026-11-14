@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Photo and name</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 54px; flex-shrink: 0"></div><div style="height: 44px; padding: 0 12px; display: flex; align-items: center; flex-shrink: 0">
+<a href="V4Username.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#141418" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<div role="img" aria-label="Step 2 of 6" style="flex: 1; display: flex; gap: 4px; padding: 0 8px"><div style="flex: 1; height: 4px; border-radius: 2px; background: #141418"></div><div style="flex: 1; height: 4px; border-radius: 2px; background: #141418"></div><div style="flex: 1; height: 4px; border-radius: 2px; background: #E9E9EE"></div><div style="flex: 1; height: 4px; border-radius: 2px; background: #E9E9EE"></div><div style="flex: 1; height: 4px; border-radius: 2px; background: #E9E9EE"></div><div style="flex: 1; height: 4px; border-radius: 2px; background: #E9E9EE"></div></div>
+<a href="V4Artists.dc.html" style="min-width: 44px; height: 44px; padding: 0 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: #6E6E7A; text-decoration: none">Skip</a>
+</div><div style="flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 20px 34px">
+<div style="font-size: 34px; font-weight: 800; letter-spacing: -1.1px; line-height: 38px; ">Add a photo<br>and your name.</div><div style="font-size: 16px; font-weight: 500; line-height: 24px; color: #4A4A55; margin-top: 10px; ">So friends recognise you. Both are optional.</div>
+<div style="display: flex; flex-direction: column; align-items: center; margin-top: 34px">
+<button aria-label="Choose a photo" style="position: relative; width: 132px; height: 132px; border-radius: 66px; border: 1.5px dashed #B8B8C2; background: #F4F4F7; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#B8B8C2" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4.5 20.5c1.3-3.6 4-5.5 7.5-5.5s6.2 1.9 7.5 5.5"></path></svg><span style="position: absolute; right: 2px; bottom: 2px; width: 40px; height: 40px; border-radius: 20px; background: #141418; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px #FFFFFF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"></path><circle cx="12" cy="13" r="3.2"></circle></svg></span></button>
+<div style="margin-top: 12px; font-size: 13px; font-weight: 500; color: #6E6E7A; text-align: center; line-height: 18px">Opens the photo picker. Wristband only<br>sees the photo you choose.</div>
+</div>
+<div style="margin-top: 26px"><label style="display: block"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Name</div>
+<div style="margin-top: 8px; height: 52px; border-radius: 12px; background: #F4F4F7; box-shadow: inset 0 0 0 1.5px #141418; display: flex; align-items: center; gap: 8px; padding: 0 14px"><input  value="Jordan" placeholder="" style="flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-size: 17px; font-weight: 600; color: #141418"></div>
+</label></div>
+<div style="flex: 1"></div>
+<a href="V4Artists.dc.html" style="height: 54px; border-radius: 27px; background: #141418; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 700; text-decoration: none; flex-shrink: 0">Continue</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

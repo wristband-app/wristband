@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Edit profile</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 54px; flex-shrink: 0"></div>
+<div style="height: 44px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0"><a href="V4Settings.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 16px; font-weight: 600; color: #141418; text-decoration: none">Cancel</a><div style="font-size: 15px; font-weight: 700">Edit profile</div><a href="V4Settings.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 16px; font-weight: 700; color: #C43507; text-decoration: none">Save</a></div>
+<div style="flex: 1; overflow-y: auto; padding: 16px 20px 40px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 10px"><div style="width: 96px; height: 96px; border-radius: 48px; background: #FFE3D6; color: #9E2A05; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 35px; flex-shrink: 0">J</div><div style="min-height: 44px; display: flex; align-items: center; font-size: 15px; font-weight: 700; color: #C43507">Change photo</div></div>
+<label style="display: block"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Name</div><div style="margin-top: 8px; min-height: 52px; border-radius: 12px; background: #F4F4F7; box-shadow: none; display: flex; align-items: center; padding: 0 14px; box-sizing: border-box; font-size: 17px; font-weight: 600; line-height: 24px">Jordan</div></label>
+<label style="display: block"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Username</div><div style="margin-top: 8px; min-height: 52px; border-radius: 12px; background: #F4F4F7; box-shadow: inset 0 0 0 1.5px #141418; display: flex; align-items: center; padding: 0 14px; box-sizing: border-box; font-size: 17px; font-weight: 600; line-height: 24px"><span style="color: #6E6E7A">@</span>jordan.yeg</div><div style="margin-top: 6px; font-size: 13px; font-weight: 500; color: #6E6E7A">Available. You can change your username once every 30 days.</div></label>
+<label style="display: block"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">City</div><div style="margin-top: 8px; min-height: 52px; border-radius: 12px; background: #F4F4F7; box-shadow: none; display: flex; align-items: center; padding: 0 14px; box-sizing: border-box; font-size: 17px; font-weight: 600; line-height: 24px">Edmonton, Alberta</div></label>
+<label style="display: block"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Bio</div><div style="margin-top: 8px; min-height: 52px; border-radius: 12px; background: #F4F4F7; box-shadow: none; display: flex; align-items: center; padding: 12px 14px; box-sizing: border-box; font-size: 17px; font-weight: 600; line-height: 24px">Front row or nowhere. UAlberta.</div><div style="margin-top: 6px; font-size: 13px; font-weight: 500; color: #6E6E7A">31 of 120</div></label>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

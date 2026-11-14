@@ -60,7 +60,7 @@ Tour. Same accessibility rule: it's part of its row's combined label, not its ow
 | Style | Look | Use |
 |---|---|---|
 | Ink filled | Ink background, white label, capsule | Default primary |
-| Orange filled | Orange background, capsule | **Only** the action that makes a wristband: "I was there", "Collect wristband". Label colour is an open item (see accessibility.md). |
+| Orange filled | Orange background, **white** label, capsule | **Only** the action that makes a wristband: "I was there", "Collect wristband". White label is a known 4.15:1 exception (see accessibility.md). |
 | Fill | Fill background, ink label | Secondary |
 | Text | No background, Orange text (links) or ink | Tertiary |
 | Pill | 36pt capsule, Headline label | Row actions: Log, Follow |
@@ -78,8 +78,8 @@ Tour. Same accessibility rule: it's part of its row's combined label, not its ow
 
 ## Navigation
 
-- `TabView` with three tabs: **Feed, Lineup, Profile**. Each tab owns its own `NavigationStack`.
-- A separate orange **+** button (not a tab) opens Search. VoiceOver label "Search events".
+- A custom **floating pill tab bar** with three tabs: **Feed, Lineup, Profile** (64pt tall, radius 32, 16pt side inset, on `.ultraThinMaterial`), as drawn in `V4Home`/`V4Profile`/`V4Lineup`. Not a system `TabView` bar. Each tab owns its own `NavigationStack`.
+- A separate floating orange **+** circle beside the pill (not a tab) opens Search. VoiceOver label "Search events".
 - **Log** is a `.sheet` at `.large` detent.
 - **Collected** is a `.fullScreenCover` on Night.
 - Share is also on Night.

@@ -20,8 +20,8 @@ Measured against the token values:
 | Secondary on Night | 3.83 | ❌ needs a dark value |
 | Orange text on Night | 3.54 | ❌ needs a dark value |
 
-**Open item:** the Orange filled button's label fails with both ink and white. Flag it in
-the spec/PR and ask; don't silently swap in Band orange or another colour.
+**Decided (2026-11-14):** the Orange filled button uses a **white** label, as in the spec.
+It is a known 4.15:1 exception; don't extend it to any other text.
 
 ## Dynamic Type up to AX5
 

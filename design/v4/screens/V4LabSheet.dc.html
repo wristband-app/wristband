@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Prototype: Log sheet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="{{backStyle}}">
+<div style="height: 372px; background: radial-gradient(120% 90% at 72% 18%, #40404C 0, #1D1D23 55%, #141418 100%); color: #FFFFFF; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 20px 20px; box-sizing: border-box"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px">NIGHT FEVER TOUR · STOP 16 OF 24</div><div style="font-size: 44px; font-weight: 800; letter-spacing: -1.6px; line-height: 46px; margin-top: 6px">Night Fever</div><div style="font-size: 15px; font-weight: 600; margin-top: 8px; opacity: 0.92">Sat, Nov 7, 2026 · 7:30 PM<br>Rogers Place, Edmonton</div></div>
+<div style="padding: 20px"><div style="font-size: 56px; font-weight: 800; letter-spacing: -2.4px; line-height: 52px">8.7</div><div style="font-size: 13px; font-weight: 600; color: #6E6E7A; margin-top: 6px">212 ratings</div>
+<div style="margin-top: 22px; font-size: 15px; font-weight: 500; line-height: 22px; color: #4A4A55">Prototype. Tap "I was there", then drag the sheet: it follows your finger, resists above the top, and a flick throws it open or closed. Grab it while it's moving.</div></div>
+</div>
+<button onClick="{{open}}" style="position: absolute; left: 20px; right: 20px; bottom: 34px; height: 54px; border: none; border-radius: 27px; background: #E4410A; color: #FFFFFF; font-size: 17px; font-weight: 700; cursor: pointer">I was there</button>
+<button onClick="{{close}}" aria-label="Close sheet" style="{{scrimStyle}}"></button>
+<div role="dialog" aria-label="Log this show" onPointerDown="{{down}}" onPointerMove="{{move}}" onPointerUp="{{up}}" onPointerCancel="{{up}}" style="{{sheetStyle}}">
+<div style="height: 22px; display: flex; align-items: center; justify-content: center"><div style="width: 36px; height: 5px; border-radius: 3px; background: #D9D9E0"></div></div>
+<div style="height: 44px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700">Log this show</div>
+<div style="margin-top: 10px"><div style="position: relative; height: 96px; border-radius: 14px; overflow: hidden; display: flex; background: #E4410A; color: #141418">
+<div style="width: 68px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px">NOV</div><div style="font-size: 30px; font-weight: 800; line-height: 30px; letter-spacing: -0.5px">07</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 62px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 62px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 14px 0 18px; display: flex; align-items: center; gap: 12px">
+<div style="flex: 1; min-width: 0"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.4px; opacity: 0.7; margin-bottom: 3px">NO. 0024</div><div style="font-weight: 800; font-size: 19px; letter-spacing: -0.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">NIGHT FEVER</div><div style="font-size: 12px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Rogers Place · 2026</div></div>
+<div style="width: 44px; height: 44px; border-radius: 22px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; flex-shrink: 0">9</div>
+<div aria-hidden="true" style="width: 22px; height: 44px; flex-shrink: 0; opacity: 0.85; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px, currentColor 4px 5px, transparent 5px 8px, currentColor 8px 11px, transparent 11px 13px)"></div>
+</div>
+</div></div>
+<div style="display: flex; align-items: flex-end; justify-content: space-between; margin-top: 26px"><div><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Your rating</div><div style="font-size: 20px; font-weight: 800; letter-spacing: -0.4px; margin-top: 4px">Unreal</div></div><div style="font-size: 64px; font-weight: 800; letter-spacing: -3px; line-height: 54px; color: #E4410A">9<span style="font-size: 20px; letter-spacing: 0; color: #6E6E7A"> /10</span></div></div>
+<div style="margin-top: 26px; height: 6px; border-radius: 3px; background: #E9E9EE; position: relative"><div style="position: absolute; left: 0; top: 0; bottom: 0; width: 90%; border-radius: 3px; background: #E4410A"></div><div style="position: absolute; left: 90%; top: -11px; width: 28px; height: 28px; margin-left: -14px; border-radius: 14px; background: #FFFFFF; box-shadow: 0 2px 8px rgba(20,20,24,0.25)"></div></div>
+<div style="margin-top: 30px; padding: 12px 14px; border-radius: 12px; background: #F4F4F7; font-size: 13px; font-weight: 600; color: #4A4A55; line-height: 18px">{{info}}</div>
+<div style="height: 400px"></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { y: 640, info: 'Drag me. Release slowly or flick.' }; this.hist = []; this.drag = null; this.raf = null; }
+
+  project(v) { const d = 0.998; return (v / 1000) * d / (1 - d); }
+  rubber(over, dim) { const c = 0.55; return (over * dim * c) / (dim + c * Math.abs(over)); }
+  velocity() { const h = this.hist; if (h.length < 2) return 0; const b = h[h.length - 1]; let a = h[0]; for (let i = 0; i < h.length; i++) { if (b.t - h[i].t <= 100) { a = h[i]; break; } } const dt = (b.t - a.t) / 1000; return dt > 0 ? (b.p - a.p) / dt : 0; }
+  stop() { if (this.raf) { cancelAnimationFrame(this.raf); this.raf = null; } }
+  componentWillUnmount() { this.stop(); }
+  springTo(key, target, v0, flick) {
+    this.stop();
+    const zeta = flick ? 0.8 : 1, resp = flick ? 0.3 : 0.35, w = 2 * Math.PI / resp;
+    let x = this.state[key], v = v0, last = performance.now();
+    this.setState({ info: 'Spring · damping ' + zeta.toFixed(1) + ' · response ' + resp + ' s · v0 ' + Math.round(v0) + ' pt/s' });
+    const step = (now) => {
+      const dt = Math.min(0.032, Math.max(0.001, (now - last) / 1000)); last = now;
+      v += (-w * w * (x - target) - 2 * zeta * w * v) * dt; x += v * dt;
+      if (Math.abs(x - target) < 0.4 && Math.abs(v) < 4) { this.raf = null; this.setState({ [key]: target }); return; }
+      this.setState({ [key]: x }); this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  }
+  renderVals() {
+    const H = 640, y = this.state.y, p = 1 - Math.min(1, Math.max(0, y / H));
+    return {
+      info: this.state.info,
+      open: () => this.springTo('y', 0, 0, false),
+      close: () => this.springTo('y', H, 0, false),
+      down: (e) => { this.stop(); e.currentTarget.setPointerCapture(e.pointerId); this.drag = { p0: this.state.y, c0: e.clientY }; this.hist = [{ t: e.timeStamp, p: this.state.y }]; },
+      move: (e) => { if (!this.drag) return; let q = this.drag.p0 + (e.clientY - this.drag.c0); if (q < 0) q = -this.rubber(-q, 300); if (q > H) q = H; this.hist.push({ t: e.timeStamp, p: q }); if (this.hist.length > 8) this.hist.shift(); this.setState({ y: q, info: 'Tracking 1:1 from where you grabbed' + (q < 0 ? ' · rubber-banding' : '') }); },
+      up: (e) => { if (!this.drag) return; this.drag = null; const v = this.velocity(); const end = this.state.y + this.project(v); this.springTo('y', end > H / 2 ? H : 0, v, Math.abs(v) > 500); },
+      backStyle: 'position: absolute; inset: 0; background: #FFFFFF; overflow: hidden; transform-origin: 50% 0; transform: scale(' + (1 - 0.06 * p) + '); border-radius: ' + (14 * p) + 'px',
+      scrimStyle: 'position: absolute; inset: 0; border: none; padding: 0; background: #0E0E11; transform: none; opacity: ' + (0.45 * p) + '; pointer-events: ' + (p > 0.03 ? 'auto' : 'none'),
+      sheetStyle: 'position: absolute; left: 0; right: 0; top: 204px; height: 1040px; background: #FFFFFF; border-radius: 28px 28px 0 0; padding: 0 20px; box-sizing: border-box; box-shadow: 0 -10px 40px rgba(14,14,17,0.18); touch-action: none; cursor: grab; user-select: none; will-change: transform; transform: translateY(' + y + 'px)'
+    };
+  }
+}
+</script>
+</body>
+</html>
