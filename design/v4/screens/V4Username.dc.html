@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Pick a username</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 54px; flex-shrink: 0"></div><div style="height: 44px; padding: 0 12px; display: flex; align-items: center; flex-shrink: 0">
+<div style="width: 44px"></div>
+<div role="img" aria-label="Step 1 of 6" style="flex: 1; display: flex; gap: 4px; padding: 0 8px"><div style="flex: 1; height: 4px; border-radius: 2px; background: #141418"></div><div style="flex: 1; height: 4px; border-radius: 2px; background: #E9E9EE"></div><div style="flex: 1; height: 4px; border-radius: 2px; background: #E9E9EE"></div><div style="flex: 1; height: 4px; border-radius: 2px; background: #E9E9EE"></div><div style="flex: 1; height: 4px; border-radius: 2px; background: #E9E9EE"></div><div style="flex: 1; height: 4px; border-radius: 2px; background: #E9E9EE"></div></div>
+<div style="width: 44px"></div>
+</div><div style="flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 20px 34px">
+<div style="font-size: 34px; font-weight: 800; letter-spacing: -1.1px; line-height: 38px; ">Pick a<br>username.</div><div style="font-size: 16px; font-weight: 500; line-height: 24px; color: #4A4A55; margin-top: 10px; ">This is how friends find you. You can change it later.</div>
+<label style="display: block; margin-top: 26px"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Username</div>
+<div style="{{boxStyle}}"><span style="font-size: 17px; font-weight: 600; color: #6E6E7A">@</span><input value="{{name}}" onInput="{{onName}}" autocapitalize="off" style="flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-size: 17px; font-weight: 600; color: #141418"></div>
+<div aria-live="polite" style="margin-top: 8px; font-size: 13px; font-weight: 600; line-height: 18px; color: {{msgColor}}">{{msg}}</div></label>
+<sc-if value="{{taken}}" hint-placeholder-val="{{ true }}">
+<div style="margin-top: 14px"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Available</div><div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px"><sc-for list="{{ideas}}" as="i" hint-placeholder-count="3"><button onClick="{{i.pick}}" style="height: 44px; padding: 0 16px; border: none; border-radius: 22px; background: #F4F4F7; font-size: 15px; font-weight: 700; color: #141418; cursor: pointer">@{{i.label}}</button></sc-for></div></div>
+</sc-if>
+<div style="flex: 1"></div>
+<a href="V4Photo.dc.html" style="{{ctaStyle}}">Continue</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { name: 'jordan' }; }
+  renderVals() {
+    const n = this.state.name, takenList = ['jordan', 'maya', 'admin', 'wristband'];
+    let msg = 'Available', color = '#0B6B50', ok = true, taken = false;
+    if (n.length < 3) { msg = 'Use at least 3 characters.'; color = '#6E6E7A'; ok = false; }
+    else if (n.length > 20) { msg = 'Keep it to 20 characters or fewer.'; color = '#B02C08'; ok = false; }
+    else if (!/^[a-z0-9_.]+$/.test(n)) { msg = 'Lowercase letters, numbers, dots and underscores only.'; color = '#B02C08'; ok = false; }
+    else if (takenList.indexOf(n) >= 0) { msg = '@' + n + ' is taken. Try one of these.'; color = '#B02C08'; ok = false; taken = true; }
+    const err = color === '#B02C08';
+    return { name: n, onName: (e) => this.setState({ name: e.target.value.toLowerCase() }), msg: msg, msgColor: color, taken: taken,
+      ideas: [n + '.yeg', n + '_live', n + '27'].map((x) => ({ label: x, pick: () => this.setState({ name: x }) })),
+      boxStyle: 'margin-top: 8px; height: 52px; border-radius: 12px; background: #F4F4F7; display: flex; align-items: center; gap: 2px; padding: 0 14px; box-shadow: inset 0 0 0 1.5px ' + (err ? '#C4320A' : '#141418'),
+      ctaStyle: 'height: 54px; border-radius: 27px; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; text-decoration: none; flex-shrink: 0; background: ' + (ok ? '#141418' : '#F4F4F7') + '; color: ' + (ok ? '#FFFFFF' : '#6E6E7A') + '; pointer-events: ' + (ok ? 'auto' : 'none') };
+  }
+}
+</script>
+</body>
+</html>

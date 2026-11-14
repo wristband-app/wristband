@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Reveal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E0E11}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0E0E11; color: #FFFFFF; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 54px; flex-shrink: 0"></div>
+<div style="position: absolute; left: 20px; top: 300px; width: 350px; height: 200px; border-radius: 50%; background: #E4410A; filter: blur(64px); opacity: 0.5"></div>
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; padding: 56px 20px 34px; position: relative">
+<div style="font-size: 11px; font-weight: 800; letter-spacing: 1.6px; color: #B8B8C2">WRISTBAND NO. 0024</div>
+<div style="font-size: 44px; font-weight: 800; letter-spacing: -1.6px; line-height: 46px; margin-top: 10px">Collected.</div>
+<div style="margin-top: 104px; width: 350px; transform: rotate(-5deg); filter: drop-shadow(0 22px 34px rgba(0,0,0,0.5))"><div style="position: relative; height: 96px; border-radius: 14px; overflow: hidden; display: flex; background: #E4410A; color: #141418">
+<div style="width: 68px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px">NOV</div><div style="font-size: 30px; font-weight: 800; line-height: 30px; letter-spacing: -0.5px">07</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 62px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #0E0E11"></div>
+<div style="position: absolute; left: 62px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #0E0E11"></div>
+<div style="flex: 1; min-width: 0; padding: 0 14px 0 18px; display: flex; align-items: center; gap: 12px">
+<div style="flex: 1; min-width: 0"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.4px; opacity: 0.7; margin-bottom: 3px">NO. 0024</div><div style="font-weight: 800; font-size: 19px; letter-spacing: -0.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">NIGHT FEVER</div><div style="font-size: 12px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Rogers Place · 2026</div></div>
+<div style="width: 44px; height: 44px; border-radius: 22px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; flex-shrink: 0">9</div>
+<div aria-hidden="true" style="width: 22px; height: 44px; flex-shrink: 0; opacity: 0.85; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px, currentColor 4px 5px, transparent 5px 8px, currentColor 8px 11px, transparent 11px 13px)"></div>
+</div>
+</div></div>
+<div style="flex: 1"></div>
+<a href="V4Lineup.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #FFFFFF; min-height: 44px">
+<div style="font-size: 15px; font-weight: 600; color: #B8B8C2">Your <span style="color: #FFFFFF; font-weight: 800">#2 show</span> of 24</div><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#B8B8C2" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+</a>
+<a href="V4Share.dc.html" style="margin-top: 18px; width: 100%; height: 54px; border-radius: 27px; background: #E4410A; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 700; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5 12 3.5l4 4"></path><path d="M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"></path></svg>Share to your story</a>
+<a href="V4Profile.dc.html" style="margin-top: 6px; width: 100%; height: 50px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: #FFFFFF; text-decoration: none">Done</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

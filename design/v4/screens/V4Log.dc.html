@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Log and rate</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="position: absolute; inset: 0; background: radial-gradient(120% 90% at 72% 18%, #40404C 0, #1D1D23 55%, #141418 100%)"></div>
+<div style="position: absolute; inset: 0; background: rgba(14,14,17,0.55)"></div>
+<div style="position: absolute; left: 0; right: 0; top: 62px; bottom: 0; background: #FFFFFF; border-radius: 28px 28px 0 0; display: flex; flex-direction: column; padding: 0 20px 34px">
+<div style="height: 22px; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><div style="width: 36px; height: 5px; border-radius: 3px; background: #D9D9E0"></div></div>
+<div style="height: 44px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0">
+<a href="V4Event.dc.html" style="font-size: 16px; font-weight: 600; color: #141418; text-decoration: none; min-height: 44px; display: flex; align-items: center">Cancel</a>
+<div style="font-size: 15px; font-weight: 700">Log this show</div>
+<div style="width: 52px"></div>
+</div>
+<div style="margin-top: 10px"><div style="position: relative; height: 96px; border-radius: 14px; overflow: hidden; display: flex; background: #E4410A; color: #141418">
+<div style="width: 68px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px">NOV</div><div style="font-size: 30px; font-weight: 800; line-height: 30px; letter-spacing: -0.5px">07</div></div>
+<div style="width: 0; border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0"></div>
+<div style="position: absolute; left: 62px; top: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="position: absolute; left: 62px; bottom: -7px; width: 14px; height: 14px; border-radius: 7px; background: #FFFFFF"></div>
+<div style="flex: 1; min-width: 0; padding: 0 14px 0 18px; display: flex; align-items: center; gap: 12px">
+<div style="flex: 1; min-width: 0"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1.4px; opacity: 0.7; margin-bottom: 3px">NO. 0024</div><div style="font-weight: 800; font-size: 19px; letter-spacing: -0.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">NIGHT FEVER</div><div style="font-size: 12px; font-weight: 600; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px">Rogers Place · 2026</div></div>
+<div style="width: 44px; height: 44px; border-radius: 22px; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; flex-shrink: 0">{{score}}</div>
+<div aria-hidden="true" style="width: 22px; height: 44px; flex-shrink: 0; opacity: 0.85; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px, currentColor 4px 5px, transparent 5px 8px, currentColor 8px 11px, transparent 11px 13px)"></div>
+</div>
+</div></div>
+
+<div style="display: flex; align-items: flex-end; justify-content: space-between; margin-top: 26px">
+<div><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Your rating</div><div style="font-size: 20px; font-weight: 800; letter-spacing: -0.4px; margin-top: 4px">{{word}}</div></div>
+<div style="font-size: 64px; font-weight: 800; letter-spacing: -3px; line-height: 54px; color: #E4410A">{{score}}<span style="font-size: 20px; letter-spacing: 0; color: #6E6E7A"> /10</span></div>
+</div>
+<input type="range" min="0" max="10" step="1" value="{{score}}" onInput="{{onScore}}" onChange="{{onScore}}" aria-label="Rating from 0 to 10" style="width: 100%; margin: 18px 0 0; height: 44px; accent-color: #E4410A">
+<div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; color: #6E6E7A; padding: 0 4px"><span>0</span><span>5</span><span>10</span></div>
+
+<label style="display: block; margin-top: 22px"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Note · optional</div>
+<textarea rows="3" placeholder="What made it? The opener, the setlist, the crowd." style="margin-top: 8px; width: 100%; box-sizing: border-box; border: none; outline: none; resize: none; border-radius: 12px; background: #F4F4F7; padding: 12px; font-size: 16px; font-weight: 500; line-height: 22px; color: #141418"></textarea></label>
+
+<div style="display: flex; gap: 8px; margin-top: 12px">
+<button aria-label="Add photos" style="width: 64px; height: 64px; border-radius: 12px; border: 1.5px dashed #B8B8C2; background: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6E6E7A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"></path><circle cx="12" cy="13" r="3.2"></circle></svg></button>
+<div style="flex: 1; display: flex; align-items: center; font-size: 13px; font-weight: 500; color: #6E6E7A; line-height: 18px">Add up to 6 photos or clips.<br>They show on your post and the event.</div>
+</div>
+
+<div style="display: flex; align-items: center; height: 48px; margin-top: 10px; border-top: 1px solid #E9E9EE">
+<div style="flex: 1; font-size: 15px; font-weight: 600">Who can see this</div>
+<div style="display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; color: #6E6E7A">Friends <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6E6E7A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></div>
+</div>
+<div style="flex: 1"></div>
+<a href="V4Reveal.dc.html" style="height: 54px; border-radius: 27px; background: #E4410A; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; text-decoration: none; flex-shrink: 0">Collect wristband</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { score: 9 }; }
+  renderVals() {
+    const words = ['Walked out', 'Rough night', 'Not for me', 'Forgettable', 'It was fine', 'Decent', 'Good night', 'Really good', 'Great show', 'Unreal', 'All-time best'];
+    const n = this.state.score;
+    return { score: String(n), word: words[n], onScore: (e) => this.setState({ score: parseInt(e.target.value, 10) }) };
+  }
+}
+</script>
+</body>
+</html>

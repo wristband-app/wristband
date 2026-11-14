@@ -86,10 +86,12 @@ Flag each as a finding, citing the rule:
 - Animation that can't be interrupted, or no Reduce Motion path; a haptic not on the list.
 - Missing VoiceOver label, truncation at accessibility sizes, contrast under 4.5:1.
 
-## Open items (do not invent values; ask)
+## Decided exceptions (2026-11-14)
 
-- **Orange button label colour.** On `#E4410A`, white is 4.15:1 and ink is 4.43:1. Neither
-  reaches 4.5:1 for the 16pt Bold label. See `accessibility.md`.
-- **Dark variants missing** for Ink, Secondary, Orange text, Danger and the orange tokens.
-  Secondary `#6E6E7A` on Night is 3.83:1 and Orange text `#C43507` on Night is 3.54:1, so
-  both need dark values. See `tokens.md`.
+- **When the HTML spec (`design/v4/screens/`) and this skill differ on a value, the spec
+  wins**; add the missing token rather than approximating.
+- **Orange button label is white**, as in the spec (4.15:1, an accepted exception).
+- **MVP is light mode only.** Lock the app to light appearance until F12 picks dark values
+  for Ink, Secondary, Orange text, Danger and the oranges.
+- **Ticketmaster blue `#026CDF`** is allowed only on the Ticketmaster import row (brand mark).
+- **Avatar pastels** are tokens (see tokens.md), used only for initials avatars.

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Search results</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 54px; flex-shrink: 0"></div>
+<div style="padding: 4px 20px 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 12px">
+<label style="flex: 1; height: 44px; border-radius: 12px; background: #F4F4F7; box-shadow: inset 0 0 0 1.5px #141418; display: flex; align-items: center; gap: 8px; padding: 0 12px; box-sizing: border-box">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#141418" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4-4"></path></svg><span style="position: absolute; left: -9999px">Search</span>
+<input value="{{query}}" onInput="{{onQuery}}" placeholder="Shows, artists, venues, people" style="flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #141418; font-size: 16px; font-weight: 600">
+</label>
+<a href="V4Home.dc.html" style="font-size: 16px; font-weight: 600; color: #141418; text-decoration: none; min-height: 44px; display: flex; align-items: center">Cancel</a>
+</div>
+<div role="tablist" aria-label="Result type" style="display: flex; gap: 6px; overflow-x: auto; margin: 0 -20px; padding: 0 20px">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><button role="tab" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button></sc-for>
+</div>
+</div>
+<div style="flex: 1; overflow-y: auto; padding: 8px 20px 40px">
+
+<sc-if value="{{showArtist}}" hint-placeholder-val="{{ true }}">
+<div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; margin-top: 16px">Artist</div>
+<a href="V4Artist.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #E9E9EE; text-decoration: none; color: #141418">
+<div style="width: 44px; height: 44px; border-radius: 22px; background: radial-gradient(120% 90% at 72% 18%, #40404C 0, #1D1D23 55%, #141418 100%); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; flex-shrink: 0">NF</div>
+<div style="flex: 1; min-width: 0"><div style="font-size: 16px; font-weight: 700">Night Fever</div><div style="font-size: 13px; font-weight: 500; color: #6E6E7A">Artist · you've seen them 2 times</div></div>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B8B8C2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+</a>
+</sc-if>
+<sc-if value="{{showTours}}" hint-placeholder-val="{{ true }}">
+<div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; margin-top: 16px">Tours</div>
+<sc-for list="{{tours}}" as="r" hint-placeholder-count="2">
+<a href="V4Tour.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #E9E9EE; text-decoration: none; color: #141418">
+<div style="width: 44px; height: 44px; border-radius: 10px; background: #FFE3D6; color: #C43507; display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0"><div style="font-size: 16px; font-weight: 800; line-height: 16px">{{r.count}}</div><div style="font-size: 8px; font-weight: 800; letter-spacing: 0.8px; margin-top: 2px">DATES</div></div>
+<div style="flex: 1; min-width: 0"><div style="font-size: 16px; font-weight: 700">{{r.name}}</div><div style="font-size: 13px; font-weight: 500; color: #6E6E7A">{{r.meta}}</div></div>
+<div style="text-align: right"><div style="font-size: 16px; font-weight: 800">{{r.avg}}</div><div style="font-size: 11px; font-weight: 600; color: #6E6E7A">avg</div></div>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B8B8C2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+</a>
+</sc-for>
+</sc-if>
+
+<sc-if value="{{showFests}}" hint-placeholder-val="{{ true }}">
+<div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; margin-top: 20px">Festivals</div>
+<sc-for list="{{fests}}" as="f" hint-placeholder-count="1">
+<a href="V4Festival.dc.html" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #E9E9EE; text-decoration: none; color: #141418">
+<div style="width: 44px; height: 44px; border-radius: 10px; overflow: hidden; display: flex; flex-shrink: 0" aria-hidden="true"><div style="flex: 1; background: {{f.c1}}"></div><div style="flex: 1; background: {{f.c2}}"></div><div style="flex: 1; background: {{f.c3}}"></div></div>
+<div style="flex: 1; min-width: 0"><div style="font-size: 16px; font-weight: 700">{{f.name}}</div><div style="font-size: 13px; font-weight: 500; color: #6E6E7A">{{f.meta}}</div></div>
+<div style="text-align: right"><div style="font-size: 16px; font-weight: 800">{{f.avg}}</div><div style="font-size: 11px; font-weight: 600; color: #6E6E7A">avg</div></div>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B8B8C2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+</a>
+</sc-for>
+</sc-if>
+
+<sc-if value="{{showShows}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; justify-content: space-between; margin-top: 12px; min-height: 44px"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Shows</div><a href="V4Filters.dc.html" style="font-size: 14px; font-weight: 700; color: #C43507; text-decoration: none; min-height: 44px; display: flex; align-items: center">Sort and filter</a></div>
+<sc-for list="{{shows}}" as="s" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #E9E9EE">
+<div style="width: 44px; height: 44px; border-radius: 10px; background: {{s.bg}}; color: {{s.ink}}; display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0"><div style="font-size: 9px; font-weight: 800; letter-spacing: 1px">{{s.mon}}</div><div style="font-size: 16px; font-weight: 800; line-height: 16px">{{s.day}}</div></div>
+<a href="V4Event.dc.html" style="flex: 1; min-width: 0; text-decoration: none; color: #141418"><div style="font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{s.title}}</div><div style="font-size: 13px; font-weight: 500; color: #6E6E7A">{{s.sub}}</div></a>
+<sc-if value="{{s.logged}}" hint-placeholder-val="{{ false }}"><div style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #6E6E7A">You<div style="width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid #141418; color: #141418; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">{{s.mine}}</div></div></sc-if>
+<sc-if value="{{s.open}}" hint-placeholder-val="{{ true }}"><a href="V4Log.dc.html" style="height: 36px; padding: 0 16px; border-radius: 18px; background: #E4410A; color: #FFFFFF; display: flex; align-items: center; font-size: 14px; font-weight: 700; text-decoration: none">Log</a></sc-if>
+</div>
+</sc-for>
+</sc-if>
+
+<sc-if value="{{showPeople}}" hint-placeholder-val="{{ false }}">
+<div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; margin-top: 20px">People</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0">
+<div style="width: 44px; height: 44px; border-radius: 22px; background: #F3E3FF; color: #6B2BB0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; flex-shrink: 0">NK</div>
+<div style="flex: 1"><div style="font-size: 16px; font-weight: 700">Nina Kaur</div><div style="font-size: 13px; font-weight: 500; color: #6E6E7A">@ninak · 19 wristbands · 3 mutual</div></div>
+<button style="height: 36px; padding: 0 16px; border-radius: 18px; border: none; background: #141418; color: #FFFFFF; font-size: 14px; font-weight: 700">Follow</button>
+</div>
+</sc-if>
+
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 64px 12px 0; text-align: center">
+<div style="font-size: 20px; font-weight: 800; letter-spacing: -0.4px">Nothing for "{{query}}"</div>
+<div style="font-size: 15px; font-weight: 500; color: #6E6E7A; line-height: 22px; margin-top: 6px">Check the spelling, try another tab, or request the show and we'll add it.</div>
+<div style="display: inline-flex; margin-top: 18px; height: 44px; padding: 0 20px; border-radius: 22px; background: #141418; color: #FFFFFF; align-items: center; font-size: 15px; font-weight: 700">Request this show</div>
+</div>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { query: 'night', tab: 'All' }; }
+  renderVals() {
+    const s = this.state, q = s.query.trim().toLowerCase();
+    const match = (t) => !q || t.toLowerCase().includes(q);
+    const tours = [
+      { name: 'Night Fever Tour', meta: 'Night Fever · 24 dates · 2026', avg: '8.8', count: '24' },
+      { name: 'Midnight Run', meta: 'Glass Coast · 12 dates · 2025', avg: '7.9', count: '12' }
+    ].filter((t) => match(t.name + ' ' + t.meta));
+    const fests = [
+      { name: 'Night Owl Festival', meta: 'Borden Park · Jun 19 to 21, 2026', avg: '8.6', c1: '#141418', c2: '#6E6E7A', c3: '#B8B8C2' },
+      { name: 'Edmonton Folk Fest', meta: 'Gallagher Park · Aug 6 to 9, 2026', avg: '9.1', c1: '#141418', c2: '#6E6E7A', c3: '#B8B8C2' }
+    ].filter((f) => match(f.name + ' ' + f.meta));
+    const all = [{"bg":"#E4410A","ink":"#141418","mon":"NOV","day":"07","title":"Night Fever","sub":"Rogers Place · 2026","mine":"9"},{"bg":"#F4F4F7","ink":"#141418","mon":"NOV","day":"07","title":"Sundial Club","sub":"Midway · 2026","mine":""},{"bg":"#E4410A","ink":"#141418","mon":"AUG","day":"30","title":"Night Fever","sub":"Midway · 2024","mine":"8"},{"bg":"#E4410A","ink":"#141418","mon":"MAY","day":"03","title":"Afterglow (late night set)","sub":"Midway · 2026","mine":"6"},{"bg":"#E4410A","ink":"#141418","mon":"OCT","day":"31","title":"Low Satellites","sub":"The Starlite Room · 2026","mine":"7"}];
+    const list = all.filter((x) => match(x.title + ' ' + x.sub));
+    const shows = list.map((x) => Object.assign({}, x, { logged: !!x.mine, open: !x.mine }));
+    const t = s.tab;
+    const showTours = (t === 'All' || t === 'Tours') && tours.length > 0;
+    const showFests = (t === 'All' || t === 'Festivals') && fests.length > 0;
+    const showShows = (t === 'All' || t === 'Shows') && shows.length > 0;
+    const showPeople = (t === 'All' || t === 'People') && match('nina kaur ninak');
+    const tabs = ['All', 'Shows', 'Tours', 'Festivals', 'People'].map((label) => {
+      const on = label === t;
+      return { label: label, pick: () => this.setState({ tab: label }), style: 'flex-shrink: 0; height: 34px; padding: 0 14px; border-radius: 17px; border: none; font-size: 14px; font-weight: ' + (on ? '700' : '600') + '; background: ' + (on ? '#141418' : '#F4F4F7') + '; color: ' + (on ? '#FFFFFF' : '#141418') + '; cursor: pointer' };
+    });
+    return { query: s.query, onQuery: (e) => this.setState({ query: e.target.value }), tabs: tabs, tours: tours, fests: fests, shows: shows,
+      showTours: showTours, showFests: showFests, showShows: showShows, showPeople: showPeople, showArtist: (t === 'All') && !!q && 'night fever'.includes(q), empty: !showTours && !showFests && !showShows && !showPeople };
+  }
+}
+</script>
+</body>
+</html>

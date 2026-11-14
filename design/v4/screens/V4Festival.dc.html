@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Festival</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 54px; flex-shrink: 0"></div>
+<div style="height: 44px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0">
+<a href="V4Search.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #141418"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#141418" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<div style="font-size: 15px; font-weight: 700">Festival</div>
+<div style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"></div>
+</div>
+<div style="padding: 8px 20px 0">
+<div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Borden Park · Jun 19 to 21, 2026</div>
+<div style="font-size: 34px; font-weight: 800; letter-spacing: -1.1px; line-height: 38px; margin-top: 4px">Night Owl Festival</div>
+<div style="font-size: 15px; font-weight: 500; color: #4A4A55; margin-top: 8px">Tick the sets you saw. Each one gets its own rating, and you collect that day's wristband.</div>
+<div style="margin-top: 16px"><div role="radiogroup" aria-label="Festival day" style="display: flex; background: #F4F4F7; border-radius: 10px; padding: 2px; gap: 2px"><sc-for list="{{days}}" as="g" hint-placeholder-count="3"><button onClick="{{g.pick}}" style="{{g.style}}">{{g.label}}</button></sc-for></div></div>
+</div>
+<div style="flex: 1; overflow-y: auto; padding: 6px 20px 130px">
+<sc-for list="{{sets}}" as="s" hint-placeholder-count="6">
+<button onClick="{{s.toggle}}" aria-pressed="{{s.pressed}}" style="width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 0; border: none; border-bottom: 1px solid #E9E9EE; background: transparent; text-align: left; cursor: pointer; color: #141418">
+<div style="width: 58px; flex-shrink: 0; font-size: 15px; font-weight: 700">{{s.time}}</div>
+<div style="flex: 1; min-width: 0"><div style="font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{s.artist}}</div><div style="font-size: 13px; font-weight: 500; color: #6E6E7A">{{s.stage}} · {{s.avg}} avg</div></div>
+<div style="{{s.checkStyle}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{s.checkInk}}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></div>
+</button>
+</sc-for>
+</div>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px 34px; background: rgba(255,255,255,0.78); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); border-top: 1px solid rgba(20,20,24,0.06); display: flex; align-items: center; gap: 12px">
+<div style="flex: 1"><div style="font-size: 16px; font-weight: 700">{{countLabel}}</div><div style="font-size: 13px; font-weight: 500; color: #6E6E7A">{{dayName}} wristband included</div></div>
+<a href="V4Log.dc.html" style="{{ctaStyle}}">Rate sets</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { day: 1, picked: { s2: true, s4: true } }; }
+  renderVals() {
+    const s = this.state;
+    const segStyle = (on) => 'flex: 1; height: 32px; border-radius: 8px; border: none; font: inherit; font-size: 13px; font-weight: ' + (on ? '700' : '600') + '; background: ' + (on ? '#FFFFFF' : 'transparent') + '; color: ' + (on ? '#141418' : '#4A4A55') + '; box-shadow: ' + (on ? '0 1px 3px rgba(20,20,24,0.14)' : 'none') + '; cursor: pointer; padding: 0 10px; white-space: nowrap';
+    const lineup = [
+      [ { id: 'f1', time: '5:30 PM', artist: 'Paper Lanterns', stage: 'Grove Stage', avg: '7.8' }, { id: 'f2', time: '7:00 PM', artist: 'The Velvet Hours', stage: 'Tent', avg: '8.4' }, { id: 'f3', time: '9:15 PM', artist: 'Glass Coast', stage: 'Main Stage', avg: '8.9' }, { id: 'f4', time: '11:00 PM', artist: 'Moth & Wire', stage: 'Tent', avg: '8.1' } ],
+      [ { id: 's1', time: '4:00 PM', artist: 'Juniper Static', stage: 'Grove Stage', avg: '7.5' }, { id: 's2', time: '6:15 PM', artist: 'Low Satellites', stage: 'Tent', avg: '8.7' }, { id: 's3', time: '7:30 PM', artist: 'Cassette Hearts', stage: 'Grove Stage', avg: '8.0' }, { id: 's4', time: '9:45 PM', artist: 'Night Fever', stage: 'Main Stage', avg: '9.3' }, { id: 's5', time: '11:30 PM', artist: 'Sundial Club', stage: 'Tent', avg: '8.2' }, { id: 's6', time: '12:45 AM', artist: 'Afterglow', stage: 'Tent', avg: '7.9' } ],
+      [ { id: 'u1', time: '3:00 PM', artist: 'Field Notes', stage: 'Grove Stage', avg: '8.3' }, { id: 'u2', time: '6:00 PM', artist: 'Harbor Lights', stage: 'Main Stage', avg: '8.8' }, { id: 'u3', time: '8:30 PM', artist: 'Big Quiet', stage: 'Main Stage', avg: '9.0' } ]
+    ];
+    const names = ['Fri · Day 1', 'Sat · Day 2', 'Sun · Day 3'];
+    const sets = lineup[s.day].map((x) => { const on = !!s.picked[x.id]; return Object.assign({}, x, { pressed: on ? 'true' : 'false',
+      toggle: () => this.setState({ picked: Object.assign({}, s.picked, { [x.id]: !on }) }), checkInk: on ? '#FFFFFF' : 'transparent',
+      checkStyle: 'width: 28px; height: 28px; border-radius: 14px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: ' + (on ? '#E4410A' : '#FFFFFF') + '; border: ' + (on ? 'none' : '1.5px solid #B8B8C2') }); });
+    const days = names.map((n, i) => ({ label: n, pick: () => this.setState({ day: i }), style: segStyle(i === s.day) }));
+    const count = Object.keys(s.picked).filter((k) => s.picked[k]).length;
+    return { days: days, sets: sets, dayName: ['Friday', 'Saturday', 'Sunday'][s.day],
+      countLabel: count === 0 ? 'No sets picked' : count + (count === 1 ? ' set picked' : ' sets picked'),
+      ctaStyle: 'height: 50px; padding: 0 24px; border-radius: 25px; display: flex; align-items: center; font-size: 16px; font-weight: 700; text-decoration: none; background: ' + (count ? '#E4410A' : '#F4F4F7') + '; color: ' + (count ? '#FFFFFF' : '#6E6E7A') };
+  }
+}
+</script>
+</body>
+</html>

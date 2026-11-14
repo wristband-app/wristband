@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wristband — Sign up with email</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#C43507}a:hover{color:#9E2A05}
+button,input,textarea{font-family:inherit}
+a:active,button:active{transform:scale(0.97);transition:transform 100ms ease-out}
+@media (prefers-reduced-motion: reduce){a:active,button:active{transform:none;opacity:0.7}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 54px; flex-shrink: 0"></div><div style="height: 44px; padding: 0 12px; display: flex; align-items: center; flex-shrink: 0">
+<a href="V4Welcome.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#141418" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+<div style="flex: 1"></div>
+<div style="width: 44px"></div>
+</div><div style="flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 20px 34px">
+<div style="font-size: 34px; font-weight: 800; letter-spacing: -1.1px; line-height: 38px; ">Sign up<br>with email.</div>
+<div style="display: flex; flex-direction: column; gap: 18px; margin-top: 26px">
+<label style="display: block"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Email</div>
+<div style="margin-top: 8px; height: 52px; border-radius: 12px; background: #F4F4F7; box-shadow: none; display: flex; align-items: center; gap: 8px; padding: 0 14px"><input type="email" value="jordan@ualberta.ca" placeholder="" style="flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-size: 17px; font-weight: 600; color: #141418"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6B50" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></div>
+</label>
+<label style="display: block"><div style="font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #6E6E7A; text-transform: uppercase; ">Password</div>
+<div style="margin-top: 8px; height: 52px; border-radius: 12px; background: #F4F4F7; box-shadow: inset 0 0 0 1.5px #141418; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px"><input type="{{pwType}}" value="{{pw}}" onInput="{{onPw}}" placeholder="At least 8 characters" style="flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-size: 17px; font-weight: 600; color: #141418"><button onClick="{{toggle}}" style="height: 44px; padding: 0 10px; border: none; background: transparent; font-size: 14px; font-weight: 700; color: #141418">{{showLabel}}</button></div>
+<div style="margin-top: 10px; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{rules}}" as="r" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: {{r.color}}"><div style="{{r.dot}}"></div>{{r.label}}</div></sc-for>
+</div></label>
+</div>
+<div style="flex: 1"></div>
+<a href="V4Verify.dc.html" style="{{ctaStyle}}">Create account</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { pw: 'encore7', show: false }; }
+  renderVals() {
+    const s = this.state, len = s.pw.length >= 8, num = /[0-9]/.test(s.pw), good = len && num;
+    const rule = (ok, label) => ({ label: label, color: ok ? '#0B6B50' : '#6E6E7A', dot: 'width: 8px; height: 8px; border-radius: 4px; box-sizing: border-box; background: ' + (ok ? '#0B6B50' : 'transparent') + '; border: ' + (ok ? 'none' : '1.5px solid #B8B8C2') });
+    return { pw: s.pw, pwType: s.show ? 'text' : 'password', showLabel: s.show ? 'Hide' : 'Show',
+      onPw: (e) => this.setState({ pw: e.target.value }), toggle: () => this.setState({ show: !s.show }),
+      rules: [rule(len, '8 or more characters'), rule(num, 'At least one number')],
+      ctaStyle: 'height: 54px; border-radius: 27px; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; text-decoration: none; flex-shrink: 0; background: ' + (good ? '#141418' : '#F4F4F7') + '; color: ' + (good ? '#FFFFFF' : '#6E6E7A') + '; pointer-events: ' + (good ? 'auto' : 'none') };
+  }
+}
+</script>
+</body>
+</html>
