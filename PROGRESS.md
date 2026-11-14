@@ -9,8 +9,8 @@ F0 Foundation.
 
 ## Current ticket
 
-F0-01 design-tokens. Nothing has been built yet; the app is still the Xcode template
-Hello World in `wristband/wristband/ContentView.swift`.
+F0-02 typography-fonts (#4). `ContentView` currently hosts `TokenCatalogView` as a
+scratch screen until F0-06 replaces it with the app shell.
 
 ## Ticket → GitHub issue
 
@@ -22,7 +22,14 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Done
 
-(empty)
+- **F0-01 design-tokens** (#3), 2026-11-14. 10 asset-catalog colours (`Color.wbOrange`
+  etc. come from Xcode's generated asset symbols, not a hand-written extension),
+  `Spacing`, `Radius`, `TokenCatalogView`, app locked to light. 27/27 unit tests pass;
+  light lock verified on the simulator in Dark Appearance. Reviewer APPROVED with
+  minor follow-ups: delete or rename the comments-only `Color+Tokens.swift`; use
+  `swiftName` instead of `UUID()` ids in `TokenCatalogView`; add a test for the
+  light lock. `wbBandOrange` = `#E8470E` (V4System draws bands in `#E4410A`): ask the
+  user at the F0 checkpoint.
 
 ## Decisions (fixed)
 
