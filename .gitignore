@@ -60,3 +60,12 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Claude Code pipeline workspace (ephemeral working files)
+.pipeline/
+
+# Claude Code local permissions (user-specific)
+.claude/settings.local.json
+
+# Local build cache
+DerivedData/
