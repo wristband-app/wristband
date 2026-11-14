@@ -1,0 +1,28 @@
+//
+//  Spacing.swift
+//  wristband
+//
+//  Spacing tokens for the Wristband design system (4pt grid).
+//  Token table: .pipeline/f0-design-tokens/spec.md
+//
+
+import CoreGraphics
+
+/// Spacing constants on the 4pt grid.
+/// Use an uninhabited enum as a namespace to prevent accidental instantiation.
+enum Spacing {
+    /// 4pt — minimum grid unit.
+    static let xxs: CGFloat = 4
+    /// 8pt
+    static let xs: CGFloat = 8
+    /// 12pt — tight intra-group spacing.
+    static let sm: CGFloat = 12
+    /// 16pt
+    static let md: CGFloat = 16
+    /// 20pt — standard side margins everywhere.
+    static let lg: CGFloat = 20
+    /// 24pt — standard between-section spacing.
+    static let xl: CGFloat = 24
+    /// 32pt — large between-section spacing.
+    static let xxl: CGFloat = 32
+}

@@ -9,12 +9,27 @@ F0 Foundation.
 
 ## Current ticket
 
-F0-01 design-tokens. Nothing has been built yet; the app is still the Xcode template
-Hello World in `wristband/wristband/ContentView.swift`.
+F0-02 typography-fonts (#4). `ContentView` currently hosts `TokenCatalogView` as a
+scratch screen until F0-06 replaces it with the app shell.
+
+## Ticket → GitHub issue
+
+F0-01 #3 · F0-02 #4 · F0-03 #5 · F0-04 #6 · F0-05 #7 · F0-06 #8 · F0-07 #9 · F0-08 #10 ·
+F0-09 #11 · F1-01 #12 · F1-02 #13 · F1-03 #14 · F1-04 #15 · F1-05 #16 · F2-01 #17 ·
+F2-02 #18 · F2-03 #19 · F2-04 #20 · F3-01 #21 · F4-01 #22 · F4-02 #23 · F4-03 #24 ·
+F4-04 #25 · F5-01 #26 · F5-02 #27 · F6-01 #28 · F7-01 #29 · F7-02 #30 · F7-03 #31 ·
+F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Done
 
-(empty)
+- **F0-01 design-tokens** (#3), 2026-11-14. 10 asset-catalog colours (`Color.wbOrange`
+  etc. come from Xcode's generated asset symbols, not a hand-written extension),
+  `Spacing`, `Radius`, `TokenCatalogView`, app locked to light. 27/27 unit tests pass;
+  light lock verified on the simulator in Dark Appearance. Reviewer APPROVED with
+  minor follow-ups: delete or rename the comments-only `Color+Tokens.swift`; use
+  `swiftName` instead of `UUID()` ids in `TokenCatalogView`; add a test for the
+  light lock. `wbBandOrange` = `#E8470E` (V4System draws bands in `#E4410A`): ask the
+  user at the F0 checkpoint.
 
 ## Decisions (fixed)
 
@@ -42,7 +57,9 @@ Hello World in `wristband/wristband/ContentView.swift`.
   Wristband detail screen; filename is historical.
 
 - **2026-11-14 — Roadmap and the 32 MVP tickets approved by the user** as written in
-  `ROADMAP.md` (its tickets already reflect the scope cuts listed under "Scope" below).
+  `ROADMAP.md`. F2-01 already uses a hand-seeded events table. **Open, ask at the F0
+  checkpoint:** three tickets still contain work the proposed scope cuts would remove:
+  F3-01 (matched-geometry hero), F5-02 (photos grid), F8-01 (three Share layouts).
 - **2026-11-14 — `supabase-swift` approved by the user** for F0-08 onward.
 - **2026-11-14 — The HTML spec wins over the wristband-ui skill** on any value
   difference (user confirmed): floating pill tab bar + separate orange `+`; white label

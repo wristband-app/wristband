@@ -2,20 +2,15 @@
 //  ContentView.swift
 //  wristband
 //
-//  Created by Jordan Antonio on 2026-11-14.
+//  Temporary host view showing the design-token catalog.
+//  This file will be replaced in F0-06 when the floating tab shell lands.
 //
 
 import SwiftUI
 
 struct ContentView: View {
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
-        }
-        .padding()
+        TokenCatalogView()
     }
 }
 

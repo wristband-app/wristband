@@ -1,0 +1,137 @@
+//
+//  DesignTokensTests.swift
+//  wristbandTests
+//
+//  Swift Testing suite for F0-01 design-tokens acceptance criteria.
+//  Spec: .pipeline/f0-design-tokens/spec.md
+//
+//  AC-2: Every named colour resolves from the asset catalog (non-nil UIColor).
+//  AC-3: Each colour's sRGB components match the spec hex in the light trait
+//        (tolerance ≤ 1/255 for float round-trip).
+//  AC-3b: wbPaper / wbFill / wbHairline / wbNight match their dark-override hex.
+//  AC-4: Spacing and Radius static values are exact.
+//
+
+import Testing
+import UIKit
+@testable import wristband
+
+// MARK: - Suite
+
+@MainActor
+@Suite("Design tokens")
+struct DesignTokensTests {
+
+    // MARK: - Token data
+
+    /// (asset-catalog name, light sRGB hex)
+    static let colourLightHex: [(name: String, hex: UInt32)] = [
+        ("wbOrange",     0xE4410A),
+        ("wbInk",        0x141418),
+        ("wbPaper",      0xFFFFFF),
+        ("wbFill",       0xF4F4F7),
+        ("wbHairline",   0xE9E9EE),
+        ("wbSecondary",  0x6E6E7A),
+        ("wbOrangeText", 0xC43507),
+        ("wbDanger",     0xB02C08),
+        ("wbNight",      0x0E0E11),
+        ("wbBandOrange", 0xE8470E), // tokens.md value; see spec open question 1
+    ]
+
+    /// (asset-catalog name, dark-override sRGB hex)
+    static let colourDarkHex: [(name: String, hex: UInt32)] = [
+        ("wbPaper",    0x0E0E11),
+        ("wbFill",     0x1C1C22),
+        ("wbHairline", 0x2A2A30),
+        ("wbNight",    0x0E0E11), // explicitly identical to light by design
+    ]
+
+    // MARK: - Helpers
+
+    /// Extracts linear sRGB components (r, g, b) from a UIColor.
+    private func rgb(_ color: UIColor) -> (r: CGFloat, g: CGFloat, b: CGFloat) {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return (r, g, b)
+    }
+
+    /// Converts a 0xRRGGBB UInt32 to fractional sRGB components.
+    private func expected(_ hex: UInt32) -> (r: CGFloat, g: CGFloat, b: CGFloat) {
+        (
+            r: CGFloat((hex >> 16) & 0xFF) / 255.0,
+            g: CGFloat((hex >>  8) & 0xFF) / 255.0,
+            b: CGFloat( hex        & 0xFF) / 255.0
+        )
+    }
+
+    // MARK: - AC-2: existence
+
+    @Test("each colour set exists in the asset catalog",
+          arguments: Self.colourLightHex)
+    func colourExists(entry: (name: String, hex: UInt32)) {
+        #expect(UIColor(named: entry.name, in: .main, compatibleWith: nil) != nil,
+                "UIColor(named: \"\(entry.name)\") returned nil — colorset missing from asset catalog")
+    }
+
+    // MARK: - AC-3: light hex
+
+    @Test("each colour matches its spec hex in light trait",
+          arguments: Self.colourLightHex)
+    func colourLightHexMatch(entry: (name: String, hex: UInt32)) throws {
+        let base = try #require(UIColor(named: entry.name, in: .main, compatibleWith: nil),
+                                "UIColor(named: \"\(entry.name)\") must not be nil")
+        let resolved = base.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        let got = rgb(resolved)
+        let exp = expected(entry.hex)
+        let tol: CGFloat = 1.0 / 255.0
+        #expect(abs(got.r - exp.r) <= tol,
+                "\(entry.name) red: got \(got.r), expected \(exp.r) (hex 0x\(String(entry.hex, radix: 16, uppercase: true)))")
+        #expect(abs(got.g - exp.g) <= tol,
+                "\(entry.name) green: got \(got.g), expected \(exp.g)")
+        #expect(abs(got.b - exp.b) <= tol,
+                "\(entry.name) blue: got \(got.b), expected \(exp.b)")
+    }
+
+    // MARK: - AC-3b: dark overrides
+
+    @Test("dark overrides match spec hex",
+          arguments: Self.colourDarkHex)
+    func colourDarkOverride(entry: (name: String, hex: UInt32)) throws {
+        let base = try #require(UIColor(named: entry.name, in: .main, compatibleWith: nil),
+                                "UIColor(named: \"\(entry.name)\") must not be nil")
+        let resolved = base.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+        let got = rgb(resolved)
+        let exp = expected(entry.hex)
+        let tol: CGFloat = 1.0 / 255.0
+        #expect(abs(got.r - exp.r) <= tol,
+                "\(entry.name) dark red: got \(got.r), expected \(exp.r)")
+        #expect(abs(got.g - exp.g) <= tol,
+                "\(entry.name) dark green: got \(got.g), expected \(exp.g)")
+        #expect(abs(got.b - exp.b) <= tol,
+                "\(entry.name) dark blue: got \(got.b), expected \(exp.b)")
+    }
+
+    // MARK: - AC-4: spacing
+
+    @Test("spacing values match spec")
+    func spacingValues() {
+        #expect(Spacing.xxs == 4)
+        #expect(Spacing.xs  == 8)
+        #expect(Spacing.sm  == 12)
+        #expect(Spacing.md  == 16)
+        #expect(Spacing.lg  == 20)
+        #expect(Spacing.xl  == 24)
+        #expect(Spacing.xxl == 32)
+    }
+
+    // MARK: - AC-4: radius
+
+    @Test("radius values match spec")
+    func radiusValues() {
+        #expect(Radius.row    == 10)
+        #expect(Radius.field  == 12)
+        #expect(Radius.hero   == 14)
+        #expect(Radius.poster == 16)
+        #expect(Radius.sheet  == 28)
+    }
+}
