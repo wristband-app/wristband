@@ -1,0 +1,49 @@
+name: supabase
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/supabase.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  migrations-rls-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.84.2
+
+      - name: Start local Supabase DB
+        id: start
+        run: supabase db start
+
+      - name: Apply migrations and seed
+        run: supabase db reset --local
+
+      - name: RLS guard (every public table has RLS + policy)
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql \
+            -h 127.0.0.1 -p 54322 -U postgres -d postgres \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/rls_guard.sql
+
+      - name: Stop local Supabase
+        if: always() && steps.start.outcome == 'success'
+        run: supabase stop --no-backup
