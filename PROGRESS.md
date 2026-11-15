@@ -9,7 +9,8 @@ F0 Foundation.
 
 ## Current ticket
 
-F0-03 (#5), on stacked branch `feat/f0-motion-haptics` off `feat/f0-typography-fonts`.
+F0-04 wristband-view-datetile (#6), on stacked branch `feat/f0-wristband-view-datetile`
+off `feat/f0-motion-haptics`.
 `ContentView` still hosts `TokenCatalogView` as a scratch screen until F0-06.
 
 ## Codex handoff and workflow (2026-11-14)
@@ -64,6 +65,12 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Done
 
+- **F0-03 motion-haptics** (#5), 2026-11-15. `Motion` springs (standard/flick/arrival/
+  reduced) + `.wbAnimation`, `Haptics` (4 moments via `.sensoryFeedback`),
+  `MotionCatalogView` scratch demo. Build + 63/63 unit tests; live canvas confirmed by
+  user. Reviewer APPROVED. Follow-ups: F0-05 press feedback must not go through
+  `.wbAnimation`; two duplicate RM tests; device haptic feel at F0 checkpoint;
+  confirm the HTML's two extra haptics (save event, card snap) stay out.
 - **F0-02 typography-fonts** (#4), 2026-11-15. Plus Jakarta Sans + Bagel Fat One
   bundled (OFL), `WBType`/`.wbType()` tokens with Dynamic Type, adaptive catalog.
   Build + 35/35 unit executions pass; AX5 checked on simulator; live canvas confirmed
