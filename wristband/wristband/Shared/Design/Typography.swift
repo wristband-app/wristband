@@ -18,6 +18,10 @@
 //  `heroVenue` (12/16 SemiBold 0, hero venue · year, line 58),
 //  `rowVenue` (11/14 SemiBold 0, row venue · year, lines 71/82/93).
 //
+//  F0-05 adds two button-specific tokens matching V4System.dc.html Controls panel:
+//  `buttonLabel` (17/22 Bold 0, primary button label, lines 143–145),
+//  `pillLabel` (14/18 Bold 0, pill/row-action label, line 146).
+//
 //  Usage:
 //    Text("Night Fever")
 //        .wbType(.display)
@@ -33,7 +37,7 @@ import CoreGraphics
 
 // MARK: - WBType
 
-/// Design-system type tokens. Single source of truth for all twenty named type styles.
+/// Design-system type tokens. Single source of truth for all twenty-two named type styles.
 ///
 /// Each case encodes the exact Plus Jakarta Sans weight, size, line-height, tracking,
 /// and Dynamic Type mapping. Callers should use `.wbType(_:)` to apply the full token
@@ -55,6 +59,8 @@ enum WBType: CaseIterable {
     case tileMonth, rowScore, heroScore
     // F0-04 correction 2: serial label (line 58), size-exact venue subtitles (lines 58 and 71)
     case serial, heroVenue, rowVenue
+    // F0-05: button-specific tokens (V4System.dc.html Controls panel, lines 143–146)
+    case buttonLabel, pillLabel
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -84,6 +90,9 @@ enum WBType: CaseIterable {
         case .serial:     return 9
         case .heroVenue:  return 12
         case .rowVenue:   return 11
+        // F0-05: V4System lines 143–145 (17px primary button), line 146 (14px pill)
+        case .buttonLabel: return 17
+        case .pillLabel:   return 14
         }
     }
 
@@ -113,6 +122,9 @@ enum WBType: CaseIterable {
         case .serial:     return 12
         case .heroVenue:  return 16
         case .rowVenue:   return 14
+        // F0-05: V4System lines 143–145 (22px line-height), line 146 (18px)
+        case .buttonLabel: return 22
+        case .pillLabel:   return 18
         }
     }
 
@@ -139,6 +151,8 @@ enum WBType: CaseIterable {
         case .serial:     return 1.4  // V4System line 58: letter-spacing: 1.4px ("NO. 0024")
         case .heroVenue:  return 0    // V4System line 58: no explicit tracking
         case .rowVenue:   return 0    // V4System lines 71, 82, 93: no explicit tracking
+        case .buttonLabel: return 0   // V4System lines 143–145: no letter-spacing
+        case .pillLabel:   return 0   // V4System line 146: no letter-spacing
         }
     }
 
@@ -165,6 +179,9 @@ enum WBType: CaseIterable {
         case .serial:     return .caption2
         case .heroVenue:  return .caption
         case .rowVenue:   return .caption2
+        // F0-05: headline pairing for primary buttons; subheadline for pills
+        case .buttonLabel: return .headline
+        case .pillLabel:   return .subheadline
         }
     }
 
@@ -179,7 +196,8 @@ enum WBType: CaseIterable {
              .tileMonth, .rowScore, .heroScore,
              .serial:
             return "PlusJakartaSans-ExtraBold"
-        case .headline:
+        case .headline,
+             .buttonLabel, .pillLabel:  // F0-05: Bold (700) per V4System lines 143–146
             return "PlusJakartaSans-Bold"
         case .meta, .heroVenue, .rowVenue:
             return "PlusJakartaSans-SemiBold"
@@ -220,9 +238,11 @@ enum WBType: CaseIterable {
         case .tileMonth:  return ".wbTileMonth"
         case .rowScore:   return ".wbRowScore"
         case .heroScore:  return ".wbHeroScore"
-        case .serial:     return ".wbSerial"
-        case .heroVenue:  return ".wbHeroVenue"
-        case .rowVenue:   return ".wbRowVenue"
+        case .serial:      return ".wbSerial"
+        case .heroVenue:   return ".wbHeroVenue"
+        case .rowVenue:    return ".wbRowVenue"
+        case .buttonLabel: return ".wbButtonLabel"
+        case .pillLabel:   return ".wbPillLabel"
         }
     }
 
@@ -234,7 +254,8 @@ enum WBType: CaseIterable {
              .tileMonth, .rowScore, .heroScore,
              .serial:
             return "ExtraBold"
-        case .headline:
+        case .headline,
+             .buttonLabel, .pillLabel:
             return "Bold"
         case .meta, .heroVenue, .rowVenue:
             return "SemiBold"
@@ -282,6 +303,10 @@ enum WBType: CaseIterable {
             return "Rogers Place · 2026"
         case .rowVenue:
             return "Rogers Place · 2026"
+        case .buttonLabel:
+            return "I was there"
+        case .pillLabel:
+            return "Log"
         }
     }
 
@@ -305,9 +330,11 @@ enum WBType: CaseIterable {
         case .tileMonth:  return "Tile Month"
         case .rowScore:   return "Row Score"
         case .heroScore:  return "Hero Score"
-        case .serial:     return "Serial"
-        case .heroVenue:  return "Hero Venue"
-        case .rowVenue:   return "Row Venue"
+        case .serial:      return "Serial"
+        case .heroVenue:   return "Hero Venue"
+        case .rowVenue:    return "Row Venue"
+        case .buttonLabel: return "Button Label"
+        case .pillLabel:   return "Pill Label"
         }
     }
 
@@ -349,6 +376,9 @@ extension Font {
     static let wbSerial     = WBType.serial.font
     static let wbHeroVenue  = WBType.heroVenue.font
     static let wbRowVenue   = WBType.rowVenue.font
+    // F0-05: button-specific tokens (V4System.dc.html lines 143–146)
+    static let wbButtonLabel = WBType.buttonLabel.font
+    static let wbPillLabel   = WBType.pillLabel.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

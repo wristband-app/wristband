@@ -55,9 +55,8 @@ struct MotionCatalogView: View {
     @State private var sheetTrigger:  Int = 0
     @State private var deleteTrigger: Int = 0
 
-    // MARK: - Press demo
+    // MARK: - Reduce Motion (shared by motion and press sections)
 
-    @State private var isPressed: Bool = false
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var wbReduceMotionOverride
     private var reduceMotion: Bool { systemReduceMotion || wbReduceMotionOverride }
@@ -172,25 +171,10 @@ struct MotionCatalogView: View {
                 .foregroundStyle(Color.wbSecondary)
                 .animation(.none, value: reduceMotion)
 
-            Text("Press & hold")
-                .wbType(.headline)
-                .foregroundStyle(Color.wbPaper)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                        .fill(Color.wbInk)
-                )
-                .scaleEffect(reduceMotion ? 1.0 : (isPressed ? Motion.pressScale : 1.0))
-                .opacity(reduceMotion ? (isPressed ? Motion.pressOpacityReduced : 1.0) : 1.0)
-                .wbAnimation(.easeOut(duration: Motion.pressDuration), value: isPressed)
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { _ in isPressed = true }
-                        .onEnded   { _ in isPressed = false }
-                )
+            Button("Press & hold") { }
+                .buttonStyle(.wbInk)
                 .accessibilityLabel("Press demo button")
                 .accessibilityHint("Shows scale feedback on press; opacity feedback when Reduce Motion is on")
-                .accessibilityAddTraits(.isButton)
         }
     }
 
