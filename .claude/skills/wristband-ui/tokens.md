@@ -45,8 +45,18 @@ Line height = leading; apply with `.lineSpacing(lineHeight - size)` or a text st
 | `.wbCaption` | 13 / 18 | Medium | 0 | `.footnote` | Metadata; colour Secondary |
 | `.wbOverline` | 11 / 14 | ExtraBold | +1.2 | `.caption2` | Uppercase; colour Secondary |
 | `.wbRowTitle` | 14 / 18 | ExtraBold | +0.3 | `.subheadline` | Row wristband name (uppercase) |
-| `.wbHeroDay` | 30 / per spec | ExtraBold | per spec | `.title` | Hero wristband day digits |
+| `.wbHeroDay` | 30 / 30 | ExtraBold | -0.5 | `.title` | Hero wristband day digits |
 | `.wbMeta` | 13 / 18 | SemiBold | 0 | `.footnote` | Counts, wristband venue line, metadata in SemiBold per spec |
+| `.wbStubMonth` | 9 / 12 | ExtraBold | +1.2 | `.caption2` | Row stub month (uppercase, e.g. "NOV"). Added F0-04 to match V4System lines 66/77/88 (letter-spacing: 1.2px). |
+| `.wbStubDay` | 20 / 20 | ExtraBold | -0.5 | `.title3` | Row wristband stub day digits. Added F0-04 to match V4System line 66. |
+| `.wbTileDay` | 16 / 16 | ExtraBold | 0 | `.headline` | DateTile day digits (ExtraBold vs .wbHeadline Bold). Added F0-04 to match V4System line 98. |
+| `.wbHeroName` | 19 / 22 | ExtraBold | -0.1 | `.title3` | Hero wristband event name. Added F0-04 to match V4System line 58 (19pt vs .wbTitle 20pt). |
+| `.wbTileMonth` | 9 / 12 | ExtraBold | +1.0 | `.caption2` | DateTile month (uppercase, e.g. "JUL"). Added F0-04 correction; V4System line 98 uses letter-spacing: 1px, distinct from row stubMonth 1.2px. |
+| `.wbRowScore` | 15 / 15 | ExtraBold | 0 | `.body` | Row wristband score digit inside the ring. Added F0-04 correction to match V4System line 72 (15px weight 800, normal tracking). |
+| `.wbHeroScore` | 20 / 20 | ExtraBold | 0 | `.title3` | Hero wristband score digit inside the ring. Added F0-04 correction to match V4System line 59 (20px weight 800, normal tracking). |
+| `.wbSerial` | 9 / 12 | ExtraBold | +1.4 | `.caption2` | Hero serial label "NO. XXXX". Added F0-04 correction to match V4System line 58 (9px weight 800, letter-spacing: 1.4px; .wbOverline was 11px +1.2). |
+| `.wbHeroVenue` | 12 / 16 | SemiBold | 0 | `.caption` | Hero wristband venue · year subtitle. Added F0-04 correction to match V4System line 58 (12px weight 600; .wbMeta was 13px). |
+| `.wbRowVenue` | 11 / 14 | SemiBold | 0 | `.caption2` | Row wristband venue · year subtitle. Added F0-04 correction to match V4System lines 71/82/93 (11px weight 600; .wbMeta was 13px). |
 
 The spec also uses SemiBold (600); bundle it. Check exact sizes/tracking against the
 spec file the ticket names: the spec wins.

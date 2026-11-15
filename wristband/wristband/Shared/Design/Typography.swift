@@ -6,6 +6,18 @@
 //  Values from design/v4/screens/V4System.dc.html — Type panel (lines 103–109)
 //  and component samples for rowTitle (line 71), heroDay (line 53), meta (line 71).
 //
+//  F0-04 adds ten component-specific tokens matching V4System.dc.html exactly:
+//  `stubMonth` (9/12 +1.2, row stub month, lines 66/77/88),
+//  `stubDay` (20/20 -0.5, row stub day, line 66),
+//  `tileDay` (16/16 ExtraBold 0, DateTile day, line 98),
+//  `heroName` (19/22 -0.1, hero event name, line 58),
+//  `tileMonth` (9/12 +1.0, DateTile month, line 98),
+//  `rowScore` (15/15 ExtraBold 0, row score digit, line 72),
+//  `heroScore` (20/20 ExtraBold 0, hero score digit, line 59),
+//  `serial` (9/12 ExtraBold +1.4, hero serial label "NO. XXXX", line 58),
+//  `heroVenue` (12/16 SemiBold 0, hero venue · year, line 58),
+//  `rowVenue` (11/14 SemiBold 0, row venue · year, lines 71/82/93).
+//
 //  Usage:
 //    Text("Night Fever")
 //        .wbType(.display)
@@ -21,7 +33,7 @@ import CoreGraphics
 
 // MARK: - WBType
 
-/// Design-system type tokens. Single source of truth for all ten named type styles.
+/// Design-system type tokens. Single source of truth for all twenty named type styles.
 ///
 /// Each case encodes the exact Plus Jakarta Sans weight, size, line-height, tracking,
 /// and Dynamic Type mapping. Callers should use `.wbType(_:)` to apply the full token
@@ -30,9 +42,19 @@ import CoreGraphics
 ///
 /// Bagel Fat One is intentionally absent; use `Font.wbWordmark(size:relativeTo:)` for
 /// the wordmark and nothing else.
+///
+/// Ten component-specific tokens added in F0-04 to match V4System.dc.html exactly.
+/// See the file header for the full list and their HTML source lines.
 enum WBType: CaseIterable {
     case display, largeTitle, title, headline, body, caption, overline
     case rowTitle, heroDay, meta
+    // F0-04 initial: component-specific tokens matching V4System.dc.html lines 66, 66, 98, 58
+    case stubMonth, stubDay, tileDay, heroName
+    // F0-04 correction 1: DateTile month (line 98 tracking 1.0 ≠ row stubMonth 1.2),
+    //   score digit tokens (lines 72 and 59)
+    case tileMonth, rowScore, heroScore
+    // F0-04 correction 2: serial label (line 58), size-exact venue subtitles (lines 58 and 71)
+    case serial, heroVenue, rowVenue
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -49,6 +71,19 @@ enum WBType: CaseIterable {
         case .rowTitle:   return 14
         case .heroDay:    return 30
         case .meta:       return 13
+        // F0-04: V4System.dc.html lines 66 (9px), 66 (20px), 98 (16px), 58 (19px)
+        case .stubMonth:  return 9
+        case .stubDay:    return 20
+        case .tileDay:    return 16
+        case .heroName:   return 19
+        // F0-04 correction 1: V4System line 98 (9px tile month), line 72 (15px), line 59 (20px)
+        case .tileMonth:  return 9
+        case .rowScore:   return 15
+        case .heroScore:  return 20
+        // F0-04 correction 2: V4System line 58 (9px serial), line 58 (12px hero venue), line 71 (11px row venue)
+        case .serial:     return 9
+        case .heroVenue:  return 12
+        case .rowVenue:   return 11
         }
     }
 
@@ -68,6 +103,16 @@ enum WBType: CaseIterable {
         case .rowTitle:   return 18
         case .heroDay:    return 30
         case .meta:       return 18
+        case .stubMonth:  return 12
+        case .stubDay:    return 20
+        case .tileDay:    return 16
+        case .heroName:   return 22
+        case .tileMonth:  return 12
+        case .rowScore:   return 15
+        case .heroScore:  return 20
+        case .serial:     return 12
+        case .heroVenue:  return 16
+        case .rowVenue:   return 14
         }
     }
 
@@ -84,6 +129,16 @@ enum WBType: CaseIterable {
         case .rowTitle:   return 0.3
         case .heroDay:    return -0.5
         case .meta:       return 0
+        case .stubMonth:  return 1.2  // V4System lines 66, 77, 88: letter-spacing: 1.2px (row stub month)
+        case .stubDay:    return -0.5 // V4System line 66: letter-spacing: -0.5px
+        case .tileDay:    return 0
+        case .heroName:   return -0.1 // V4System line 58: letter-spacing: -0.1px
+        case .tileMonth:  return 1.0  // V4System line 98: letter-spacing: 1px (DateTile month)
+        case .rowScore:   return 0    // V4System line 72: no explicit tracking (normal)
+        case .heroScore:  return 0    // V4System line 59: no explicit tracking (normal)
+        case .serial:     return 1.4  // V4System line 58: letter-spacing: 1.4px ("NO. 0024")
+        case .heroVenue:  return 0    // V4System line 58: no explicit tracking
+        case .rowVenue:   return 0    // V4System lines 71, 82, 93: no explicit tracking
         }
     }
 
@@ -100,6 +155,16 @@ enum WBType: CaseIterable {
         case .rowTitle:   return .subheadline
         case .heroDay:    return .title
         case .meta:       return .footnote
+        case .stubMonth:  return .caption2
+        case .stubDay:    return .title3
+        case .tileDay:    return .headline
+        case .heroName:   return .title3
+        case .tileMonth:  return .caption2
+        case .rowScore:   return .body
+        case .heroScore:  return .title3
+        case .serial:     return .caption2
+        case .heroVenue:  return .caption
+        case .rowVenue:   return .caption2
         }
     }
 
@@ -109,11 +174,14 @@ enum WBType: CaseIterable {
     /// ever diverges from expectation, update here and nowhere else.
     var postScriptName: String {
         switch self {
-        case .display, .largeTitle, .title, .overline, .rowTitle, .heroDay:
+        case .display, .largeTitle, .title, .overline, .rowTitle, .heroDay,
+             .stubMonth, .stubDay, .tileDay, .heroName,
+             .tileMonth, .rowScore, .heroScore,
+             .serial:
             return "PlusJakartaSans-ExtraBold"
         case .headline:
             return "PlusJakartaSans-Bold"
-        case .meta:
+        case .meta, .heroVenue, .rowVenue:
             return "PlusJakartaSans-SemiBold"
         case .body, .caption:
             return "PlusJakartaSans-Medium"
@@ -145,17 +213,30 @@ enum WBType: CaseIterable {
         case .rowTitle:   return ".wbRowTitle"
         case .heroDay:    return ".wbHeroDay"
         case .meta:       return ".wbMeta"
+        case .stubMonth:  return ".wbStubMonth"
+        case .stubDay:    return ".wbStubDay"
+        case .tileDay:    return ".wbTileDay"
+        case .heroName:   return ".wbHeroName"
+        case .tileMonth:  return ".wbTileMonth"
+        case .rowScore:   return ".wbRowScore"
+        case .heroScore:  return ".wbHeroScore"
+        case .serial:     return ".wbSerial"
+        case .heroVenue:  return ".wbHeroVenue"
+        case .rowVenue:   return ".wbRowVenue"
         }
     }
 
     /// CSS/UIFont weight name, e.g. "ExtraBold".
     var weightName: String {
         switch self {
-        case .display, .largeTitle, .title, .overline, .rowTitle, .heroDay:
+        case .display, .largeTitle, .title, .overline, .rowTitle, .heroDay,
+             .stubMonth, .stubDay, .tileDay, .heroName,
+             .tileMonth, .rowScore, .heroScore,
+             .serial:
             return "ExtraBold"
         case .headline:
             return "Bold"
-        case .meta:
+        case .meta, .heroVenue, .rowVenue:
             return "SemiBold"
         case .body, .caption:
             return "Medium"
@@ -181,6 +262,26 @@ enum WBType: CaseIterable {
             return "07"
         case .meta:
             return "Rogers Place · 2026"
+        case .stubMonth:
+            return "NOV"
+        case .stubDay:
+            return "07"
+        case .tileDay:
+            return "22"
+        case .heroName:
+            return "NIGHT FEVER"
+        case .tileMonth:
+            return "JUL"
+        case .rowScore:
+            return "9"
+        case .heroScore:
+            return "9"
+        case .serial:
+            return "NO. 0024"
+        case .heroVenue:
+            return "Rogers Place · 2026"
+        case .rowVenue:
+            return "Rogers Place · 2026"
         }
     }
 
@@ -197,6 +298,16 @@ enum WBType: CaseIterable {
         case .rowTitle:   return "Row Title"
         case .heroDay:    return "Hero Day"
         case .meta:       return "Meta"
+        case .stubMonth:  return "Stub Month"
+        case .stubDay:    return "Stub Day"
+        case .tileDay:    return "Tile Day"
+        case .heroName:   return "Hero Name"
+        case .tileMonth:  return "Tile Month"
+        case .rowScore:   return "Row Score"
+        case .heroScore:  return "Hero Score"
+        case .serial:     return "Serial"
+        case .heroVenue:  return "Hero Venue"
+        case .rowVenue:   return "Row Venue"
         }
     }
 
@@ -225,6 +336,19 @@ extension Font {
     static let wbRowTitle   = WBType.rowTitle.font
     static let wbHeroDay    = WBType.heroDay.font
     static let wbMeta       = WBType.meta.font
+    // F0-04 initial
+    static let wbStubMonth  = WBType.stubMonth.font
+    static let wbStubDay    = WBType.stubDay.font
+    static let wbTileDay    = WBType.tileDay.font
+    static let wbHeroName   = WBType.heroName.font
+    // F0-04 correction 1
+    static let wbTileMonth  = WBType.tileMonth.font
+    static let wbRowScore   = WBType.rowScore.font
+    static let wbHeroScore  = WBType.heroScore.font
+    // F0-04 correction 2
+    static let wbSerial     = WBType.serial.font
+    static let wbHeroVenue  = WBType.heroVenue.font
+    static let wbRowVenue   = WBType.rowVenue.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

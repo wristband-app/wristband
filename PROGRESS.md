@@ -9,8 +9,8 @@ F0 Foundation.
 
 ## Current ticket
 
-F0-04 wristband-view-datetile (#6), on stacked branch `feat/f0-wristband-view-datetile`
-off `feat/f0-motion-haptics`.
+F0-05 button-styles (#7), on stacked branch `feat/f0-button-styles`
+off `feat/f0-wristband-view-datetile`.
 `ContentView` still hosts `TokenCatalogView` as a scratch screen until F0-06.
 
 ## Codex handoff and workflow (2026-11-14)
@@ -65,6 +65,14 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Done
 
+- **F0-04 wristband-view-datetile** (#6), 2026-11-15. `Wristband` model, `WristbandView`
+  (row/hero sizes, yours/friend/notLogged variants, dashed perforation, notches via
+  `pageColor`, VoiceOver label), `DateTile`. Ten new `WBType` tokens matching
+  V4System exactly (20 cases). Build + 100/100 unit invocations on iPhone 17 Pro
+  iOS 26.4; live canvas (default + AX5, DateTile) confirmed by user after the
+  score-ring padding fix. Reviewer APPROVED (pass 3). Follow-ups for F0 checkpoint:
+  stub/VoiceOver locale; `pageColor` param vs environment on dark screens;
+  component-named tokens may collapse later; VoiceOver sweep on simulator.
 - **F0-03 motion-haptics** (#5), 2026-11-15. `Motion` springs (standard/flick/arrival/
   reduced) + `.wbAnimation`, `Haptics` (4 moments via `.sensoryFeedback`),
   `MotionCatalogView` scratch demo. Build + 63/63 unit tests; live canvas confirmed by
@@ -302,9 +310,6 @@ remaining tickets fit a reasonable two-developer pace.
 
 ## Blockers
 
-F0-02 cannot advance until AX5 layout and both live Xcode previews are inspected.
-Automation limits and useful/default-only evidence are recorded above. Final
-permanent build/unit checks pass; visual gates remain open. F0-03..06 are not
-started. Supabase client details were supplied and saved locally; runtime/RLS
+None for F0-05/F0-06. Simulator is now iPhone 17 Pro (iOS 26.4). Supabase client details were supplied and saved locally; runtime/RLS
 verification remains F0-08. Schema serial/visibility decisions before F0-07 and
 Apple developer setup before F1-03 remain unresolved.

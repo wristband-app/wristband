@@ -1,0 +1,470 @@
+//
+//  WristbandView.swift
+//  wristband
+//
+//  The one wristband component. Every wristband in the app goes through here.
+//  NEVER hand-build a wristband from raw shapes anywhere else.
+//
+//  Display spec: design/v4/screens/V4System.dc.html lines 52–99.
+//  Component reference: .claude/skills/wristband-ui/components.md
+//
+//  Notch limitation: the two paper-coloured circles that simulate cut-outs
+//  work only when the band sits on a paper (#FFFFFF) background. For Night
+//  backgrounds (Reveal F4-03, Share F8-01), pass `pageColor: .wbNight`.
+//  An `@Environment(\.wbPageColor)` is deferred until a second consumer appears.
+//
+
+import SwiftUI
+
+// MARK: - WristbandView
+
+/// Renders a wristband in the row or hero size across the three variants.
+///
+/// Usage:
+/// ```swift
+/// WristbandView(wristband: wristband, size: .row, variant: .yours)
+/// WristbandView(wristband: wristband, size: .hero, variant: .friend("Sam"))
+/// WristbandView(wristband: wristband, size: .row, variant: .notLogged, pageColor: .wbPaper)
+/// ```
+struct WristbandView: View {
+
+    // MARK: - Nested types
+
+    /// The two rendering sizes of a wristband.
+    enum Size {
+        case row
+        case hero
+    }
+
+    /// The three ownership variants of a wristband.
+    enum Variant: Equatable, Hashable, Sendable {
+        /// A show the current user collected.
+        case yours
+        /// A show a friend collected. The name feeds VoiceOver only; it is never shown visually.
+        case friend(ownerFirstName: String)
+        /// An upcoming or unlogged show.
+        case notLogged
+    }
+
+    // MARK: - Inputs
+
+    let wristband: Wristband
+    let size: Size
+    let variant: Variant
+    /// The colour of the page this band sits on. Used to paint the notch circles
+    /// so they read as bites out of the band. Defaults to paper; pass `.wbNight`
+    /// on Collected / Share screens.
+    var pageColor: Color = .wbPaper
+
+    // MARK: - Environment
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    // MARK: - Derived geometry constants
+
+    /// Minimum height for the band's outer frame.
+    private var minHeight: CGFloat {
+        // V4System.dc.html: row 56px, hero 96px
+        size == .row ? 56 : 96
+    }
+
+    /// Corner radius for the band's rounded rect.
+    private var cornerRadius: CGFloat {
+        size == .row ? Radius.row : Radius.hero
+    }
+
+    /// Width of the date stub section.
+    private var stubWidth: CGFloat {
+        // V4System.dc.html: row stub 52px, hero stub 68px
+        size == .row ? 52 : 68
+    }
+
+    /// X position of the left edge of the perforation notch circles.
+    private var notchX: CGFloat {
+        // V4System.dc.html lines 68–69 (row): left: 46px; lines 55–56 (hero): left: 62px
+        size == .row ? 46 : 62
+    }
+
+    // MARK: - Colour helpers
+
+    private var surfaceColor: Color {
+        switch variant {
+        case .yours:     return .wbBandOrange
+        case .friend:    return .wbInk
+        case .notLogged: return .wbPaper
+        }
+    }
+
+    private var foregroundColor: Color {
+        switch variant {
+        case .yours:     return .wbInk
+        case .friend:    return .white
+        case .notLogged: return .wbInk
+        }
+    }
+
+    // MARK: - Body
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // Layer 1: surface fill
+            surfaceLayer
+
+            // Layer 2: content (stub | perf | body | score | barcode)
+            contentLayer
+        }
+        .frame(minHeight: minHeight)
+        // Layer 3: notch circles — GeometryReader sits inside an overlay so the
+        // band's intrinsic content drives layout, not the GeometryReader.
+        .overlay(alignment: .topLeading) {
+            GeometryReader { proxy in
+                notchesLayer(height: proxy.size.height)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        // The hairline outline must be drawn after clip so it follows the rounded rect edge.
+        .overlay {
+            if variant == .notLogged {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Color.wbHairline, lineWidth: 1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            WristbandAccessibilityLabel.label(for: wristband, variant: variant)
+        )
+    }
+
+    // MARK: - Layer 1: Surface
+
+    private var surfaceLayer: some View {
+        surfaceColor
+    }
+
+    // MARK: - Layer 2: Content
+
+    private var contentLayer: some View {
+        HStack(spacing: 0) {
+            stubView
+            perforationView
+            bodyView
+        }
+        .foregroundStyle(foregroundColor)
+    }
+
+    // MARK: - Date stub
+
+    private var stubView: some View {
+        VStack(spacing: 0) {
+            Text(WristbandView.stubMonth(from: wristband.date))
+                .wbType(size == .row ? .stubMonth : .overline)
+                .textCase(.uppercase)
+                .accessibilityHidden(true)
+            Text(WristbandView.stubDay(from: wristband.date))
+                .wbType(size == .row ? .stubDay : .heroDay)
+                .accessibilityHidden(true)
+        }
+        .frame(width: stubWidth)
+        .frame(maxHeight: .infinity)
+    }
+
+    // MARK: - Perforation
+
+    private var perforationView: some View {
+        // V4System.dc.html: `border-left: 1.5px dashed currentColor; opacity: 0.4; margin: 9px 0`
+        Canvas { context, size in
+            var path = Path()
+            path.move(to: CGPoint(x: 0.75, y: 9))                   // V4System line 54: margin: 9px 0
+            path.addLine(to: CGPoint(x: 0.75, y: size.height - 9))  // V4System line 54: margin: 9px 0
+            context.stroke(
+                path,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])    // V4System: 1.5px dashed
+            )
+        }
+        .foregroundStyle(foregroundColor.opacity(0.4))
+        .frame(width: 1.5)
+        .frame(maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - Body
+
+    // V4System line 57 (hero): `flex: 1; padding: 0 14px 0 18px; display: flex; align-items: center; gap: 12px`
+    // V4System line 70 (row):  `flex: 1; padding: 0 11px 0 15px; display: flex; align-items: center; gap: 10px`
+    // The padding and gap wrap the text column, score ring, and barcode together so the ring
+    // has the same trailing clearance from the band's edge as the text has from the perforation.
+    private var bodyView: some View {
+        HStack(spacing: size == .hero ? 12 : 10) { // V4System lines 57 (gap: 12px), 70 (gap: 10px)
+            textColumnView
+            if variant != .notLogged {
+                scoreView
+            }
+            if size == .hero && variant != .notLogged {
+                barcodeView
+            }
+        }
+        .padding(.leading, size == .hero ? 18 : 15) // V4System lines 57, 70
+        .padding(.trailing, size == .hero ? 14 : 11) // V4System lines 57, 70
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .layoutPriority(1)
+    }
+
+    private var textColumnView: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if size == .hero {
+                serialLabel
+            }
+            eventNameLabel
+            venueSubtitle
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var serialLabel: some View {
+        if let serial = wristband.serial {
+            Text(String(format: "NO. %04d", serial))
+                .wbType(.serial) // V4System line 58: 9px ExtraBold +1.4 (not .wbOverline 11px +1.2)
+                .textCase(.uppercase)
+                .opacity(0.7) // V4System line 58: opacity: 0.7
+                .padding(.bottom, 3) // V4System line 58: margin-bottom: 3px
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var eventNameLabel: some View {
+        Text(wristband.eventName)
+            .wbType(size == .hero ? .heroName : .rowTitle)
+            .textCase(.uppercase)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+    }
+
+    private var venueSubtitle: some View {
+        let year = Calendar.current.component(.year, from: wristband.date)
+        let subtitle = "\(wristband.venueName) · \(year)"
+        return Text(subtitle)
+            .wbType(size == .hero ? .heroVenue : .rowVenue) // V4System line 58 (12px) / lines 71,82,93 (11px); .wbMeta is 13px
+            .foregroundStyle(
+                variant == .notLogged ? Color.wbSecondary : foregroundColor.opacity(0.8)
+            )
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+    }
+
+    // MARK: - Score ring
+
+    private var scoreView: some View {
+        let diameter: CGFloat = size == .hero ? 44 : 34 // V4System lines 59, 72
+        return ZStack {
+            Circle()
+                .strokeBorder(foregroundColor, lineWidth: 1.5) // V4System: 1.5px solid currentColor
+            if let score = wristband.score {
+                Text("\(score)")
+                    .wbType(size == .hero ? .heroScore : .rowScore) // V4System lines 59 (20px 800), 72 (15px 800)
+            }
+        }
+        .frame(minWidth: diameter, minHeight: diameter)
+        .fixedSize()
+    }
+
+    // MARK: - Barcode (hero only, decorative)
+
+    private var barcodeView: some View {
+        // V4System line 60: repeating-linear-gradient(90deg,
+        //   currentColor 0 2px, transparent 2px 4px,
+        //   currentColor 4px 5px, transparent 5px 8px,
+        //   currentColor 8px 11px, transparent 11px 13px)
+        // Tiled twice across 22pt width.
+        Canvas { context, size in
+            let barPatterns: [(x: CGFloat, width: CGFloat)] = [
+                (0, 2), (4, 1), (8, 3),   // first tile (0–13)
+                (13, 2), (17, 1), (21, 1)  // second tile (13–26, clamped to 22)
+            ]
+            for bar in barPatterns {
+                let rect = CGRect(x: bar.x, y: 0, width: bar.width, height: size.height)
+                context.fill(Path(rect), with: .foreground)
+            }
+        }
+        .frame(width: 22, height: 44) // V4System line 60: 22px × 44px
+        .foregroundStyle(foregroundColor)
+        .opacity(0.85) // V4System line 60: opacity: 0.85
+        .fixedSize()
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - Layer 3: Notches
+
+    private func notchesLayer(height: CGFloat) -> some View {
+        // V4System lines 55–56 (hero) / 68–69 (row):
+        //   position: absolute; width: 14px; height: 14px; border-radius: 7px
+        //   top notch: top: -7px  →  centre at y = 0
+        //   bottom notch: bottom: -7px → centre at y = bandHeight
+        let diameter: CGFloat = 14 // V4System: 14px
+        let halfDiameter: CGFloat = diameter / 2
+        return ZStack(alignment: .topLeading) {
+            // Top notch: circle centre sits on the top edge
+            Circle()
+                .fill(pageColor)
+                .frame(width: diameter, height: diameter)
+                .offset(x: notchX, y: -halfDiameter) // V4System: top: -7px
+            // Bottom notch: circle centre sits on the bottom edge
+            Circle()
+                .fill(pageColor)
+                .frame(width: diameter, height: diameter)
+                .offset(x: notchX, y: height - halfDiameter) // V4System: bottom: -7px
+        }
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - Date formatting helpers
+
+    /// Returns the 3-letter uppercase month abbreviation for the stub (e.g. "NOV").
+    ///
+    /// Locale defaults to `en_US_POSIX` so the stub reads identically worldwide,
+    /// matching the HTML spec aesthetic. The calendar's timezone governs which
+    /// calendar-day the date falls on; pass a UTC calendar in tests for determinism.
+    static func stubMonth(
+        from date: Date,
+        locale: Locale = Locale(identifier: "en_US_POSIX"),
+        calendar: Calendar = Calendar(identifier: .gregorian)
+    ) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone // pin timezone so tests are deterministic
+        formatter.dateFormat = "MMM"
+        return formatter.string(from: date).uppercased()
+    }
+
+    /// Returns the zero-padded two-digit day for the stub (e.g. "07").
+    static func stubDay(
+        from date: Date,
+        calendar: Calendar = Calendar(identifier: .gregorian)
+    ) -> String {
+        let day = calendar.component(.day, from: date)
+        return String(format: "%02d", day)
+    }
+}
+
+// MARK: - WristbandAccessibilityLabel
+
+/// Builds the combined VoiceOver sentence for a wristband.
+/// Pure function; no SwiftUI import; fully unit-testable without a view host.
+enum WristbandAccessibilityLabel {
+
+    /// Builds the accessibility label string for the given wristband and variant.
+    ///
+    /// Templates (from components.md):
+    /// - `.yours`        → "Your wristband. <EventName>, <VenueName>, <Month D YYYY>. Rated <N> out of 10."
+    /// - `.friend(name)` → "<name>'s wristband. <EventName>, <VenueName>, <Month D YYYY>. Rated <N> out of 10."
+    /// - `.notLogged`    → "Not logged yet. <EventName>, <VenueName>, <Month D YYYY>."
+    ///
+    /// - Parameters:
+    ///   - locale: Defaults to `en_US_POSIX` for deterministic dates in tests. Override for localisation.
+    ///   - calendar: Defaults to Gregorian.
+    static func label(
+        for wristband: Wristband,
+        variant: WristbandView.Variant,
+        locale: Locale = Locale(identifier: "en_US_POSIX"),
+        calendar: Calendar = Calendar(identifier: .gregorian)
+    ) -> String {
+        let dateString = formattedDate(wristband.date, locale: locale, calendar: calendar)
+        let details = "\(wristband.eventName), \(wristband.venueName), \(dateString)."
+
+        switch variant {
+        case .yours:
+            let rated = ratedClause(score: wristband.score)
+            return "Your wristband. \(details)\(rated)"
+        case .friend(let name):
+            let rated = ratedClause(score: wristband.score)
+            return "\(name)'s wristband. \(details)\(rated)"
+        case .notLogged:
+            return "Not logged yet. \(details)"
+        }
+    }
+
+    // MARK: - Helpers
+
+    private static func formattedDate(
+        _ date: Date,
+        locale: Locale,
+        calendar: Calendar
+    ) -> String {
+        // Format: "November 7 2026" (wide month, day without zero-padding, full year)
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone // pin timezone so tests are deterministic
+        formatter.dateFormat = "MMMM d yyyy"
+        return formatter.string(from: date)
+    }
+
+    /// Returns " Rated N out of 10." when score is non-nil, else empty string.
+    private static func ratedClause(score: Int?) -> String {
+        guard let score else { return "" }
+        return " Rated \(score) out of 10."
+    }
+}
+
+// MARK: - Previews
+
+#Preview("WristbandView · default type") {
+    let nov7 = Calendar(identifier: .gregorian)
+        .date(from: DateComponents(year: 2026, month: 11, day: 7))!
+    let aug8 = Calendar(identifier: .gregorian)
+        .date(from: DateComponents(year: 2026, month: 8, day: 8))!
+    let oct31 = Calendar(identifier: .gregorian)
+        .date(from: DateComponents(year: 2026, month: 10, day: 31))!
+    let nov13 = Calendar(identifier: .gregorian)
+        .date(from: DateComponents(year: 2026, month: 11, day: 13))!
+
+    let nightFever = Wristband(eventName: "Night Fever", venueName: "Rogers Place", date: nov7, score: 9, serial: 24)
+    let folkFest   = Wristband(eventName: "Folk Fest · Day 2", venueName: "Gallagher Park", date: aug8, score: 9, serial: nil)
+    let lowSat     = Wristband(eventName: "Low Satellites", venueName: "The Starlite Room", date: oct31, score: 7, serial: nil)
+    let paperLanterns = Wristband(eventName: "Paper Lanterns", venueName: "Midway", date: nov13, score: nil, serial: nil)
+
+    return ScrollView {
+        VStack(spacing: Spacing.sm) {
+            // Hero variants
+            WristbandView(wristband: nightFever, size: .hero, variant: .yours)
+            WristbandView(wristband: nightFever, size: .hero, variant: .friend(ownerFirstName: "Sam"))
+            WristbandView(wristband: paperLanterns, size: .hero, variant: .notLogged)
+            // Row variants
+            WristbandView(wristband: folkFest, size: .row, variant: .yours)
+            WristbandView(wristband: lowSat, size: .row, variant: .friend(ownerFirstName: "Sam"))
+            WristbandView(wristband: paperLanterns, size: .row, variant: .notLogged)
+        }
+        .padding(Spacing.lg)
+    }
+    .background(Color.wbPaper)
+}
+
+#Preview("WristbandView · AX5") {
+    let nov7 = Calendar(identifier: .gregorian)
+        .date(from: DateComponents(year: 2026, month: 11, day: 7))!
+    let aug8 = Calendar(identifier: .gregorian)
+        .date(from: DateComponents(year: 2026, month: 8, day: 8))!
+    let oct31 = Calendar(identifier: .gregorian)
+        .date(from: DateComponents(year: 2026, month: 10, day: 31))!
+    let nov13 = Calendar(identifier: .gregorian)
+        .date(from: DateComponents(year: 2026, month: 11, day: 13))!
+
+    let nightFever = Wristband(eventName: "Night Fever", venueName: "Rogers Place", date: nov7, score: 9, serial: 24)
+    let folkFest   = Wristband(eventName: "Folk Fest · Day 2", venueName: "Gallagher Park", date: aug8, score: 9, serial: nil)
+    let lowSat     = Wristband(eventName: "Low Satellites", venueName: "The Starlite Room", date: oct31, score: 7, serial: nil)
+    let paperLanterns = Wristband(eventName: "Paper Lanterns", venueName: "Midway", date: nov13, score: nil, serial: nil)
+
+    return ScrollView {
+        VStack(spacing: Spacing.sm) {
+            WristbandView(wristband: nightFever, size: .hero, variant: .yours)
+            WristbandView(wristband: nightFever, size: .hero, variant: .friend(ownerFirstName: "Sam"))
+            WristbandView(wristband: paperLanterns, size: .hero, variant: .notLogged)
+            WristbandView(wristband: folkFest, size: .row, variant: .yours)
+            WristbandView(wristband: lowSat, size: .row, variant: .friend(ownerFirstName: "Sam"))
+            WristbandView(wristband: paperLanterns, size: .row, variant: .notLogged)
+        }
+        .padding(Spacing.lg)
+    }
+    .background(Color.wbPaper)
+    .environment(\.dynamicTypeSize, .accessibility5)
+}
