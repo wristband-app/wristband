@@ -22,6 +22,10 @@
 //  `buttonLabel` (17/22 Bold 0, primary button label, lines 143–145),
 //  `pillLabel` (14/18 Bold 0, pill/row-action label, line 146).
 //
+//  F0-06 adds two tab-bar label tokens matching V4Home.dc.html line 124:
+//  `tabLabelSelected` (11/14 ExtraBold 0, selected tab label, font-weight: 800),
+//  `tabLabel` (11/14 SemiBold 0, unselected tab label, font-weight: 600).
+//
 //  Usage:
 //    Text("Night Fever")
 //        .wbType(.display)
@@ -37,7 +41,7 @@ import CoreGraphics
 
 // MARK: - WBType
 
-/// Design-system type tokens. Single source of truth for all twenty-two named type styles.
+/// Design-system type tokens. Single source of truth for all twenty-four named type styles.
 ///
 /// Each case encodes the exact Plus Jakarta Sans weight, size, line-height, tracking,
 /// and Dynamic Type mapping. Callers should use `.wbType(_:)` to apply the full token
@@ -61,6 +65,8 @@ enum WBType: CaseIterable {
     case serial, heroVenue, rowVenue
     // F0-05: button-specific tokens (V4System.dc.html Controls panel, lines 143–146)
     case buttonLabel, pillLabel
+    // F0-06: tab bar label tokens (V4Home.dc.html line 124)
+    case tabLabelSelected, tabLabel
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -93,6 +99,9 @@ enum WBType: CaseIterable {
         // F0-05: V4System lines 143–145 (17px primary button), line 146 (14px pill)
         case .buttonLabel: return 17
         case .pillLabel:   return 14
+        // F0-06: V4Home line 124 (11px tab label, both selected and unselected)
+        case .tabLabelSelected: return 11
+        case .tabLabel:         return 11
         }
     }
 
@@ -125,6 +134,9 @@ enum WBType: CaseIterable {
         // F0-05: V4System lines 143–145 (22px line-height), line 146 (18px)
         case .buttonLabel: return 22
         case .pillLabel:   return 18
+        // F0-06: V4Home line 124 — no explicit line-height; matches .overline (11/14)
+        case .tabLabelSelected: return 14
+        case .tabLabel:         return 14
         }
     }
 
@@ -153,6 +165,8 @@ enum WBType: CaseIterable {
         case .rowVenue:   return 0    // V4System lines 71, 82, 93: no explicit tracking
         case .buttonLabel: return 0   // V4System lines 143–145: no letter-spacing
         case .pillLabel:   return 0   // V4System line 146: no letter-spacing
+        case .tabLabelSelected: return 0  // V4Home line 124: no letter-spacing
+        case .tabLabel:         return 0  // V4Home line 124: no letter-spacing
         }
     }
 
@@ -182,6 +196,9 @@ enum WBType: CaseIterable {
         // F0-05: headline pairing for primary buttons; subheadline for pills
         case .buttonLabel: return .headline
         case .pillLabel:   return .subheadline
+        // F0-06: 11pt tab labels — same Dynamic Type style as .overline (also 11pt)
+        case .tabLabelSelected: return .caption2
+        case .tabLabel:         return .caption2
         }
     }
 
@@ -194,12 +211,14 @@ enum WBType: CaseIterable {
         case .display, .largeTitle, .title, .overline, .rowTitle, .heroDay,
              .stubMonth, .stubDay, .tileDay, .heroName,
              .tileMonth, .rowScore, .heroScore,
-             .serial:
+             .serial,
+             .tabLabelSelected:  // F0-06: ExtraBold (800) per V4Home line 124 font-weight: 800
             return "PlusJakartaSans-ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel:  // F0-05: Bold (700) per V4System lines 143–146
             return "PlusJakartaSans-Bold"
-        case .meta, .heroVenue, .rowVenue:
+        case .meta, .heroVenue, .rowVenue,
+             .tabLabel:  // F0-06: SemiBold (600) per V4Home line 124 font-weight: 600
             return "PlusJakartaSans-SemiBold"
         case .body, .caption:
             return "PlusJakartaSans-Medium"
@@ -216,7 +235,7 @@ enum WBType: CaseIterable {
     /// of one line and the top of the next. Used internally by `wbType(_:)`.
     fileprivate var lineSpacing: CGFloat { max(0, lineHeight - size) }
 
-    // MARK: - Catalog helpers (TokenCatalogView only)
+    // MARK: - Test helpers
 
     /// Swift token name as it appears in code, e.g. `".wbDisplay"`.
     var swiftName: String {
@@ -243,6 +262,9 @@ enum WBType: CaseIterable {
         case .rowVenue:    return ".wbRowVenue"
         case .buttonLabel: return ".wbButtonLabel"
         case .pillLabel:   return ".wbPillLabel"
+        // F0-06
+        case .tabLabelSelected: return ".wbTabLabelSelected"
+        case .tabLabel:         return ".wbTabLabel"
         }
     }
 
@@ -252,102 +274,18 @@ enum WBType: CaseIterable {
         case .display, .largeTitle, .title, .overline, .rowTitle, .heroDay,
              .stubMonth, .stubDay, .tileDay, .heroName,
              .tileMonth, .rowScore, .heroScore,
-             .serial:
+             .serial, .tabLabelSelected:
             return "ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel:
             return "Bold"
-        case .meta, .heroVenue, .rowVenue:
+        case .meta, .heroVenue, .rowVenue, .tabLabel:
             return "SemiBold"
         case .body, .caption:
             return "Medium"
         }
     }
 
-    /// Sample text for the typography specimen in the token catalog.
-    var sampleText: String {
-        switch self {
-        case .display, .largeTitle, .title:
-            return "Night Fever"
-        case .headline:
-            return "Rogers Place"
-        case .body:
-            return "Every show deserves a wristband."
-        case .caption:
-            return "Midway · Last night"
-        case .overline:
-            return "YOUR RATING"
-        case .rowTitle:
-            return "FOLK FEST · DAY 2"
-        case .heroDay:
-            return "07"
-        case .meta:
-            return "Rogers Place · 2026"
-        case .stubMonth:
-            return "NOV"
-        case .stubDay:
-            return "07"
-        case .tileDay:
-            return "22"
-        case .heroName:
-            return "NIGHT FEVER"
-        case .tileMonth:
-            return "JUL"
-        case .rowScore:
-            return "9"
-        case .heroScore:
-            return "9"
-        case .serial:
-            return "NO. 0024"
-        case .heroVenue:
-            return "Rogers Place · 2026"
-        case .rowVenue:
-            return "Rogers Place · 2026"
-        case .buttonLabel:
-            return "I was there"
-        case .pillLabel:
-            return "Log"
-        }
-    }
-
-    /// Accessibility description of this style for VoiceOver.
-    var accessibilityName: String {
-        switch self {
-        case .display:    return "Display"
-        case .largeTitle: return "Large Title"
-        case .title:      return "Title"
-        case .headline:   return "Headline"
-        case .body:       return "Body"
-        case .caption:    return "Caption"
-        case .overline:   return "Overline"
-        case .rowTitle:   return "Row Title"
-        case .heroDay:    return "Hero Day"
-        case .meta:       return "Meta"
-        case .stubMonth:  return "Stub Month"
-        case .stubDay:    return "Stub Day"
-        case .tileDay:    return "Tile Day"
-        case .heroName:   return "Hero Name"
-        case .tileMonth:  return "Tile Month"
-        case .rowScore:   return "Row Score"
-        case .heroScore:  return "Hero Score"
-        case .serial:      return "Serial"
-        case .heroVenue:   return "Hero Venue"
-        case .rowVenue:    return "Row Venue"
-        case .buttonLabel: return "Button Label"
-        case .pillLabel:   return "Pill Label"
-        }
-    }
-
-    /// Formatted tracking value for catalog display: "+1.2", "-1.6", or "0".
-    var catalogTracking: String {
-        if tracking == 0 { return "0" }
-        return String(format: tracking > 0 ? "+%.1f" : "%.1f", tracking)
-    }
-
-    /// Meta label for the catalog: "44 / 46 · ExtraBold · -1.6".
-    var catalogMeta: String {
-        "\(Int(size)) / \(Int(lineHeight)) · \(weightName) · \(catalogTracking)"
-    }
 }
 
 // MARK: - Font statics
@@ -379,6 +317,9 @@ extension Font {
     // F0-05: button-specific tokens (V4System.dc.html lines 143–146)
     static let wbButtonLabel = WBType.buttonLabel.font
     static let wbPillLabel   = WBType.pillLabel.font
+    // F0-06: tab bar label tokens (V4Home.dc.html line 124)
+    static let wbTabLabelSelected = WBType.tabLabelSelected.font
+    static let wbTabLabel         = WBType.tabLabel.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

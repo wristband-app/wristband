@@ -9,9 +9,9 @@ F0 Foundation.
 
 ## Current ticket
 
-F0-06 app-shell-tabs (#8), on stacked branch `feat/f0-app-shell-tabs`
-off `feat/f0-button-styles`.
-`ContentView` still hosts `TokenCatalogView` as a scratch screen until F0-06.
+F0 checkpoint (user review) — F0-02..F0-06 done and pushed as stacked PRs #36–#40.
+Next ticket after the checkpoint: F0-07 supabase-schema (#9), which needs schema
+decisions (wristband serial per-user vs global, visibility) first.
 
 ## Codex handoff and workflow (2026-11-14)
 
@@ -65,6 +65,17 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Done
 
+- **F0-06 app-shell-tabs** (#8), 2026-11-15. `RootView` with three always-mounted
+  `NavigationStack`s (hidden ones not hit-testable / accessibility-hidden),
+  `FloatingTabBar` (.ultraThinMaterial 64pt/32 radius/16 inset, ring + drop shadow,
+  Reduce Transparency → Paper + hairline), orange 64pt `SearchButton` ("Search events",
+  sheetOpen haptic on open only), placeholder Feed/Lineup/Profile/Search. New tokens
+  `tabLabelSelected`/`tabLabel` (11 ExtraBold/SemiBold), colour `wbTabInactive` #5C5C68.
+  Deleted ContentView, TokenCatalogView, MotionCatalogView, Color+Tokens.swift and the
+  catalog WBType helpers. Build + 145/145 unit executions. Reviewer APPROVED (pass 2).
+  Minors: AX5 test is render-only; redundant `.isButton` traits; FloatingTabBar previews
+  have no content under the material. Checkpoint: `+` label "Search events" vs HTML
+  "Log a show".
 - **F0-05 button-styles** (#7), 2026-11-15. `ButtonStyle`s Ink/Orange/Fill (54pt),
   Text ink/orange, Pill (36pt, 44pt hit area); press 0.97 / 100ms easeOut, Reduce Motion
   → opacity 0.7 at same duration; disabled = Fill + Secondary. `StickyActionBar`
@@ -104,6 +115,12 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Decisions (fixed)
 
+- **2026-11-15 — Push after every ticket (user decision, replaces the batch's "no
+  pushes" clause):** once a ticket's gates pass (build + tests, reviewer APPROVED, user
+  preview check), commit, push its branch and open a PR stacked on the previous
+  ticket's branch (`Closes #N`). The user reviews and squash-merges bottom-up; after each
+  squash the orchestrator rebases the next branch onto `main` before it merges. Still no
+  merges, tags or publishing by the agent.
 - **2026-11-14 — Unattended Foundation UI batch approved:** finish F0-02,
   then F0-03 through F0-06 sequentially using the existing pipeline/skills. Local
   conventional commits after completed ticket gates and stacked feature branches
