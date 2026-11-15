@@ -9,8 +9,50 @@ F0 Foundation.
 
 ## Current ticket
 
-F0-02 typography-fonts (#4). `ContentView` currently hosts `TokenCatalogView` as a
-scratch screen until F0-06 replaces it with the app shell.
+F0-03 (#5), on stacked branch `feat/f0-motion-haptics` off `feat/f0-typography-fonts`.
+`ContentView` still hosts `TokenCatalogView` as a scratch screen until F0-06.
+
+## Codex handoff and workflow (2026-11-14)
+
+- **Existing work:** modified Xcode project + `TokenCatalogView.swift` + this document;
+  untracked supplemental plist, `Typography.swift`, font/licence directory and
+  `TypographyTests.swift`. No application/test files were changed during the handoff.
+- **Completed:** F0-01 implementation exists (10 colours, spacing/radii, light lock,
+  scratch catalog); its tests were rerun successfully. Its recorded historical review
+  remains historical, including UUID IDs/comments-only colour file/light-lock-test
+  follow-ups. **Partial:** F0-02 is implemented and automatically verified, with visual
+  and review gates still open. **Not started:** F0-03 onward; no Supabase or CI code.
+- **Actual toolchain:** Xcode 26.4.1 (17E202), iPhone 16 Pro simulator, runtime reports
+  iOS 26.4.1. Swift compiler is version 6, but all targets specify Swift 5 language mode;
+  app default actor isolation is MainActor. Do not silently migrate language mode.
+- **Codex instructions:** root `AGENTS.md` reuses project rules and directly references
+  existing `.claude/skills/` sources. No duplicated skills, package installs or changes
+  to `CLAUDE.md`/Claude settings were needed. Read `AGENTS.md` on either runtime when
+  reconciling these notes.
+- **Compatibility:** wristband-ui and SwiftUI expert text/references are reusable;
+  build/design checklists are reusable with command/exit-status adaptations.
+  `dev` and agent role text require explicit orchestration, not Claude slash dispatch,
+  frontmatter or Opus/Sonnet routing. No inherited running agents are assumed. This
+  handoff used one session with sequential Xcode operations; no concurrent writers.
+- **Plugins/hooks:** Claude enables Matt Pocock skills (installed 1.3.1) and Ponytail
+  (5.3.3). They are not loaded in this Codex session. Ponytail declares SessionStart,
+  SubagentStart and UserPromptSubmit hooks; project disables its subagent matching.
+  No project custom commands/hooks directory or MCP configuration was found; relevant
+  user config has no configured MCP servers. Codex has shell/Xcode and GitHub connector
+  tools available; remote access was not needed or verified. No secrets were printed.
+- **Adaptations:** preserve xcodebuild exit codes/full logs rather than the inherited
+  grep/head pipelines; review untracked and working-tree files as well as commit diffs;
+  use `design/v4/screens/` rather than obsolete empty reference/TBD documents. Some
+  SwiftUI skill references advertise later APIs or absent files; consult installed SDK
+  before using them. No plugin collection is required to finish F0-02.
+- **Build environment:** sandbox prevented CoreSimulator access (not an app failure);
+  build/tests succeeded with escalation. Build log `/tmp/wristband-codex-build.log`,
+  unit log `/tmp/wristband-codex-tests.log`, result bundle
+  `/tmp/wristband-codex-handoff-unit.xcresult`, DerivedData
+  `/tmp/wristband-codex-handoff`. These are temporary, not durable repo artifacts.
+- **Verification limits:** expected AppIntents metadata warning; no dependency on
+  AppIntents. Release/device builds and CI were not run. `.pipeline` reports are ignored;
+  this tracked document is the durable resume point.
 
 ## Ticket → GitHub issue
 
@@ -22,6 +64,12 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Done
 
+- **F0-02 typography-fonts** (#4), 2026-11-15. Plus Jakarta Sans + Bagel Fat One
+  bundled (OFL), `WBType`/`.wbType()` tokens with Dynamic Type, adaptive catalog.
+  Build + 35/35 unit executions pass; AX5 checked on simulator; live canvas confirmed
+  by user. Reviewer APPROVED. Follow-ups: `DEVELOPMENT_TEAM` in project.pbxproj
+  (revisit before F0-09 CI); move catalog-only `WBType` helpers out at F0-06.
+  Committed locally on `feat/f0-typography-fonts`, not pushed.
 - **F0-01 design-tokens** (#3), 2026-11-14. 10 asset-catalog colours (`Color.wbOrange`
   etc. come from Xcode's generated asset symbols, not a hand-written extension),
   `Spacing`, `Radius`, `TokenCatalogView`, app locked to light. 27/27 unit tests pass;
@@ -32,6 +80,24 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
   user at the F0 checkpoint.
 
 ## Decisions (fixed)
+
+- **2026-11-14 — Unattended Foundation UI batch approved:** finish F0-02,
+  then F0-03 through F0-06 sequentially using the existing pipeline/skills. Local
+  conventional commits after completed ticket gates and stacked feature branches
+  are authorized. No pushes, PRs, merges, tags or publishing. Preserve existing
+  work; stop before F0-07 for schema decisions, and stop earlier at any unmet
+  required gate. F0/F4/F8 user review checkpoints remain.
+- **2026-11-14 — Reduce Motion pressed feedback resolved:** use 70% pressed
+  opacity instead of scale, following HTML. Disabled state continues to use Fill
+  + Secondary, never opacity. Resolves old open question 11.
+- **2026-11-14 — Supabase client details supplied:** hosted project reference
+  `huvtbvszdttoretofeje` and its default publishable key were provided by the user.
+  Keep key only in ignored local configuration; no secret/service-role key needed.
+  Live connection and RLS verification remain F0-08 work.
+
+- **2026-11-14 — F0-02 user confirmations during Codex handoff:** `.wbType()` stays
+  typography-only; callers choose foreground colour and uppercase. The visible font
+  licences screen is deferred to F10/F12 while OFL files ship in the app now.
 
 - **2026-11-14 — Tracker: GitHub Issues** in `jordanantonio/wristband`. Planner
   drafts tickets; user publishes them after approval.
@@ -97,18 +163,27 @@ the user's.
 Each item below needs the user to make a call before the ticket that depends on it
 can be spec'd or merged.
 
+**Reconciliation at handoff:** the fixed decisions above already resolve
+`supabase-swift` approval and numbered conflicts **1, 2, 3, 5, 6, 7, 8, 10** below.
+Their older question text is retained for context, not renewed approval requests.
+Resolved additionally this session: **11** (pressed Reduce Motion feedback).
+Still open: **4, 9, 12–20**, scope cuts (especially F3-01/F5-02/F8-01), credentials and
+CI runner/cost choices. Reveal's callout is already optional for the first iteration
+in ROADMAP F4-03; its final treatment is not decided. CI runner claims below are old,
+unverified assumptions, not current availability facts. Band-orange mismatch is a
+separate F0 checkpoint question. None blocks current F0-02 verification.
+
 ### Proposed dependencies (user approval required)
 
-- **supabase-swift** (MIT, Apple-Swift package by Supabase, Inc.) for Auth, data
-  and Storage. Blocks F0-08 onward. Alternative: write a thin URLSession client,
-  which is not recommended for a one-week MVP.
+- **supabase-swift** — already approved (see fixed decisions); no approval blocker.
 - **AuthenticationServices** (Apple framework) for Sign in with Apple. No approval
   needed — it is Apple's own SDK.
 
 ### API keys and credentials needed
 
-- **Supabase URL + anon key** for the hosted dev project. Store in an untracked
-  `wristband/Config.xcconfig` + `Info.plist` lookup. Needed before F0-08.
+- **Supabase URL + default publishable key supplied.** Saved only in ignored
+  `wristband/Config.xcconfig`; F0-08 must wire bundle lookup and verify the live
+  client connection. Do not request or use service-role keys in the app.
 - **Apple developer setup for Sign in with Apple**: an App ID with the Sign in
   with Apple capability, a Service ID with return URLs pointing at the Supabase
   callback, a Key with Sign in with Apple enabled, and the resulting `*.p8` added
@@ -220,6 +295,9 @@ remaining tickets fit a reasonable two-developer pace.
 
 ## Blockers
 
-None right now. The first unblockable question is dependency approval for
-`supabase-swift` (blocks F0-08), followed by Supabase + Apple credentials
-(blocks F1-03). F0-01..06 can all start today without those.
+F0-02 cannot advance until AX5 layout and both live Xcode previews are inspected.
+Automation limits and useful/default-only evidence are recorded above. Final
+permanent build/unit checks pass; visual gates remain open. F0-03..06 are not
+started. Supabase client details were supplied and saved locally; runtime/RLS
+verification remains F0-08. Schema serial/visibility decisions before F0-07 and
+Apple developer setup before F1-03 remain unresolved.
