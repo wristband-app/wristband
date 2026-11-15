@@ -21,6 +21,7 @@ sets with Any/Dark appearances, exposed as `Color` statics.
 | `.wbNight` | `#0E0E11` | `#0E0E11` | Collected and Share screens only. |
 | `.wbTicketmaster` | `#026CDF` | — | Ticketmaster import row only (brand). |
 | `.wbAvatar1…4` | `#FFE3D6` `#E3E8FF` `#DDF5EC` `#F3E3FF` | — | Initials avatar backgrounds only, picked by a stable hash of the user id. |
+| `.wbTabInactive` | `#5C5C68` | — | Unselected tab label and icon foreground. Added F0-06 to match V4Home line 124 (colour: #5C5C68; lighter than wbSecondary #6E6E7A). |
 
 Rules:
 - Text on Orange `#E4410A` never passes 4.5:1 (ink 4.43, white 4.15). Use Band orange for
@@ -57,6 +58,8 @@ Line height = leading; apply with `.lineSpacing(lineHeight - size)` or a text st
 | `.wbSerial` | 9 / 12 | ExtraBold | +1.4 | `.caption2` | Hero serial label "NO. XXXX". Added F0-04 correction to match V4System line 58 (9px weight 800, letter-spacing: 1.4px; .wbOverline was 11px +1.2). |
 | `.wbHeroVenue` | 12 / 16 | SemiBold | 0 | `.caption` | Hero wristband venue · year subtitle. Added F0-04 correction to match V4System line 58 (12px weight 600; .wbMeta was 13px). |
 | `.wbRowVenue` | 11 / 14 | SemiBold | 0 | `.caption2` | Row wristband venue · year subtitle. Added F0-04 correction to match V4System lines 71/82/93 (11px weight 600; .wbMeta was 13px). |
+| `.wbTabLabelSelected` | 11 / 14 | ExtraBold | 0 | `.caption2` | Selected tab label. Added F0-06 to match V4Home line 124 (font-weight: 800). |
+| `.wbTabLabel` | 11 / 14 | SemiBold | 0 | `.caption2` | Unselected tab label. Added F0-06 to match V4Home line 124 (font-weight: 600). |
 
 The spec also uses SemiBold (600); bundle it. Check exact sizes/tracking against the
 spec file the ticket names: the spec wins.

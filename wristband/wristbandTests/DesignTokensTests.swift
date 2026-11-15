@@ -35,7 +35,8 @@ struct DesignTokensTests {
         ("wbOrangeText", 0xC43507),
         ("wbDanger",     0xB02C08),
         ("wbNight",      0x0E0E11),
-        ("wbBandOrange", 0xE8470E), // tokens.md value; see spec open question 1
+        ("wbBandOrange",   0xE8470E), // tokens.md value; see spec open question 1
+        ("wbTabInactive",  0x5C5C68), // F0-06: unselected tab label/icon; V4Home line 124
     ]
 
     /// (asset-catalog name, dark-override sRGB hex)

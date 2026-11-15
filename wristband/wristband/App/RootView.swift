@@ -1,0 +1,93 @@
+//
+//  RootView.swift
+//  wristband
+//
+//  App shell: three permanent NavigationStacks with a floating pill tab bar
+//  and an orange (+) search button overlay.
+//
+//  Architecture: all three NavigationStacks are mounted in a ZStack at all times.
+//  Inactive tabs use `.opacity(0).allowsHitTesting(false).accessibilityHidden(true)`
+//  so navigation paths are preserved across tab switches.
+//
+//  Overlay insets from V4Home.dc.html line 122: left/right 16pt, bottom 26pt, gap 10pt.
+//
+
+import SwiftUI
+
+// MARK: - RootView
+
+/// Root container for the app shell.
+///
+/// Owns tab selection state and search sheet state. All three tab
+/// `NavigationStack`s remain mounted behind the active one so push
+/// paths survive tab switches (see Edge Cases in F0-06 spec).
+struct RootView: View {
+
+    @State private var selectedTab: AppTab = .feed
+    @State private var showSearchSheet: Bool = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            // Three NavigationStacks — always mounted, toggled via opacity.
+            ForEach(AppTab.allCases) { tab in
+                tabStack(for: tab)
+                    .opacity(selectedTab == tab ? 1 : 0)
+                    .allowsHitTesting(selectedTab == tab)
+                    .accessibilityHidden(selectedTab != tab)
+            }
+
+            // Floating overlay: pill tab bar + orange (+) button.
+            HStack(spacing: FloatingTabBar.searchButtonGap) {
+                FloatingTabBar(selection: $selectedTab)
+                SearchButton {
+                    showSearchSheet = true
+                }
+            }
+            .padding(.horizontal, FloatingTabBar.sideInset)
+            .padding(.bottom, FloatingTabBar.bottomInset)
+            // Prevent the overlay from travelling with the keyboard when a sheet presents.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+        }
+        .sheet(isPresented: $showSearchSheet) {
+            SearchPlaceholderSheet()
+        }
+        // Fire haptic only on false → true (sheet opening). Dismiss produces no haptic.
+        .sensoryFeedback(Haptics.sheetOpen(), trigger: showSearchSheet) { _, new in new }
+    }
+
+    // MARK: - Private
+
+    @ViewBuilder
+    private func tabStack(for tab: AppTab) -> some View {
+        switch tab {
+        case .feed:
+            NavigationStack {
+                FeedPlaceholderView()
+            }
+        case .lineup:
+            NavigationStack {
+                LineupPlaceholderView()
+            }
+        case .profile:
+            NavigationStack {
+                ProfilePlaceholderView()
+            }
+        }
+    }
+}
+
+// MARK: - Previews
+
+#Preview("RootView") {
+    RootView()
+}
+
+#Preview("RootView · AX5") {
+    RootView()
+        .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("RootView · Reduce Transparency") {
+    RootView()
+        .environment(\.wbReduceTransparency, true)
+}
