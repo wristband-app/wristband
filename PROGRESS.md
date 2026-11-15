@@ -9,8 +9,8 @@ F0 Foundation.
 
 ## Current ticket
 
-F0-05 button-styles (#7), on stacked branch `feat/f0-button-styles`
-off `feat/f0-wristband-view-datetile`.
+F0-06 app-shell-tabs (#8), on stacked branch `feat/f0-app-shell-tabs`
+off `feat/f0-button-styles`.
 `ContentView` still hosts `TokenCatalogView` as a scratch screen until F0-06.
 
 ## Codex handoff and workflow (2026-11-14)
@@ -65,6 +65,14 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Done
 
+- **F0-05 button-styles** (#7), 2026-11-15. `ButtonStyle`s Ink/Orange/Fill (54pt),
+  Text ink/orange, Pill (36pt, 44pt hit area); press 0.97 / 100ms easeOut, Reduce Motion
+  → opacity 0.7 at same duration; disabled = Fill + Secondary. `StickyActionBar`
+  (`.ultraThinMaterial`, Reduce Transparency → Paper + hairline, `\.wbReduceTransparency`
+  preview override). New tokens `buttonLabel` 17 Bold, `pillLabel` 14 Bold (22 cases).
+  Build + 128/128 unit invocations; live canvas confirmed by user. Reviewer APPROVED.
+  Minors: disabled text button shows a tight capsule (user accepted); long full-width
+  labels at AX5 have no side inset.
 - **F0-04 wristband-view-datetile** (#6), 2026-11-15. `Wristband` model, `WristbandView`
   (row/hero sizes, yours/friend/notLogged variants, dashed perforation, notches via
   `pageColor`, VoiceOver label), `DateTile`. Ten new `WBType` tokens matching
