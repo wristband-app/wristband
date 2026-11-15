@@ -2,17 +2,17 @@
 //  TokenCatalogView.swift
 //  wristband
 //
-//  Developer-facing token catalog. Renders all colour, spacing and radius tokens
-//  so they can be eyeballed after a simulator run. This view is temporary
-//  scaffolding; ContentView will be replaced in F0-06 with the real app shell.
-//
-//  Note: typography tokens (F0-02) do not exist yet. Labels use system fonts
-//  (.caption, .body) which is acceptable inside Shared/Design/.
+//  Developer-facing token catalog. Renders all colour, spacing, radius and
+//  typography tokens so they can be eyeballed after a simulator run.
+//  This view is temporary scaffolding; ContentView will be replaced in F0-06
+//  with the real app shell.
 //
 
 import SwiftUI
 
 struct TokenCatalogView: View {
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     // MARK: - Data
 
@@ -68,9 +68,21 @@ struct TokenCatalogView: View {
     // MARK: - Layout
 
     private let swatchSize: CGFloat = 56
-    private let swatchColumns = [
-        GridItem(.adaptive(minimum: 80), spacing: Spacing.sm),
-    ]
+    private var swatchColumns: [GridItem] {
+        if dynamicTypeSize.isAccessibilitySize {
+            [GridItem(.flexible(), spacing: Spacing.sm)]
+        } else {
+            [GridItem(.adaptive(minimum: 80), spacing: Spacing.sm)]
+        }
+    }
+
+    private var specimenLayout: AnyLayout {
+        if dynamicTypeSize.isAccessibilitySize {
+            AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
+        } else {
+            AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.md))
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -78,6 +90,7 @@ struct TokenCatalogView: View {
                 colourSection
                 spacingSection
                 radiusSection
+                typographySection
             }
             .padding(Spacing.lg)
         }
@@ -100,7 +113,7 @@ struct TokenCatalogView: View {
     private var spacingSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             catalogSectionHeader("Spacing")
-            HStack(alignment: .bottom, spacing: Spacing.md) {
+            specimenLayout {
                 ForEach(spacings) { entry in
                     spacingBar(entry)
                 }
@@ -111,10 +124,25 @@ struct TokenCatalogView: View {
     private var radiusSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             catalogSectionHeader("Radius")
-            HStack(alignment: .top, spacing: Spacing.md) {
+            specimenLayout {
                 ForEach(radii) { entry in
                     radiusTile(entry)
                 }
+            }
+        }
+    }
+
+    private var typographySection: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            catalogSectionHeader("Typography")
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(WBType.allCases, id: \.self) { token in
+                    typographyRow(token)
+                    Rectangle()
+                        .fill(Color.wbHairline)
+                        .frame(height: 1)
+                }
+                wordmarkRow
             }
         }
     }
@@ -123,7 +151,7 @@ struct TokenCatalogView: View {
 
     private func catalogSectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.headline)
+            .wbType(.title)
             .foregroundStyle(Color.wbInk)
     }
 
@@ -138,10 +166,9 @@ struct TokenCatalogView: View {
                 )
                 .accessibilityLabel(entry.swiftName)
             Text(entry.swiftName)
-                .font(.caption2)
+                .wbType(.caption)
                 .foregroundStyle(Color.wbInk)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -151,10 +178,10 @@ struct TokenCatalogView: View {
                 .fill(Color.wbOrange)
                 .frame(width: entry.value, height: entry.value)
             Text(entry.swiftName)
-                .font(.caption2)
+                .wbType(.caption)
                 .foregroundStyle(Color.wbInk)
             Text("\(Int(entry.value))pt")
-                .font(.caption2)
+                .wbType(.overline)
                 .foregroundStyle(Color.wbSecondary)
         }
     }
@@ -170,17 +197,95 @@ struct TokenCatalogView: View {
                 )
                 .accessibilityLabel("Radius \(entry.swiftName), \(Int(entry.value)) points")
             Text(entry.swiftName)
-                .font(.caption2)
+                .wbType(.caption)
                 .foregroundStyle(Color.wbInk)
             Text("\(Int(entry.value))pt")
-                .font(.caption2)
+                .wbType(.overline)
                 .foregroundStyle(Color.wbSecondary)
         }
+    }
+
+    @ViewBuilder
+    private func catalogSpecimen<Metadata: View, Sample: View>(
+        @ViewBuilder metadata: () -> Metadata,
+        @ViewBuilder sample: () -> Sample
+    ) -> some View {
+        let stacked = VStack(alignment: .leading, spacing: Spacing.sm) {
+            metadata()
+            sample().fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+
+        if dynamicTypeSize.isAccessibilitySize {
+            stacked
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: Spacing.md) {
+                    metadata().frame(width: 140, alignment: .leading)
+                    Spacer(minLength: 0)
+                    sample().fixedSize()
+                }
+                stacked
+            }
+        }
+    }
+
+    private func typographyRow(_ token: WBType) -> some View {
+        catalogSpecimen {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(token.swiftName)
+                    .wbType(.caption)
+                    .foregroundStyle(Color.wbSecondary)
+                    .lineLimit(nil)
+                Text(token.catalogMeta)
+                    .wbType(.overline)
+                    .foregroundStyle(Color.wbSecondary)
+                    .lineLimit(nil)
+            }
+        } sample: {
+            Text(token.sampleText)
+                .wbType(token)
+                .foregroundStyle(Color.wbInk)
+                .lineLimit(nil)
+                .accessibilityLabel(
+                    "\(token.accessibilityName), Plus Jakarta Sans \(token.weightName), \(Int(token.size)) point"
+                )
+        }
+        .padding(.vertical, Spacing.xs)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var wordmarkRow: some View {
+        catalogSpecimen {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(".wbWordmark")
+                    .wbType(.caption)
+                    .foregroundStyle(Color.wbSecondary)
+                    .lineLimit(nil)
+                Text("40 / — · Regular · —")
+                    .wbType(.overline)
+                    .foregroundStyle(Color.wbSecondary)
+                    .lineLimit(nil)
+            }
+        } sample: {
+            Text("wristband")
+                .font(Font.wbWordmark(size: 40))
+                .foregroundStyle(Color.wbInk)
+                .lineLimit(nil)
+                .accessibilityLabel("Wordmark, Bagel Fat One Regular, 40 point")
+        }
+        .padding(.vertical, Spacing.xs)
+        .accessibilityElement(children: .combine)
     }
 }
 
 // MARK: - Preview
 
-#Preview {
+#Preview("Token catalog") {
     TokenCatalogView()
+}
+
+#Preview("Token catalog · AX5") {
+    TokenCatalogView()
+        .environment(\.dynamicTypeSize, .accessibility5)
 }
