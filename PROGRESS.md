@@ -10,8 +10,7 @@ F0 Foundation.
 ## Current ticket
 
 F0 checkpoint (user review) — F0-02..F0-06 done and pushed as stacked PRs #36–#40.
-Current: F0-07 supabase-schema (#9) on `feat/f0-supabase-schema` off `feat/f0-ci-workflow`.
-Then F0-08 supabase-client (#10).
+Current: F0-08 supabase-client (#10) on `feat/f0-supabase-client` off `feat/f0-supabase-schema`.
 
 ## Codex handoff and workflow (2026-11-14)
 
@@ -65,6 +64,17 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Done
 
+- **F0-07 supabase-schema** (#9), 2026-11-15. Six migrations: init (citext, pg_trgm),
+  profiles (nullable citext username, unique, `^[a-z0-9_.]{3,20}$`; `handle_new_user`
+  trigger left to F1), events (generated UTC `year`, unique(source, source_id), starts_at
+  + trigram name indexes; read-only to clients), follows (no self-follow), wristbands
+  (score 0..10, visibility friends|everyone, unique(user,event) + unique(user,serial),
+  per-user serial via security-invoker trigger + advisory lock, clients may UPDATE only
+  score/note/visibility; friends = viewer follows owner), saved_events (owner only).
+  All policies `to authenticated` with `(select auth.uid())`. Seed: 10 fictional events
+  2025–2027, idempotent. Verified 24/24 on a throwaway local PG 17.11 cluster with a
+  Supabase shim; CI `supabase db reset` runs once rebased onto main. Reviewer APPROVED.
+  Deleting a wristband leaves a serial gap; `wristbands.event_id` is ON DELETE RESTRICT.
 - **F0-09 ci-workflow** (#11), 2026-11-15 (reordered before F0-07). `ios.yml`
   (macos-26, Xcode 26.4 via DEVELOPER_DIR, simulator detection filtered to iOS ≥ 26.4 with
   iPhone preference, CODE_SIGNING_ALLOWED=NO; PRs to main touching `wristband/**` +
