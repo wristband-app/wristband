@@ -1,0 +1,8 @@
+// Committed template used as the base configuration for the wristband app
+// target. The real values live in the untracked, mode-0600 Config.xcconfig
+// next to this file; its #include? silently no-ops on CI where that file is
+// absent. xcconfig treats // as a comment — URLs must use the $() escape,
+// e.g. https:/$()/example.supabase.co.
+SUPABASE_URL =
+SUPABASE_PUBLISHABLE_KEY =
+#include? "Config.xcconfig"

@@ -10,7 +10,13 @@ F0 Foundation.
 ## Current ticket
 
 F0 checkpoint (user review) — F0-02..F0-06 done and pushed as stacked PRs #36–#40.
-Current: F0-08 supabase-client (#10) on `feat/f0-supabase-client` off `feat/f0-supabase-schema`.
+Current: F0 complete — F0-08 PR open; then F0 demo + tag decision with the user, then F1.
+
+- **2026-11-15 — Hosted schema + events read (user):** migrations reach the hosted project
+  via the Supabase CLI run through `npx` after the user runs `npx supabase login` and
+  `npx supabase link` themselves (`supabase db push`, with explicit confirmation before
+  each push). Signed-out (anon) users may read `events` — added as a new migration in
+  F0-08 — so the F0-08 live test fetches the first event with the publishable key.
 
 ## Codex handoff and workflow (2026-11-14)
 
@@ -64,6 +70,16 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Done
 
+- **F0-08 supabase-client** (#10), 2026-11-15. supabase-swift 2.55.6 (exact, Package.resolved
+  committed). `SupabaseConfig` resolver (Info → env; empty/`$(…)`/hostless treated as missing),
+  `SupabaseClientProvider.shared: SupabaseClient?` (nil without config → app still launches),
+  `@MainActor @Observable AuthStore` (current user, signOut, loading/error; inert without client)
+  injected at the app root. Committed `Config.example.xcconfig` (`#include? "Config.xcconfig"`)
+  is the app target's base config; Info.plist substitutes the two keys. Migration
+  `20261115120600_events_anon_read` lets signed-out users read events. Hosted project: all 7
+  migrations + seed pushed by the user (CLI via npx). Tests: 153 pass incl. live fetch; no-config
+  run passes with the live test skipped. Reviewer APPROVED (pass 2). Minor: `authTask` keeps
+  `nonisolated(unsafe)` + one warning (Swift 5 mode), revisit F12.
 - **F0-07 supabase-schema** (#9), 2026-11-15. Six migrations: init (citext, pg_trgm),
   profiles (nullable citext username, unique, `^[a-z0-9_.]{3,20}$`; `handle_new_user`
   trigger left to F1), events (generated UTC `year`, unique(source, source_id), starts_at
@@ -134,6 +150,11 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Decisions (fixed)
 
+- **2026-11-15 — Event data is owned by a collaborator (user):** another person will
+  later build the real event imports (external APIs and database ingestion). Our side
+  keeps `events` import-friendly (`source`, `source_id`, unique(source, source_id), no
+  client writes) and does not build Ticketmaster/JamBase import code unless asked.
+  Seeded events (`source = 'seed'`) are dev-only; delete them before real data lands.
 - **2026-11-15 — F0 checkpoint answers (user):** wristband serial is **per user**
   (each user's collection counts from 0001); visibility values are **friends +
   everyone** (everyone = visible to non-followers on the profile; no public discover

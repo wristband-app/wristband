@@ -1,0 +1,30 @@
+//
+//  SupabaseClientProvider.swift
+//  wristband
+//
+//  Singleton Supabase client for the app.
+//  Returns nil when config is unavailable (e.g., no Config.xcconfig on a fresh clone).
+//  Callers must handle the optional; AuthStore is inert when given nil.
+//
+
+import OSLog
+import Supabase
+
+private let logger = Logger(subsystem: "com.wristband.wristband", category: "Supabase")
+
+enum SupabaseClientProvider {
+    // nonisolated: SupabaseClient? is Sendable, so reads are safe from any context.
+    // Plain `nonisolated` (not `unsafe`) is accepted here because the type is Sendable.
+    nonisolated static let shared: SupabaseClient? = {
+        do {
+            let resolved = try SupabaseConfig.resolveFromBundle()
+            return SupabaseClient(supabaseURL: resolved.url, supabaseKey: resolved.key)
+        } catch let error as SupabaseConfig.SupabaseConfigError {
+            logger.error("Supabase client not configured: \(error)")
+            return nil
+        } catch {
+            logger.error("Supabase client not configured: \(error)")
+            return nil
+        }
+    }()
+}
