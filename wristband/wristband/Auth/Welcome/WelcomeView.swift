@@ -24,10 +24,12 @@ import SwiftUI
 // MARK: - WelcomeView
 
 /// A04 Welcome screen. Paper background with a tilted hero wristband, headline,
-/// subtitle, a single Continue with Apple ink button, and Terms/Privacy fine-print.
+/// subtitle, a single Continue with Apple ink button, an optional inline error line,
+/// and Terms/Privacy fine-print.
 ///
-/// UI only — `onContinueWithApple` defaults to a no-op; F1-03 supplies the real action.
-/// No view model; no routing; no authentication.
+/// `onContinueWithApple` defaults to a no-op; F1-03 wires the real action via AppRootView.
+/// Auth state (isLoading, lastError) is read from the `AuthStore` environment.
+/// No view model; no routing.
 struct WelcomeView: View {
 
     // MARK: - Copy constants
@@ -70,11 +72,15 @@ struct WelcomeView: View {
         serial: 1
     )
 
+    // MARK: - Environment
+
+    @Environment(AuthStore.self) private var auth
+
     // MARK: - Action
 
     /// Called when the user taps "Continue with Apple".
-    /// Defaults to a no-op; F1-03 wires the real Apple sign-in flow.
-    var onContinueWithApple: () -> Void = { } // F1-03
+    /// Defaults to a no-op; wired by AppRootView.
+    var onContinueWithApple: () -> Void = { }
 
     // MARK: - Body
 
@@ -87,13 +93,14 @@ struct WelcomeView: View {
                         .frame(height: navBarBandHeight)
                         .accessibilityHidden(true)
 
-                    // Content area: flex spacer + hero + text + button + terms.
+                    // Content area: flex spacer + hero + text + button + error line + terms.
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
                         heroSection
                         headlineText
                         subtitleText
                         continueButton
+                        authErrorLine
                         termsText
                     }
                     .padding(.horizontal, Spacing.lg)
@@ -102,6 +109,8 @@ struct WelcomeView: View {
                     // text sizes. At AX5 when content exceeds this height, the VStack grows
                     // past minHeight and ScrollView enables scrolling (spec edge case 2).
                     .frame(minHeight: geometry.size.height - navBarBandHeight)
+                    // Cross-fade the error line in/out. .wbAnimation honours Reduce Motion.
+                    .wbAnimation(Motion.standard, value: auth.lastError)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -156,7 +165,25 @@ struct WelcomeView: View {
             onContinueWithApple()
         }
         .buttonStyle(.wbInk)
+        .disabled(auth.isLoading)
         .padding(.top, buttonTopGap)
+    }
+
+    /// Inline error line shown below the Continue button when `auth.lastError` is non-nil.
+    ///
+    /// Uses `.wbDanger` color paired with text (not color alone — project rule).
+    /// `.isStaticText` trait communicates the non-interactive nature to VoiceOver.
+    @ViewBuilder
+    private var authErrorLine: some View {
+        if let error = auth.lastError {
+            Text(error)
+                .wbType(.finePrint)
+                .foregroundStyle(Color.wbDanger)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, Spacing.xs)
+                .accessibilityAddTraits(.isStaticText)
+                .transition(.opacity)
+        }
     }
 
     private var termsText: some View {
@@ -175,6 +202,14 @@ struct WelcomeView: View {
     WelcomeView()
         .environment(AppRouter())
         .environment(AuthStore())
+}
+
+#Preview("WelcomeView — Error") {
+    let store = AuthStore()
+    store.lastError = "We couldn't sign you in. Please try again."
+    return WelcomeView()
+        .environment(AppRouter())
+        .environment(store)
 }
 
 #Preview("WelcomeView — AX5") {

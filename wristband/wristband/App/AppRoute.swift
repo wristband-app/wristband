@@ -6,15 +6,25 @@
 //  Owned by AppRouter and consumed by AppRootView.
 //
 //  F1-01: splash → welcome (signed out) or shell (signed in).
+//  F1-03: adds .username for first-time Apple sign-in users (no username yet).
 //  F1-05 will add sign-out-returns-to-splash behavior.
 //
 
-/// The three top-level routes of the app.
+/// The four top-level routes of the app.
+///
+/// Route transitions:
+///  - `.splash` auto-advances after `SplashView.holdSeconds`.
+///  - `.welcome` is shown when no session exists.
+///  - `.username` is shown when signed in but `profiles.username` is NULL (first-time Apple sign-in).
+///  - `.shell` is shown when signed in with a username set.
 enum AppRoute: Equatable, Hashable {
     /// A00 Splash — shown on cold launch for SplashView.holdSeconds, then advances.
     case splash
-    /// A04 Welcome — shown when the user has no active session. F1-02 replaces the placeholder.
+    /// A04 Welcome — shown when the user has no active session.
     case welcome
-    /// App shell — the floating-pill tab bar (RootView). Shown when signed in.
+    /// A09 Username — shown when signed in but no username has been chosen yet.
+    /// F1-04 replaces the placeholder `UsernameView` with the real username-picker.
+    case username
+    /// App shell — the floating-pill tab bar (RootView). Shown when signed in with a username.
     case shell
 }
