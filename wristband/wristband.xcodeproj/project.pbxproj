@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		AA000002B0C8D61A00714AB2 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = AA000005B0C8D61A00714AB2 /* Supabase */; };
+		AA000003B0C8D61A00714AB2 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = AA000006B0C8D61A00714AB2 /* Supabase */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		7D13FD7330A8F61E00714AB2 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -22,11 +27,6 @@
 			remoteInfo = wristband;
 		};
 /* End PBXContainerItemProxy section */
-
-/* Begin PBXBuildFile section */
-		AA000002B0C8D61A00714AB2 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = AA000005B0C8D61A00714AB2 /* Supabase */; };
-		AA000003B0C8D61A00714AB2 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = AA000006B0C8D61A00714AB2 /* Supabase */; };
-/* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		7D13FD6530A8F61A00714AB2 /* wristband.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = wristband.app; sourceTree = BUILT_PRODUCTS_DIR; };

@@ -38,7 +38,7 @@ Heights are minimums: at accessibility text sizes the row grows; it never trunca
 
 | Variant | Surface | Text / stroke | Score |
 |---|---|---|---|
-| `.yours` | Band orange `#E8470E` | Ink | shown |
+| `.yours` | Band orange `#E4410A` | Ink | shown |
 | `.friend` | Ink `#141418` | White | shown |
 | `.notLogged` | Paper + 1pt Hairline outline | Ink / Secondary | none |
 

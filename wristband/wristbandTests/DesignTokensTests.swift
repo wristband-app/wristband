@@ -35,7 +35,7 @@ struct DesignTokensTests {
         ("wbOrangeText", 0xC43507),
         ("wbDanger",     0xB02C08),
         ("wbNight",      0x0E0E11),
-        ("wbBandOrange",   0xE8470E), // tokens.md value; see spec open question 1
+        ("wbBandOrange",   0xE4410A), // user chose the V4System colour at the F0 checkpoint
         ("wbTabInactive",  0x5C5C68), // F0-06: unselected tab label/icon; V4Home line 124
     ]
 
