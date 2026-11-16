@@ -9,10 +9,9 @@ F0 Foundation.
 
 ## Current ticket
 
-F1 Auth. F1-01 (#47) and F1-02 (#48) merged. User away 2026-11-16 (~8h): screen approvals,
+F1 Auth. F1-01 (#47), F1-02 (#48) and F1-03 (#49) merged. User away 2026-11-16 (~8h): screen approvals,
 Apple sign-in device test, hosted `db push` and Terms URLs deferred to `REVISIT.md` (untracked).
-Current: F1-03 apple-signin-wiring (#14) on `feat/f1-apple-signin`. Next: F1-04 username →
-F1-05 sign out → F2-01 (additive events changes only, see REVISIT.md).
+Current: F1-04 username (#15) on `feat/f1-username`. Next: F1-05 sign out → F2-01 (additive events changes only, see REVISIT.md).
 
 - **2026-11-15 — Hosted schema + events read (user):** migrations reach the hosted project
   via the Supabase CLI run through `npx` after the user runs `npx supabase login` and

@@ -10,6 +10,7 @@
 //
 //  F1-03: adds `needsUsername` parameter to advanceFromSplash and
 //         adds advanceAfterSignIn(needsUsername:) for post-Apple-sign-in routing.
+//  F1-04: adds advanceAfterUsernameSet() for the username → shell transition.
 //  F1-05 will extend this router to support sign-out-returns-to-splash.
 //
 
@@ -63,6 +64,15 @@ final class AppRouter {
     func advanceAfterSignIn(needsUsername: Bool) {
         guard route == .welcome else { return }
         route = needsUsername ? .username : .shell
+    }
+
+    /// Advances from the username screen to the main shell after a username is saved.
+    ///
+    /// No-op unless the current route is `.username`; prevents overwriting any other
+    /// route if called from a stale async context.
+    func advanceAfterUsernameSet() {
+        guard route == .username else { return }
+        route = .shell
     }
 
     // F1-05: add `func returnToSplash()` for sign-out routing.
