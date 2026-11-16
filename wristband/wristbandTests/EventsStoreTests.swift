@@ -1,0 +1,208 @@
+//
+//  EventsStoreTests.swift
+//  wristbandTests
+//
+//  State-machine tests for EventsStore (F2-01).
+//  Uses StubEventsReader — no network calls; no Supabase SDK import.
+//  Mirrors UsernameViewModelTests structure: stub in-file, @MainActor suite.
+//  Spec: .pipeline/f2-event-seed-and-model/spec.md § Testing Strategy
+//
+
+import Testing
+import Foundation
+@testable import wristband
+
+// MARK: - Stub
+
+/// In-memory EventsReader for unit tests. Configurable return values and errors.
+final class StubEventsReader: EventsReader, @unchecked Sendable {
+    /// Rows returned by `search`. Replaced between tests.
+    var stubbedResults: [Event] = []
+    /// When non-nil, `search` throws this error instead of returning results.
+    var stubbedError: Error?
+    /// Number of `search` calls received.
+    private(set) var searchCallCount = 0
+    /// Queries passed to `search`, in order.
+    private(set) var receivedQueries: [String] = []
+
+    func search(query: String, limit: Int) async throws -> [Event] {
+        searchCallCount += 1
+        receivedQueries.append(query)
+        if let error = stubbedError { throw error }
+        return stubbedResults
+    }
+}
+
+// MARK: - Helpers
+
+/// Minimal Event factory for tests; avoids repeating all fields.
+private func makeSampleEvent(
+    id: UUID = UUID(),
+    name: String = "Test Event",
+    venueName: String = "Test Venue",
+    venueCity: String? = nil,
+    startsAt: Date = Date(timeIntervalSince1970: 1_743_811_200),
+    year: Int = 2025,
+    source: String = "test",
+    sourceId: String = "test-1"
+) -> Event {
+    Event(
+        id: id,
+        name: name,
+        venueName: venueName,
+        venueCity: venueCity,
+        startsAt: startsAt,
+        year: year,
+        source: source,
+        sourceId: sourceId
+    )
+}
+
+// MARK: - Suite
+
+@MainActor
+@Suite("EventsStore")
+struct EventsStoreTests {
+
+    // MARK: - Empty / whitespace query
+
+    @Test("empty query clears results without calling reader")
+    func emptyQueryClearsResultsWithoutCallingReader() async {
+        let stub = StubEventsReader()
+        let store = EventsStore(reader: stub)
+
+        await store.search(query: "")
+
+        #expect(store.results.isEmpty)
+        #expect(store.isLoading == false)
+        #expect(store.lastError == nil)
+        #expect(stub.searchCallCount == 0, "Reader must not be called for an empty query")
+    }
+
+    @Test("whitespace-only query behaves the same as empty")
+    func whitespaceOnlyQueryBehavesLikeEmpty() async {
+        let stub = StubEventsReader()
+        let store = EventsStore(reader: stub)
+
+        await store.search(query: "   ")
+
+        #expect(store.results.isEmpty)
+        #expect(store.isLoading == false)
+        #expect(store.lastError == nil)
+        #expect(stub.searchCallCount == 0)
+    }
+
+    // MARK: - Happy path
+
+    @Test("non-empty query writes results, flips isLoading, clears lastError")
+    func nonEmptyQueryWritesResults() async {
+        let stub = StubEventsReader()
+        stub.stubbedResults = [
+            makeSampleEvent(id: UUID(), name: "Alpha"),
+            makeSampleEvent(id: UUID(), name: "Beta")
+        ]
+        let store = EventsStore(reader: stub)
+
+        await store.search(query: "alpha")
+        await store.awaitSearch()
+
+        #expect(store.results.count == 2)
+        #expect(store.results[0].name == "Alpha")
+        #expect(store.results[1].name == "Beta")
+        #expect(store.isLoading == false)
+        #expect(store.lastError == nil)
+    }
+
+    @Test("non-empty query passes trimmed text to reader")
+    func nonEmptyQueryPassesTrimmedTextToReader() async {
+        let stub = StubEventsReader()
+        stub.stubbedResults = [makeSampleEvent()]
+        let store = EventsStore(reader: stub)
+
+        await store.search(query: "  velvet  ")
+        await store.awaitSearch()
+
+        #expect(stub.receivedQueries.first == "velvet")
+    }
+
+    // MARK: - Error path
+
+    @Test("reader error leaves results unchanged and sets friendly lastError")
+    func readerErrorLeavesResultsUnchanged() async {
+        struct TestError: Error {}
+        let stub = StubEventsReader()
+
+        // Seed the store with one successful result first.
+        let previousResult = makeSampleEvent(name: "Previous Result")
+        stub.stubbedResults = [previousResult]
+        let store = EventsStore(reader: stub)
+        await store.search(query: "first")
+        await store.awaitSearch()
+        #expect(store.results.count == 1, "Pre-condition: first search succeeded")
+
+        // Now throw on the second search.
+        stub.stubbedError = TestError()
+        await store.search(query: "second")
+        await store.awaitSearch()
+
+        #expect(store.results.count == 1, "results must be unchanged after an error")
+        #expect(store.results.first?.name == "Previous Result")
+        #expect(store.lastError == "We couldn't search events. Please try again.")
+        #expect(store.isLoading == false)
+    }
+
+    // MARK: - Last-in-wins
+
+    @Test("second search cancels first; results match the second call's output")
+    func secondSearchCancelsFirst() async {
+        var callCount = 0
+
+        // Reader that hangs on the first call and returns quickly on the second.
+        let reader = ClosureEventsReader { _, _ in
+            callCount += 1
+            if callCount == 1 {
+                // Hang until cancelled.
+                try await Task.sleep(for: .seconds(60))
+                return []
+            }
+            return [makeSampleEvent(name: "Second")]
+        }
+
+        let store = EventsStore(reader: reader)
+
+        // Start first search — returns immediately (internal task suspends in reader).
+        await store.search(query: "first")
+        // Yield so the internal task enters the reader's sleep.
+        await Task.yield()
+
+        // Second search cancels the first.
+        await store.search(query: "second")
+        await store.awaitSearch()
+
+        #expect(store.results.count == 1)
+        #expect(store.results.first?.name == "Second")
+        #expect(store.isLoading == false)
+    }
+
+    // MARK: - notConfigured reader
+
+    @Test("SupabaseEventsReader(client: nil) throws notConfigured")
+    func nilClientThrowsNotConfigured() async throws {
+        let reader = SupabaseEventsReader(client: nil)
+        await #expect(throws: EventsReaderError.notConfigured) {
+            _ = try await reader.search(query: "test", limit: 10)
+        }
+    }
+}
+
+// MARK: - ClosureEventsReader (test helper)
+
+/// An EventsReader that delegates to a closure. Lets individual tests inject
+/// arbitrary async behaviour without subclassing or introducing extra types.
+private struct ClosureEventsReader: EventsReader {
+    let body: @Sendable (String, Int) async throws -> [Event]
+
+    func search(query: String, limit: Int) async throws -> [Event] {
+        try await body(query, limit)
+    }
+}

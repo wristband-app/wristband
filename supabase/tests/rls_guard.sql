@@ -56,3 +56,31 @@ begin
   end if;
 end
 $$ language plpgsql;
+
+-- F2-01: verify the tsvector `search` column exists and that full-text
+-- search returns at least one seeded row for a known probe term.
+-- If the seed file is refactored, update the probe term here in lockstep.
+do $$
+declare
+  hits int;
+begin
+  if not exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public'
+       and table_name   = 'events'
+       and column_name  = 'search'
+  ) then
+    raise exception 'events: tsvector `search` column missing (F2-01)';
+  end if;
+
+  select count(*) into hits
+    from public.events
+    where search @@ websearch_to_tsquery('english', 'Crimson');
+
+  if hits < 1 then
+    raise exception
+      'events: full-text search returned 0 rows for probe term "Crimson" '
+      'against the seed (F2-01). Either the generated column is wrong or '
+      'the seed no longer contains the probe term.';
+  end if;
+end$$ language plpgsql;

@@ -78,3 +78,6 @@ DerivedData/
 !*.example.xcconfig
 .env
 .env.*
+
+# graphify architecture graph (local, regenerate with /graphify . --update)
+graphify-out/

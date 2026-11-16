@@ -115,7 +115,8 @@ Do not redesign approved screens. Reproduce design references accurately.
 
 - Use feature branches; never develop directly on `main`
 - Conventional commits: `feat:`, `fix:`, `refactor:`, `test:`
-- Do NOT automatically commit, push, merge, or create pull requests
+- Follow the build loop in `PROGRESS.md` (user-authorized 2026-11-16). Once a ticket's gates pass (build + `wristbandTests`, reviewer APPROVED, user preview check for UI), commit, push the branch and open a PR with `Closes #N`. Squash-merge it when GitHub Actions is green, delete the branch and pull `main`.
+- Still the user's call: release tags (`v0.F<n>`), hosted Supabase `db push`, and anything destructive (force-push, history rewrites, deleting data)
 - Do NOT append AI attribution (`Co-Authored-By: Claude`) to commits or PRs
 - Configured author: `jordanantonio <jordanantonio727@gmail.com>` (global gitconfig)
 
@@ -143,6 +144,8 @@ Do not redesign approved screens. Reproduce design references accurately.
 | `debugger` | Sonnet | Ad hoc: root-causes a failing build/test or bug, then makes the smallest fix |
 
 Pipeline artifacts are stored in `.pipeline/<feature-slug>/`. They are gitignored.
+
+**Architecture graph:** read `graphify-out/GRAPH_REPORT.md` (or `graphify query "<question>"`) before planning a ticket, and pass the relevant findings to the planner and reviewer. After a ticket merges, refresh it with `/graphify . --update`. `graphify-out/` is gitignored and local to each machine. Reuse existing patterns. Don't rewrite working features unless it clearly cleans something up.
 
 ### Skills and agents
 

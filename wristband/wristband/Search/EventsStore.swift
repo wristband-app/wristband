@@ -1,0 +1,98 @@
+//
+//  EventsStore.swift
+//  wristband
+//
+//  Observable store for event search results (F2-01).
+//  Owns last-in-wins task cancellation; debouncing lives in the view-model
+//  layer (F2-03). F2-02 creates an EventsStore via @State; it does not
+//  live in the app-wide environment.
+//
+//  No Supabase SDK import — data access goes through the EventsReader protocol.
+//
+
+import Observation
+import OSLog
+
+private let logger = Logger(subsystem: "com.wristband.wristband", category: "EventsStore")
+
+// MARK: - EventsStore
+
+@MainActor
+@Observable
+final class EventsStore {
+
+    // MARK: - Observed state
+
+    private(set) var results: [Event] = []
+    private(set) var isLoading = false
+    private(set) var lastError: String?
+
+    // MARK: - Private
+
+    private let reader: any EventsReader
+    private static let defaultLimit = 50
+
+    /// The in-flight search task. Cancelled and replaced on each new non-empty query.
+    // nonisolated(unsafe): Task<Void,Never> is Sendable; cancel() is safe from deinit.
+    nonisolated(unsafe) private var activeTask: Task<Void, Never>?
+
+    // MARK: - Init / deinit
+
+    init(reader: any EventsReader = SupabaseEventsReader(client: SupabaseClientProvider.shared)) {
+        self.reader = reader
+    }
+
+    deinit {
+        activeTask?.cancel()
+    }
+
+    // MARK: - Search
+
+    /// Runs a full-text search for `query`.
+    ///
+    /// - Empty or whitespace-only input: clears `results`, `lastError`, `isLoading` and
+    ///   returns without touching the network.
+    /// - Non-empty input: cancels any in-flight task, sets `isLoading = true`, queries
+    ///   the reader, and writes `results`. On error, leaves `results` unchanged so a
+    ///   stale list stays visible during a transient failure.
+    /// - Last-in-wins: a new call cancels the previous task; the second call's output
+    ///   is what `results` holds when both finish.
+    func search(query: String) async {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+
+        activeTask?.cancel()
+        activeTask = nil
+
+        guard !trimmed.isEmpty else {
+            results = []
+            isLoading = false
+            lastError = nil
+            return
+        }
+
+        isLoading = true
+
+        let task = Task {
+            do {
+                let rows = try await reader.search(query: trimmed, limit: Self.defaultLimit)
+                guard !Task.isCancelled else { return }
+                results = rows
+                lastError = nil
+                isLoading = false
+            } catch is CancellationError {
+                // Cancelled by a newer search call; leave all state unchanged.
+            } catch {
+                guard !Task.isCancelled else { return }
+                logger.error("EventsStore search failed: \(error)")
+                lastError = "We couldn't search events. Please try again."
+                isLoading = false
+            }
+        }
+        activeTask = task
+    }
+
+    /// Waits for the in-flight search task to finish. Use in unit tests after `search(query:)`.
+    func awaitSearch() async {
+        await activeTask?.value
+    }
+}
