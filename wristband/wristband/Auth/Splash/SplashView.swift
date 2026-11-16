@@ -74,11 +74,19 @@ struct SplashView: View {
         // accessibilityHidden(true). NF6, AC-10.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("wristband")
-        // 1-second hold, then advance. The do/catch returns on cancellation so a
-        // preview rebuild or view dismissal never triggers an advance. F3, AC-5.
+        // 1-second hold + profile fetch run in parallel. The do/catch returns on
+        // cancellation (e.g. preview rebuild) so a dismissed view never triggers an
+        // advance. If the profile fetch outlasts the hold, the splash stays visible
+        // until both complete (simpler than a provisional route). F3, AC-5.
         .task {
-            do { try await Task.sleep(for: .seconds(Self.holdSeconds)) } catch { return }
-            router.advanceFromSplash(isSignedIn: auth.isSignedIn)
+            async let sleep: Void = Task.sleep(for: .seconds(Self.holdSeconds))
+            async let profile: Void = auth.ensureProfileLoaded()
+            do {
+                try await sleep
+                await profile
+            } catch { return }
+            router.advanceFromSplash(isSignedIn: auth.isSignedIn,
+                                     needsUsername: auth.needsUsername)
         }
     }
 }

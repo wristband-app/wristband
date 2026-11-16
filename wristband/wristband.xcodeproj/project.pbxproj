@@ -29,6 +29,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		3B6D4A6A2C9D496DBA34933E /* wristband.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = wristband.entitlements; sourceTree = "<group>"; };
 		7D13FD6530A8F61A00714AB2 /* wristband.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = wristband.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7D13FD7230A8F61E00714AB2 /* wristbandTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = wristbandTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7D13FD7C30A8F61E00714AB2 /* wristbandUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = wristbandUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -88,6 +89,7 @@
 				7D13FD7F30A8F61E00714AB2 /* wristbandUITests */,
 				7D13FD6630A8F61A00714AB2 /* Products */,
 				AA000001B0C8D61A00714AB2 /* Config.example.xcconfig */,
+				3B6D4A6A2C9D496DBA34933E /* wristband.entitlements */,
 			);
 			sourceTree = "<group>";
 		};
@@ -408,6 +410,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = wristband.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = AL44G49TS3;
@@ -441,6 +444,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = wristband.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = AL44G49TS3;

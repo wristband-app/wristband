@@ -41,3 +41,18 @@ begin
   end if;
 end
 $$ language plpgsql;
+
+-- F1-03: verify the handle_new_user trigger ships with the migration.
+-- Fails loudly if the migration 20261116040000_handle_new_user.sql was removed.
+do $$
+begin
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'on_auth_user_created'
+      and tgrelid = 'auth.users'::regclass
+  ) then
+    raise exception
+      'handle_new_user trigger missing on auth.users';
+  end if;
+end
+$$ language plpgsql;
