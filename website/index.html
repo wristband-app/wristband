@@ -1,0 +1,1112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>wristband · Log every show</title>
+<meta name="description" content="Wristband is an iOS app for logging the concerts you've been to. Log every show, rate it out of 10, collect the band.">
+<meta name="theme-color" content="#FBF8F3">
+<script>try{if(localStorage.getItem('wb-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Crect width='240' height='240' rx='54' fill='%23E4410A'/%3E%3Cg fill='none' stroke-width='26'%3E%3Cellipse cx='120' cy='80' rx='78' ry='28' stroke='%23141418' transform='rotate(-8 120 80)'/%3E%3Cellipse cx='120' cy='120' rx='78' ry='28' stroke='%23fff' transform='rotate(6 120 120)'/%3E%3Cellipse cx='120' cy='160' rx='78' ry='28' stroke='%23141418' transform='rotate(-6 120 160)'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://is1-ssl.mzstatic.com">
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* ---------- Tokens (brand guidelines + v4 tokens.md) ---------- */
+:root{
+  --orange-500:#E4410A;   /* Wristband Orange: fills */
+  --orange-600:#C43507;   /* orange text on light grounds */
+  --black:#141418;        /* fixed ink: text on bands, the orange CTA, logo bands */
+  --ink:#141418;          /* text colour (flips in dark mode) */
+  --ink-700:#4A4A55;
+  --ink-500:#6E6E7A;
+  --ink-400:#8A8A96;
+  --card:#FFFFFF;
+  --surface:#F4F4F7;
+  --cream:#FBF8F3;
+  --page:#FBF8F3;
+  --line:#E9E9EE;
+  --line-strong:#C9C9D2;
+  --fill:#F4F4F7;
+  --glass:rgba(255,255,255,.86);
+  --dot:rgba(20,20,24,.13);
+  --tip-bg:#141418;
+  --footer:#141418;
+  --avatar-1:#FFE3D6; --avatar-2:#E3E8FF; --avatar-3:#DDF5EC; --avatar-4:#F3E3FF;
+
+  --radius-pill:999px; --radius-lg:20px; --radius-xl:28px; --radius-icon:22.5%;
+  --shadow-card:0 1px 2px rgba(20,20,24,.04), 0 8px 24px rgba(20,20,24,.06);
+  --shadow-float:0 2px 6px rgba(20,20,24,.06), 0 14px 36px rgba(20,20,24,.12);
+  --shadow-cta:0 10px 22px rgba(228,65,10,.28);
+  --band-shadow:drop-shadow(0 10px 14px rgba(20,20,24,.16));
+
+  --display:'Bagel Fat One', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --sans:'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --gutter:clamp(16px, 4vw, 56px);
+}
+/* Dark mode: the Night ground from the app's Collected and Share screens */
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --orange-600:#FF7A45;
+  --ink:#F4F4F7;
+  --ink-700:#C9C9D2;
+  --ink-500:#9C9CA8;
+  --ink-400:#80808C;
+  --card:#18181D;
+  --surface:#121216;
+  --page:#0E0E11;
+  --line:#2A2A30;
+  --line-strong:#3E3E48;
+  --fill:#23232A;
+  --glass:rgba(30,30,36,.78);
+  --dot:rgba(255,255,255,.085);
+  --tip-bg:#2A2A31;
+  --footer:#08080A;
+  --shadow-card:0 1px 0 rgba(255,255,255,.03) inset, 0 10px 30px rgba(0,0,0,.35);
+  --shadow-float:0 1px 0 rgba(255,255,255,.05) inset, 0 14px 36px rgba(0,0,0,.5);
+  --band-shadow:drop-shadow(0 12px 18px rgba(0,0,0,.45));
+}
+html.theme-anim body, html.theme-anim .section, html.theme-anim .hero, html.theme-anim .stage, html.theme-anim .fcard,
+html.theme-anim .stat, html.theme-anim .bubble, html.theme-anim .nav-pill, html.theme-anim .nav-brand, html.theme-anim .rate-demo,
+html.theme-anim .controls, html.theme-anim footer, html.theme-anim .step{transition:background-color .5s ease, color .5s ease, box-shadow .5s ease !important}
+
+/* Each band's three tones animate when they change (rating, re-colour) */
+@property --c1{syntax:'<color>';inherits:false;initial-value:#E8470E}
+@property --c2{syntax:'<color>';inherits:false;initial-value:#E8470E}
+@property --c3{syntax:'<color>';inherits:false;initial-value:#E8470E}
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--sans);font-weight:500;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2.5px solid var(--orange-500);outline-offset:3px;border-radius:12px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- Shared pieces ---------- */
+.overline{font-size:12px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:var(--orange-600)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:52px;padding:0 26px;border-radius:var(--radius-pill);font-weight:700;font-size:17px;white-space:nowrap;transition:transform .12s ease, box-shadow .2s ease, background .2s ease, opacity .2s ease}
+.btn:active{transform:scale(.97)}
+.btn-orange{background:var(--orange-500);color:#fff;box-shadow:var(--shadow-cta)}
+.btn-orange:hover{background:#D63B07}
+.btn-ink{background:var(--ink);color:var(--page)}
+.btn-ink:hover{background:color-mix(in srgb, var(--ink) 84%, var(--page))}
+.btn-sm{height:44px;padding:0 20px;font-size:15px}
+.btn[disabled]{background:var(--fill);color:var(--ink-500);box-shadow:none;cursor:default}
+.btn[disabled]:active{transform:none}
+
+.mark{display:block;overflow:visible}
+.wordmark{font-family:var(--display);font-weight:400;letter-spacing:-.5px;line-height:1;text-transform:lowercase}
+.lockup{display:inline-flex;align-items:center;gap:8px}
+.lockup .wordmark{font-size:27px;transform:translateY(-1px)}
+
+/* ---------- Nav ---------- */
+.nav{position:fixed;inset:14px 0 auto;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:0 var(--gutter);pointer-events:none}
+.nav > *{pointer-events:auto}
+.nav-pill{display:flex;align-items:center;gap:2px;height:52px;padding:4px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:var(--radius-pill);box-shadow:var(--shadow-float)}
+.nav-pill a{height:44px;display:flex;align-items:center;padding:0 18px;border-radius:var(--radius-pill);font-size:14px;font-weight:600;color:var(--ink-700)}
+.nav-pill a:hover{background:var(--fill);color:var(--ink)}
+.nav-pill a.is-active{background:var(--fill);color:var(--ink);font-weight:800}
+.nav-brand{height:52px;display:flex;align-items:center;padding:0 16px 0 10px;border-radius:var(--radius-pill);background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:var(--shadow-float)}
+.nav-brand .mark{transition:transform .35s cubic-bezier(.2,.9,.3,1.3)}
+.nav-brand:hover .mark{transform:rotate(-12deg) scale(1.06)}
+.nav-brand.flip .mark{animation:flip .7s cubic-bezier(.3,.7,.2,1)}
+@keyframes flip{from{transform:perspective(160px) rotateX(0)}to{transform:perspective(160px) rotateX(360deg)}}
+html[data-theme="dark"] .nav .mark{--b1:#fff;--b3:#fff}
+
+/* ---------- Hero / orbit ---------- */
+.hero{position:relative;height:100vh;height:100svh;min-height:640px;overflow:hidden;cursor:grab;touch-action:pan-y;
+  background-color:var(--page);
+  background-image:radial-gradient(var(--dot) 1px, transparent 1.3px);
+  background-size:26px 26px;background-position:13px 13px}
+.hero.is-dragging{cursor:grabbing}
+.orbit-layer{position:absolute;inset:0;perspective:var(--persp,1500px);perspective-origin:50% var(--po-y,42%);pointer-events:none}
+.orbit-layer.front{z-index:3}
+.orbit-layer.back{z-index:1;opacity:.5;filter:saturate(.55)}
+html[data-theme="dark"] .orbit-layer.back{opacity:.38}
+.ring{position:absolute;left:50%;top:var(--ring-y,48%);width:0;height:0;transform-style:preserve-3d;will-change:transform}
+.slot{position:absolute;transform-style:preserve-3d;width:var(--cw);height:var(--cw);left:calc(var(--cw) / -2);top:calc(var(--cw) / -2)}
+.slot.is-hidden{visibility:hidden}
+.front .slot{pointer-events:auto}
+.card{display:block;width:100%;height:100%;border-radius:calc(var(--cw) * .08);overflow:hidden;background:#2A2A31;
+  transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.9,.25,1.15), box-shadow .4s ease;box-shadow:0 1px 0 rgba(255,255,255,.4) inset, 0 6px 16px rgba(20,20,24,.16);cursor:pointer}
+.card img{width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.card .fallback{width:100%;height:100%;display:flex;align-items:flex-end;padding:10%;background:var(--black);color:#fff;font-weight:800;font-size:calc(var(--cw) * .1);letter-spacing:.6px;text-transform:uppercase;line-height:1.1}
+.front .slot:hover .card{transform:translateZ(calc(var(--cw) * .42)) scale(1.14);box-shadow:0 18px 40px rgba(20,20,24,.32)}
+
+.hero-copy{position:absolute;z-index:2;left:50%;top:var(--ring-y,48%);transform:translate(-50%,-50%);width:min(92vw, calc(var(--R) * 1.9));text-align:center;pointer-events:none}
+.hero-title{margin:0;font-family:var(--display);font-weight:400;color:var(--ink);font-size:clamp(40px, calc(var(--R) * .155), 112px);line-height:.98;letter-spacing:-.01em}
+.hero-title .kept{color:var(--orange-500);display:inline-block}
+.hero-sub{margin:18px auto 0;font-size:12px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--ink);max-width:340px;line-height:1.7}
+
+.tip{position:fixed;z-index:60;left:0;top:0;pointer-events:none;opacity:0;transform:translate(-50%, calc(-100% - 10px)) scale(.96);transition:opacity .18s ease, transform .18s ease;
+  background:var(--tip-bg);color:#fff;border-radius:12px;padding:9px 14px 10px;white-space:nowrap;box-shadow:var(--shadow-float)}
+.tip.is-on{opacity:1;transform:translate(-50%, calc(-100% - 10px)) scale(1)}
+.tip b{display:block;font-size:13px;font-weight:800;letter-spacing:.8px;text-transform:uppercase}
+.tip span{display:block;font-size:12px;font-weight:600;opacity:.75;margin-top:1px}
+
+/* ---------- Section scaffolding ---------- */
+.section{padding:clamp(72px, 10vw, 140px) var(--gutter)}
+section[id]{scroll-margin-top:72px}
+.wrap{max-width:1180px;margin:0 auto}
+.h2{font-size:clamp(34px, 4.6vw, 60px);font-weight:800;letter-spacing:-.035em;line-height:1.02;margin:10px 0 0}
+.lede{font-size:clamp(16px, 1.4vw, 19px);line-height:1.55;color:var(--ink-700);max-width:520px;margin:18px 0 0}
+
+/* ---------- Intro strip ---------- */
+.intro{background:var(--page);border-top:1px solid var(--line)}
+.intro-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(32px, 6vw, 96px);align-items:end}
+.intro-quote{font-family:var(--display);font-weight:400;font-size:clamp(34px, 4.4vw, 62px);line-height:1.02;margin:0}
+.intro-quote em{font-style:normal;color:var(--orange-500)}
+.stats{display:grid;grid-template-columns:repeat(3, 1fr);gap:12px;margin-top:28px}
+.stat{background:var(--card);border-radius:var(--radius-lg);padding:18px 18px 16px;box-shadow:var(--shadow-card)}
+.stat b{display:block;font-size:34px;font-weight:800;letter-spacing:-1.2px;line-height:1}
+.stat span{display:block;margin-top:6px;font-size:13px;font-weight:600;color:var(--ink-500)}
+
+/* ---------- Wristband component ----------
+   Every band is a blend of three close tones picked from its event (so the
+   same show is the same colour for everyone) and nudged by the score. */
+.band{--h:96px;--stub:68px;--r:14px;position:relative;height:var(--h);width:100%;border-radius:var(--r);display:flex;color:var(--black);
+  background:linear-gradient(var(--ang, 110deg), var(--c1), var(--c2) 52%, var(--c3));
+  transition:--c1 .6s ease, --c2 .6s ease, --c3 .6s ease;
+  -webkit-mask:radial-gradient(circle at var(--stub) 0, transparent 7.5px, #000 8px) top/100% 51% no-repeat, radial-gradient(circle at var(--stub) 100%, transparent 7.5px, #000 8px) bottom/100% 51% no-repeat;
+          mask:radial-gradient(circle at var(--stub) 0, transparent 7.5px, #000 8px) top/100% 51% no-repeat, radial-gradient(circle at var(--stub) 100%, transparent 7.5px, #000 8px) bottom/100% 51% no-repeat}
+.band.friend{color:#fff}
+.band.paper{box-shadow:inset 0 0 0 1px rgba(20,20,24,.1)}
+.band .stub{width:var(--stub);flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.band .stub small{font-size:11px;font-weight:800;letter-spacing:1.2px}
+.band .stub strong{font-size:30px;font-weight:800;line-height:30px;letter-spacing:-.5px}
+.band .perf{width:0;border-left:1.5px dashed currentColor;opacity:.4;margin:10px 0}
+.band .body{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:0 16px 0 18px}
+.band .text{flex:1;min-width:0}
+.band .serial{font-size:9px;font-weight:800;letter-spacing:1.4px;opacity:.7;margin-bottom:3px}
+.band .name{font-size:19px;font-weight:800;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
+.band .venue{font-size:12px;font-weight:600;opacity:.8;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.band .score{width:46px;height:46px;border-radius:50%;border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;flex-shrink:0;font-variant-numeric:tabular-nums}
+.band .score:empty{border-style:dashed;opacity:.6}
+.band .barcode{width:22px;height:44px;flex-shrink:0;opacity:.85;background:repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px, currentColor 4px 5px, transparent 5px 8px, currentColor 8px 11px, transparent 11px 13px)}
+.band.row{--h:56px;--stub:52px;--r:10px}
+.band.row .stub small{font-size:9px}
+.band.row .stub strong{font-size:20px;line-height:20px}
+.band.row .body{padding:0 11px 0 15px;gap:10px}
+.band.row .name{font-size:14px;letter-spacing:.3px}
+.band.row .venue{font-size:11px}
+.band.row .score{width:34px;height:34px;font-size:15px}
+.score-pop{animation:pop .32s cubic-bezier(.2,.9,.3,1.4)}
+@keyframes pop{from{transform:scale(.7)}to{transform:scale(1)}}
+
+/* ---------- How it works: a playable version of the app's loop ---------- */
+.how{background:var(--page)}
+.how-grid{display:grid;grid-template-columns:minmax(280px, .8fr) 1.25fr;gap:clamp(28px, 5vw, 80px);align-items:center}
+.steps{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.step{display:block;width:100%;text-align:left;padding:16px 20px 18px;border-radius:22px;transition:background-color .3s ease, box-shadow .3s ease}
+.step .n{display:block;font-size:12px;font-weight:800;letter-spacing:1.2px;color:var(--ink-400)}
+.step h3{margin:4px 0 0;font-size:clamp(32px, 3.8vw, 52px);font-weight:800;letter-spacing:-.04em;line-height:1;color:var(--ink-400);transition:color .3s ease}
+.step h3 span{color:var(--orange-500)}
+.step p{margin:0;max-height:0;overflow:hidden;opacity:0;font-size:17px;line-height:1.55;color:var(--ink-700);transition:max-height .45s ease, opacity .35s ease, margin .35s ease}
+.step:hover h3{color:var(--ink-700)}
+.step.is-on{background:var(--card);box-shadow:var(--shadow-card)}
+.step.is-on h3{color:var(--ink)}
+.step.is-on .n{color:var(--orange-600)}
+.step.is-on p{max-height:140px;opacity:1;margin-top:10px}
+.count{display:inline-flex;align-items:center;gap:10px;margin:20px 0 0 4px;font-weight:700;font-size:14px;color:var(--ink-700)}
+.count b{min-width:38px;height:38px;padding:0 9px;border-radius:19px;background:var(--orange-500);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;font-variant-numeric:tabular-nums}
+
+.stage{position:relative;height:640px;border-radius:36px;background:var(--card);box-shadow:var(--shadow-card);overflow:hidden;--band-w:min(380px, 76%)}
+.stage::after{content:"";position:absolute;inset:14px;border-radius:26px;border:1.5px dashed var(--line);pointer-events:none}
+.stage-label{position:absolute;left:30px;top:26px;font-size:11px;font-weight:800;letter-spacing:1.4px;color:var(--ink-400);text-transform:uppercase}
+.active-slot{position:absolute;left:50%;top:64px;width:var(--band-w);transform:translateX(-50%);z-index:30}
+.ghost{height:96px;border-radius:14px;border:1.5px dashed var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--ink-400);transition:opacity .3s ease}
+.ghost.is-gone{opacity:0}
+.active-band{position:absolute;inset:0 0 auto;filter:var(--band-shadow)}
+.active-band .band{transform:rotate(-1.5deg)}
+.active-band.reveal .band{animation:reveal .85s cubic-bezier(.2,.8,.2,1) both}
+@keyframes reveal{
+  0%{transform:translateY(-150px) rotate(-14deg) scale(1.08);opacity:0}
+  50%{transform:translateY(10px) rotate(3deg) scale(1);opacity:1}
+  72%{transform:translateY(-5px) rotate(-3deg)}
+  100%{transform:translateY(0) rotate(-1.5deg)}
+}
+.pile{position:absolute;left:0;right:0;top:190px;bottom:150px}
+.faller{position:absolute;left:50%;top:50%;width:var(--band-w);filter:var(--band-shadow)}
+.faller.is-waiting{opacity:0}
+.faller.is-leaving{transition:opacity .4s ease;opacity:0}
+
+.controls{position:absolute;z-index:40;left:50%;bottom:22px;transform:translateX(-50%);width:min(480px, calc(100% - 36px));background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:24px;padding:14px;box-shadow:var(--shadow-float)}
+.panel{display:none;flex-direction:column;gap:12px}
+.panel.is-on{display:flex;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.event-row{display:flex;align-items:center;gap:12px}
+.event-row .t{flex:1;min-width:0}
+.event-row .t b{display:block;font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.event-row .t span{display:block;font-size:13px;font-weight:600;color:var(--ink-500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chips{display:grid;grid-template-columns:repeat(11, 1fr);gap:5px}
+.chips button{height:44px;border-radius:var(--radius-pill);background:var(--card);font-weight:800;font-size:14px;box-shadow:inset 0 0 0 1px var(--line);font-variant-numeric:tabular-nums;transition:background-color .15s ease, transform .12s ease}
+.chips button:hover{box-shadow:inset 0 0 0 1px var(--line-strong)}
+.chips button[aria-pressed="true"]{background:var(--orange-500);color:var(--black);box-shadow:var(--shadow-cta)}
+.chips button:active{transform:scale(.92)}
+.panel-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.panel-row .word{font-size:20px;font-weight:800;letter-spacing:-.4px}
+.panel-row .hint{font-size:14px;font-weight:600;color:var(--ink-500)}
+.kept-msg b{display:block;font-size:20px;font-weight:800;letter-spacing:-.4px}
+.kept-msg span{font-size:14px;font-weight:600;color:var(--ink-500)}
+
+/* ---------- Rate it ---------- */
+.rate{background:var(--card)}
+.rate-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(32px, 6vw, 96px);align-items:center}
+.rate-demo{background:var(--surface);border-radius:var(--radius-xl);padding:clamp(24px, 4vw, 44px);display:flex;flex-direction:column;gap:28px}
+.rate-demo .band-wrap{filter:var(--band-shadow)}
+.rate-caption{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.rate-caption .word{font-size:clamp(26px, 3vw, 34px);font-weight:800;letter-spacing:-.03em}
+.rate-caption .num{font-size:14px;font-weight:700;color:var(--ink-500);font-variant-numeric:tabular-nums}
+.scale{display:grid;grid-template-columns:repeat(11, 1fr);gap:6px}
+.scale button{height:44px;border-radius:var(--radius-pill);background:var(--card);font-weight:800;font-size:15px;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);transition:background-color .15s ease, color .15s ease, transform .12s ease;font-variant-numeric:tabular-nums}
+.scale button:hover{box-shadow:inset 0 0 0 1px var(--line-strong)}
+.scale button[aria-pressed="true"]{background:var(--orange-500);color:var(--black);box-shadow:var(--shadow-cta)}
+.scale button:active{transform:scale(.94)}
+.legend{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--ink-500)}
+
+/* ---------- Features ---------- */
+.features{background:var(--surface)}
+.feature-head{display:flex;align-items:end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.cards{display:grid;grid-template-columns:repeat(3, 1fr);gap:16px;margin-top:40px}
+.fcard{background:var(--card);border-radius:var(--radius-xl);padding:24px;box-shadow:var(--shadow-card);display:flex;flex-direction:column;gap:20px;min-height:420px}
+.fcard h3{margin:0;font-size:22px;font-weight:800;letter-spacing:-.4px}
+.fcard p{margin:6px 0 0;font-size:15px;line-height:1.5;color:var(--ink-700)}
+.fcard .demo{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.who{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700}
+.avatars{display:flex}
+.avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:var(--black);box-shadow:0 0 0 2.5px var(--card)}
+.avatar + .avatar{margin-left:-8px}
+.row-list{display:flex;flex-direction:column}
+.row-item{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.row-item:first-child{border-top:0}
+.tile{width:44px;height:44px;border-radius:10px;background:var(--fill);display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;font-variant-numeric:tabular-nums}
+.tile.orange{background:var(--orange-500);color:var(--black)}
+.tile small{font-size:9px;font-weight:800;letter-spacing:1px}
+.tile strong{font-size:16px;font-weight:800;line-height:16px}
+.row-item .t{flex:1;min-width:0}
+.row-item .t b{display:block;font-size:15px;font-weight:700}
+.row-item .t span{display:block;font-size:13px;color:var(--ink-500);font-weight:500}
+.pill-sm{height:36px;padding:0 14px;border-radius:var(--radius-pill);background:var(--fill);font-weight:700;font-size:14px;display:inline-flex;align-items:center}
+.collection-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.collection-stats div{background:var(--fill);border-radius:14px;padding:12px 6px}
+.collection-stats b{display:block;font-size:24px;font-weight:800;letter-spacing:-.6px}
+.collection-stats span{font-size:12px;color:var(--ink-500);font-weight:600}
+
+/* ---------- Voice strip ---------- */
+.voice{background:var(--page)}
+.voice .h2{font-family:var(--display);font-weight:400;letter-spacing:-.01em}
+.voice .h2 em{font-style:normal;color:var(--orange-500)}
+.voice-list{display:grid;grid-template-columns:repeat(4, 1fr);gap:12px;margin-top:36px}
+.bubble{background:var(--card);border-radius:22px 22px 22px 6px;padding:18px 18px 20px;box-shadow:var(--shadow-card);font-size:17px;font-weight:600;line-height:1.4}
+.bubble small{display:block;font-size:12px;font-weight:700;color:var(--ink-400);margin-bottom:8px}
+
+/* ---------- Final CTA ---------- */
+.cta{background:var(--orange-500);color:var(--black);overflow:hidden;position:relative}
+.cta-grid{display:grid;grid-template-columns:auto 1fr;gap:clamp(28px, 5vw, 72px);align-items:center}
+.app-icon{width:clamp(140px, 18vw, 220px);aspect-ratio:1;border-radius:var(--radius-icon);background:var(--orange-500);box-shadow:0 0 0 1.5px rgba(20,20,24,.12), 0 24px 50px rgba(20,20,24,.22);display:flex;align-items:center;justify-content:center;transform:rotate(-6deg)}
+.app-icon svg{width:84%;height:84%}
+.cta h2{font-family:var(--display);font-weight:400;font-size:clamp(46px, 7vw, 104px);line-height:.95;margin:0;letter-spacing:-.01em}
+.cta p{font-size:18px;font-weight:600;max-width:460px;line-height:1.5;margin:18px 0 0}
+.signup{display:flex;gap:8px;margin-top:28px;max-width:480px;background:var(--card);border-radius:var(--radius-pill);padding:6px;box-shadow:0 14px 30px rgba(20,20,24,.18)}
+.signup input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:16px;font-weight:600;padding:0 16px;color:var(--ink)}
+.signup input::placeholder{color:var(--ink-500)}
+.signup-done{margin-top:14px;font-weight:700;min-height:24px}
+
+footer{background:var(--footer);color:#fff;padding:40px var(--gutter) 48px}
+.foot{max-width:1180px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.foot nav{display:flex;gap:22px;font-size:14px;font-weight:600;color:rgba(255,255,255,.72)}
+.foot nav a:hover{color:#fff}
+.foot small{color:rgba(255,255,255,.55);font-size:13px;font-weight:600}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 920px){
+  .nav-pill{display:none}
+  .intro-grid,.rate-grid,.cta-grid,.how-grid{grid-template-columns:1fr}
+  .cards{grid-template-columns:1fr}
+  .fcard{min-height:0}
+  .voice-list{grid-template-columns:1fr 1fr}
+  .steps{flex-direction:row;gap:6px}
+  .step{padding:12px 14px}
+  .step h3{font-size:26px}
+  .step p{display:none}
+  .count{margin-top:12px}
+}
+@media (max-width: 560px){
+  .stats{grid-template-columns:repeat(3,1fr)}
+  .stat b{font-size:26px}
+  .voice-list{grid-template-columns:1fr}
+  .scale,.chips{grid-template-columns:repeat(6, 1fr)}
+  .band .barcode{display:none}
+  .nav .btn-sm{padding:0 16px}
+  .hero-title{font-size:34px}
+  .stage{height:660px;--band-w:min(320px, 84%)}
+  .pile{top:180px;bottom:200px}
+  .step h3{font-size:22px}
+  .step{padding:10px 12px}
+}
+@media (prefers-reduced-motion: reduce){
+  .card,.step,.btn,.band{transition:none}
+  .score-pop,.active-band.reveal .band,.panel.is-on,.nav-brand.flip .mark{animation:none}
+}
+</style>
+</head>
+<body>
+
+<!-- Hand-cut wobble, shared by every mark on the page -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <filter id="handcut" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="11" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="6" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <symbol id="stack" viewBox="0 0 200 200">
+      <g filter="url(#handcut)" fill="none" stroke-width="22">
+        <ellipse cx="100" cy="62" rx="68" ry="24" stroke="var(--b1, #141418)" transform="rotate(-8 100 62)"/>
+        <ellipse cx="100" cy="100" rx="68" ry="24" stroke="var(--b2, #E4410A)" transform="rotate(6 100 100)"/>
+        <ellipse cx="100" cy="138" rx="68" ry="24" stroke="var(--b3, #141418)" transform="rotate(-6 100 138)"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="nav">
+  <button class="nav-brand lockup" id="themeToggle" type="button" aria-pressed="false" aria-label="wristband. Switch to dark mode">
+    <svg class="mark" width="34" height="34" aria-hidden="true"><use href="#stack"/></svg>
+    <span class="wordmark">wristband</span>
+  </button>
+  <nav class="nav-pill" aria-label="Sections">
+    <a href="#top" class="is-active">Home</a>
+    <a href="#how">How it works</a>
+    <a href="#rate">Ratings</a>
+    <a href="#friends">Friends</a>
+  </nav>
+  <a class="btn btn-orange btn-sm" href="#join">Get early access</a>
+</header>
+
+<main id="top">
+
+  <!-- ========== HERO: the orbit ========== -->
+  <section class="hero" id="hero" aria-labelledby="hero-title">
+    <div class="orbit-layer back" aria-hidden="true"><div class="ring" id="ringBack"></div></div>
+
+    <div class="hero-copy">
+      <h1 class="hero-title" id="hero-title">Every artist you've seen,<br><span class="kept">kept.</span></h1>
+      <p class="hero-sub">Log every show · Rate it out of 10 · Collect the band</p>
+    </div>
+
+    <div class="orbit-layer front"><div class="ring" id="ringFront" role="list" aria-label="Artists in the orbit"></div></div>
+  </section>
+
+  <div class="tip" id="tip" aria-hidden="true"><b></b><span></span></div>
+
+  <!-- ========== Intro ========== -->
+  <section class="section intro">
+    <div class="wrap intro-grid">
+      <h2 class="intro-quote">Wristbands are the thing you keep in a drawer after a great show. <em>We're the drawer.</em></h2>
+      <div>
+        <p class="lede" style="margin-top:0">Wristband is an iOS app for the concerts and events you've been to. Every show has its own digital wristband. Log it, put a number on it, and your collection becomes your live-music history.</p>
+        <div class="stats">
+          <div class="stat"><b>1 tap</b><span>to log a show</span></div>
+          <div class="stat"><b>0–10</b><span>your call, nobody else's</span></div>
+          <div class="stat"><b>1 band</b><span>per show, same for everyone there</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== How it works: play the loop ========== -->
+  <section class="section how" id="how" aria-labelledby="how-title">
+    <div class="wrap how-grid">
+      <div>
+        <div class="overline" id="how-title">How it works</div>
+        <ol class="steps">
+          <li><button class="step" type="button" data-step="0"><span class="n">01</span><h3>Log it<span>.</span></h3><p>Find the show, tap "I was there". That's the whole form. Your band drops in.</p></button></li>
+          <li><button class="step" type="button" data-step="1"><span class="n">02</span><h3>Rate it<span>.</span></h3><p>Out of 10, just for you. The band takes on how the night felt: a rough night fades, an all-time best burns bright.</p></button></li>
+          <li><button class="step" type="button" data-step="2"><span class="n">03</span><h3>Keep it<span>.</span></h3><p>It lands in the pile with the rest. Every show gets its own shade, so no two bands look quite alike.</p></button></li>
+        </ol>
+        <div class="count" aria-live="polite"><b id="countNum">0</b><span id="countLabel">wristbands collected</span></div>
+      </div>
+
+      <div class="stage" id="stage">
+        <span class="stage-label">Your collection</span>
+        <div class="pile" id="pile" aria-hidden="true"></div>
+        <div class="active-slot">
+          <div class="ghost" id="ghost">Your next band lands here</div>
+          <div class="active-band" id="activeBand" aria-live="polite"></div>
+        </div>
+        <div class="controls">
+          <div class="panel" data-panel="0">
+            <div class="event-row">
+              <div class="tile" id="evTile"><small>NOV</small><strong>15</strong></div>
+              <div class="t"><b id="evName">Golden Hour</b><span id="evVenue">Echo Beach · Tonight</span></div>
+              <button class="btn btn-orange btn-sm" type="button" id="logBtn">I was there</button>
+            </div>
+          </div>
+          <div class="panel" data-panel="1">
+            <div class="chips" id="chips" role="group" aria-label="Rate the show out of 10"></div>
+            <div class="panel-row"><span class="word" id="chipWord"><span class="hint">How was it?</span></span><button class="btn btn-ink btn-sm" type="button" id="keepBtn" disabled>Keep it</button></div>
+          </div>
+          <div class="panel" data-panel="2">
+            <div class="panel-row">
+              <div class="kept-msg"><b>Collected.</b><span id="keptLine">It's in the pile.</span></div>
+              <button class="btn btn-ink btn-sm" type="button" id="againBtn">Log another show</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Rate it ========== -->
+  <section class="section rate" id="rate" aria-labelledby="rate-title">
+    <div class="wrap rate-grid">
+      <div>
+        <div class="overline">Ratings</div>
+        <h2 class="h2" id="rate-title">Ratings are personal.</h2>
+        <p class="lede">A score out of 10 that means something to you. Not a review, not a leaderboard. Just how the night felt.</p>
+        <p class="lede">And the band remembers it. A rough night fades to a dusty peach. An all-time best burns its brightest orange.</p>
+      </div>
+      <div class="rate-demo">
+        <div class="band-wrap">
+          <div class="band" id="rateBand" data-seed="Night Fever" data-kind="yours" data-score="9">
+            <div class="stub"><small>NOV</small><strong>07</strong></div>
+            <div class="perf"></div>
+            <div class="body">
+              <div class="text"><div class="serial">NO. 0024</div><div class="name">Night Fever</div><div class="venue">Rogers Place · 2026</div></div>
+              <div class="score" id="rateScore">9</div>
+              <div class="barcode" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+        <div class="rate-caption" aria-live="polite"><span class="word" id="rateWord">incredible</span><span class="num" id="rateNum">9 / 10</span></div>
+        <div class="scale" id="scale" role="group" aria-label="Rate the show out of 10"></div>
+        <div class="legend"><span>rough night</span><span>all-time best</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Features ========== -->
+  <section class="section features" id="friends" aria-labelledby="feat-title">
+    <div class="wrap">
+      <div class="feature-head">
+        <div>
+          <div class="overline">For close friends first</div>
+          <h2 class="h2" id="feat-title">We celebrate going out,<br>not being the biggest fan.</h2>
+        </div>
+        <a class="btn btn-ink" href="#join">Log your last show</a>
+      </div>
+      <div class="cards">
+        <article class="fcard">
+          <div><h3>Your collection</h3><p>Every band you've earned, in one place. Scroll back through years of nights out.</p></div>
+          <div class="demo">
+            <div class="collection-stats"><div><b>42</b><span>shows</span></div><div><b>31</b><span>artists</span></div><div><b>9</b><span>cities</span></div></div>
+            <div class="band row" data-seed="Folk Fest · Day 2" data-score="9"><div class="stub"><small>AUG</small><strong>08</strong></div><div class="perf"></div><div class="body"><div class="text"><div class="name">Folk Fest · Day 2</div><div class="venue">Gallagher Park · 2026</div></div><div class="score">9</div></div></div>
+            <div class="band row" data-seed="Summer Static" data-score="10"><div class="stub"><small>JUL</small><strong>22</strong></div><div class="perf"></div><div class="body"><div class="text"><div class="name">Summer Static</div><div class="venue">Echo Beach · 2026</div></div><div class="score">10</div></div></div>
+          </div>
+        </article>
+        <article class="fcard">
+          <div><h3>See who was there</h3><p>Same show, same band, for everyone who went. Find the friends who were in the crowd with you.</p></div>
+          <div class="demo">
+            <div class="who"><div class="avatars"><span class="avatar" style="background:var(--avatar-1)">M</span><span class="avatar" style="background:var(--avatar-3)">J</span></div>Maya and Jay were there</div>
+            <div class="band row friend" data-seed="Night Fever" data-kind="friend" data-score="10"><div class="stub"><small>NOV</small><strong>07</strong></div><div class="perf"></div><div class="body"><div class="text"><div class="name">Night Fever</div><div class="venue">Rogers Place · 2026</div></div><div class="score">10</div></div></div>
+            <div class="band row" data-seed="Night Fever" data-score="9"><div class="stub"><small>NOV</small><strong>07</strong></div><div class="perf"></div><div class="body"><div class="text"><div class="name">Night Fever</div><div class="venue">Rogers Place · 2026</div></div><div class="score">9</div></div></div>
+          </div>
+        </article>
+        <article class="fcard">
+          <div><h3>Your lineup</h3><p>Save the shows you're going to. When the night comes, the band is waiting to be logged.</p></div>
+          <div class="demo">
+            <div class="row-list">
+              <div class="row-item"><div class="tile orange"><small>NOV</small><strong>21</strong></div><div class="t"><b>Paper Lanterns</b><span>Midway · Fri 8pm</span></div><span class="pill-sm">Going</span></div>
+              <div class="row-item"><div class="tile"><small>DEC</small><strong>04</strong></div><div class="t"><b>Blue Hour</b><span>Massey Hall · Thu 7:30pm</span></div><span class="pill-sm">Save</span></div>
+              <div class="row-item"><div class="tile"><small>JAN</small><strong>16</strong></div><div class="t"><b>Late Set</b><span>The Danforth · Fri 9pm</span></div><span class="pill-sm">Save</span></div>
+            </div>
+            <a href="#join" style="font-weight:700;color:var(--orange-600);font-size:15px">Can't find your show?</a>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== Voice ========== -->
+  <section class="section voice" aria-labelledby="voice-title">
+    <div class="wrap">
+      <h2 class="h2" id="voice-title">The night out, <em>kept.</em></h2>
+      <div class="voice-list">
+        <div class="bubble"><small>Just now</small>got a wristband</div>
+        <div class="bubble"><small>Sat, 11:48pm</small>encore went on for 20 minutes</div>
+        <div class="bubble"><small>Sun, 9:12am</small>9. maybe a 10. still thinking about it</div>
+        <div class="bubble"><small>Mon</small>Maya and Jay were there</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== CTA ========== -->
+  <section class="section cta" id="join" aria-labelledby="cta-title">
+    <div class="wrap cta-grid">
+      <div class="app-icon" aria-hidden="true"><svg style="--b1:#141418;--b2:#fff;--b3:#141418"><use href="#stack"/></svg></div>
+      <div>
+        <h2 id="cta-title">Log your<br>last show.</h2>
+        <p>Wristband is coming to iPhone. Leave your email and we'll send your first band when we open the doors.</p>
+        <form class="signup" id="signup" novalidate>
+          <label class="sr-only" for="email">Email</label>
+          <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@email.com" required>
+          <button class="btn btn-ink" type="submit">Get early access</button>
+        </form>
+        <div class="signup-done" id="signupMsg" role="status"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="foot">
+    <a class="lockup" href="#top" aria-label="wristband home"><svg class="mark" width="32" height="32" style="--b1:#fff;--b3:#fff" aria-hidden="true"><use href="#stack"/></svg><span class="wordmark" style="color:#fff">wristband</span></a>
+    <nav aria-label="Footer"><a href="#how">How it works</a><a href="#rate">Ratings</a><a href="#friends">Friends</a><a href="#join">Early access</a></nav>
+    <small>© 2026 Wristband. Album artwork belongs to the artists and their labels.</small>
+  </div>
+</footer>
+
+<script>
+/* ======================================================================
+   Data
+   ====================================================================== */
+const COVERS = [{"artist":"Kendrick Lamar","title":"GNX","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/54/28/14/54281424-eece-0935-299d-fdd2ab403f92/24UM1IM28978.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Billie Eilish","title":"HIT ME HARD AND SOFT","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/92/9f/69/929f69f1-9977-3a44-d674-11f70c852d1b/24UMGIM36186.rgb.jpg/600x600bb.jpg"},
+  {"artist":"The Weeknd","title":"After Hours","year":"2020","art":"https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2b/b9/fe/2bb9fef5-d7f3-8345-25a9-db0e79fde4e4/20UMGIM11048.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Travis Scott","title":"UTOPIA","year":"2023","art":"https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/7d/4f/94/7d4f9468-56e1-3a2d-7186-c8088170ef58/196871341899.jpg/600x600bb.jpg"},
+  {"artist":"Beyoncé","title":"RENAISSANCE","year":"2022","art":"https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/fe/ba/43/feba43be-99e8-ad8c-9fad-1bfdea7a4e98/196589344267.jpg/600x600bb.jpg"},
+  {"artist":"Taylor Swift","title":"1989 (Taylor's Version)","year":"2023","art":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/11/a6/80/11a680e6-2e48-08fa-5e87-3f18e838d31f/23UM1IM11868.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Lorde","title":"Melodrama","year":"2017","art":"https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/58/11/b1/5811b172-e180-25a6-69e6-4385fbbfb5dc/17UM1IM02207.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Laufey","title":"Bewitched","year":"2023","art":"https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/1f/de/6c/1fde6cb4-9703-c214-cdc6-8ecf7d0f0aa0/197189040030.jpg/600x600bb.jpg"},
+  {"artist":"Tyla","title":"TYLA","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6f/e3/09/6fe30938-89fb-e4ae-d67a-648746c26db1/196871668248.jpg/600x600bb.jpg"},
+  {"artist":"Gorillaz","title":"Demon Days","year":"2005","art":"https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/1c/0f/81/1c0f818a-e458-dd84-6f1b-ccbdf5fe14d6/825646291045.jpg/600x600bb.jpg"},
+  {"artist":"SZA","title":"SOS","year":"2022","art":"https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/62/93/13/6293132e-20ff-67ab-3d1f-96bb6797a6ba/196589564955.jpg/600x600bb.jpg"},
+  {"artist":"Sabrina Carpenter","title":"Short n' Sweet","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a1/1c/ca/a11ccab6-7d4c-e041-d028-998bcebeb709/24UMGIM61704.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Olivia Rodrigo","title":"GUTS","year":"2023","art":"https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/9e/0d/17/9e0d17e0-c068-fbd9-fd85-610cc87c86aa/23UMGIM71511.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Doechii","title":"Alligator Bites Never Heal","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/5f/a3/e8/5fa3e8b9-9065-47af-63e1-f213d3074580/24UMGIM88644.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Clairo","title":"Charm","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/f7/8c/19/f78c1951-ced5-fea6-251b-50914d96fd62/00196922948305_Cover.jpg/600x600bb.jpg"},
+  {"artist":"Gracie Abrams","title":"The Secret of Us","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2a/3a/f3/2a3af30e-04e3-37f0-0d2e-5303d72f7229/24UMGIM43488.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Doja Cat","title":"Scarlet","year":"2023","art":"https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/21/61/09/216109c7-74f9-a99a-f2e9-0405d7ed2fea/196871470148.jpg/600x600bb.jpg"},
+  {"artist":"Noah Kahan","title":"Stick Season","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/86/93/ce/8693cea7-0f44-ea2a-12bd-d5b4c9c78851/24UMGIM07395.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Harry Styles","title":"Harry's House","year":"2022","art":"https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/2a/19/fb/2a19fb85-2f70-9e44-f2a9-82abe679b88e/886449990061.jpg/600x600bb.jpg"},
+  {"artist":"Tyler, The Creator","title":"CHROMAKOPIA","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/b6/ef/ee/b6efeefa-fc99-37d1-ad21-0d769b2a4958/196872796971.jpg/600x600bb.jpg"},
+  {"artist":"Chappell Roan","title":"The Rise and Fall of a Midwest Princess","year":"2023","art":"https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/42/a0/c5/42a0c5e6-6b98-f1f9-7d6b-6d6c61aba562/23UMGIM84225.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Dua Lipa","title":"Radical Optimism","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/bd/d3/2c/bdd32c8c-bba7-def3-4e1f-2992550b2d16/5021732379115.jpg/600x600bb.jpg"},
+  {"artist":"Arctic Monkeys","title":"AM","year":"2013","art":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/69/9c/b5/699cb5d6-115c-ff73-9d26-e57ea4350d72/887828031795.png/600x600bb.jpg"},
+  {"artist":"Steve Lacy","title":"Gemini Rights","year":"2022","art":"https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/41/cf/77/41cf7744-535f-3679-0ca6-c1b8d3f98c8f/196874557266.jpg/600x600bb.jpg"},
+  {"artist":"Tate McRae","title":"So Close To What","year":"2025","art":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/e0/e2/fd/e0e2fdd8-e166-35a9-c23d-d9d1eab36943/196872983029.jpg/600x600bb.jpg"},
+  {"artist":"Tame Impala","title":"The Slow Rush","year":"2020","art":"https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/65/e3/e7/65e3e740-b69f-f5cb-f2e6-7dedb5265ac9/19UMGIM96748.rgb.jpg/600x600bb.jpg"},
+  {"artist":"Hozier","title":"Unreal Unearth","year":"2024","art":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/fa/8a/59/fa8a5999-c497-5903-20d0-fd7f08563dd9/196872387544.jpg/600x600bb.jpg"},
+  {"artist":"Lana Del Rey","title":"Born To Die","year":"2012","art":"https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/59/10/66/591066ea-3c85-3dfe-ef82-ffdbbcdfc8b9/12UMGIM00033.rgb.jpg/600x600bb.jpg"}];
+
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FINE_POINTER = matchMedia('(hover: hover) and (pointer: fine)').matches;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const scoreWord = s => s <= 2 ? 'rough night' : s <= 4 ? 'had its moments' : s <= 6 ? 'it was fine' : s === 7 ? 'good show' : s === 8 ? 'great show' : s === 9 ? 'incredible' : 'all-time best';
+
+/* ======================================================================
+   Band colour
+   Three close tones from the event's name (same show, same shade, for
+   everyone), then the score: low scores fade toward dusty peach, high
+   scores get the full saturated orange with a wider spread of hue.
+   ====================================================================== */
+const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const seeded = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const hsl = (h, s, l) => `hsl(${((h % 360) + 360) % 360} ${clamp(s, 0, 100).toFixed(1)}% ${clamp(l, 0, 100).toFixed(1)}%)`;
+
+function bandTones(seed, kind = 'yours', score = null){
+  const r = seeded(hashStr(seed + '|' + kind));
+  const a = r(), b = r(), c = r(), d = r(), e = r();
+  const ang = 96 + Math.round(e * 48) + 'deg';
+  if (kind === 'friend') {                       // ink, tinted toward blue / violet / green-grey
+    const h = 200 + a * 110, s = 9 + b * 14, l = 10 + c * 5;
+    return { ang, c1: hsl(h - 22, s + 6, l + 5), c2: hsl(h, s, l), c3: hsl(h + 26, s + 4, l - 2) };
+  }
+  if (kind === 'paper') {                        // not-white: warm or cool light greys
+    const h = a < .5 ? 24 + b * 24 : 200 + b * 50, s = 10 + c * 16, l = 87 + d * 5;
+    return { ang, c1: hsl(h - 12, s, l + 4), c2: hsl(h, s + 4, l), c3: hsl(h + 16, s, l - 4) };
+  }
+  // yours: the orange family, leaning coral-pink or amber depending on the event
+  let h = 10 + a * 16, s = 84 + b * 12, l = 48 + c * 5;
+  const lean = d < .5 ? -(9 + e * 9) : (10 + e * 14);
+  let spread = 1;
+  if (score != null) {
+    const v = clamp(score, 0, 10) / 10;
+    s = s * (0.2 + 0.8 * v);
+    l = l + (1 - v) * 13;
+    h = h + (1 - v) * 9;
+    spread = 0.35 + 0.65 * v;
+  }
+  return { ang, c1: hsl(h + lean * spread, s, l + 3), c2: hsl(h, s, l), c3: hsl(h - lean * 0.45 * spread, s - 5, l - 3) };
+}
+function paintBand(el){
+  const { seed, kind = 'yours', score } = el.dataset;
+  const t = bandTones(seed || 'band', kind, score === undefined || score === '' ? null : +score);
+  el.style.setProperty('--ang', t.ang);
+  el.style.setProperty('--c1', t.c1);
+  el.style.setProperty('--c2', t.c2);
+  el.style.setProperty('--c3', t.c3);
+}
+function bandHTML(b){
+  const cls = ['band', b.kind && b.kind !== 'yours' ? b.kind : ''].join(' ').trim();
+  return `<div class="${cls}" data-seed="${b.name}" data-kind="${b.kind || 'yours'}" data-score="${b.s ?? ''}">
+    <div class="stub"><small>${b.m}</small><strong>${b.d}</strong></div>
+    <div class="perf"></div>
+    <div class="body">
+      <div class="text">${b.serial ? `<div class="serial">NO. ${b.serial}</div>` : ''}<div class="name">${b.name}</div><div class="venue">${b.venue}</div></div>
+      ${b.kind === 'paper' && b.s == null ? '' : `<div class="score">${b.s ?? ''}</div>`}
+      <div class="barcode" aria-hidden="true"></div>
+    </div>
+  </div>`;
+}
+document.querySelectorAll('.band[data-seed]').forEach(paintBand);
+
+/* ======================================================================
+   Dark mode: tap the logo
+   ====================================================================== */
+(() => {
+  const root = document.documentElement;
+  const btn = document.getElementById('themeToggle');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const sync = () => {
+    const dark = root.dataset.theme === 'dark';
+    btn.setAttribute('aria-pressed', dark);
+    btn.setAttribute('aria-label', `wristband. Switch to ${dark ? 'light' : 'dark'} mode`);
+    meta.setAttribute('content', dark ? '#0E0E11' : '#FBF8F3');
+  };
+  sync();
+  btn.addEventListener('click', () => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.classList.add('theme-anim');
+    if (next === 'dark') root.dataset.theme = 'dark'; else delete root.dataset.theme;
+    try { localStorage.setItem('wb-theme', next); } catch (e) {}
+    sync();
+    btn.classList.remove('flip'); void btn.offsetWidth; btn.classList.add('flip');
+    setTimeout(() => root.classList.remove('theme-anim'), 650);
+  });
+})();
+
+/* ======================================================================
+   Orbit
+   Two copies of the same ring share one transform: the back copy sits
+   under the headline, the front copy above it. Each card is shown in
+   exactly one copy, depending on which side of the ring it's on, so the
+   headline reads as if it's floating inside the cylinder.
+   ====================================================================== */
+(() => {
+  const hero = document.getElementById('hero');
+  const ringF = document.getElementById('ringFront');
+  const ringB = document.getElementById('ringBack');
+  const tip = document.getElementById('tip');
+  const N = COVERS.length;
+  if (!N) return;
+  const STEP = 360 / N;
+
+  const makeCard = (c, front) => {
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    const card = document.createElement(front ? 'button' : 'div');
+    card.className = 'card';
+    if (front) {
+      card.type = 'button';
+      card.setAttribute('role', 'listitem');
+      card.setAttribute('aria-label', `${c.artist}, ${c.title}`);
+      card.tabIndex = -1;
+    }
+    const img = new Image();
+    img.alt = '';
+    img.decoding = 'async';
+    img.referrerPolicy = 'no-referrer';
+    img.src = c.art;
+    img.onerror = () => { card.innerHTML = `<div class="fallback">${c.artist}</div>`; };
+    card.appendChild(img);
+    slot.appendChild(card);
+    return slot;
+  };
+
+  let hover = -1;
+  const front = [], back = [];
+  COVERS.forEach((c, i) => {
+    const f = makeCard(c, true), b = makeCard(c, false);
+    ringF.appendChild(f); ringB.appendChild(b);
+    front.push(f); back.push(b);
+    f.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; hover = i; showTip(c); });
+    f.addEventListener('pointerleave', () => { if (hover === i) { hover = -1; tip.classList.remove('is-on'); } });
+  });
+
+  function showTip(c){
+    tip.querySelector('b').textContent = c.artist;
+    tip.querySelector('span').textContent = `${c.title} · ${c.year}`;
+    tip.classList.add('is-on');
+    placeTip();
+  }
+  // the label rides just above the popped-out cover
+  function placeTip(){
+    if (hover < 0) return;
+    const r = front[hover].firstChild.getBoundingClientRect();
+    tip.style.left = (r.left + r.width / 2).toFixed(1) + 'px';
+    tip.style.top = r.top.toFixed(1) + 'px';
+  }
+
+  // ---- Geometry
+  let R = 400;
+  function layout(){
+    const w = hero.clientWidth, h = hero.clientHeight;
+    // sized so the whole ring stays on screen at the steepest (hawk-eye) tilt
+    R = Math.round(Math.min(w * (w < 700 ? 0.6 : 0.4), h * 0.46, 620));
+    const cw = Math.round(2 * Math.PI * R / N * 0.86);
+    hero.style.setProperty('--R', R + 'px');
+    hero.style.setProperty('--cw', cw + 'px');
+    hero.style.setProperty('--persp', Math.round(Math.max(1100, R * 3.1)) + 'px');
+    hero.style.setProperty('--ring-y', w < 700 ? '46%' : '48%');
+    for (let i = 0; i < N; i++) {
+      const a = i * STEP;
+      front[i].style.transform = `rotateY(${a}deg) translateZ(${R}px)`;
+      // the back copy faces inward so the artwork reads the right way round
+      back[i].style.transform = `rotateY(${a}deg) translateZ(${R}px) rotateY(180deg)`;
+    }
+  }
+  layout();
+  addEventListener('resize', layout);
+
+  // ---- State
+  const TILT_TOP = 50, TILT_BOTTOM = 10;     // degrees: hawk-eye at the top, nearly edge-on at the bottom
+  let tilt = 0, tiltTarget = 30;             // starts flat, tilts in on load
+  let roll = 0, rollTarget = 0;
+  let spin = -90, vel = 0;
+  let dragging = false, lastX = 0, lastT = 0, dragVel = 0;
+  const BASE_SPEED = REDUCED ? 0 : 4.2;      // degrees per second
+  let speed = BASE_SPEED;
+  let introT = 0;
+  let visible = true;
+
+  // pointer → tilt (fine pointers); scroll → tilt (touch)
+  if (FINE_POINTER) {
+    addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse') return;
+      const ny = clamp(e.clientY / innerHeight, 0, 1);
+      const nx = clamp(e.clientX / innerWidth, 0, 1);
+      tiltTarget = lerp(TILT_TOP, TILT_BOTTOM, ny);
+      rollTarget = (nx - 0.5) * -7;
+      hero.style.setProperty('--po-y', (38 + ny * 10).toFixed(1) + '%');
+    }, { passive: true });
+  } else {
+    tiltTarget = 46;
+  }
+
+  // drag to spin
+  hero.addEventListener('pointerdown', e => {
+    if (e.target.closest('a, button:not(.card)')) return;
+    dragging = true; lastX = e.clientX; lastT = performance.now(); dragVel = 0;
+    hero.classList.add('is-dragging');
+  });
+  addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const now = performance.now();
+    const dx = e.clientX - lastX;
+    const deg = dx * (180 / (Math.PI * R)) * 0.9;
+    spin += deg;
+    dragVel = deg / Math.max(1, now - lastT) * 1000;   // deg/s
+    lastX = e.clientX; lastT = now;
+  }, { passive: true });
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false; hero.classList.remove('is-dragging');
+    vel = clamp(dragVel, -400, 400);
+  };
+  addEventListener('pointerup', endDrag);
+  addEventListener('pointercancel', endDrag);
+
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0 }).observe(hero);
+
+  // ---- Loop
+  const sideCache = new Int8Array(N).fill(0);
+  let last = performance.now();
+  function frame(now){
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    requestAnimationFrame(frame);
+    if (!visible) return;
+
+    introT = Math.min(1, introT + dt / 1.6);
+    const intro = 1 - Math.pow(1 - introT, 3);
+
+    // touch: flatten the ring a little as the hero scrolls away
+    if (!FINE_POINTER) {
+      const p = clamp(scrollY / innerHeight, 0, 1);
+      tiltTarget = lerp(46, 14, p);
+    }
+
+    const k = 1 - Math.pow(0.0025, dt);   // frame-rate independent easing
+    tilt = lerp(tilt, tiltTarget, k * 0.9);
+    roll = lerp(roll, rollTarget, k * 0.9);
+
+    // spin: hover slows it down, drag throws it
+    const want = hover >= 0 ? BASE_SPEED * 0.15 : BASE_SPEED;
+    speed = lerp(speed, want, k);
+    if (!dragging) {
+      vel *= Math.pow(0.04, dt);
+      spin += (speed + vel) * dt;
+    }
+
+    const t = tilt * intro;
+    const tf = `rotateX(${-t.toFixed(3)}deg) rotateZ(${roll.toFixed(3)}deg) rotateY(${spin.toFixed(3)}deg) scale(${(0.86 + 0.14 * intro).toFixed(4)})`;
+    ringF.style.transform = tf;
+    ringB.style.transform = tf;
+    ringF.parentElement.style.opacity = intro;
+
+    // put each card in the front or back copy
+    for (let i = 0; i < N; i++) {
+      const phi = (i * STEP + spin) * Math.PI / 180;
+      const side = Math.cos(phi) >= 0 ? 1 : -1;
+      if (side !== sideCache[i]) {
+        sideCache[i] = side;
+        front[i].classList.toggle('is-hidden', side < 0);
+        back[i].classList.toggle('is-hidden', side > 0);
+        if (side < 0 && hover === i) { hover = -1; tip.classList.remove('is-on'); }
+      }
+    }
+    placeTip();
+  }
+  requestAnimationFrame(frame);
+})();
+
+/* ======================================================================
+   How it works: log a show, rate it, keep it
+   ====================================================================== */
+(() => {
+  const stage = document.getElementById('stage');
+  const pile = document.getElementById('pile');
+  const ghost = document.getElementById('ghost');
+  const activeBox = document.getElementById('activeBand');
+  const steps = [...document.querySelectorAll('.step')];
+  const panels = [...document.querySelectorAll('.panel')];
+  const countNum = document.getElementById('countNum');
+  const countLabel = document.getElementById('countLabel');
+  const chipsEl = document.getElementById('chips');
+  const chipWord = document.getElementById('chipWord');
+  const keepBtn = document.getElementById('keepBtn');
+  const keptLine = document.getElementById('keptLine');
+
+  // what's already in the drawer (x, y in % of the pile area, r in degrees)
+  const PILE = [
+    { kind:'yours',  m:'MAR', d:'14', name:'Slow Corners',      venue:'The Commodore · 2025', s:7,  x:-30, y: 34, r:-13 },
+    { kind:'friend', m:'AUG', d:'08', name:'Folk Fest · Day 2', venue:'Gallagher Park · 2025', s:8, x: 28, y: 40, r:  9 },
+    { kind:'yours',  m:'JUL', d:'22', name:'Summer Static',     venue:'Echo Beach · 2025', s:10,    x: 32, y:-30, r: 16 },
+    { kind:'paper',  m:'NOV', d:'21', name:'Paper Lanterns',    venue:'Midway · 2026',              x:-30, y:-36, r: -8 },
+    { kind:'yours',  m:'FEB', d:'03', name:'Blue Hour',         venue:'Massey Hall · 2026', s:4,    x: -6, y: 48, r:  4 },
+    { kind:'friend', m:'OCT', d:'19', name:'Late Set',          venue:'The Danforth · 2026', s:8,   x: 38, y:  6, r:-20 },
+    { kind:'yours',  m:'JUN', d:'06', name:'Neon Harbour',      venue:'Pier 21 · 2026', s:9,        x:-38, y:  2, r: 22 },
+    { kind:'yours',  m:'SEP', d:'27', name:'Encore Club',       venue:'Danforth Music Hall · 2026', s:6, x: 4, y:-14, r:-6 },
+  ];
+  const EVENTS = [
+    { m:'NOV', d:'15', name:'Golden Hour',     venue:'Echo Beach' },
+    { m:'NOV', d:'16', name:'Static Bloom',    venue:'The Commodore' },
+    { m:'NOV', d:'18', name:'Velvet Room',     venue:'Massey Hall' },
+    { m:'NOV', d:'20', name:'Low Tide',        venue:'Pier 21' },
+    { m:'NOV', d:'22', name:'After Dark',      venue:'Rogers Place' },
+    { m:'NOV', d:'23', name:'Second Encore',   venue:'Union Chapel' },
+    { m:'NOV', d:'27', name:'Northern Lights', venue:'The Danforth' },
+  ];
+  const MAX_PILE = 14;
+
+  let step = 0, evIdx = 0, active = null, count = 0, entered = false;
+  const items = [];   // { b, el }
+
+  const spreadX = () => pile.clientWidth < 500 ? 0.22 : 0.6;
+  const finalTf = (b, extra = '') => {
+    const x = b.x / 100 * pile.clientWidth * spreadX();
+    const y = b.y / 100 * pile.clientHeight * 0.5;
+    return `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${b.r}deg) ${extra}`;
+  };
+  function addToPile(b){
+    const el = document.createElement('div');
+    el.className = 'faller';
+    el.innerHTML = bandHTML(b);
+    paintBand(el.firstElementChild);
+    el.style.transform = finalTf(b);
+    pile.appendChild(el);
+    items.push({ b, el });
+    return el;
+  }
+  function trimPile(){
+    while (items.length > MAX_PILE) {
+      const { el } = items.shift();
+      el.classList.add('is-leaving');
+      setTimeout(() => el.remove(), 450);
+    }
+  }
+  function setCount(n){
+    count = n;
+    countNum.textContent = n;
+    countLabel.textContent = n === 1 ? 'wristband collected' : 'wristbands collected';
+  }
+  function setStep(n){
+    step = n;
+    steps.forEach((s, i) => { s.classList.toggle('is-on', i === n); s.setAttribute('aria-current', i === n ? 'step' : 'false'); });
+    panels.forEach((p, i) => p.classList.toggle('is-on', i === n));
+  }
+  function showEvent(){
+    const ev = EVENTS[evIdx % EVENTS.length];
+    document.getElementById('evTile').innerHTML = `<small>${ev.m}</small><strong>${ev.d}</strong>`;
+    document.getElementById('evName').textContent = ev.name;
+    document.getElementById('evVenue').textContent = `${ev.venue} · Tonight`;
+  }
+
+  // the drawer fills when it first comes into view
+  PILE.forEach(b => addToPile(b).classList.add('is-waiting'));
+  function dropInPile(){
+    if (entered) return; entered = true;
+    items.forEach(({ b, el }, i) => {
+      el.classList.remove('is-waiting');
+      if (REDUCED) return;
+      const from = finalTf({ ...b, y: b.y - 260, r: b.r + (i % 2 ? 30 : -30) }, 'scale(1.1)');
+      el.animate([
+        { transform: from, opacity: 0 },
+        { transform: finalTf({ ...b, y: b.y + 3 }), opacity: 1, offset: 0.7 },
+        { transform: finalTf({ ...b, y: b.y - 1.5 }), offset: 0.85 },
+        { transform: finalTf(b) }
+      ], { duration: 720, delay: i * 85, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'backwards' });
+    });
+    let n = 0;
+    const tick = () => { setCount(++n); if (n < PILE.length) setTimeout(tick, REDUCED ? 0 : 85); };
+    setTimeout(tick, REDUCED ? 0 : 500);
+  }
+  new IntersectionObserver(([e]) => { if (e.isIntersecting) dropInPile(); }, { threshold: 0.35 }).observe(stage);
+
+  // rating chips
+  const chips = [];
+  for (let s = 0; s <= 10; s++) {
+    const c = document.createElement('button');
+    c.type = 'button'; c.textContent = s;
+    c.setAttribute('aria-label', `${s} out of 10, ${scoreWord(s)}`);
+    c.setAttribute('aria-pressed', 'false');
+    c.addEventListener('click', () => rate(s));
+    chipsEl.appendChild(c); chips.push(c);
+  }
+
+  function logIt(){
+    if (active) return;
+    if (!entered) dropInPile();
+    const ev = EVENTS[evIdx % EVENTS.length];
+    active = { kind: 'yours', m: ev.m, d: ev.d, name: ev.name, venue: `${ev.venue} · 2026`, s: null };
+    activeBox.innerHTML = bandHTML(active);
+    const bandEl = activeBox.firstElementChild;
+    paintBand(bandEl);
+    activeBox.classList.remove('reveal'); void activeBox.offsetWidth; activeBox.classList.add('reveal');
+    ghost.classList.add('is-gone');
+    chips.forEach(c => c.setAttribute('aria-pressed', 'false'));
+    chipWord.innerHTML = '<span class="hint">How was it?</span>';
+    keepBtn.disabled = true;
+    setStep(1);
+  }
+  function rate(s){
+    if (!active) logIt();
+    active.s = s;
+    const bandEl = activeBox.firstElementChild;
+    bandEl.dataset.score = s;
+    paintBand(bandEl);
+    const sc = bandEl.querySelector('.score');
+    sc.textContent = s;
+    sc.classList.remove('score-pop'); void sc.offsetWidth; sc.classList.add('score-pop');
+    chips.forEach((c, i) => c.setAttribute('aria-pressed', i === s));
+    chipWord.textContent = scoreWord(s);
+    keepBtn.disabled = false;
+  }
+  function keepIt(){
+    if (!active) logIt();
+    if (active.s == null) rate(8);
+    const bandEl = activeBox.firstElementChild;
+    const from = bandEl.getBoundingClientRect();
+    const r = seeded(hashStr(active.name + count));
+    const b = { ...active, x: Math.round((r() * 2 - 1) * 34), y: Math.round((r() * 2 - 1) * 40), r: Math.round((r() * 2 - 1) * 22) };
+    const el = addToPile(b);
+    const to = el.getBoundingClientRect();
+    const dx = (from.left + from.width / 2) - (to.left + to.width / 2);
+    const dy = (from.top + from.height / 2) - (to.top + to.height / 2);
+    activeBox.innerHTML = '';
+    activeBox.classList.remove('reveal');
+    if (!REDUCED) {
+      const x = b.x / 100 * pile.clientWidth * spreadX();
+      const y = b.y / 100 * pile.clientHeight * 0.5;
+      el.animate([
+        { transform: `translate(-50%, -50%) translate(${(x + dx).toFixed(1)}px, ${(y + dy).toFixed(1)}px) rotate(-1.5deg) scale(1.03)` },
+        { transform: finalTf({ ...b, y: b.y + 2, r: b.r * 1.06 }), offset: 0.72 },
+        { transform: finalTf(b) }
+      ], { duration: 760, easing: 'cubic-bezier(.5,0,.25,1)' });
+    }
+    trimPile();
+    setCount(count + 1);
+    keptLine.textContent = `${active.name} is in the pile. That's ${count}.`;
+    active = null;
+    setStep(2);
+  }
+  function another(){
+    evIdx++;
+    showEvent();
+    ghost.classList.remove('is-gone');
+    setStep(0);
+  }
+
+  document.getElementById('logBtn').addEventListener('click', logIt);
+  keepBtn.addEventListener('click', keepIt);
+  document.getElementById('againBtn').addEventListener('click', another);
+  steps.forEach((s, i) => s.addEventListener('click', () => {
+    if (i === step) return;
+    if (i === 0) { if (active) { activeBox.innerHTML = ''; active = null; ghost.classList.remove('is-gone'); setStep(0); } else another(); }
+    if (i === 1) { if (!active) logIt(); else setStep(1); }
+    if (i === 2) { if (step === 2) return; keepIt(); }
+  }));
+
+  addEventListener('resize', () => items.forEach(({ b, el }) => { el.style.transform = finalTf(b); }));
+
+  showEvent();
+  setStep(0);
+})();
+
+/* ======================================================================
+   Ratings: the score re-colours the band
+   ====================================================================== */
+(() => {
+  const scale = document.getElementById('scale');
+  const band = document.getElementById('rateBand');
+  const scoreEl = document.getElementById('rateScore');
+  const wordEl = document.getElementById('rateWord');
+  const numEl = document.getElementById('rateNum');
+  const btns = [];
+  for (let s = 0; s <= 10; s++) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = s;
+    b.setAttribute('aria-label', `${s} out of 10, ${scoreWord(s)}`);
+    b.addEventListener('click', () => set(s));
+    scale.appendChild(b); btns.push(b);
+  }
+  function set(s, quiet){
+    btns.forEach((b, i) => b.setAttribute('aria-pressed', i === s));
+    band.dataset.score = s;
+    paintBand(band);
+    scoreEl.textContent = s;
+    if (!quiet) { scoreEl.classList.remove('score-pop'); void scoreEl.offsetWidth; scoreEl.classList.add('score-pop'); }
+    wordEl.textContent = scoreWord(s);
+    numEl.textContent = `${s} / 10`;
+  }
+  set(9, true);
+})();
+
+/* ======================================================================
+   Early access (front end only for now: wire to the waitlist backend)
+   ====================================================================== */
+document.getElementById('signup').addEventListener('submit', e => {
+  e.preventDefault();
+  const input = document.getElementById('email');
+  const msg = document.getElementById('signupMsg');
+  if (!input.value || !input.checkValidity()) { msg.textContent = 'That email doesn’t look right.'; input.focus(); return; }
+  msg.textContent = 'You’re on the list. We’ll send your first band soon.';
+  input.value = '';
+});
+</script>
+</body>
+</html>
