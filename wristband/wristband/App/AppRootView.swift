@@ -5,7 +5,7 @@
 //  Top-level SwiftUI root hosted by wristbandApp. Reads AppRouter from the
 //  environment and switches between the three app-level routes:
 //    .splash   → SplashView
-//    .welcome  → WelcomePlaceholderView (F1-02 replaces the placeholder)
+//    .welcome  → WelcomeView (F1-02; F1-03 wires the real Apple sign-in action)
 //    .shell    → RootView (floating-pill tab bar)
 //
 //  The route switch is wrapped in a cross-fade via .wbAnimation(Motion.standard, value:),
@@ -44,7 +44,7 @@ struct AppRootView: View {
     private var currentRoute: some View {
         switch router.route {
         case .splash:   SplashView()
-        case .welcome:  WelcomePlaceholderView()
+        case .welcome:  WelcomeView()  // F1-02: real Welcome screen; F1-03 wires onContinueWithApple
         case .shell:    RootView()
         }
     }

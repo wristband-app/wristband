@@ -26,6 +26,10 @@
 //  `tabLabelSelected` (11/14 ExtraBold 0, selected tab label, font-weight: 800),
 //  `tabLabel` (11/14 SemiBold 0, unselected tab label, font-weight: 600).
 //
+//  F1-02 adds two Welcome / intro-screen tokens matching V4Welcome.dc.html:
+//  `introBody` (16/24 Medium 0, subtitle/marketing body copy, line 39),
+//  `finePrint` (12/17 Medium 0, Terms/Privacy fine-print, line 46).
+//
 //  Usage:
 //    Text("Night Fever")
 //        .wbType(.display)
@@ -41,7 +45,7 @@ import CoreGraphics
 
 // MARK: - WBType
 
-/// Design-system type tokens. Single source of truth for all twenty-four named type styles.
+/// Design-system type tokens. Single source of truth for all twenty-six named type styles.
 ///
 /// Each case encodes the exact Plus Jakarta Sans weight, size, line-height, tracking,
 /// and Dynamic Type mapping. Callers should use `.wbType(_:)` to apply the full token
@@ -67,6 +71,8 @@ enum WBType: CaseIterable {
     case buttonLabel, pillLabel
     // F0-06: tab bar label tokens (V4Home.dc.html line 124)
     case tabLabelSelected, tabLabel
+    // F1-02: Welcome screen tokens (V4Welcome.dc.html)
+    case introBody, finePrint
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -102,6 +108,9 @@ enum WBType: CaseIterable {
         // F0-06: V4Home line 124 (11px tab label, both selected and unselected)
         case .tabLabelSelected: return 11
         case .tabLabel:         return 11
+        // F1-02: V4Welcome.dc.html line 39 (16px subtitle), line 46 (12px fine-print)
+        case .introBody:  return 16
+        case .finePrint:  return 12
         }
     }
 
@@ -137,6 +146,9 @@ enum WBType: CaseIterable {
         // F0-06: V4Home line 124 — no explicit line-height; matches .overline (11/14)
         case .tabLabelSelected: return 14
         case .tabLabel:         return 14
+        // F1-02: V4Welcome line 39 (24px), line 46 (17px)
+        case .introBody:  return 24
+        case .finePrint:  return 17
         }
     }
 
@@ -167,6 +179,8 @@ enum WBType: CaseIterable {
         case .pillLabel:   return 0   // V4System line 146: no letter-spacing
         case .tabLabelSelected: return 0  // V4Home line 124: no letter-spacing
         case .tabLabel:         return 0  // V4Home line 124: no letter-spacing
+        case .introBody:  return 0  // V4Welcome line 39: no letter-spacing
+        case .finePrint:  return 0  // V4Welcome line 46: no letter-spacing
         }
     }
 
@@ -199,6 +213,9 @@ enum WBType: CaseIterable {
         // F0-06: 11pt tab labels — same Dynamic Type style as .overline (also 11pt)
         case .tabLabelSelected: return .caption2
         case .tabLabel:         return .caption2
+        // F1-02: 16pt intro body scales with .body; 12pt fine-print scales with .caption
+        case .introBody:  return .body
+        case .finePrint:  return .caption
         }
     }
 
@@ -220,7 +237,8 @@ enum WBType: CaseIterable {
         case .meta, .heroVenue, .rowVenue,
              .tabLabel:  // F0-06: SemiBold (600) per V4Home line 124 font-weight: 600
             return "PlusJakartaSans-SemiBold"
-        case .body, .caption:
+        case .body, .caption,
+             .introBody, .finePrint:  // F1-02: Medium (500) per V4Welcome lines 39, 46
             return "PlusJakartaSans-Medium"
         }
     }
@@ -265,6 +283,9 @@ enum WBType: CaseIterable {
         // F0-06
         case .tabLabelSelected: return ".wbTabLabelSelected"
         case .tabLabel:         return ".wbTabLabel"
+        // F1-02
+        case .introBody:   return ".wbIntroBody"
+        case .finePrint:   return ".wbFinePrint"
         }
     }
 
@@ -281,7 +302,8 @@ enum WBType: CaseIterable {
             return "Bold"
         case .meta, .heroVenue, .rowVenue, .tabLabel:
             return "SemiBold"
-        case .body, .caption:
+        case .body, .caption,
+             .introBody, .finePrint:  // F1-02
             return "Medium"
         }
     }
@@ -320,6 +342,9 @@ extension Font {
     // F0-06: tab bar label tokens (V4Home.dc.html line 124)
     static let wbTabLabelSelected = WBType.tabLabelSelected.font
     static let wbTabLabel         = WBType.tabLabel.font
+    // F1-02: Welcome screen tokens (V4Welcome.dc.html)
+    static let wbIntroBody = WBType.introBody.font
+    static let wbFinePrint = WBType.finePrint.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

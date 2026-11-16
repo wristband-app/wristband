@@ -197,7 +197,7 @@ struct WristbandView: View {
     private var bodyView: some View {
         HStack(spacing: size == .hero ? 12 : 10) { // V4System lines 57 (gap: 12px), 70 (gap: 10px)
             textColumnView
-            if variant != .notLogged {
+            if WristbandView.showsScoreRing(variant: variant, score: wristband.score) {
                 scoreView
             }
             if size == .hero && variant != .notLogged {
@@ -316,6 +316,18 @@ struct WristbandView: View {
         .accessibilityHidden(true)
     }
 
+    // MARK: - Score ring helper
+
+    /// Returns `true` when the score ring should be rendered.
+    ///
+    /// The ring is hidden when `score` is `nil` (no score yet) or the variant is
+    /// `.notLogged` (shows no personal data). Used in `bodyView` and in unit tests.
+    /// Source: F1-02 spec AC-4 — "Score ring is suppressed when `wristband.score == nil`
+    /// for all variants."
+    static func showsScoreRing(variant: Variant, score: Int?) -> Bool {
+        variant != .notLogged && score != nil
+    }
+
     // MARK: - Date formatting helpers
 
     /// Returns the 3-letter uppercase month abbreviation for the stub (e.g. "NOV").
@@ -429,6 +441,8 @@ enum WristbandAccessibilityLabel {
             WristbandView(wristband: nightFever, size: .hero, variant: .yours)
             WristbandView(wristband: nightFever, size: .hero, variant: .friend(ownerFirstName: "Sam"))
             WristbandView(wristband: paperLanterns, size: .hero, variant: .notLogged)
+            // F1-02: .yours hero with score: nil — ring must be hidden (AC-4)
+            WristbandView(wristband: paperLanterns, size: .hero, variant: .yours)
             // Row variants
             WristbandView(wristband: folkFest, size: .row, variant: .yours)
             WristbandView(wristband: lowSat, size: .row, variant: .friend(ownerFirstName: "Sam"))

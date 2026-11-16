@@ -76,7 +76,7 @@ struct TypographyTests {
 
     // MARK: - Smoke: case count
 
-    @Test("WBType has exactly 24 cases")
+    @Test("WBType has exactly 26 cases")
     func caseCount() {
         // 10 original tokens + 10 added in F0-04:
         //   stubMonth, stubDay, tileDay, heroName (initial pass)
@@ -84,7 +84,8 @@ struct TypographyTests {
         //   serial, heroVenue, rowVenue (correction cycle 2)
         // + 2 added in F0-05: buttonLabel, pillLabel
         // + 2 added in F0-06: tabLabelSelected, tabLabel
-        #expect(WBType.allCases.count == 24)
+        // + 2 added in F1-02: introBody, finePrint
+        #expect(WBType.allCases.count == 26)
     }
 
     // MARK: - F0-04: allCases font loading
@@ -165,5 +166,43 @@ struct TypographyTests {
                 "\(token.swiftName) postScriptName: expected SemiBold"
             )
         }
+    }
+
+    // MARK: - F1-02: introBody and finePrint
+
+    @Test("F1-02 token sizes match V4Welcome.dc.html")
+    func f102TokenSizes() {
+        // V4Welcome line 39: font-size: 16px
+        #expect(WBType.introBody.size == 16, "introBody size: expected 16 (V4Welcome line 39)")
+        // V4Welcome line 46: font-size: 12px
+        #expect(WBType.finePrint.size == 12, "finePrint size: expected 12 (V4Welcome line 46)")
+    }
+
+    @Test("F1-02 token line heights match V4Welcome.dc.html")
+    func f102TokenLineHeights() {
+        #expect(WBType.introBody.lineHeight == 24, "introBody lineHeight: expected 24 (V4Welcome line 39)")
+        #expect(WBType.finePrint.lineHeight == 17, "finePrint lineHeight: expected 17 (V4Welcome line 46)")
+    }
+
+    @Test("F1-02 token tracking is zero")
+    func f102TokenTracking() {
+        #expect(WBType.introBody.tracking == 0, "introBody tracking: expected 0 (V4Welcome line 39)")
+        #expect(WBType.finePrint.tracking == 0, "finePrint tracking: expected 0 (V4Welcome line 46)")
+    }
+
+    @Test("F1-02 tokens use Medium weight (font-weight: 500)")
+    func f102TokenWeights() {
+        for token in [WBType.introBody, .finePrint] {
+            #expect(
+                token.postScriptName == "PlusJakartaSans-Medium",
+                "\(token.swiftName) postScriptName: expected Medium (V4Welcome font-weight: 500)"
+            )
+        }
+    }
+
+    @Test("F1-02 tokens scale with the correct Dynamic Type style")
+    func f102TokenRelativeTo() {
+        #expect(WBType.introBody.relativeTo == .body,    "introBody relativeTo: expected .body")
+        #expect(WBType.finePrint.relativeTo == .caption, "finePrint relativeTo: expected .caption")
     }
 }
