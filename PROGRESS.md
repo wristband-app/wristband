@@ -5,13 +5,13 @@ start the next ticket under "Current ticket".
 
 ## Current feature
 
-F0 Foundation.
+F2 Events and search.
 
 ## Current ticket
 
-F1 Auth. F1-01 (#47), F1-02 (#48), F1-03 (#49), F1-04 (#50) and the native Apple button #51 (#52) merged. User away 2026-11-16 (~8h): screen approvals,
-Apple sign-in device test, hosted `db push` and Terms URLs deferred to `REVISIT.md` (untracked).
-Current: F1-05 sign-out (#16) is reviewer-APPROVED and user-approved (2026-11-16). It's pushed as a PR; when CI is green, squash-merge it, delete the branch and pull main. Optional review minors are in .pipeline/f1-sign-out/review.md. Then F1 checkpoint. Next: → F2-01 (additive events changes only, see REVISIT.md).
+F1 Auth is done: F1-01 (#47), F1-02 (#48), F1-03 (#49), F1-04 (#50), Apple button #51 (#52) and F1-05 (#53, merged 2026-11-16).
+The `v0.F1` tag waits for the user's Apple sign-in test (see `REVISIT.md`, untracked). F1-05 optional minors are in .pipeline/f1-sign-out/review.md.
+Current: F2-01 event-seed-and-model (#17) is reviewer-APPROVED (186 unit tests pass; the live search test waits for the user's hosted `db push`) and pushed as a PR. Squash-merge when CI is green. Optional minors are in .pipeline/f2-event-seed-and-model/review.md. Next: F2-02 search-start (#18). Read `graphify-out/GRAPH_REPORT.md` before planning (refresh with `/graphify . --update`).
 
 - **2026-11-15 — Hosted schema + events read (user):** migrations reach the hosted project
   via the Supabase CLI run through `npx` after the user runs `npx supabase login` and
@@ -179,8 +179,8 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
   pushes" clause):** once a ticket's gates pass (build + tests, reviewer APPROVED, user
   preview check), commit, push its branch and open a PR stacked on the previous
   ticket's branch (`Closes #N`). The user reviews and squash-merges bottom-up; after each
-  squash the orchestrator rebases the next branch onto `main` before it merges. Still no
-  merges, tags or publishing by the agent.
+  squash the orchestrator rebases the next branch onto `main` before it merges. Superseded 2026-11-16: the agent
+  also squash-merges once CI is green (see CLAUDE.md Git Workflow); tags stay with the user.
 - **2026-11-14 — Unattended Foundation UI batch approved:** finish F0-02,
   then F0-03 through F0-06 sequentially using the existing pipeline/skills. Local
   conventional commits after completed ticket gates and stacked feature branches
