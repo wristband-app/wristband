@@ -11,7 +11,7 @@
 //  F1-03: adds `needsUsername` parameter to advanceFromSplash and
 //         adds advanceAfterSignIn(needsUsername:) for post-Apple-sign-in routing.
 //  F1-04: adds advanceAfterUsernameSet() for the username → shell transition.
-//  F1-05 will extend this router to support sign-out-returns-to-splash.
+//  F1-05: adds returnToSplash() so sign-out can return to the splash screen.
 //
 
 import Observation
@@ -75,5 +75,12 @@ final class AppRouter {
         route = .shell
     }
 
-    // F1-05: add `func returnToSplash()` for sign-out routing.
+    /// Resets the app to the splash screen. Used by sign-out.
+    ///
+    /// Unconditional: any route may return to splash. The splash's own
+    /// `advanceFromSplash` logic then re-decides the next route based on
+    /// the current (now-cleared) `AuthStore` state.
+    func returnToSplash() {
+        route = .splash
+    }
 }
