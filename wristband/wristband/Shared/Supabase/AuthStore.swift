@@ -8,11 +8,13 @@
 //  When `client` is nil (no config), the store remains inert: no session is
 //  read, no background task is started, and signOut sets lastError and returns.
 //
-//  F1-03: adds currentUsername, isProfileLoaded, needsUsername, ensureProfileLoaded(),
-//         and signInWithApple(coordinator:router:). The authStateChanges observation
-//         now re-runs ensureProfileLoaded() on every session change.
+//  F1-03: adds currentUsername, isProfileLoaded, needsUsername, ensureProfileLoaded().
+//  F1-03b: replaces signInWithApple(coordinator:router:) with configureAppleRequest(_:)
+//          and completeAppleSignIn(result:router:) so WelcomeView can use the native
+//          SignInWithAppleButton without a coordinator intermediary.
 //
 
+import AuthenticationServices
 import Supabase
 import OSLog
 
@@ -62,6 +64,9 @@ final class AuthStore {
     // `unsafe` is required because this is a stored var; nonisolated alone only applies to
     // immutable stored properties or non-stored declarations.
     nonisolated(unsafe) private var authTask: Task<Void, Never>?
+    // Raw nonce stored only for the duration of a sign-in request. Never logged.
+    // Internal (not private) so wristbandTests can verify it is cleared via @testable import.
+    var pendingRawNonce: String?
 
     // MARK: - Init / deinit
 
@@ -117,26 +122,59 @@ final class AuthStore {
 
     // MARK: - Apple sign-in
 
-    /// Runs the full Apple Sign In → Supabase exchange flow.
+    /// Configures an `ASAuthorizationAppleIDRequest` for the native sign-in button.
     ///
-    /// - Presents the Apple ID sheet via `coordinator`.
-    /// - On Apple success, calls `signInWithIdToken` to establish a Supabase session.
-    /// - On success, loads the user's profile and advances the router.
-    /// - `.canceled` is swallowed silently (no error shown, button re-enabled).
-    /// - Any other error sets `lastError` with a user-visible message.
+    /// Called from `WelcomeView`'s `SignInWithAppleButton.onRequest` closure.
+    /// Generates a fresh raw nonce, stores it on `pendingRawNonce` for the duration
+    /// of the request, hashes it and assigns it to `request.nonce`, and sets the
+    /// requested scopes.
+    func configureAppleRequest(_ request: ASAuthorizationAppleIDRequest) {
+        isLoading = true // disable the button now so a second tap can't swap the nonce; completeAppleSignIn resets it
+        var rng = SystemRandomNumberGenerator()
+        let rawNonce = AppleNonce.makeRawNonce(rng: &rng)
+        pendingRawNonce = rawNonce
+        request.nonce = AppleNonce.sha256Hex(rawNonce)
+        request.requestedScopes = [.email, .fullName]
+    }
+
+    /// Handles the result of the native Sign in with Apple button.
+    ///
+    /// Called from `WelcomeView`'s `SignInWithAppleButton.onCompletion` closure.
+    ///
+    /// - On success: extracts the identity token using the stored `pendingRawNonce`,
+    ///   calls `signInWithIdToken` to establish a Supabase session, loads the profile,
+    ///   and advances the router.
+    /// - On `.canceled`: swallows silently (no error shown, button re-enabled).
+    /// - On any other error: sets `lastError` with a user-visible message.
+    ///
+    /// `pendingRawNonce` is always cleared before returning via `defer`.
     ///
     /// - Parameters:
-    ///   - coordinator: The `AppleSignInCoordinator` owned by `AppRootView`.
+    ///   - result: The `Result` from the native button's completion handler.
     ///   - router: The `AppRouter` to advance after a successful sign-in.
-    func signInWithApple(coordinator: AppleSignInCoordinator, router: AppRouter) async {
-        guard let client else {
-            lastError = "Supabase not configured"
-            return
-        }
+    func completeAppleSignIn(result: Result<ASAuthorization, Error>, router: AppRouter) async {
         isLoading = true
         lastError = nil
+        defer {
+            pendingRawNonce = nil
+            isLoading = false
+        }
         do {
-            let token = try await coordinator.start()
+            // Map the system error to SignInError before throwing so the catch below
+            // can pattern-match on it without a secondary mapping step.
+            let authorization = try result.mapError { AppleSignInSupport.mapError($0) }.get()
+            guard let rawNonce = pendingRawNonce else {
+                lastError = "We couldn't sign you in. Please try again."
+                return
+            }
+            let token = try AppleSignInSupport.extractIdentityToken(
+                from: authorization,
+                rawNonce: rawNonce
+            )
+            guard let client else {
+                lastError = "We couldn't sign you in. Please try again."
+                return
+            }
             let session = try await client.auth.signInWithIdToken(
                 credentials: OpenIDConnectCredentials(
                     provider: .apple,
@@ -154,20 +192,19 @@ final class AuthStore {
             if lastError == nil {
                 router.advanceAfterSignIn(needsUsername: needsUsername)
             }
-        } catch let error as AppleSignInCoordinator.AppleSignInError {
-            switch error {
+        } catch let signInError as AppleSignInSupport.SignInError {
+            switch signInError {
             case .canceled:
                 // Silent cancel: user dismissed the sheet. No log, no error shown.
                 break
             case .missingIdentityToken, .authorization:
-                logger.error("Apple sign-in failed: \(String(describing: error))")
+                logger.error("Apple sign-in failed: \(String(describing: signInError))")
                 lastError = "We couldn't sign you in. Please try again."
             }
         } catch {
             logger.error("Apple sign-in failed: \(error)")
             lastError = "We couldn't sign you in. Please try again."
         }
-        isLoading = false
     }
 
     // MARK: - Sign out

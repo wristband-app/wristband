@@ -16,20 +16,22 @@
 //      inset) are HTML values per the 2026-11-14 design decision; kept as local
 //      constants with HTML citations, not elevated to Spacing tokens.
 //
-//  F1-03 wires the real Apple sign-in action by passing `onContinueWithApple`.
+//  F1-03b: uses Apple's native SignInWithAppleButton (App Store Guideline 4.8).
+//          Auth logic lives in AuthStore; the view only forwards events.
 //
 
+import AuthenticationServices
 import SwiftUI
 
 // MARK: - WelcomeView
 
 /// A04 Welcome screen. Paper background with a tilted hero wristband, headline,
-/// subtitle, a single Continue with Apple ink button, an optional inline error line,
+/// subtitle, the native `SignInWithAppleButton`, an optional inline error line,
 /// and Terms/Privacy fine-print.
 ///
-/// `onContinueWithApple` defaults to a no-op; F1-03 wires the real action via AppRootView.
-/// Auth state (isLoading, lastError) is read from the `AuthStore` environment.
-/// No view model; no routing.
+/// Auth state (`isLoading`, `lastError`) is read from `AuthStore` in the environment.
+/// The sign-in button forwards events to `AuthStore`; routing is owned by `AppRouter`.
+/// No view model; no routing decisions in the view body.
 struct WelcomeView: View {
 
     // MARK: - Copy constants
@@ -38,8 +40,6 @@ struct WelcomeView: View {
     static let headline = "Start your\ncollection."
     /// Marketing subtitle below the headline.
     static let subtitle = "Create an account to keep your wristbands and find your friends."
-    /// Label for the primary Continue with Apple button.
-    static let continueWithAppleLabel = "Continue with Apple"
     /// Terms and Privacy fine-print line. Plain text; no tappable links in F1-02 (spec Q2).
     static let termsLine = "By continuing you agree to the Terms and Privacy Policy."
 
@@ -75,12 +75,7 @@ struct WelcomeView: View {
     // MARK: - Environment
 
     @Environment(AuthStore.self) private var auth
-
-    // MARK: - Action
-
-    /// Called when the user taps "Continue with Apple".
-    /// Defaults to a no-op; wired by AppRootView.
-    var onContinueWithApple: () -> Void = { }
+    @Environment(AppRouter.self) private var router
 
     // MARK: - Body
 
@@ -161,10 +156,24 @@ struct WelcomeView: View {
     }
 
     private var continueButton: some View {
-        Button(Self.continueWithAppleLabel) {
-            onContinueWithApple()
+        SignInWithAppleButton(.continue) { request in
+            auth.configureAppleRequest(request)
+        } onCompletion: { result in
+            Task {
+                await auth.completeAppleSignIn(result: result, router: router)
+            }
         }
-        .buttonStyle(.wbInk)
+        .signInWithAppleButtonStyle(.black)
+        // maxWidth fills the horizontal layout; minHeight matches the previous ink button
+        // height (54pt) so Welcome geometry is pixel-equivalent at default Dynamic Type.
+        // fixedSize(vertical: true) prevents the button from greedily filling VStack space;
+        // it uses its ideal height instead (the ideal is clamped upward by minHeight: 54,
+        // so the button grows with Dynamic Type but never collapses below 54pt).
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .fixedSize(horizontal: false, vertical: true)
+        // Capsule matches the custom ink button shape and the hero wristband vocabulary.
+        .clipShape(Capsule())
+        .contentShape(Capsule())
         .disabled(auth.isLoading)
         .padding(.top, buttonTopGap)
     }

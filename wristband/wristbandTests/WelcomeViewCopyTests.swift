@@ -5,8 +5,11 @@
 //  Swift Testing suite for F1-02 Welcome screen copy acceptance criteria.
 //  Spec: .pipeline/f1-welcome/spec.md AC-13
 //
-//  Pins the four copy constants on WelcomeView. Any wording change must update
+//  Pins the three copy constants on WelcomeView. Any wording change must update
 //  both the view and these tests — deliberate friction per spec AC-8 (copy drift).
+//
+//  F1-03b: continueWithAppleLabel constant removed; the native SignInWithAppleButton
+//  owns its own label. The corresponding test is deleted.
 //
 
 import Testing
@@ -29,14 +32,6 @@ struct WelcomeViewCopyTests {
         #expect(
             WelcomeView.subtitle == "Create an account to keep your wristbands and find your friends.",
             "WelcomeView.subtitle: got \"\(WelcomeView.subtitle)\""
-        )
-    }
-
-    @Test("Primary button label is \"Continue with Apple\"")
-    func continueWithAppleLabelIsContinueWithApple() {
-        #expect(
-            WelcomeView.continueWithAppleLabel == "Continue with Apple",
-            "WelcomeView.continueWithAppleLabel: got \"\(WelcomeView.continueWithAppleLabel)\""
         )
     }
 
