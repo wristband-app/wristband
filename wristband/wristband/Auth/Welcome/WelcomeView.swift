@@ -1,0 +1,192 @@
+//
+//  WelcomeView.swift
+//  wristband
+//
+//  A04 Welcome — Apple-only variant.
+//  Design reference: design/v4/screens/V4Welcome.dc.html (Apple-only variant)
+//  Spec: .pipeline/f1-welcome/spec.md
+//
+//  Layout mirrors the HTML flex structure:
+//    • 44pt nav-bar band (empty; back chevron deferred to Intro screens — spec Q1).
+//    • GeometryReader + ScrollView so the flex spacer works at default text sizes
+//      and the view is scrollable at AX5 Dynamic Type (spec edge case 2).
+//    • Spacer(minLength: 0) pushes the content block to the bottom of the available
+//      height, matching the HTML `flex: 1` spacer above the content.
+//    • Off-grid spacing values (10pt subtitle gap, 26pt button gap, 34pt bottom
+//      inset) are HTML values per the 2026-11-14 design decision; kept as local
+//      constants with HTML citations, not elevated to Spacing tokens.
+//
+//  F1-03 wires the real Apple sign-in action by passing `onContinueWithApple`.
+//
+
+import SwiftUI
+
+// MARK: - WelcomeView
+
+/// A04 Welcome screen. Paper background with a tilted hero wristband, headline,
+/// subtitle, a single Continue with Apple ink button, and Terms/Privacy fine-print.
+///
+/// UI only — `onContinueWithApple` defaults to a no-op; F1-03 supplies the real action.
+/// No view model; no routing; no authentication.
+struct WelcomeView: View {
+
+    // MARK: - Copy constants
+
+    /// Headline copy. Two-line break is intentional (matches V4Welcome.dc.html).
+    static let headline = "Start your\ncollection."
+    /// Marketing subtitle below the headline.
+    static let subtitle = "Create an account to keep your wristbands and find your friends."
+    /// Label for the primary Continue with Apple button.
+    static let continueWithAppleLabel = "Continue with Apple"
+    /// Terms and Privacy fine-print line. Plain text; no tappable links in F1-02 (spec Q2).
+    static let termsLine = "By continuing you agree to the Terms and Privacy Policy."
+
+    // MARK: - Layout constants
+    // Off-grid values: HTML V4Welcome.dc.html wins over the 4pt grid.
+    // Pattern set by SplashView.wordmarkBottomInset: CGFloat = 54.
+
+    /// Height of the empty nav-bar band. V4Welcome: 44px nav-bar div.
+    private let navBarBandHeight: CGFloat = 44
+    /// Bottom inset below the terms line. V4Welcome: padding-bottom: 34px.
+    private let bottomInset: CGFloat = 34
+    /// Gap between hero wristband bottom and the headline. V4Welcome: margin-bottom: 44px.
+    private let heroPaddingBottom: CGFloat = 44
+    /// Gap between headline and subtitle. V4Welcome: margin-top: 10px (off-grid).
+    private let subtitleTopGap: CGFloat = 10
+    /// Gap between subtitle and the Continue button. V4Welcome: margin-top: 26px (off-grid).
+    private let buttonTopGap: CGFloat = 26
+
+    // MARK: - Sample data
+
+    /// Fictional wristband used as the hero on this screen.
+    /// Jan 1, 2027: stub reads "JAN / 01". Venue line reads "Somewhere loud · 2027".
+    /// score: nil so the score ring is suppressed (AC-4).
+    private static let sampleWristband = Wristband(
+        eventName: "YOUR FIRST SHOW",
+        venueName: "Somewhere loud",
+        date: Calendar(identifier: .gregorian)
+            .date(from: DateComponents(year: 2027, month: 1, day: 1))!,
+        score: nil,
+        serial: 1
+    )
+
+    // MARK: - Action
+
+    /// Called when the user taps "Continue with Apple".
+    /// Defaults to a no-op; F1-03 wires the real Apple sign-in flow.
+    var onContinueWithApple: () -> Void = { } // F1-03
+
+    // MARK: - Body
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView(.vertical) {
+                VStack(spacing: 0) {
+                    // Empty 44pt nav-bar band. Back chevron deferred to Intro screens (spec Q1).
+                    Color.clear
+                        .frame(height: navBarBandHeight)
+                        .accessibilityHidden(true)
+
+                    // Content area: flex spacer + hero + text + button + terms.
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        heroSection
+                        headlineText
+                        subtitleText
+                        continueButton
+                        termsText
+                    }
+                    .padding(.horizontal, Spacing.lg)
+                    .padding(.bottom, bottomInset)
+                    // minHeight ensures the Spacer expands to fill the viewport at default
+                    // text sizes. At AX5 when content exceeds this height, the VStack grows
+                    // past minHeight and ScrollView enables scrolling (spec edge case 2).
+                    .frame(minHeight: geometry.size.height - navBarBandHeight)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(Color.wbPaper)
+    }
+
+    // MARK: - Subviews
+
+    private var heroSection: some View {
+        WristbandView(
+            wristband: Self.sampleWristband,
+            size: .hero,
+            variant: .yours,
+            pageColor: .wbPaper
+        )
+        // 6pt inset on each side: V4Welcome margin: 0 6px 44px
+        .padding(.horizontal, 6)
+        // Rotate first, then apply shadow so the shadow follows the rotated shape
+        // (matches CSS `transform: rotate(-4deg)` before `filter: drop-shadow`).
+        .rotationEffect(.degrees(-4))
+        // CSS drop-shadow(0 18px 26px rgba(20,20,24,0.16)) → radius ≈ blur/2 = 13 (spec AC-2).
+        .shadow(color: Color.wbInk.opacity(0.16), radius: 13, x: 0, y: 18)
+        .padding(.bottom, heroPaddingBottom)
+        // Clamp to intrinsic height so the Spacer above takes slack (not WristbandView's greedy children).
+        // At AX5 the ideal height grows with content, so the band still expands correctly.
+        .fixedSize(horizontal: false, vertical: true)
+        // Decorative on the Welcome screen; VoiceOver reads headline → subtitle → button → terms.
+        .accessibilityHidden(true)
+    }
+
+    private var headlineText: some View {
+        Text(Self.headline)
+            .wbType(.largeTitle)
+            .foregroundStyle(Color.wbInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel("Start your collection") // strips the \n for clean reading
+    }
+
+    private var subtitleText: some View {
+        Text(Self.subtitle)
+            .wbType(.introBody)
+            .foregroundStyle(Color.wbInkMuted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, subtitleTopGap)
+    }
+
+    private var continueButton: some View {
+        Button(Self.continueWithAppleLabel) {
+            onContinueWithApple()
+        }
+        .buttonStyle(.wbInk)
+        .padding(.top, buttonTopGap)
+    }
+
+    private var termsText: some View {
+        Text(Self.termsLine)
+            .wbType(.finePrint)
+            .foregroundStyle(Color.wbSecondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.top, Spacing.sm)
+    }
+}
+
+// MARK: - Previews
+
+#Preview("WelcomeView — Default") {
+    WelcomeView()
+        .environment(AppRouter())
+        .environment(AuthStore())
+}
+
+#Preview("WelcomeView — AX5") {
+    WelcomeView()
+        .environment(AppRouter())
+        .environment(AuthStore())
+        .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("WelcomeView — Reduce Motion") {
+    WelcomeView()
+        .environment(AppRouter())
+        .environment(AuthStore())
+        .environment(\.wbReduceMotion, true)
+}
