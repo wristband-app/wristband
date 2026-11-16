@@ -10,7 +10,7 @@ sets with Any/Dark appearances, exposed as `Color` statics.
 | Token (Swift) | Light | Dark | Use |
 |---|---|---|---|
 | `.wbOrange` | `#E4410A` | TBD | The one primary action on Event / Log / Collected. Unread dot. Own score. |
-| `.wbBandOrange` | `#E8470E` | TBD | Surface of the user's own wristbands. Ink text on it is 4.67:1. |
+| `.wbBandOrange` | `#E4410A` | TBD | Surface of the user's own wristbands. Ink text on it is 4.43:1, which is below 4.5:1 AA for small text; the user accepted this as a design exception, matching the white-on-orange button exception. |
 | `.wbInk` | `#141418` | TBD | Text, icons, default filled buttons, friends' wristbands. |
 | `.wbPaper` | `#FFFFFF` | `#0E0E11` | Page background. |
 | `.wbFill` | `#F4F4F7` | `#1C1C22` | Fields, quiet buttons, segmented tracks, disabled buttons. |

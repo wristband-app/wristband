@@ -22,17 +22,20 @@ Wristband is a native iOS application built with SwiftUI targeting iOS 26.4+.
 
 Run from the repository root (`/Users/jordanantonio/Projects/wristband`).
 
-**Detect an available simulator (run this first):**
+**Detect an available simulator (run this first).** Only iOS 26.4+ runtimes qualify, because that is the deployment target. iPhones are preferred. This is the same logic as `.github/workflows/ios.yml`.
 ```bash
 DEST=$(xcrun simctl list devices available -j | python3 -c "
-import json,sys
+import json,sys,re
 d=json.load(sys.stdin)
+candidates=[]
 for rt,devs in d['devices'].items():
-    if 'iOS' in rt:
-        for dev in devs:
-            if dev['isAvailable']:
-                print('platform=iOS Simulator,id=' + dev['udid'])
-                raise SystemExit(0)
+    m=re.fullmatch(r'com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)-(\d+)',rt)
+    if not m or (int(m.group(1)),int(m.group(2)))<(26,4):
+        continue
+    candidates+=[dev for dev in devs if dev['isAvailable']]
+candidates.sort(key=lambda dev:0 if 'iPhone' in dev['name'] else 1)
+if candidates:
+    print('platform=iOS Simulator,id='+candidates[0]['udid'])
 " 2>/dev/null || echo "")
 echo "$DEST"
 ```

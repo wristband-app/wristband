@@ -10,7 +10,7 @@ F0 Foundation.
 ## Current ticket
 
 F0 checkpoint (user review) — F0-02..F0-06 done and pushed as stacked PRs #36–#40.
-Current: F0 complete — F0-08 PR open; then F0 demo + tag decision with the user, then F1.
+Current: F0 checkpoint fixes on `fix/f0-checkpoint` (band orange, CLAUDE.md snippet), then tag `v0.F0`, then F1 (needs Apple developer setup from the user before F1-03).
 
 - **2026-11-15 — Hosted schema + events read (user):** migrations reach the hosted project
   via the Supabase CLI run through `npx` after the user runs `npx supabase login` and
@@ -150,6 +150,12 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Decisions (fixed)
 
+- **2026-11-15 — F0 checkpoint (user):**
+  - Band orange becomes the design colour `#E4410A`, replacing `#E8470E`. Ink on the band is 4.43:1, which the user accepts as a design exception.
+  - Keep F3-01, F5-02 and F8-01 in full. The one-week scope cuts are dropped ("develop whatever we need").
+  - Haptics were felt on a device and are good.
+  - Update the CLAUDE.md simulator snippet to iOS ≥ 26.4.
+  - Tag `v0.F0` after the checkpoint fixes merge.
 - **2026-11-15 — Event data is owned by a collaborator (user):** another person will
   later build the real event imports (external APIs and database ingestion). Our side
   keeps `events` import-friendly (`source`, `source_id`, unique(source, source_id), no
