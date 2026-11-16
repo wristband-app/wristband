@@ -10,8 +10,8 @@ F0 Foundation.
 ## Current ticket
 
 F0 checkpoint (user review) — F0-02..F0-06 done and pushed as stacked PRs #36–#40.
-Next ticket after the checkpoint: F0-07 supabase-schema (#9), which needs schema
-decisions (wristband serial per-user vs global, visibility) first.
+Current: F0-07 supabase-schema (#9) on `feat/f0-supabase-schema` off `feat/f0-ci-workflow`.
+Then F0-08 supabase-client (#10).
 
 ## Codex handoff and workflow (2026-11-14)
 
@@ -65,6 +65,15 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Done
 
+- **F0-09 ci-workflow** (#11), 2026-11-15 (reordered before F0-07). `ios.yml`
+  (macos-26, Xcode 26.4 via DEVELOPER_DIR, simulator detection filtered to iOS ≥ 26.4 with
+  iPhone preference, CODE_SIGNING_ALLOWED=NO; PRs to main touching `wristband/**` +
+  dispatch) and `supabase.yml` (ubuntu, CLI 2.84.2, `db reset --local`, psql RLS guard
+  `supabase/tests/rls_guard.sql`; PRs touching `supabase/**` + dispatch); concurrency
+  cancel-in-progress. Supabase skeleton (config.toml PG17, empty migrations/seed).
+  Reviewer APPROVED (pass 2). Not yet run on GitHub: first run when the branch is rebased
+  onto main. Open: CLAUDE.md simulator snippet has the same <26.4 bug (user's call);
+  mark both checks required on main after first green.
 - **F0-06 app-shell-tabs** (#8), 2026-11-15. `RootView` with three always-mounted
   `NavigationStack`s (hidden ones not hit-testable / accessibility-hidden),
   `FloatingTabBar` (.ultraThinMaterial 64pt/32 radius/16 inset, ring + drop shadow,
@@ -115,6 +124,16 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Decisions (fixed)
 
+- **2026-11-15 — F0 checkpoint answers (user):** wristband serial is **per user**
+  (each user's collection counts from 0001); visibility values are **friends +
+  everyone** (everyone = visible to non-followers on the profile; no public discover
+  feed in MVP); **F0-09 CI goes before F0-07** so migrations are verified by
+  `supabase db reset` in CI from the start; the `+` keeps the accessibility label
+  **"Search events"**. Resolves open questions 15 and 16.
+- **2026-11-15 — CI cost (user):** repo is private; `ios.yml` runs only on PRs to `main`
+  that touch `wristband/**` (plus manual dispatch). `supabase.yml` on ubuntu runs on PRs
+  touching `supabase/**`. F0-09 goes first with an empty migrations folder + RLS guard;
+  F0-07 then adds the tables and is verified by it.
 - **2026-11-15 — Push after every ticket (user decision, replaces the batch's "no
   pushes" clause):** once a ticket's gates pass (build + tests, reviewer APPROVED, user
   preview check), commit, push its branch and open a PR stacked on the previous
