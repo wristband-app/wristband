@@ -7,10 +7,10 @@
   keep durable results, decisions, blockers and next steps in `PROGRESS.md`.
 - Inspect branch, status and diffs before editing. Preserve existing work; a handoff
   authorizes continuing its changes, not resetting, stashing or restarting them.
-- Work one ticket at a time on a feature branch. Do not automatically commit, push,
-  open PRs, merge, tag or publish. `PROGRESS.md` describes the eventual release loop,
-  not standing authorization for git or remote writes. Use conventional commits when
-  requested; no AI attribution. Never change signing or bundle identifiers casually.
+- Work one ticket at a time on a feature branch. Follow the `PROGRESS.md` build loop
+  (user-authorized 2026-11-16): once a ticket's gates pass, commit, push, open a PR and
+  squash-merge it when CI is green. Release tags, hosted `db push` and destructive git
+  operations stay with the user. Use conventional commits; no AI attribution. Never change signing or bundle identifiers casually.
 - Fixed decisions in `PROGRESS.md` supersede its older unresolved-question text.
   Unanswered proposals are not approved. Ask before new dependencies, major
   architecture changes, unrelated refactors or destructive migrations. Stop after
