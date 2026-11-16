@@ -6,7 +6,8 @@
 //  Injected into the SwiftUI environment at the app root so F1 can subscribe
 //  to `currentUser` without additional plumbing.
 //  When `client` is nil (no config), the store remains inert: no session is
-//  read, no background task is started, and signOut sets lastError and returns.
+//  read, no background task is started, and signOut clears local state and
+//  routes to splash without raising a user-visible error.
 //
 //  F1-03: adds currentUsername, isProfileLoaded, needsUsername, ensureProfileLoaded().
 //  F1-03b: replaces signInWithApple(coordinator:router:) with configureAppleRequest(_:)
@@ -209,19 +210,39 @@ final class AuthStore {
 
     // MARK: - Sign out
 
-    func signOut() async {
-        guard let client else {
-            lastError = "Supabase not configured"
-            return
-        }
+    /// Signs out the current user, clears all local auth state, and routes back to splash.
+    ///
+    /// Local-first: supabase-swift clears the persisted session before the network leg
+    /// returns, so the user is always returned to splash even on network failure.
+    /// Any error from `client.auth.signOut()` is logged via OSLog and swallowed —
+    /// never surfaced to the UI. (F1-05 reviewer fix for F1-03: removes the
+    /// "Supabase not configured" `lastError` path.)
+    ///
+    /// - Parameter router: The `AppRouter` to route back to splash after clearing state.
+    func signOut(router: AppRouter) async {
         isLoading = true
-        lastError = nil
-        do {
-            try await client.auth.signOut()
-        } catch {
-            logger.error("Sign out failed: \(error.localizedDescription)")
-            lastError = error.localizedDescription
+        defer { isLoading = false }
+
+        // supabase-swift clears the local session on its own, even if the
+        // network leg fails. We still catch to prevent a thrown error from
+        // bubbling out of the method.
+        if let client {
+            do {
+                try await client.auth.signOut()
+            } catch {
+                logger.error("Sign out network leg failed (local session still cleared): \(error)")
+            }
         }
-        isLoading = false
+
+        // Explicitly reset local state so the next sign-in starts clean and so we
+        // do not depend on the authStateChanges listener firing within this
+        // main-actor turn. Resetting isProfileLoaded = false ensures the next
+        // session re-runs ensureProfileLoaded().
+        currentUser = nil
+        currentUsername = nil
+        isProfileLoaded = false
+        lastError = nil
+
+        router.returnToSplash()
     }
 }
