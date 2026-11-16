@@ -10,12 +10,14 @@ import SwiftUI
 @main
 struct wristbandApp: App {
     @State private var auth = AuthStore()
+    @State private var router = AppRouter()
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            AppRootView()
                 .preferredColorScheme(.light)
                 .environment(auth)
+                .environment(router)
         }
     }
 }

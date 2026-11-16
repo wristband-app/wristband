@@ -22,6 +22,9 @@ final class AuthStore {
     var isLoading = false
     var lastError: String?
 
+    /// `true` when there is an active session. Used by `AppRouter.advanceFromSplash`.
+    var isSignedIn: Bool { currentUser != nil }
+
     private let client: SupabaseClient?
     // nonisolated(unsafe): Task<Void,Never> is Sendable; cancel() is safe from deinit.
     // `unsafe` is required because this is a stored var; nonisolated alone only applies to

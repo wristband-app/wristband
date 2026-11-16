@@ -10,7 +10,13 @@ F0 Foundation.
 ## Current ticket
 
 F0 checkpoint (user review) — F0-02..F0-06 done and pushed as stacked PRs #36–#40.
-Current: F0 checkpoint fixes on `fix/f0-checkpoint` (band orange, CLAUDE.md snippet), then tag `v0.F0`, then F1 (needs Apple developer setup from the user before F1-03).
+Current: F1-01 splash-screen (#12) on `feat/f1-splash-screen` (uncommitted). Reviewer
+APPROVED, user preview confirmed 2026-11-16; developer applying review fixes #1/#2/#6
+(.task returns on cancel, advanceFromSplash guard, one ignoresSafeArea). Next: commit →
+push → PR → CI green → merge (agent merges) → F1-02 welcome (replaces WelcomePlaceholderView;
+use or delete ThreeRingMark params) → F1-03 Apple sign-in (Supabase Apple provider enabled;
+confirm Client IDs include com.wristband.wristband; add Sign in with Apple capability) →
+F1-04 username (+ handle_new_user trigger) → F1-05 sign out.
 
 - **2026-11-15 — Hosted schema + events read (user):** migrations reach the hosted project
   via the Supabase CLI run through `npx` after the user runs `npx supabase login` and
@@ -150,6 +156,9 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Decisions (fixed)
 
+- **2026-11-16 — Supabase Auth (user):** Apple provider configured and enabled (verified
+  via `/auth/v1/settings`). Email provider stays enabled for now (default); the app only
+  shows Apple until F10.
 - **2026-11-15 — F0 checkpoint (user):**
   - Band orange becomes the design colour `#E4410A`, replacing `#E8470E`. Ink on the band is 4.43:1, which the user accepts as a design exception.
   - Keep F3-01, F5-02 and F8-01 in full. The one-week scope cuts are dropped ("develop whatever we need").

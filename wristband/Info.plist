@@ -14,5 +14,10 @@
         <string>PlusJakartaSans-ExtraBold.ttf</string>
         <string>BagelFatOne-Regular.ttf</string>
     </array>
+    <key>UILaunchScreen</key>
+    <dict>
+        <key>UIColorName</key>
+        <string>wbOrange</string>
+    </dict>
 </dict>
 </plist>
