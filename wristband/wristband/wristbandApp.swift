@@ -9,10 +9,13 @@ import SwiftUI
 
 @main
 struct wristbandApp: App {
+    @State private var auth = AuthStore()
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .preferredColorScheme(.light)
+                .environment(auth)
         }
     }
 }
