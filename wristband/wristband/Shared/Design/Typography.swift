@@ -30,6 +30,9 @@
 //  `introBody` (16/24 Medium 0, subtitle/marketing body copy, line 39),
 //  `finePrint` (12/17 Medium 0, Terms/Privacy fine-print, line 46).
 //
+//  F1-04 adds one field-input token matching V4Username.dc.html line 29:
+//  `fieldInput` (17/22 SemiBold 0, username text field @ prefix and input, line 29).
+//
 //  Usage:
 //    Text("Night Fever")
 //        .wbType(.display)
@@ -73,6 +76,8 @@ enum WBType: CaseIterable {
     case tabLabelSelected, tabLabel
     // F1-02: Welcome screen tokens (V4Welcome.dc.html)
     case introBody, finePrint
+    // F1-04: Username text-field input token (V4Username.dc.html line 29)
+    case fieldInput
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -111,6 +116,8 @@ enum WBType: CaseIterable {
         // F1-02: V4Welcome.dc.html line 39 (16px subtitle), line 46 (12px fine-print)
         case .introBody:  return 16
         case .finePrint:  return 12
+        // F1-04: V4Username.dc.html line 29 (17px text field)
+        case .fieldInput: return 17
         }
     }
 
@@ -149,6 +156,8 @@ enum WBType: CaseIterable {
         // F1-02: V4Welcome line 39 (24px), line 46 (17px)
         case .introBody:  return 24
         case .finePrint:  return 17
+        // F1-04: V4Username line 29 — same line-height as buttonLabel (also 17pt)
+        case .fieldInput: return 22
         }
     }
 
@@ -181,6 +190,7 @@ enum WBType: CaseIterable {
         case .tabLabel:         return 0  // V4Home line 124: no letter-spacing
         case .introBody:  return 0  // V4Welcome line 39: no letter-spacing
         case .finePrint:  return 0  // V4Welcome line 46: no letter-spacing
+        case .fieldInput: return 0  // V4Username line 29: no letter-spacing
         }
     }
 
@@ -216,6 +226,8 @@ enum WBType: CaseIterable {
         // F1-02: 16pt intro body scales with .body; 12pt fine-print scales with .caption
         case .introBody:  return .body
         case .finePrint:  return .caption
+        // F1-04: 17pt field input scales with .headline (same pairing as buttonLabel)
+        case .fieldInput: return .headline
         }
     }
 
@@ -235,7 +247,8 @@ enum WBType: CaseIterable {
              .buttonLabel, .pillLabel:  // F0-05: Bold (700) per V4System lines 143–146
             return "PlusJakartaSans-Bold"
         case .meta, .heroVenue, .rowVenue,
-             .tabLabel:  // F0-06: SemiBold (600) per V4Home line 124 font-weight: 600
+             .tabLabel,   // F0-06: SemiBold (600) per V4Home line 124 font-weight: 600
+             .fieldInput: // F1-04: SemiBold (600) per V4Username line 29 font-weight: 600
             return "PlusJakartaSans-SemiBold"
         case .body, .caption,
              .introBody, .finePrint:  // F1-02: Medium (500) per V4Welcome lines 39, 46
@@ -286,6 +299,8 @@ enum WBType: CaseIterable {
         // F1-02
         case .introBody:   return ".wbIntroBody"
         case .finePrint:   return ".wbFinePrint"
+        // F1-04
+        case .fieldInput:  return ".wbFieldInput"
         }
     }
 
@@ -300,7 +315,7 @@ enum WBType: CaseIterable {
         case .headline,
              .buttonLabel, .pillLabel:
             return "Bold"
-        case .meta, .heroVenue, .rowVenue, .tabLabel:
+        case .meta, .heroVenue, .rowVenue, .tabLabel, .fieldInput:
             return "SemiBold"
         case .body, .caption,
              .introBody, .finePrint:  // F1-02
@@ -345,6 +360,8 @@ extension Font {
     // F1-02: Welcome screen tokens (V4Welcome.dc.html)
     static let wbIntroBody = WBType.introBody.font
     static let wbFinePrint = WBType.finePrint.font
+    // F1-04: Username text-field input token (V4Username.dc.html line 29)
+    static let wbFieldInput = WBType.fieldInput.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

@@ -101,4 +101,33 @@ struct AppRouterUsernameTests {
         #expect(router.route == .username,
                 "advanceAfterSignIn must not overwrite .username (guard: only from .welcome)")
     }
+
+    // MARK: - advanceAfterUsernameSet (F1-04)
+
+    @Test("advanceAfterUsernameSet() from .username → .shell")
+    func advanceAfterUsernameSetFromUsernameGoesToShell() {
+        let router = AppRouter()
+        router.advanceFromSplash(isSignedIn: true, needsUsername: true)  // → .username
+        router.advanceAfterUsernameSet()
+        #expect(router.route == .shell,
+                "advanceAfterUsernameSet must transition .username → .shell (F1-04 AC-6)")
+    }
+
+    @Test("advanceAfterUsernameSet() from .shell is a no-op")
+    func advanceAfterUsernameSetFromShellIsNoOp() {
+        let router = AppRouter()
+        router.advanceFromSplash(isSignedIn: true, needsUsername: false)  // → .shell
+        router.advanceAfterUsernameSet()
+        #expect(router.route == .shell,
+                "advanceAfterUsernameSet must not overwrite a non-.username route")
+    }
+
+    @Test("advanceAfterUsernameSet() from .welcome is a no-op")
+    func advanceAfterUsernameSetFromWelcomeIsNoOp() {
+        let router = AppRouter()
+        router.advanceFromSplash(isSignedIn: false)  // → .welcome
+        router.advanceAfterUsernameSet()
+        #expect(router.route == .welcome,
+                "advanceAfterUsernameSet must not affect .welcome")
+    }
 }

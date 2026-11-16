@@ -38,6 +38,8 @@ struct DesignTokensTests {
         ("wbBandOrange",   0xE4410A), // user chose the V4System colour at the F0 checkpoint
         ("wbTabInactive",  0x5C5C68), // F0-06: unselected tab label/icon; V4Home line 124
         ("wbInkMuted",     0x4A4A55), // F1-02: subtitle/marketing body copy; V4Welcome line 39
+        ("wbInputError",   0xC4320A), // F1-04: 1.5pt inset outline on error-state field; V4Username line 51
+        ("wbAvailable",    0x0B6B50), // F1-04: "Available" success text under the field; V4Username line 43
     ]
 
     /// (asset-catalog name, dark-override sRGB hex)
