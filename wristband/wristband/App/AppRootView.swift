@@ -5,16 +5,13 @@
 //  Top-level SwiftUI root hosted by wristbandApp. Reads AppRouter from the
 //  environment and switches between the four app-level routes:
 //    .splash   → SplashView
-//    .welcome  → WelcomeView (F1-02; F1-03 wires the real Apple sign-in action)
-//    .username → UsernameView (F1-03 placeholder; F1-04 replaces with real picker)
+//    .welcome  → WelcomeView (native SignInWithAppleButton; auth logic in AuthStore)
+//    .username → UsernameView (F1-04 username picker)
 //    .shell    → RootView (floating-pill tab bar)
 //
 //  The route switch is wrapped in a cross-fade via .wbAnimation(Motion.standard, value:),
 //  which automatically falls back to the 0.2s Motion.reduced easing when
 //  accessibilityReduceMotion or the \.wbReduceMotion override is enabled. NF5, AC-5.
-//
-//  F1-03: owns AppleSignInCoordinator as @State so its continuation state survives
-//  re-renders, and passes a wired onContinueWithApple closure to WelcomeView.
 //
 
 import SwiftUI
@@ -31,11 +28,6 @@ struct AppRootView: View {
 
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
-
-    // MARK: - Private state
-
-    /// Owned here so the continuation state inside the coordinator survives re-renders.
-    @State private var appleSignInCoordinator = AppleSignInCoordinator()
 
     // MARK: - Body
 
@@ -56,10 +48,7 @@ struct AppRootView: View {
         case .splash:
             SplashView()
         case .welcome:
-            WelcomeView(onContinueWithApple: {
-                Task { await auth.signInWithApple(coordinator: appleSignInCoordinator,
-                                                   router: router) }
-            })
+            WelcomeView()
         case .username:
             UsernameView()
         case .shell:
