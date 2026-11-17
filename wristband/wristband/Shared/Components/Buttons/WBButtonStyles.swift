@@ -208,14 +208,29 @@ struct WBTextButtonStyle: ButtonStyle {
 
 // MARK: - WBPillButtonStyle
 
-/// Compact Fill-background capsule button. Row actions: Log, Follow, etc.
+/// Compact capsule button. Row actions: Log, Follow, Request this show, etc.
 ///
-/// Background: `wbFill` (#F4F4F7) · Label: `wbInk` · Visual height: 36pt.
-/// Hit area is padded to 44pt minimum via `.padding(.vertical, 4)` +
-/// `.contentShape(Rectangle())`.
-/// Horizontal content padding: `Spacing.md` (16pt).
+/// Three tints via `Tint` enum. Default `.fill`: Fill background, Ink label.
+/// Visual height: 36pt. Hit area padded to 44pt minimum. Horizontal padding: `Spacing.md`.
+///
+/// Note: `.ink` tint (Ink bg, Paper label) is distinct from `WBInkButtonStyle` (54pt primary).
+/// This pill is 36/44pt for inline row and empty-state actions. See V4Search "Follow" and
+/// "Request this show".
+///
 /// Source: V4System.dc.html line 146.
 struct WBPillButtonStyle: ButtonStyle {
+
+    // MARK: - Tint
+
+    /// Colour variant for the pill.
+    /// - `fill`: Fill background, Ink label (default). General row actions.
+    /// - `orange`: Orange background, Paper label. Accepted 4.15:1 contrast exception. E.g. B02/B03 "Log".
+    /// - `ink`: Ink background, Paper label. V4Search "Follow" (people row) and
+    ///          "Request this show" (empty-state CTA). Distinct from WBInkButtonStyle (54pt primary).
+    enum Tint { case fill, orange, ink }
+
+    // MARK: - Constants
+
     static let enabledBackground: Color = .wbFill
     static let enabledForeground: Color = .wbInk
     static let disabledBackground: Color = .wbFill
@@ -227,19 +242,32 @@ struct WBPillButtonStyle: ButtonStyle {
     /// Horizontal content padding. V4System.dc.html line 146 (`padding: 0 16px`).
     static let horizontalPadding: CGFloat = Spacing.md
 
-    /// Orange row-action pill (white label, 4.15:1 accepted exception), e.g. B02 "Log". V4SearchStart line 35.
-    var orange = false
+    // MARK: - Properties
 
-    init(orange: Bool = false) { self.orange = orange }
+    var tint: Tint
+
+    init(_ tint: Tint = .fill) { self.tint = tint }
 
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let bg: Color = !isEnabled ? Self.disabledBackground : (orange ? .wbOrange : Self.enabledBackground)
-        let fg: Color = !isEnabled ? Self.disabledForeground : (orange ? .wbPaper : Self.enabledForeground)
+        let bg: Color
+        let fg: Color
+        if !isEnabled {
+            bg = Self.disabledBackground
+            fg = Self.disabledForeground
+        } else {
+            switch tint {
+            case .fill:   bg = Self.enabledBackground; fg = Self.enabledForeground
+            case .orange: bg = .wbOrange;              fg = .wbPaper
+            case .ink:    bg = .wbInk;                 fg = .wbPaper
+            }
+        }
         let verticalPadding = (Self.hitAreaHeight - Self.visualHeight) / 2  // 4pt each side
 
-        configuration.label
+        // Explicit return prevents Swift from treating the if/else block above as an
+        // implicit-return expression (Swift 5.9 "if expressions").
+        return configuration.label
             .wbType(.pillLabel)
             .foregroundStyle(fg)
             .padding(.horizontal, Self.horizontalPadding)

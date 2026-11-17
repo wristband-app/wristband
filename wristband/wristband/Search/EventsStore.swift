@@ -3,9 +3,9 @@
 //  wristband
 //
 //  Observable store for event search results (F2-01).
-//  Owns last-in-wins task cancellation; debouncing lives in the view-model
-//  layer (F2-03). F2-02 creates an EventsStore via @State; it does not
-//  live in the app-wide environment.
+//  Owns last-in-wins task cancellation and a configurable debounce (F2-03,
+//  250 ms default; inject .zero in unit tests). F2-02 creates an EventsStore
+//  via @State; it does not live in the app-wide environment.
 //
 //  No Supabase SDK import — data access goes through the EventsReader protocol.
 //
@@ -30,6 +30,7 @@ final class EventsStore {
     // MARK: - Private
 
     private let reader: any EventsReader
+    private let debounceDuration: Duration
     private static let defaultLimit = 50
 
     /// The in-flight search task. Cancelled and replaced on each new non-empty query.
@@ -38,8 +39,16 @@ final class EventsStore {
 
     // MARK: - Init / deinit
 
-    init(reader: any EventsReader = SupabaseEventsReader(client: SupabaseClientProvider.shared)) {
+    /// - Parameters:
+    ///   - reader: Data source. Inject a stub in unit tests.
+    ///   - debounceDuration: Delay before calling `reader.search`. Default 250 ms.
+    ///     Pass `.zero` in unit tests to skip the sleep.
+    init(
+        reader: any EventsReader = SupabaseEventsReader(client: SupabaseClientProvider.shared),
+        debounceDuration: Duration = .milliseconds(250)
+    ) {
         self.reader = reader
+        self.debounceDuration = debounceDuration
     }
 
     deinit {
@@ -72,8 +81,14 @@ final class EventsStore {
 
         isLoading = true
 
+        let duration = debounceDuration
         let task = Task {
             do {
+                // Debounce: wait before hitting the network. The cancel at the top of
+                // search(_:) interrupts this sleep when a newer call arrives, giving
+                // last-in-wins semantics identical to UsernameViewModel's pattern.
+                try await Task.sleep(for: duration)
+                guard !Task.isCancelled else { return }
                 let rows = try await reader.search(query: trimmed, limit: Self.defaultLimit)
                 guard !Task.isCancelled else { return }
                 results = rows

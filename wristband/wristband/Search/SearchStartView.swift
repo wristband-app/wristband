@@ -2,76 +2,129 @@
 //  SearchStartView.swift
 //  wristband
 //
-//  Search-start sheet (B02) — the first screen users see when they tap the
-//  orange (+) button. Reproduces V4SearchStart.dc.html 1:1.
-//
+//  Search sheet — hosts both B02 (start) and B03 (results) layouts (F2-02, F2-03).
 //  Regions (top to bottom):
-//    1. Fake search field + Cancel row (non-scrolling header)
-//    2. "Were you there?" section — recent events ± logged indicator
-//    3. "RECENT" section — persisted search terms (hidden when empty)
-//    4. "BROWSE" section — static category chips (inert in F2-02)
-//    5. "Can't find a show?" card — request CTA (inert until F2-04)
+//    1. SearchField + Cancel row (non-scrolling header)
+//    2. SearchTabBar (non-scrolling, shown only when hasQuery == true)
+//    3. ScrollView:
+//       — hasQuery == true  → SearchResultsContent (B03)
+//       — hasQuery == false → Were-you-there / Recent / Browse / Can't find (B02)
 //
-//  F2-03 replaces the fake field with a live TextField and wires Recent rows.
 //  F4    wires the Log pill taps.
 //  F2-04 wires the Request button.
+//  F3-01 wires result-row navigation.
 //
 
 import SwiftUI
 
 // MARK: - SearchStartView
 
-/// Root view for the search-start sheet.
+/// Root view for the search sheet.
 ///
-/// Owns the view-model and recent-searches store for the duration of the sheet
-/// presentation. Dismissing and reopening re-creates both and re-fetches.
-/// Content is extracted into `SearchStartContent` for preview injection.
+/// Owns both view-models for the duration of the sheet presentation.
+/// `resultsVM` owns the single `RecentSearchesStore` instance for the whole sheet
+/// so B02 Recent and B03 recents-add share the same list.
 struct SearchStartView: View {
 
     @Environment(\.dismiss) private var dismiss
 
     @State private var vm = SearchStartViewModel()
-    @State private var recents = RecentSearchesStore()
+    @State private var resultsVM = SearchResultsViewModel()
 
     var body: some View {
-        SearchStartContent(vm: vm, recents: recents, onCancel: { dismiss() })
+        SearchStartContent(vm: vm, resultsVM: resultsVM, onCancel: { dismiss() })
             .task { await vm.load() }
     }
 }
 
 // MARK: - SearchStartContent
 
-/// Layout and presentation for the search-start sheet.
-/// Accepts injected vm and recents so previews can pass in stub-backed instances.
+/// Layout and presentation for the search sheet.
+/// Accepts injected vm and resultsVM so previews can pass in stub-backed instances.
 struct SearchStartContent: View {
 
     let vm: SearchStartViewModel
-    let recents: RecentSearchesStore
+    @Bindable var resultsVM: SearchResultsViewModel
     let onCancel: () -> Void
+
+    @FocusState private var fieldFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// AX sizes stack Cancel under the field so typed text keeps the full width (accessibility.md).
+    private var headerLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.sm))
+    }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // Non-scrolling header: fake search field + Cancel button.
-                SearchStartFakeFieldRow(onCancel: onCancel)
+                // Non-scrolling header: SearchField + Cancel.
+                searchFieldRow
                     .padding(.horizontal, Spacing.lg)
                     .padding(.top, Spacing.xxs)
 
-                // Scrollable content — single ScrollView, no .ignoresSafeArea.
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        wereYouThereSection
-                        recentSection
-                        browseSection
-                        cantFindSection
-                    }
-                    .padding(.horizontal, Spacing.lg)
-                    .padding(.top, Spacing.xl)      // ~22pt, V4SearchStart: 22px top padding
-                    .padding(.bottom, Spacing.xxl + Spacing.xs)  // V4SearchStart: 40px bottom padding
+                // Tab bar: shown only in B03 mode, still non-scrolling.
+                if resultsVM.hasQuery {
+                    SearchTabBar(selectedTab: $resultsVM.selectedTab)
+                        .padding(.top, Spacing.xs)
+                        .transition(.opacity)
                 }
+
+                // Scrollable content — single ScrollView.
+                ScrollView {
+                    if resultsVM.hasQuery {
+                        SearchResultsContent(vm: resultsVM)
+                            .transition(.opacity)
+                    } else {
+                        VStack(alignment: .leading, spacing: 0) {
+                            wereYouThereSection
+                            recentSection
+                            browseSection
+                            cantFindSection
+                        }
+                        .padding(.horizontal, Spacing.lg)
+                        .padding(.top, Spacing.xl)       // V4SearchStart: 22px
+                        .padding(.bottom, Spacing.xxl + Spacing.xs)  // V4SearchStart: 40px
+                        .transition(.opacity)
+                    }
+                }
+                .wbAnimation(Motion.standard, value: resultsVM.hasQuery)
             }
             .background(Color.wbPaper)
             .toolbar(.hidden, for: .navigationBar)
+        }
+        .onChange(of: resultsVM.query) { _, newValue in
+            Task { await resultsVM.onQueryChange(newValue) }
+        }
+        .task {
+            // Auto-focus the field after the sheet entrance animation settles.
+            // 200ms delay matches the username field's autofocus pattern (PROGRESS.md Decisions).
+            try? await Task.sleep(for: .milliseconds(200))
+            fieldFocused = true
+        }
+    }
+
+    // MARK: - Header
+
+    private var searchFieldRow: some View {
+        headerLayout {
+            SearchField(
+                text: $resultsVM.query,
+                isFocused: $fieldFocused,
+                placeholder: "Shows, artists, venues, people"
+            ) {
+                Task { await resultsVM.onSubmit() }
+            }
+
+            Button {
+                onCancel()
+            } label: {
+                Text("Cancel")
+            }
+            .buttonStyle(.wbTextInk)
+            .accessibilityLabel("Cancel, close search")
         }
     }
 
@@ -98,7 +151,6 @@ struct SearchStartContent: View {
     @ViewBuilder
     private var wereYouThereContent: some View {
         if vm.isLoading {
-            // Skeleton: three redacted rows so AX5 layout and row spacing are preserved.
             VStack(spacing: 0) {
                 ForEach(0..<3, id: \.self) { index in
                     WereYouThereRow(
@@ -142,6 +194,7 @@ struct SearchStartContent: View {
 
     @ViewBuilder
     private var recentSection: some View {
+        let recents = resultsVM.recentSearches
         if !recents.recent.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Recent")
@@ -154,7 +207,9 @@ struct SearchStartContent: View {
                 VStack(spacing: 0) {
                     let terms = Array(recents.recent.prefix(5).enumerated())
                     ForEach(terms, id: \.element) { index, term in
-                        RecentSearchRow(term: term)
+                        RecentSearchRow(term: term) {
+                            Task { await resultsVM.selectRecent(term) }
+                        }
 
                         if index < terms.count - 1 {
                             Color.wbHairline.frame(height: 1)
@@ -177,7 +232,6 @@ struct SearchStartContent: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, Spacing.section)
 
-            // Browse chips are inert in F2-02; wire in a later ticket.
             HStack(spacing: Spacing.xs) {
                 ForEach(["Tours", "Festivals", "Venues", "Friends"], id: \.self) { label in
                     BrowseChip(label: label)
@@ -195,79 +249,8 @@ struct SearchStartContent: View {
     }
 }
 
-// MARK: - SearchStartFakeFieldRow
-
-/// Non-interactive styled search field row + Cancel button.
-/// The search bar is a visual placeholder until F2-03 replaces it with a live TextField.
-private struct SearchStartFakeFieldRow: View {
-
-    let onCancel: () -> Void
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    /// AX sizes stack vertically instead of wrapping mid-word (accessibility.md).
-    private var layout: AnyLayout {
-        dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.sm))
-    }
-
-    var body: some View {
-        layout {
-            fakeField
-            cancelButton
-        }
-    }
-
-    private var fakeField: some View {
-        HStack(spacing: Spacing.xs) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(Color.wbInk)
-                .accessibilityHidden(true)
-
-            // Orange cursor bar — matches V4SearchStart line 25 (2px wide × 20px tall).
-            RoundedRectangle(cornerRadius: 1, style: .continuous)
-                .fill(Color.wbOrange)
-                .frame(width: 2, height: 20)
-                .accessibilityHidden(true)
-
-            Text("Shows, artists, venues")
-                .wbType(.headline)
-                .foregroundStyle(Color.wbSecondary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-        }
-        .padding(.horizontal, Spacing.sm)
-        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? Spacing.xs : 0)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .background(
-            RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                .fill(Color.wbFill)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                .strokeBorder(Color.wbInk, lineWidth: 1.5)
-        )
-        // F2-03: replace this element with a live TextField and remove the cursor bar overlay.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Search shows, artists or venues")
-        .accessibilityHint("Double tap to type a search")
-        .accessibilityAddTraits(.isButton)
-    }
-
-    private var cancelButton: some View {
-        Button {
-            onCancel()
-        } label: {
-            Text("Cancel")
-        }
-        .buttonStyle(.wbTextInk)
-        .accessibilityLabel("Cancel, close search")
-    }
-}
-
 // MARK: - WereYouThereRow
 
-/// A single row in the "Were you there?" section.
 private struct WereYouThereRow: View {
 
     let event: Event
@@ -276,7 +259,6 @@ private struct WereYouThereRow: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// AX sizes stack vertically instead of wrapping mid-word (accessibility.md).
     private var layout: AnyLayout {
         dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
@@ -310,12 +292,10 @@ private struct WereYouThereRow: View {
             } label: {
                 Text("Log")
             }
-            .buttonStyle(WBPillButtonStyle(orange: true))
-            // The title column has layoutPriority(1); without this the pill is squeezed to zero label width.
+            .buttonStyle(WBPillButtonStyle(.orange))
             .fixedSize()
         }
         .padding(.vertical, Spacing.xs)
-        // VoiceOver: combine row into one element; Log is a custom action.
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             "\(event.name). \(event.venueName). \(relativeDay). " +
@@ -329,14 +309,14 @@ private struct WereYouThereRow: View {
 
 // MARK: - RecentSearchRow
 
-/// A single row in the "RECENT" section.
 private struct RecentSearchRow: View {
 
     let term: String
+    let onSelect: () -> Void
 
     var body: some View {
         Button {
-            // F2-03: push a results screen seeded with this term
+            onSelect()
         } label: {
             HStack(spacing: Spacing.sm) {
                 Image(systemName: "clock")
@@ -362,8 +342,6 @@ private struct RecentSearchRow: View {
 
 // MARK: - BrowseChip
 
-/// A single inert chip in the "BROWSE" section.
-/// Plain Text with capsule background — no interaction in F2-02.
 private struct BrowseChip: View {
 
     let label: String
@@ -375,20 +353,16 @@ private struct BrowseChip: View {
             .padding(.horizontal, Spacing.md)
             .frame(height: 34)
             .background(Capsule().fill(Color.wbFill))
-        // No .isButton trait — chips are not interactive in F2-02.
     }
 }
 
 // MARK: - CantFindCard
 
-/// "Can't find a show?" card at the bottom of the scroll view.
-/// Matches V4SearchStart lines 54–57: 16pt corner-radius wbFill card.
 private struct CantFindCard: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: Spacing.sm) {
             VStack(alignment: .leading, spacing: 2) {
-                // wbInkMuted (#4A4A55) is an exact match for the HTML's color: #4A4A55.
                 Text("Can't find a show?")
                     .wbType(.meta)
                     .foregroundStyle(Color.wbInk)
@@ -405,7 +379,7 @@ private struct CantFindCard: View {
             } label: {
                 Text("Request")
                     .wbType(.meta)
-                    .foregroundStyle(Color.wbInkMuted)  // HTML inherits #4A4A55
+                    .foregroundStyle(Color.wbInkMuted)
                     .padding(.horizontal, Spacing.sm)
                     .frame(height: WBPillButtonStyle.visualHeight)
                     .background(Capsule().fill(Color.wbPaper))
@@ -427,7 +401,6 @@ private struct CantFindCard: View {
 // MARK: - Event placeholder
 
 private extension Event {
-    /// Placeholder event for `.redacted(reason: .placeholder)` loading skeletons.
     static let placeholder = Event(
         id: UUID(),
         name: "Event Name Placeholder",
@@ -450,12 +423,10 @@ private struct PreviewEventsReader: EventsReader {
 
 private struct PreviewHangingEventsReader: EventsReader {
     func search(query: String, limit: Int) async throws -> [Event] {
-        try await Task.sleep(for: .seconds(60))
-        return []
+        try await Task.sleep(for: .seconds(60)); return []
     }
     func recent(limit: Int, within: Duration, now: Date) async throws -> [Event] {
-        try await Task.sleep(for: .seconds(60))
-        return []
+        try await Task.sleep(for: .seconds(60)); return []
     }
 }
 
@@ -499,74 +470,76 @@ private func makePreviewDefaultsWithTerms(suite: String) -> UserDefaults {
     return d
 }
 
+private func makePreviewContent(
+    eventsReader: any EventsReader,
+    loggedIDs: Set<UUID> = [],
+    defaults: UserDefaults
+) -> some View {
+    let startVM = SearchStartViewModel(
+        eventsReader: eventsReader,
+        wristbandsReader: PreviewWristbandsReader(loggedIDs: loggedIDs),
+        now: { previewNow }
+    )
+    let recents = RecentSearchesStore(defaults: defaults)
+    let resultsVM = SearchResultsViewModel(
+        eventsStore: EventsStore(reader: eventsReader, debounceDuration: .zero),
+        recentSearches: recents,
+        wristbandsReader: PreviewWristbandsReader(loggedIDs: loggedIDs)
+    )
+    // SearchStartView owns `.task { load() }` at runtime; previews render SearchStartContent directly.
+    return SearchStartContent(vm: startVM, resultsVM: resultsVM, onCancel: {})
+        .task { await startVM.load() }
+}
+
 // MARK: - Previews
 
 #Preview("SearchStartView · default") {
-    let vm = SearchStartViewModel(
+    makePreviewContent(
         eventsReader: PreviewEventsReader(events: [previewEvent1, previewEvent2, previewEvent3]),
-        wristbandsReader: PreviewWristbandsReader(loggedIDs: [previewEvent1.id]),
-        now: { previewNow }
+        loggedIDs: [previewEvent1.id],
+        defaults: makePreviewDefaultsWithTerms(suite: "preview.b02.default")
     )
-    let recents = RecentSearchesStore(defaults: makePreviewDefaultsWithTerms(suite: "preview.b02.default"))
-    SearchStartContent(vm: vm, recents: recents, onCancel: {})
-        .task { await vm.load() }
 }
 
 #Preview("SearchStartView · loading") {
-    let vm = SearchStartViewModel(
+    makePreviewContent(
         eventsReader: PreviewHangingEventsReader(),
-        wristbandsReader: PreviewWristbandsReader(loggedIDs: [])
+        defaults: makePreviewDefaults(suite: "preview.b02.loading")
     )
-    let recents = RecentSearchesStore(defaults: makePreviewDefaults(suite: "preview.b02.loading"))
-    SearchStartContent(vm: vm, recents: recents, onCancel: {})
-        .task { await vm.load() }
 }
 
 #Preview("SearchStartView · error") {
-    let vm = SearchStartViewModel(
+    makePreviewContent(
         eventsReader: PreviewErrorEventsReader(),
-        wristbandsReader: PreviewWristbandsReader(loggedIDs: [])
+        defaults: makePreviewDefaultsWithTerms(suite: "preview.b02.error")
     )
-    let recents = RecentSearchesStore(defaults: makePreviewDefaultsWithTerms(suite: "preview.b02.error"))
-    SearchStartContent(vm: vm, recents: recents, onCancel: {})
-        .task { await vm.load() }
 }
 
 #Preview("SearchStartView · empty events, no recents") {
-    let vm = SearchStartViewModel(
+    makePreviewContent(
         eventsReader: PreviewEventsReader(events: []),
-        wristbandsReader: PreviewWristbandsReader(loggedIDs: [])
+        defaults: makePreviewDefaults(suite: "preview.b02.empty")
     )
-    let recents = RecentSearchesStore(defaults: makePreviewDefaults(suite: "preview.b02.empty"))
-    SearchStartContent(vm: vm, recents: recents, onCancel: {})
-        .task { await vm.load() }
 }
 
 #Preview("SearchStartView · AX5") {
-    let vm = SearchStartViewModel(
+    makePreviewContent(
         eventsReader: PreviewEventsReader(events: [
             previewEvent1,
             Event(id: UUID(), name: "Night Fever at Rogers Place with a Very Long Name",
                   venueName: "Rogers Place — Edmonton, AB", venueCity: "Edmonton",
                   startsAt: previewNow.addingTimeInterval(-86400), year: 2026, source: "test", sourceId: "ax1")
         ]),
-        wristbandsReader: PreviewWristbandsReader(loggedIDs: [previewEvent1.id]),
-        now: { previewNow }
+        loggedIDs: [previewEvent1.id],
+        defaults: makePreviewDefaultsWithTerms(suite: "preview.b02.ax5")
     )
-    let recents = RecentSearchesStore(defaults: makePreviewDefaultsWithTerms(suite: "preview.b02.ax5"))
-    SearchStartContent(vm: vm, recents: recents, onCancel: {})
-        .task { await vm.load() }
-        .environment(\.dynamicTypeSize, .accessibility5)
+    .environment(\.dynamicTypeSize, .accessibility5)
 }
 
 #Preview("SearchStartView · Reduce Motion") {
-    let vm = SearchStartViewModel(
+    makePreviewContent(
         eventsReader: PreviewEventsReader(events: [previewEvent1]),
-        wristbandsReader: PreviewWristbandsReader(loggedIDs: []),
-        now: { previewNow }
+        defaults: makePreviewDefaults(suite: "preview.b02.rm")
     )
-    let recents = RecentSearchesStore(defaults: makePreviewDefaults(suite: "preview.b02.rm"))
-    SearchStartContent(vm: vm, recents: recents, onCancel: {})
-        .task { await vm.load() }
-        .environment(\.wbReduceMotion, true)
+    .environment(\.wbReduceMotion, true)
 }

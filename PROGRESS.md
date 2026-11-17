@@ -11,7 +11,19 @@ F2 Events and search.
 
 F1 Auth is done: F1-01 (#47), F1-02 (#48), F1-03 (#49), F1-04 (#50), Apple button #51 (#52) and F1-05 (#53, merged 2026-11-16).
 The `v0.F1` tag waits for the user's Apple sign-in test (see `REVISIT.md`, untracked). F1-05 optional minors are in .pipeline/f1-sign-out/review.md.
-F2-01 (#17) merged as #54 on 2026-11-16. Current: F2-02 search-start (#18) is reviewer-APPROVED (pass 2; 288 unit tests pass, plus the live search test waiting on the user's `db push`) and pushed as a PR. It's a UI ticket, so it waits for the user's screenshot check (`.pipeline/f2-search-start/screenshots/B02-default.png`, `B02-ax5.png`) before the squash-merge. Shared-component changes: `DateTile` frames are now minimums (AX5), and `WBPillButtonStyle` gained an `orange` option. Next: F2-03 search-results (#19).
+F2-01 (#17) merged as #54, F2-02 (#18) as #55, and REVISIT decisions as #56. `v0.F1` was tagged on 2026-11-16 after the user's Apple test.
+Current: F2-03 search-results (#19) is reviewer-APPROVED, with all suite tests passing (including live DB search). It's pushed as a PR and squash-merges on green CI. Next: F2-04 request-this-show (#20).
+
+**Overnight autonomy (user, 2026-11-17):**
+- The user is away. Merge PRs on reviewer APPROVED plus green CI, without the user's screenshot check (screenshots are listed in REVISIT.md).
+- Ask no questions: put them in REVISIT.md, take the recommended default and record it here.
+- If rate-limited, wait for the reset and continue.
+- No invented credentials and no irreversible external changes. Hosted `db push`, tags and force-push stay with the user.
+- If something needs the user, record the blocker and move to an unblocked ticket.
+
+**Assumptions taken overnight:**
+- F2-03 uses the planner defaults: no "Did you mean", no Artist row, no clear-× button. Tours/Festivals are stubs, People is a placeholder, and the avatar uses `wbFill`.
+- `WBPillButtonStyle` takes a `Tint` enum (`.fill` / `.orange` / `.ink`) instead of separate Bools.
 
 - **2026-11-15 — Hosted schema + events read (user):** migrations reach the hosted project
   via the Supabase CLI run through `npx` after the user runs `npx supabase login` and

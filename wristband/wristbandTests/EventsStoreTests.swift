@@ -87,7 +87,7 @@ struct EventsStoreTests {
     @Test("empty query clears results without calling reader")
     func emptyQueryClearsResultsWithoutCallingReader() async {
         let stub = StubEventsReader()
-        let store = EventsStore(reader: stub)
+        let store = EventsStore(reader: stub, debounceDuration: .zero)
 
         await store.search(query: "")
 
@@ -100,7 +100,7 @@ struct EventsStoreTests {
     @Test("whitespace-only query behaves the same as empty")
     func whitespaceOnlyQueryBehavesLikeEmpty() async {
         let stub = StubEventsReader()
-        let store = EventsStore(reader: stub)
+        let store = EventsStore(reader: stub, debounceDuration: .zero)
 
         await store.search(query: "   ")
 
@@ -119,7 +119,7 @@ struct EventsStoreTests {
             makeSampleEvent(id: UUID(), name: "Alpha"),
             makeSampleEvent(id: UUID(), name: "Beta")
         ]
-        let store = EventsStore(reader: stub)
+        let store = EventsStore(reader: stub, debounceDuration: .zero)
 
         await store.search(query: "alpha")
         await store.awaitSearch()
@@ -135,7 +135,7 @@ struct EventsStoreTests {
     func nonEmptyQueryPassesTrimmedTextToReader() async {
         let stub = StubEventsReader()
         stub.stubbedResults = [makeSampleEvent()]
-        let store = EventsStore(reader: stub)
+        let store = EventsStore(reader: stub, debounceDuration: .zero)
 
         await store.search(query: "  velvet  ")
         await store.awaitSearch()
@@ -153,7 +153,7 @@ struct EventsStoreTests {
         // Seed the store with one successful result first.
         let previousResult = makeSampleEvent(name: "Previous Result")
         stub.stubbedResults = [previousResult]
-        let store = EventsStore(reader: stub)
+        let store = EventsStore(reader: stub, debounceDuration: .zero)
         await store.search(query: "first")
         await store.awaitSearch()
         #expect(store.results.count == 1, "Pre-condition: first search succeeded")
@@ -173,24 +173,24 @@ struct EventsStoreTests {
 
     @Test("second search cancels first; results match the second call's output")
     func secondSearchCancelsFirst() async {
-        var callCount = 0
-
-        // Reader that hangs on the first call and returns quickly on the second.
-        let reader = ClosureEventsReader { _, _ in
-            callCount += 1
-            if callCount == 1 {
-                // Hang until cancelled.
+        // Reader that hangs for the "first" query and returns quickly for "second".
+        // This is robust to debounce: whether Task A is cancelled before or after it
+        // enters the reader, Task B always calls reader("second") which returns quickly.
+        let reader = ClosureEventsReader { query, _ in
+            if query == "first" {
+                // Hang until cancelled (or until the 60s timeout).
                 try await Task.sleep(for: .seconds(60))
                 return []
             }
             return [makeSampleEvent(name: "Second")]
         }
 
-        let store = EventsStore(reader: reader)
+        // .zero debounce so test completes quickly.
+        let store = EventsStore(reader: reader, debounceDuration: .zero)
 
-        // Start first search — returns immediately (internal task suspends in reader).
+        // Start first search; yield so Task A's debounce sleep + cancellation-check
+        // runs before we cancel it via the second search.
         await store.search(query: "first")
-        // Yield so the internal task enters the reader's sleep.
         await Task.yield()
 
         // Second search cancels the first.
@@ -199,6 +199,41 @@ struct EventsStoreTests {
 
         #expect(store.results.count == 1)
         #expect(store.results.first?.name == "Second")
+        #expect(store.isLoading == false)
+    }
+
+    // MARK: - Debounce (F2-03)
+
+    @Test("two rapid calls within the debounce window run the reader only once")
+    func twoRapidCallsWithinDebounceWindowRunReaderOnce() async {
+        let stub = StubEventsReader()
+        stub.stubbedResults = [makeSampleEvent(name: "Result")]
+        // 100ms window so the test completes quickly but we can still issue two calls
+        // before the sleep expires.
+        let store = EventsStore(reader: stub, debounceDuration: .milliseconds(100))
+
+        // Fire both calls back-to-back before the first task's sleep completes.
+        await store.search(query: "alp")
+        await store.search(query: "alph")   // cancels "alp"'s sleeping task
+
+        // Wait for the second (surviving) task to finish.
+        await store.awaitSearch()
+
+        #expect(stub.searchCallCount == 1, "reader called once after debounce coalescing")
+        #expect(stub.receivedQueries == ["alph"], "reader receives only the final query")
+    }
+
+    @Test("debounce of zero behaves like a direct call")
+    func debounceOfZeroBehavesLikeDirectCall() async {
+        let stub = StubEventsReader()
+        stub.stubbedResults = [makeSampleEvent(name: "Direct")]
+        let store = EventsStore(reader: stub, debounceDuration: .zero)
+
+        await store.search(query: "direct")
+        await store.awaitSearch()
+
+        #expect(stub.searchCallCount == 1)
+        #expect(store.results.first?.name == "Direct")
         #expect(store.isLoading == false)
     }
 
