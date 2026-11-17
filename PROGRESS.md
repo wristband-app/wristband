@@ -12,7 +12,7 @@ F2 Events and search.
 F1 Auth is done: F1-01 (#47), F1-02 (#48), F1-03 (#49), F1-04 (#50), Apple button #51 (#52) and F1-05 (#53, merged 2026-11-16).
 The `v0.F1` tag waits for the user's Apple sign-in test (see `REVISIT.md`, untracked). F1-05 optional minors are in .pipeline/f1-sign-out/review.md.
 F2-01 (#17) merged as #54, F2-02 (#18) as #55, and REVISIT decisions as #56. `v0.F1` was tagged on 2026-11-16 after the user's Apple test.
-Current: F2-03 search-results (#19) is reviewer-APPROVED, with all suite tests passing (including live DB search). It's pushed as a PR and squash-merges on green CI. Next: F2-04 request-this-show (#20).
+F2-03 (#19) merged as #57. Current: F2-04 request-this-show (#20) has review minors fixed and all tests passing. It's pushed as a PR and squash-merges on green CI (ios + supabase jobs). **Blocker (user):** a hosted `db push` for `20261117120000_event_requests.sql`; until then, device Request taps show the error toast. Next: the F2 checkpoint (demo + `v0.F2` tag, which is the user's), then F3-01 event detail (#21).
 
 **Overnight autonomy (user, 2026-11-17):**
 - The user is away. Merge PRs on reviewer APPROVED plus green CI, without the user's screenshot check (screenshots are listed in REVISIT.md).

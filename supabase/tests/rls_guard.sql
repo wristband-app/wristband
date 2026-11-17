@@ -84,3 +84,125 @@ begin
       'the seed no longer contains the probe term.';
   end if;
 end$$ language plpgsql;
+
+-- F2-04: event_requests RLS probe.
+-- Verifies: table + RLS enabled; exactly one insert policy with the correct
+-- name; no select/update/delete policies; insert-as-self succeeds; cross-user
+-- insert is blocked; authenticated select returns no rows.
+--
+-- Probe users are inserted into auth.users; the handle_new_user trigger (F1-03)
+-- creates their profiles, exactly as a real sign-up does. No superuser-only
+-- settings are needed.
+do $$
+declare
+  v_user_a      uuid := gen_random_uuid();
+  v_user_b      uuid := gen_random_uuid();
+  v_policy_count int;
+  v_row_count    int;
+  v_blocked      bool;
+begin
+  -- 1. table exists and has RLS enabled.
+  if not exists (
+    select 1
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'event_requests'
+      and c.relrowsecurity
+  ) then
+    raise exception
+      'event_requests: table missing or RLS disabled (F2-04)';
+  end if;
+
+  -- 2. exactly one insert policy named "event_requests insert self".
+  select count(*) into v_policy_count
+    from pg_policies
+    where schemaname = 'public'
+      and tablename  = 'event_requests'
+      and cmd        = 'INSERT'
+      and policyname = 'event_requests insert self';
+  if v_policy_count <> 1 then
+    raise exception
+      'event_requests: insert policy "event_requests insert self" not found '
+      '(count=%) (F2-04)',
+      v_policy_count;
+  end if;
+
+  -- 3. no select, update, or delete policies.
+  select count(*) into v_policy_count
+    from pg_policies
+    where schemaname = 'public'
+      and tablename  = 'event_requests'
+      and cmd in ('SELECT', 'UPDATE', 'DELETE');
+  if v_policy_count <> 0 then
+    raise exception
+      'event_requests: unexpected select/update/delete policy count % '
+      '(expected 0) (F2-04)',
+      v_policy_count;
+  end if;
+
+  -- Seed two probe users; handle_new_user creates their profiles.
+  insert into auth.users (id, aud, role, email)
+    values (v_user_a, 'authenticated', 'authenticated', 'rls-probe-a@example.invalid'),
+           (v_user_b, 'authenticated', 'authenticated', 'rls-probe-b@example.invalid');
+
+  -- 4. authenticated insert where user_id = auth.uid() succeeds.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_user_a), true);
+
+  insert into public.event_requests (user_id, query)
+    values (v_user_a, 'rls probe self-insert');
+
+  reset role;
+
+  -- 5. authenticated insert where user_id ≠ auth.uid() is blocked by
+  -- the WITH CHECK policy.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_user_a), true);
+
+  v_blocked := false;
+  begin
+    insert into public.event_requests (user_id, query)
+      values (v_user_b, 'rls probe cross-user');
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+
+  reset role;
+
+  if not v_blocked then
+    raise exception
+      'event_requests: cross-user insert was not blocked by RLS (F2-04)';
+  end if;
+
+  -- 6. authenticated select returns no rows (no SELECT policy present).
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_user_a), true);
+
+  select count(*) into v_row_count from public.event_requests;
+
+  reset role;
+
+  if v_row_count <> 0 then
+    raise exception
+      'event_requests: select as authenticated returned % row(s) '
+      '(expected 0, no SELECT policy) (F2-04)',
+      v_row_count;
+  end if;
+
+  -- Cleanup: delete probe data as superuser (bypasses RLS).
+  delete from public.event_requests where user_id in (v_user_a, v_user_b);
+  delete from public.profiles        where id       in (v_user_a, v_user_b);
+  delete from auth.users             where id       in (v_user_a, v_user_b);
+
+exception when others then
+  reset role;
+  delete from public.event_requests where user_id in (v_user_a, v_user_b);
+  delete from public.profiles        where id       in (v_user_a, v_user_b);
+  delete from auth.users             where id       in (v_user_a, v_user_b);
+  raise;
+end
+$$ language plpgsql;

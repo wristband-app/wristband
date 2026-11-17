@@ -95,6 +95,8 @@ struct SearchStartContent: View {
             .background(Color.wbPaper)
             .toolbar(.hidden, for: .navigationBar)
         }
+        // F2-04: toast overlays the full NavigationStack (B02 and B03 share one resultsVM).
+        .wbToast($resultsVM.toast)
         .onChange(of: resultsVM.query) { _, newValue in
             Task { await resultsVM.onQueryChange(newValue) }
         }
@@ -244,7 +246,7 @@ struct SearchStartContent: View {
     // MARK: - Can't find section
 
     private var cantFindSection: some View {
-        CantFindCard()
+        CantFindCard(vm: resultsVM)
             .padding(.top, Spacing.section)
     }
 }
@@ -360,6 +362,8 @@ private struct BrowseChip: View {
 
 private struct CantFindCard: View {
 
+    let vm: SearchResultsViewModel
+
     var body: some View {
         HStack(alignment: .center, spacing: Spacing.sm) {
             VStack(alignment: .leading, spacing: 2) {
@@ -375,19 +379,30 @@ private struct CantFindCard: View {
             .layoutPriority(1)
 
             Button {
-                // F2-04: wire request-this-show insert
+                Task { await vm.requestShow(query: nil) }
             } label: {
                 Text("Request")
                     .wbType(.meta)
-                    .foregroundStyle(Color.wbInkMuted)
+                    // Disabled: secondary text. The pill stays Paper because a Fill pill
+                    // would vanish on this Fill card (exception to "disabled = Fill bg").
+                    .foregroundStyle(vm.isRequestingShow ? Color.wbSecondary : Color.wbInkMuted)
                     .padding(.horizontal, Spacing.sm)
                     .frame(height: WBPillButtonStyle.visualHeight)
                     .background(Capsule().fill(Color.wbPaper))
+                    // Extend the tap target to 44pt without changing the 36pt visual.
+                    .padding(.vertical, (WBPillButtonStyle.hitAreaHeight - WBPillButtonStyle.visualHeight) / 2)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(vm.isRequestingShow)
             .fixedSize()
             .accessibilityLabel("Request this show")
-            .accessibilityHint("Deferred until F2-04.")
+            .accessibilityHint(
+                vm.isRequestingShow
+                    ? "Sending…"
+                    : "Sends a request to our team."
+            )
+            .accessibilityValue(vm.isRequestingShow ? "Sending" : "")
         }
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.md)
@@ -470,10 +485,22 @@ private func makePreviewDefaultsWithTerms(suite: String) -> UserDefaults {
     return d
 }
 
+// MARK: - Preview stub writers (file-private)
+
+private struct PreviewSuccessEventRequestWriter: EventRequestWriter {
+    func create(query: String?) async throws { }
+}
+
+private struct PreviewErrorEventRequestWriter: EventRequestWriter {
+    struct E: Error {}
+    func create(query: String?) async throws { throw E() }
+}
+
 private func makePreviewContent(
     eventsReader: any EventsReader,
     loggedIDs: Set<UUID> = [],
-    defaults: UserDefaults
+    defaults: UserDefaults,
+    eventRequestWriter: (any EventRequestWriter)? = nil
 ) -> some View {
     let startVM = SearchStartViewModel(
         eventsReader: eventsReader,
@@ -484,7 +511,8 @@ private func makePreviewContent(
     let resultsVM = SearchResultsViewModel(
         eventsStore: EventsStore(reader: eventsReader, debounceDuration: .zero),
         recentSearches: recents,
-        wristbandsReader: PreviewWristbandsReader(loggedIDs: loggedIDs)
+        wristbandsReader: PreviewWristbandsReader(loggedIDs: loggedIDs),
+        eventRequestWriter: eventRequestWriter ?? PreviewSuccessEventRequestWriter()
     )
     // SearchStartView owns `.task { load() }` at runtime; previews render SearchStartContent directly.
     return SearchStartContent(vm: startVM, resultsVM: resultsVM, onCancel: {})
@@ -542,4 +570,30 @@ private func makePreviewContent(
         defaults: makePreviewDefaults(suite: "preview.b02.rm")
     )
     .environment(\.wbReduceMotion, true)
+}
+
+#Preview("SearchStartView · B02 toast visible (success)") {
+    makePreviewContent(
+        eventsReader: PreviewEventsReader(events: [previewEvent1, previewEvent2, previewEvent3]),
+        loggedIDs: [previewEvent1.id],
+        defaults: makePreviewDefaultsWithTerms(suite: "preview.b02.toast.success"),
+        eventRequestWriter: PreviewSuccessEventRequestWriter()
+    )
+    .wbToast(.constant(WBToastContent(
+        message: "Thanks — we'll look into it.",
+        variant: .success
+    )))
+}
+
+#Preview("SearchStartView · B02 toast visible (error)") {
+    makePreviewContent(
+        eventsReader: PreviewEventsReader(events: [previewEvent1, previewEvent2, previewEvent3]),
+        loggedIDs: [previewEvent1.id],
+        defaults: makePreviewDefaultsWithTerms(suite: "preview.b02.toast.error"),
+        eventRequestWriter: PreviewErrorEventRequestWriter()
+    )
+    .wbToast(.constant(WBToastContent(
+        message: "We couldn't send your request. Please try again.",
+        variant: .error
+    )))
 }

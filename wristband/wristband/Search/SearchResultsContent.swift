@@ -181,7 +181,7 @@ struct SearchResultsContent: View {
     @ViewBuilder
     private var emptyState: some View {
         if vm.filteredEmptyState(for: vm.selectedTab) {
-            SearchEmptyState(query: vm.query)
+            SearchEmptyState(query: vm.query, vm: vm)
         }
     }
 
@@ -384,6 +384,7 @@ private struct SearchPeopleRow: View {
 private struct SearchEmptyState: View {
 
     let query: String
+    let vm: SearchResultsViewModel
 
     var body: some View {
         VStack(spacing: 0) {
@@ -407,18 +408,26 @@ private struct SearchEmptyState: View {
             )
 
             Button {
-                // F2-04: wire request-this-show insert.
+                Task { await vm.requestShow(query: query) }
             } label: {
                 Text("Request this show")
                     .wbType(.body)
-                    .foregroundStyle(Color.wbPaper)
+                    // Disabled while sending = Fill bg + Secondary text (wristband-ui; never opacity).
+                    .foregroundStyle(vm.isRequestingShow ? Color.wbSecondary : Color.wbPaper)
                     .padding(.horizontal, Spacing.lg)
                     .frame(minHeight: 44)
-                    .background(Capsule().fill(Color.wbInk))
+                    .background(Capsule().fill(vm.isRequestingShow ? Color.wbFill : Color.wbInk))
             }
             .buttonStyle(.plain)
+            .disabled(vm.isRequestingShow)
             .padding(.top, Spacing.xl)
-            .accessibilityLabel("Request this show")
+            .accessibilityLabel("Request this show, \(query)")
+            .accessibilityHint(
+                vm.isRequestingShow
+                    ? "Sending…"
+                    : "Sends the show name to our team."
+            )
+            .accessibilityValue(vm.isRequestingShow ? "Sending" : "")
         }
         .frame(maxWidth: .infinity)
         // 64pt top padding from the top of the scroll content area.
@@ -444,6 +453,15 @@ private extension Event {
 }
 
 // MARK: - Preview helpers (file-private)
+
+private struct PreviewSuccessEventRequestWriter: EventRequestWriter {
+    func create(query: String?) async throws { }
+}
+
+private struct PreviewErrorEventRequestWriter: EventRequestWriter {
+    struct E: Error {}
+    func create(query: String?) async throws { throw E() }
+}
 
 private struct PreviewEventsReader: EventsReader {
     let events: [Event]
@@ -487,14 +505,19 @@ private func makeResultsVM(
     loggedIDs: Set<UUID> = [],
     query: String,
     debounceDuration: Duration = .zero,
-    errorReader: Bool = false
+    errorReader: Bool = false,
+    writer: (any EventRequestWriter)? = nil
 ) -> SearchResultsViewModel {
     let reader: any EventsReader = errorReader
         ? PreviewErrorEventsReader()
         : PreviewEventsReader(events: events)
     let store = EventsStore(reader: reader, debounceDuration: debounceDuration)
     let wbReader = PreviewWristbandsReader(loggedIDs: loggedIDs)
-    let vm = SearchResultsViewModel(eventsStore: store, wristbandsReader: wbReader)
+    let vm = SearchResultsViewModel(
+        eventsStore: store,
+        wristbandsReader: wbReader,
+        eventRequestWriter: writer
+    )
     vm.query = query
     return vm
 }
@@ -555,6 +578,46 @@ private func makeResultsVM(
     .environment(\.dynamicTypeSize, .accessibility5)
     .task {
         await vm.eventsStore.search(query: "night")
+        await vm.eventsStore.awaitSearch()
+    }
+}
+
+#Preview("SearchResultsContent · empty with toast (success)") {
+    let vm = makeResultsVM(
+        events: [],
+        query: "velvet hors",
+        writer: PreviewSuccessEventRequestWriter()
+    )
+    ScrollView {
+        SearchResultsContent(vm: vm)
+    }
+    .background(Color.wbPaper)
+    .wbToast(.constant(WBToastContent(
+        message: "Thanks — we'll look into it.",
+        variant: .success
+    )))
+    .task {
+        await vm.eventsStore.search(query: "velvet hors")
+        await vm.eventsStore.awaitSearch()
+    }
+}
+
+#Preview("SearchResultsContent · empty with toast (error)") {
+    let vm = makeResultsVM(
+        events: [],
+        query: "velvet hors",
+        writer: PreviewErrorEventRequestWriter()
+    )
+    ScrollView {
+        SearchResultsContent(vm: vm)
+    }
+    .background(Color.wbPaper)
+    .wbToast(.constant(WBToastContent(
+        message: "We couldn't send your request. Please try again.",
+        variant: .error
+    )))
+    .task {
+        await vm.eventsStore.search(query: "velvet hors")
         await vm.eventsStore.awaitSearch()
     }
 }
