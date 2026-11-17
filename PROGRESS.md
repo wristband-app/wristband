@@ -151,6 +151,16 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 ## Decisions (fixed)
 
+- **2026-11-16 — REVISIT answers (user approved every recommendation):**
+  - Approved screens: F1-02 Welcome, F1-05 Sign-out sheet and F2-02 Search Start (default + AX5).
+  - Danger red: `wbDanger #B02C08` is for destructive actions (V4Delete's `#C4320A` button becomes `wbDanger` in F10). `wbInputError #C4320A` is for field errors only.
+  - The wordmark is Bagel Fat One (skill + `.wbWordmark()`). Lockups' Plus Jakarta Sans version is superseded.
+  - No city filter on "Were you there?" until F9 adds the city (A12). Hosted DB keeps its 10 seed events; the extra 20 are local/CI only.
+  - Search: `english` stemming, newest first, limit 50. Username: no reserved-name blocklist; suggestions, "Checking…", no back button, no success haptic and 200ms autofocus all stay.
+  - Sign-in errors are one inline line and cancel is silent; the lingering-error glitch is accepted for now. No back chevron on Welcome; hero sample date is Jan 1. `.wbIntroBody` and `.wbBody` coexist. The empty score ring is hidden when there's no score.
+  - Tokens `wbInputError #C4320A` and `wbAvailable #0B6B50` are kept. No 13pt Bold token: the Can't-find heading and Request stay SemiBold.
+  - B02 copy ("No shows near you this week." / "We couldn't load recent shows."), the orange Log pill on every row, and inert Log/Browse/Request all stay.
+  - There are no Terms/Privacy URLs yet, so the Welcome line stays plain text.
 - **2026-11-16 — Supabase Auth (user):** Apple provider configured and enabled (verified
   via `/auth/v1/settings`). Email provider stays enabled for now (default); the app only
   shows Apple until F10.
