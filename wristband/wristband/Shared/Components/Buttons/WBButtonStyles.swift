@@ -227,11 +227,16 @@ struct WBPillButtonStyle: ButtonStyle {
     /// Horizontal content padding. V4System.dc.html line 146 (`padding: 0 16px`).
     static let horizontalPadding: CGFloat = Spacing.md
 
+    /// Orange row-action pill (white label, 4.15:1 accepted exception), e.g. B02 "Log". V4SearchStart line 35.
+    var orange = false
+
+    init(orange: Bool = false) { self.orange = orange }
+
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let bg: Color = isEnabled ? Self.enabledBackground : Self.disabledBackground
-        let fg: Color = isEnabled ? Self.enabledForeground : Self.disabledForeground
+        let bg: Color = !isEnabled ? Self.disabledBackground : (orange ? .wbOrange : Self.enabledBackground)
+        let fg: Color = !isEnabled ? Self.disabledForeground : (orange ? .wbPaper : Self.enabledForeground)
         let verticalPadding = (Self.hitAreaHeight - Self.visualHeight) / 2  // 4pt each side
 
         configuration.label

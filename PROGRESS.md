@@ -11,7 +11,7 @@ F2 Events and search.
 
 F1 Auth is done: F1-01 (#47), F1-02 (#48), F1-03 (#49), F1-04 (#50), Apple button #51 (#52) and F1-05 (#53, merged 2026-11-16).
 The `v0.F1` tag waits for the user's Apple sign-in test (see `REVISIT.md`, untracked). F1-05 optional minors are in .pipeline/f1-sign-out/review.md.
-Current: F2-01 event-seed-and-model (#17) is reviewer-APPROVED (186 unit tests pass; the live search test waits for the user's hosted `db push`) and pushed as a PR. Squash-merge when CI is green. Optional minors are in .pipeline/f2-event-seed-and-model/review.md. Next: F2-02 search-start (#18). Read `graphify-out/GRAPH_REPORT.md` before planning (refresh with `/graphify . --update`).
+F2-01 (#17) merged as #54 on 2026-11-16. Current: F2-02 search-start (#18) is reviewer-APPROVED (pass 2; 288 unit tests pass, plus the live search test waiting on the user's `db push`) and pushed as a PR. It's a UI ticket, so it waits for the user's screenshot check (`.pipeline/f2-search-start/screenshots/B02-default.png`, `B02-ax5.png`) before the squash-merge. Shared-component changes: `DateTile` frames are now minimums (AX5), and `WBPillButtonStyle` gained an `orange` option. Next: F2-03 search-results (#19).
 
 - **2026-11-15 — Hosted schema + events read (user):** migrations reach the hosted project
   via the Supabase CLI run through `npx` after the user runs `npx supabase login` and

@@ -126,6 +126,7 @@ struct DesignTokensTests {
         #expect(Spacing.lg  == 20)
         #expect(Spacing.xl  == 24)
         #expect(Spacing.xxl == 32)
+        #expect(Spacing.section == 28) // F2-02 V4SearchStart section gap
     }
 
     // MARK: - AC-4: radius

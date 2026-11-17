@@ -31,6 +31,24 @@ final class StubEventsReader: EventsReader, @unchecked Sendable {
         if let error = stubbedError { throw error }
         return stubbedResults
     }
+
+    // MARK: - recent (F2-02)
+
+    /// Rows returned by `recent`. Replaced between tests.
+    var stubbedRecent: [Event] = []
+    /// When non-nil, `recent` throws this error instead of returning results.
+    var stubbedRecentError: Error?
+    /// Number of `recent` calls received.
+    private(set) var recentCallCount = 0
+    /// Arguments passed to `recent`, in order.
+    private(set) var recentInvocations: [(limit: Int, within: Duration, now: Date)] = []
+
+    func recent(limit: Int, within: Duration, now: Date) async throws -> [Event] {
+        recentCallCount += 1
+        recentInvocations.append((limit: limit, within: within, now: now))
+        if let error = stubbedRecentError { throw error }
+        return stubbedRecent
+    }
 }
 
 // MARK: - Helpers
@@ -205,4 +223,7 @@ private struct ClosureEventsReader: EventsReader {
     func search(query: String, limit: Int) async throws -> [Event] {
         try await body(query, limit)
     }
+
+    // `recent` is not exercised by the last-in-wins test; return empty.
+    func recent(limit: Int, within: Duration, now: Date) async throws -> [Event] { [] }
 }
