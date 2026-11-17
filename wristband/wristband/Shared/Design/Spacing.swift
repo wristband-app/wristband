@@ -25,4 +25,6 @@ enum Spacing {
     static let xl: CGFloat = 24
     /// 32pt — large between-section spacing.
     static let xxl: CGFloat = 32
+    /// 28pt — standard gap between major sheet sections (V4SearchStart.dc.html inter-section margin).
+    static let section: CGFloat = 28
 }

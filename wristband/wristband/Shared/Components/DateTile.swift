@@ -42,7 +42,11 @@ struct DateTile: View {
                 .wbType(.tileDay)
         }
         .foregroundStyle(Color.wbInk)
-        .frame(width: 44, height: 44) // V4System line 98: 44 × 44pt
+        // V4System line 98: 44 × 44pt. A minimum, not a fixed frame, so AX sizes grow the
+        // tile instead of truncating (accessibility.md "never truncate").
+        .padding(Spacing.xxs)
+        .frame(minWidth: 44, minHeight: 44)
+        .fixedSize()
         .background(
             RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
                 .fill(filled ? Color.wbOrange : Color.wbFill)

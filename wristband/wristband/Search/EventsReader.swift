@@ -12,6 +12,16 @@
 import Foundation
 import Supabase
 
+// MARK: - Shared formatters
+
+/// Shared ISO 8601 formatter with internet-datetime options. Reused across all
+/// date-range queries so the format matches PostgREST timestamp parsing exactly.
+private let iso8601: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime]
+    return f
+}()
+
 // MARK: - Errors
 
 /// Errors thrown by `EventsReader` implementations.
@@ -22,7 +32,7 @@ enum EventsReaderError: Error {
 
 // MARK: - Protocol
 
-/// Abstracts the PostgREST full-text search call. Inject a stub in tests.
+/// Abstracts PostgREST event queries. Inject a stub in tests.
 ///
 /// Implementations are called with any non-empty query and must not special-case
 /// the input; trimming and empty-input handling live in `EventsStore.search`.
@@ -32,6 +42,11 @@ protocol EventsReader: Sendable {
     /// and decides what empty input means; implementations may be called
     /// with any non-empty query and must not special-case it.
     func search(query: String, limit: Int) async throws -> [Event]
+
+    /// Returns events that start between `now - within` and `now`, newest
+    /// first, capped at `limit`. Implementations must not special-case
+    /// zero events; the caller handles the empty state.
+    func recent(limit: Int, within: Duration, now: Date) async throws -> [Event]
 }
 
 // MARK: - Supabase implementation
@@ -54,6 +69,20 @@ struct SupabaseEventsReader: EventsReader {
             .from("events")
             .select("id,name,venue_name,venue_city,starts_at,year,source,source_id")
             .textSearch("search", query: query, type: .websearch)
+            .order("starts_at", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+    }
+
+    func recent(limit: Int, within: Duration, now: Date) async throws -> [Event] {
+        guard let client else { throw EventsReaderError.notConfigured }
+        let from = now.addingTimeInterval(-Double(within.components.seconds))
+        return try await client
+            .from("events")
+            .select("id,name,venue_name,venue_city,starts_at,year,source,source_id")
+            .gte("starts_at", value: iso8601.string(from: from))
+            .lte("starts_at", value: iso8601.string(from: now))
             .order("starts_at", ascending: false)
             .limit(limit)
             .execute()

@@ -49,7 +49,7 @@ struct RootView: View {
             .ignoresSafeArea(.keyboard, edges: .bottom)
         }
         .sheet(isPresented: $showSearchSheet) {
-            SearchPlaceholderSheet()
+            SearchStartView()
         }
         // Fire haptic only on false → true (sheet opening). Dismiss produces no haptic.
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showSearchSheet) { _, new in new }
