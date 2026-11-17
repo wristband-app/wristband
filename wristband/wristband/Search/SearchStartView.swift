@@ -48,7 +48,11 @@ struct SearchStartContent: View {
     let onCancel: () -> Void
 
     @FocusState private var fieldFocused: Bool
+    @Namespace private var heroNamespace
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.wbReduceMotion) private var wbReduceMotionOverride
+    private var reduceMotion: Bool { systemReduceMotion || wbReduceMotionOverride }
 
     /// AX sizes stack Cancel under the field so typed text keeps the full width (accessibility.md).
     private var headerLayout: AnyLayout {
@@ -75,7 +79,7 @@ struct SearchStartContent: View {
                 // Scrollable content — single ScrollView.
                 ScrollView {
                     if resultsVM.hasQuery {
-                        SearchResultsContent(vm: resultsVM)
+                        SearchResultsContent(vm: resultsVM, heroNamespace: heroNamespace)
                             .transition(.opacity)
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
@@ -94,9 +98,15 @@ struct SearchStartContent: View {
             }
             .background(Color.wbPaper)
             .toolbar(.hidden, for: .navigationBar)
-            // F3-01: push EventDetailView when resultsVM.pushedEvent is set (B02 and B03).
+            // F3-01b: zoom transition from the tapped row (B02 and B03).
+            // Falls back to the standard push when Reduce Motion is on.
             .navigationDestination(item: $resultsVM.pushedEvent) { event in
-                EventDetailView(event: event)
+                if reduceMotion {
+                    EventDetailView(event: event)
+                } else {
+                    EventDetailView(event: event)
+                        .navigationTransition(.zoom(sourceID: event.id, in: heroNamespace))
+                }
             }
         }
         // F2-04: toast overlays the full NavigationStack (B02 and B03 share one resultsVM).
@@ -188,6 +198,8 @@ struct SearchStartContent: View {
                         relativeDay: vm.relativeDay(for: event.startsAt),
                         onOpen: { resultsVM.openEvent(event) }
                     )
+                    // F3-01b: mark row as the zoom transition source.
+                    .matchedTransitionSource(id: event.id, in: heroNamespace)
 
                     if index < vm.events.count - 1 {
                         Color.wbHairline.frame(height: 1)

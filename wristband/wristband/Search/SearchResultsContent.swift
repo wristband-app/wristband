@@ -28,6 +28,9 @@ import SwiftUI
 struct SearchResultsContent: View {
 
     let vm: SearchResultsViewModel
+    /// Zoom-transition namespace from the enclosing `SearchStartContent`.
+    /// Nil in previews, where the rows render without a zoom source.
+    var heroNamespace: Namespace.ID? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -102,6 +105,8 @@ struct SearchResultsContent: View {
                             onLog: { /* F4: wire log / collect flow */ },
                             onOpen: { vm.onResultOpened(event) /* F3-01: push detail */ }
                         )
+                        // F3-01b: mark row as the zoom transition source.
+                        .matchedTransitionSource(id: event.id, in: heroNamespace)
 
                         if index < events.count - 1 {
                             Color.wbHairline.frame(height: 1)
@@ -434,6 +439,21 @@ private struct SearchEmptyState: View {
         // V4Search line 58; = 2 × Spacing.xxl (32pt each), inline per spec.
         .padding(.top, Spacing.xxl + Spacing.xxl)
         .padding(.horizontal, Spacing.lg)
+    }
+}
+
+// MARK: - Optional matchedTransitionSource helper
+
+private extension View {
+    /// Applies `matchedTransitionSource(id:in:)` when `namespace` is non-nil.
+    /// A nil namespace is the no-op path: previews and Reduce Motion fallback.
+    @ViewBuilder
+    func matchedTransitionSource(id: some Hashable, in namespace: Namespace.ID?) -> some View {
+        if let namespace {
+            matchedTransitionSource(id: id, in: namespace)
+        } else {
+            self
+        }
     }
 }
 
