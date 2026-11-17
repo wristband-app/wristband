@@ -94,6 +94,10 @@ struct SearchStartContent: View {
             }
             .background(Color.wbPaper)
             .toolbar(.hidden, for: .navigationBar)
+            // F3-01: push EventDetailView when resultsVM.pushedEvent is set (B02 and B03).
+            .navigationDestination(item: $resultsVM.pushedEvent) { event in
+                EventDetailView(event: event)
+            }
         }
         // F2-04: toast overlays the full NavigationStack (B02 and B03 share one resultsVM).
         .wbToast($resultsVM.toast)
@@ -181,7 +185,8 @@ struct SearchStartContent: View {
                     WereYouThereRow(
                         event: event,
                         isLogged: vm.isLogged(event),
-                        relativeDay: vm.relativeDay(for: event.startsAt)
+                        relativeDay: vm.relativeDay(for: event.startsAt),
+                        onOpen: { resultsVM.openEvent(event) }
                     )
 
                     if index < vm.events.count - 1 {
@@ -258,6 +263,7 @@ private struct WereYouThereRow: View {
     let event: Event
     let isLogged: Bool
     let relativeDay: String
+    var onOpen: () -> Void = {}
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -268,41 +274,47 @@ private struct WereYouThereRow: View {
     }
 
     var body: some View {
-        layout {
-            DateTile(
-                month: WristbandView.stubMonth(from: event.startsAt),
-                day: WristbandView.stubDay(from: event.startsAt),
-                filled: isLogged
-            )
+        Button {
+            onOpen()
+        } label: {
+            layout {
+                DateTile(
+                    month: WristbandView.stubMonth(from: event.startsAt),
+                    day: WristbandView.stubDay(from: event.startsAt),
+                    filled: isLogged
+                )
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(event.name)
-                    .wbType(.headline)
-                    .foregroundStyle(Color.wbInk)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(event.name)
+                        .wbType(.headline)
+                        .foregroundStyle(Color.wbInk)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
-                Text("\(event.venueName) · \(relativeDay)")
-                    .wbType(.meta)
-                    .foregroundStyle(Color.wbSecondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    Text("\(event.venueName) · \(relativeDay)")
+                        .wbType(.meta)
+                        .foregroundStyle(Color.wbSecondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(1)
+
+                Button {
+                    // F4: wire log / collect flow
+                } label: {
+                    Text("Log")
+                }
+                .buttonStyle(WBPillButtonStyle(.orange))
+                .fixedSize()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
-
-            Button {
-                // F4: wire log / collect flow
-            } label: {
-                Text("Log")
-            }
-            .buttonStyle(WBPillButtonStyle(.orange))
-            .fixedSize()
+            .padding(.vertical, Spacing.xs)
         }
-        .padding(.vertical, Spacing.xs)
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             "\(event.name). \(event.venueName). \(relativeDay). " +
             (isLogged ? "Already logged." : "Not logged.")
         )
+        .accessibilityHint("Double tap to open show details.")
         .accessibilityAction(named: "Log") {
             // F4: wire log / collect flow
         }

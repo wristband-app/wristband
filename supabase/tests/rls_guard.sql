@@ -206,3 +206,75 @@ exception when others then
   raise;
 end
 $$ language plpgsql;
+
+-- F3-01: event_score SECURITY DEFINER probe.
+-- Seeds two users who do NOT follow each other, each with a wristband
+-- (visibility='friends') for the same event. Calls event_score as user A
+-- and asserts count=2 and avg=(scoreA+scoreB)/2 — confirming the function
+-- bypasses the wristbands RLS visibility filter.
+do $$
+declare
+  v_user_a   uuid    := gen_random_uuid();
+  v_user_b   uuid    := gen_random_uuid();
+  v_event_id uuid;
+  v_score_a  int     := 7;
+  v_score_b  int     := 9;
+  v_avg      numeric;
+  v_count    int;
+begin
+  -- Seed probe users; handle_new_user creates their profiles.
+  insert into auth.users (id, aud, role, email)
+    values (v_user_a, 'authenticated', 'authenticated', 'rls-probe-f3-a@example.invalid'),
+           (v_user_b, 'authenticated', 'authenticated', 'rls-probe-f3-b@example.invalid');
+
+  -- Insert a probe event (cleaned up at end).
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe F3-01', 'Probe Venue', '2026-01-01 00:00:00+00',
+            'rls-probe', 'probe-event-f3-01')
+  returning id into v_event_id;
+
+  -- Insert wristbands as superuser (bypasses RLS; trigger sets serial automatically).
+  insert into public.wristbands (user_id, event_id, score, note, visibility)
+    values (v_user_a, v_event_id, v_score_a, 'probe note A', 'friends'),
+           (v_user_b, v_event_id, v_score_b, 'probe note B', 'friends');
+
+  -- Call event_score as user A (no follow to B → plain RLS SELECT would hide
+  -- user B's wristband, but the SECURITY DEFINER function must see both).
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_user_a), true);
+
+  select es.avg, es.count into v_avg, v_count
+    from public.event_score(v_event_id) es;
+
+  reset role;
+
+  -- Assert the function sees both wristbands regardless of RLS visibility.
+  if v_count <> 2 then
+    raise exception
+      'event_score: expected count=2, got % — SECURITY DEFINER may not be bypassing RLS (F3-01)',
+      v_count;
+  end if;
+
+  if v_avg <> (v_score_a + v_score_b)::numeric / 2 then
+    raise exception
+      'event_score: expected avg=%, got % (F3-01)',
+      (v_score_a + v_score_b)::numeric / 2, v_avg;
+  end if;
+
+  -- Cleanup in normal path.
+  -- Deleting auth.users cascades to profiles → wristbands; event can then be deleted.
+  delete from public.wristbands where user_id in (v_user_a, v_user_b);
+  delete from public.profiles   where id      in (v_user_a, v_user_b);
+  delete from auth.users        where id      in (v_user_a, v_user_b);
+  delete from public.events     where id = v_event_id;
+
+exception when others then
+  reset role;
+  delete from public.wristbands where user_id in (v_user_a, v_user_b);
+  delete from public.profiles   where id      in (v_user_a, v_user_b);
+  delete from auth.users        where id      in (v_user_a, v_user_b);
+  delete from public.events     where id = v_event_id;
+  raise;
+end
+$$ language plpgsql;
