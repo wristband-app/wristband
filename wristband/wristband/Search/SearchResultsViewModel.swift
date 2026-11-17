@@ -3,13 +3,14 @@
 //  wristband
 //
 //  Observable view-model for the B03 search-results layout (F2-03).
+//  F2-04 adds `requestShow(query:)`, `toast`, and `isRequestingShow`.
 //
 //  Ownership note: SearchResultsViewModel owns the single RecentSearchesStore
 //  instance for the entire search sheet. B02 (SearchStartContent) reads
 //  `resultsVM.recentSearches` so both modes share the same list.
 //
-//  No Supabase SDK import — data access goes through EventsStore, EventsReader
-//  and WristbandsReader protocol seams.
+//  No Supabase SDK import — data access goes through EventsStore, EventsReader,
+//  WristbandsReader and EventRequestWriter protocol seams.
 //
 
 import Foundation
@@ -94,12 +95,20 @@ final class SearchResultsViewModel {
     /// IDs of events the current user has already logged. Populated after each search.
     private(set) var loggedEventIDs: Set<UUID> = []
 
+    /// Current toast to display. `nil` when no toast is visible.
+    /// Read-write so the parent can pass `$resultsVM.toast` to `.wbToast(_:)`.
+    var toast: WBToastContent?
+
+    /// `true` while a show request is in-flight. Disables both Request pills.
+    private(set) var isRequestingShow = false
+
     // MARK: - Dependencies (let: shared references)
 
     let eventsStore: EventsStore
     let recentSearches: RecentSearchesStore
     private let wristbandsReader: any WristbandsReader
     private let placeholderPeople: [SearchPersonStub]
+    private let eventRequestWriter: any EventRequestWriter
 
     // MARK: - Init
 
@@ -113,13 +122,16 @@ final class SearchResultsViewModel {
     ///     created in the init body (same nonisolated-expression reason as the others).
     ///   - placeholderPeople: Defaults to `SearchPersonStub.defaultPlaceholder` assigned in the
     ///     init body (MainActor context).
+    ///   - eventRequestWriter: Inject a stub in tests. Defaults to
+    ///     `SupabaseEventRequestWriter` created in the init body (F2-04).
     init(
         eventsStore: EventsStore? = nil,
         recentSearches: RecentSearchesStore? = nil,
         wristbandsReader: (any WristbandsReader)? = nil,
-        placeholderPeople: [SearchPersonStub]? = nil
+        placeholderPeople: [SearchPersonStub]? = nil,
+        eventRequestWriter: (any EventRequestWriter)? = nil
     ) {
-        // All four dependencies are @MainActor-isolated (or call @MainActor-isolated code)
+        // All five dependencies are @MainActor-isolated (or call @MainActor-isolated code)
         // so they cannot be default parameter-value expressions. Create them here — the
         // init body runs on the main actor because the class is @MainActor.
         self.eventsStore = eventsStore ?? EventsStore()
@@ -128,6 +140,9 @@ final class SearchResultsViewModel {
             client: SupabaseClientProvider.shared
         )
         self.placeholderPeople = placeholderPeople ?? [SearchPersonStub].defaultPlaceholder
+        self.eventRequestWriter = eventRequestWriter ?? SupabaseEventRequestWriter(
+            client: SupabaseClientProvider.shared
+        )
     }
 
     // MARK: - Computed
@@ -203,6 +218,37 @@ final class SearchResultsViewModel {
     /// Returns placeholder people whose name or handle matches `query`.
     func people(for query: String) -> [SearchPersonStub] {
         placeholderPeople.filter { $0.matches(query) }
+    }
+
+    // MARK: - Request this show (F2-04)
+
+    /// Submits a show request for the given query.
+    ///
+    /// Trims whitespace from `query`; a whitespace-only string becomes `nil`.
+    /// Sets `isRequestingShow = true` for the duration of the call (via `defer`)
+    /// so both Request pills remain disabled until the writer resolves.
+    /// Sets `toast` on success (`variant: .success`) and on failure (`variant: .error`).
+    func requestShow(query: String?) async {
+        let trimmed: String? = query
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+
+        isRequestingShow = true
+        defer { isRequestingShow = false }
+
+        do {
+            try await eventRequestWriter.create(query: trimmed)
+            toast = WBToastContent(
+                message: "Thanks — we'll look into it.",
+                variant: .success
+            )
+        } catch {
+            logger.error("EventRequestWriter.create failed: \(error)")
+            toast = WBToastContent(
+                message: "We couldn't send your request. Please try again.",
+                variant: .error
+            )
+        }
     }
 
     // MARK: - Empty-state predicate
