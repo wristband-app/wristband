@@ -5,25 +5,35 @@ start the next ticket under "Current ticket".
 
 ## Current feature
 
-F3 Event detail.
+F4 Log and collect (not started; F3 done).
 
 ## Current ticket
 
-F1 Auth is done: F1-01 (#47), F1-02 (#48), F1-03 (#49), F1-04 (#50), Apple button #51 (#52) and F1-05 (#53, merged 2026-11-16).
-The `v0.F1` tag waits for the user's Apple sign-in test (see `REVISIT.md`, untracked). F1-05 optional minors are in .pipeline/f1-sign-out/review.md.
-F2-01 (#17) merged as #54, F2-02 (#18) as #55, and REVISIT decisions as #56. `v0.F1` was tagged on 2026-11-16 after the user's Apple test.
-F2 is complete: F2-03 (#19) merged as #57 and F2-04 (#20) as #58 on 2026-11-17 (CI ran the `event_requests` RLS probe green). **User items:** hosted `db push` for `event_requests`, F2 demo, `v0.F2` tag (see REVISIT.md). F3-01a (#21 part a) merged as #59 on 2026-11-17; CI's `event_score` probe passed. F3-01b (hero zoom) is reviewer-APPROVED, pushed as the PR that closes #21, and squash-merges on green CI. That completes F3. The `v0.F3` tag is the user's. Next: F4-01 (#22), the start of F4 Log and collect. F4 ends with a user checkpoint (build loop: stop after F0, F4, F8). Hosted pushes for `event_requests` + `event_score` were done by the user on 2026-11-17.
+**PAUSED 2026-11-17 by the user.** Resume in a new chat: read this file, then `REVISIT.md` (untracked), then `ROADMAP.md`.
 
-**Overnight autonomy (user, 2026-11-17):**
-- The user is away. Merge PRs on reviewer APPROVED plus green CI, without the user's screenshot check (screenshots are listed in REVISIT.md).
-- Ask no questions: put them in REVISIT.md, take the recommended default and record it here.
-- If rate-limited, wait for the reset and continue.
-- No invented credentials and no irreversible external changes. Hosted `db push`, tags and force-push stay with the user.
-- If something needs the user, record the blocker and move to an unblocked ticket.
+**Done (all merged to main, CI green):**
+- F0 (`v0.F0`)
+- F1 Auth #47–#53 (`v0.F1` tagged 2026-11-16)
+- F2 Events and search #54, #55, #57, #58
+- F3 Event detail #59 (F3-01a) and #60 (F3-01b), which closed #21
+- Hosted DB is up to date: the user pushed all migrations, including `event_requests` and `event_score`, on 2026-11-17
 
-**Assumptions taken overnight:**
-- F2-03 uses the planner defaults: no "Did you mean", no Artist row, no clear-× button. Tours/Festivals are stubs, People is a placeholder, and the avatar uses `wbFill`.
-- `WBPillButtonStyle` takes a `Tint` enum (`.fill` / `.orange` / `.ink`) instead of separate Bools.
+**Next ticket:** F4-01 log-sheet (#22), from `main` on a new branch `feat/f4-log-sheet`.
+- F4 order: F4-01 log sheet → F4-02 log-persist (SwiftData offline queue) → F4-03 collected reveal → F4-04 remove + undo.
+- **Known F4-04 dependency:** it swipes a wristband row on Profile, but the Profile collection list is F5. Either add a minimal list in F4-04 or reorder; decide when planning.
+- **Stop for the user after F4** (build loop: checkpoints after F0, F4, F8).
+- "I was there" on B08 (`EventDetailView`, marked `// F4:`) is where F4-01 opens the Log sheet.
+
+**Waiting on the user:** `v0.F2` and `v0.F3` tags plus demos, the default-decision reviews in REVISIT.md, and Terms/Privacy URLs.
+
+**Autonomy mode:** the 2026-11-17 overnight mode (merge on reviewer APPROVED + green CI without the screenshot check; questions go to REVISIT.md) ended when the user paused. On resume, confirm with the user whether UI PRs still wait for their screenshot check.
+
+**Working notes (proven this session):**
+- **Screenshots:** a temporary Swift Testing test hosts the view in `UIWindow(windowScene:)` via `UIHostingController`, sleeps ~1s, then captures with `UIGraphicsImageRenderer` + `window.drawHierarchy(afterScreenUpdates: true)`. Use a window of 402×874 (1400–1600 tall for AX5) and write PNGs to `.pipeline/<feature>/screenshots/`. Delete the test afterwards. `ImageRenderer` drops ScrollViews and NavigationStacks.
+- **`rls_guard.sql` probes:** create users with `insert into auth.users (id, aud, role, email)`, and `handle_new_user` makes the profiles. Impersonate with `set local role authenticated` + `perform set_config('request.jwt.claims', format(...), true)`. Never use `SET ... TO <expression>` or `session_replication_role`. Clean up on both the normal and the exception path.
+- **Aggregates across other users' rows** (wristbands RLS) use a SECURITY DEFINER function with a pinned `search_path`, revoke from public, and grant to authenticated (see `event_score`).
+- **Disk:** the Mac's disk fills up (it hit ENOSPC on 2026-11-17). Check `df -h /` before builds, and ask the user before deleting DerivedData.
+- **Graph:** refresh with a code-only incremental update after merges (`graphify-out/`, gitignored). Changed docs stay unstamped, so a later semantic update picks them up.
 
 - **2026-11-15 — Hosted schema + events read (user):** migrations reach the hosted project
   via the Supabase CLI run through `npx` after the user runs `npx supabase login` and
