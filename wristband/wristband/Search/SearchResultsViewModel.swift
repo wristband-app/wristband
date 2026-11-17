@@ -102,6 +102,10 @@ final class SearchResultsViewModel {
     /// `true` while a show request is in-flight. Disables both Request pills.
     private(set) var isRequestingShow = false
 
+    /// Set to push an event onto the NavigationStack owned by `SearchStartContent`.
+    /// Cleared by NavigationStack when the destination view is dismissed.
+    var pushedEvent: Event?
+
     // MARK: - Dependencies (let: shared references)
 
     let eventsStore: EventsStore
@@ -210,7 +214,12 @@ final class SearchResultsViewModel {
         if !trimmed.isEmpty {
             recentSearches.add(trimmed)
         }
-        // F3-01: push event detail view here.
+        pushedEvent = event
+    }
+
+    /// Pushes event detail without recording a search query. Called from Were-you-there rows.
+    func openEvent(_ event: Event) {
+        pushedEvent = event
     }
 
     // MARK: - People filter

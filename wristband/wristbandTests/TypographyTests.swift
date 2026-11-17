@@ -76,7 +76,7 @@ struct TypographyTests {
 
     // MARK: - Smoke: case count
 
-    @Test("WBType has exactly 27 cases")
+    @Test("WBType has exactly 28 cases")
     func caseCount() {
         // 10 original tokens (display…meta)
         // + 10 added in F0-04: stubMonth, stubDay, tileDay, heroName (initial),
@@ -86,8 +86,9 @@ struct TypographyTests {
         // + 2 added in F0-06: tabLabelSelected, tabLabel
         // + 2 added in F1-02: introBody, finePrint
         // + 1 added in F1-04: fieldInput
-        // = 27
-        #expect(WBType.allCases.count == 27)
+        // + 1 added in F3-01: displayBig (56pt score display)
+        // = 28
+        #expect(WBType.allCases.count == 28)
     }
 
     // MARK: - F0-04: allCases font loading
