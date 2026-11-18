@@ -26,6 +26,8 @@ struct EventDetailView: View {
     // F4-01: drives the Log sheet presentation.
     @State private var showLogSheet: Bool = false
     @Environment(\.dismiss) private var dismiss
+    // F4-02: optional so previews that do not inject the store still compile.
+    @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
 
     /// Production init. Creates a view model with live Supabase readers.
     init(event: Event) {
@@ -78,10 +80,11 @@ struct EventDetailView: View {
             }
         }
         .wbToast($vm.saveError)
-        // F4-01: Log sheet — presented at .large detent; persistence wired in F4-02.
+        .wbToast($vm.collectToast)
+        // F4-02: Log sheet — passes prefill for the edit path; collect wired to Supabase.
         .sheet(isPresented: $showLogSheet) {
-            LogSheetView(event: event, onCollect: { _ in
-                // F4-02: hand off draft to Supabase / SwiftData offline queue
+            LogSheetView(event: event, prefill: vm.prefill, onCollect: { draft in
+                vm.collect(draft)
             })
             .presentationDetents([.large])
             .presentationDragIndicator(.hidden)
@@ -89,7 +92,11 @@ struct EventDetailView: View {
         }
         // F4-01: fires haptic only on false → true (sheet opening). Dismiss produces no haptic.
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showLogSheet) { _, new in new }
-        .task { await vm.load() }
+        .task {
+            // Wire the pending store before loading so collect() can enqueue if needed.
+            vm.pendingWritesStore = pendingStore
+            await vm.load()
+        }
     }
 }
 

@@ -1,0 +1,126 @@
+//
+//  WristbandWriter.swift
+//  wristband
+//
+//  Protocol seam for inserting or updating a wristband row (F4-02).
+//  `SupabaseWristbandWriter` is the live conformance; inject a stub in tests.
+//
+//  IMPORTANT — do NOT use upsert here. The wristbands table grants UPDATE only
+//  on (score, note, visibility); a PostgREST upsert payload also sets user_id /
+//  event_id / serial / created_at, which will be rejected by the column-level
+//  grants. Use insert-then-update-on-23505 instead (see save(_:) below).
+//
+
+import Foundation
+import Supabase
+
+// MARK: - Protocol
+
+/// Abstracts the wristband insert-or-update. Inject a stub in unit tests.
+protocol WristbandWriter: Sendable {
+    /// Inserts a new wristband OR updates the user's existing one for this event.
+    /// Implementations preserve serial and created_at on the update path.
+    func save(_ draft: LogDraft) async throws
+}
+
+// MARK: - Errors
+
+/// Errors thrown by `WristbandWriter` implementations.
+enum WristbandWriterError: Error, Equatable {
+    /// The Supabase client is not configured (no `Config.xcconfig`) or the
+    /// user has no active session.
+    case notConfigured
+}
+
+// MARK: - Supabase implementation
+
+/// Live `WristbandWriter` backed by Supabase PostgREST.
+///
+/// Uses insert-then-update-on-23505 to stay within the column-level grant that
+/// only permits UPDATE (score, note, visibility). A plain upsert would include
+/// user_id / event_id in its SET clause and be rejected by the server.
+///
+/// When `client` is `nil` (no `Config.xcconfig`) all calls throw
+/// `WristbandWriterError.notConfigured` without touching the network.
+struct SupabaseWristbandWriter: WristbandWriter {
+
+    private let client: SupabaseClient?
+
+    init(client: SupabaseClient?) {
+        self.client = client
+    }
+
+    func save(_ draft: LogDraft) async throws {
+        guard let client else { throw WristbandWriterError.notConfigured }
+        guard let userID = client.auth.currentUser?.id else {
+            throw WristbandWriterError.notConfigured
+        }
+
+        // Insert payload — includes user_id and event_id for the initial row.
+        struct InsertPayload: Encodable {
+            let user_id: UUID
+            let event_id: UUID
+            let score: Int
+            let note: String
+            let visibility: String
+        }
+
+        // Update payload — only the three mutable columns permitted by the
+        // column-level grant. user_id / event_id / serial / created_at must
+        // never appear here.
+        struct UpdatePayload: Encodable {
+            let score: Int
+            let note: String
+            let visibility: String
+        }
+
+        do {
+            // Step 1: attempt insert.
+            try await client
+                .from("wristbands")
+                .insert(InsertPayload(
+                    user_id: userID,
+                    event_id: draft.eventID,
+                    score: draft.score,
+                    note: draft.note,
+                    visibility: draft.visibility.rawValue
+                ))
+                .execute()
+        } catch let pgError as PostgrestError where pgError.code == "23505" {
+            // Step 2: row already exists — update the mutable columns only.
+            // The unique constraint is wristbands_user_event_key (user_id, event_id).
+            try await client
+                .from("wristbands")
+                .update(UpdatePayload(
+                    score: draft.score,
+                    note: draft.note,
+                    visibility: draft.visibility.rawValue
+                ))
+                .eq("user_id", value: userID.uuidString)
+                .eq("event_id", value: draft.eventID.uuidString)
+                .execute()
+        }
+        // Any other error propagates up to the caller.
+    }
+}
+
+// MARK: - Error classification
+
+/// Returns `true` when `error` is a permanent writer failure that must not be retried.
+///
+/// A `PostgrestError` whose SQLSTATE belongs to class 22 (data exception), 23
+/// (integrity constraint violation), or 42 (syntax / privilege error, e.g. `42501`
+/// insufficient_privilege / RLS) is classified as permanent. Network errors,
+/// JWT / auth errors (PGRST3xx), server errors (5xx), and any unknown error type
+/// are transient and may be retried.
+///
+/// Note: `PostgrestError` with code `"23505"` (unique_violation) is also classified
+/// permanent, but `SupabaseWristbandWriter` converts 23505 to an UPDATE before
+/// propagating any error, so the classifier never sees it in production.
+func isWristbandWriteErrorPermanent(_ error: Error) -> Bool {
+    guard let pgError = error as? PostgrestError,
+          let code = pgError.code,
+          code.count >= 2 else { return false }
+    let sqlClass = String(code.prefix(2))
+    return sqlClass == "22" || sqlClass == "23" || sqlClass == "42"
+}

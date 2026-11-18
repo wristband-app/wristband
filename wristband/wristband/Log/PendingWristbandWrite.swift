@@ -1,0 +1,70 @@
+//
+//  PendingWristbandWrite.swift
+//  wristband
+//
+//  SwiftData model for the local offline queue (F4-02). Rows are created when
+//  WristbandWriter.save throws, and deleted after a successful flush.
+//
+//  SHAPE NOTE — this is version 1 of the model (implicit; no explicit
+//  VersionedSchema used yet). Any column addition or renaming requires a
+//  SwiftData migration plan in the ticket that makes the change.
+//
+//  Compound uniqueness (userID + eventID) is enforced in application code
+//  (PendingWristbandWritesStore.enqueue) rather than in the schema, because
+//  SwiftData's compound-unique support is not reliable enough on iOS 26 to
+//  depend on. The app-level dedupe ensures at-most-one pending row per
+//  (userID, eventID) pair at flush time.
+//
+
+import Foundation
+import SwiftData
+
+// MARK: - PendingWristbandWriting
+
+/// The subset of `PendingWristbandWritesStore` that `EventDetailViewModel` needs.
+///
+/// Defined here (alongside the model) so both the store and unit-test stubs can
+/// conform. The view model injects `any PendingWristbandWriting` so tests can
+/// supply an in-memory stub without SwiftData.
+@MainActor
+protocol PendingWristbandWriting: AnyObject {
+    /// Enqueues or overwrites a pending write for `(userID, eventID)`.
+    /// - Throws: if the underlying SwiftData context fails to persist the row.
+    func enqueue(_ draft: LogDraft, for userID: UUID) throws
+}
+
+// MARK: - PendingWristbandWrite
+
+/// A single queued wristband write waiting for a network connection.
+///
+/// One row per `(userID, eventID)` — application-level dedupe ensures this.
+/// `visibility` is stored as a raw string so changes to `LogVisibility` cases
+/// don't corrupt existing queued rows.
+@Model
+final class PendingWristbandWrite {
+    var id: UUID
+    var userID: UUID
+    var eventID: UUID
+    var score: Int
+    var note: String
+    var visibility: String
+    var enqueuedAt: Date
+
+    init(
+        id: UUID,
+        userID: UUID,
+        eventID: UUID,
+        score: Int,
+        note: String,
+        visibility: String,
+        enqueuedAt: Date
+    ) {
+        self.id = id
+        self.userID = userID
+        self.eventID = eventID
+        self.score = score
+        self.note = note
+        self.visibility = visibility
+        self.enqueuedAt = enqueuedAt
+    }
+}

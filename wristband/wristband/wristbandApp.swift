@@ -4,20 +4,69 @@
 //
 //  Created by Jordan Antonio on 2026-11-14.
 //
+//  F4-02: adds the SwiftData container for PendingWristbandWrite and creates
+//  PendingWristbandWritesStore, injecting it into the environment. The container
+//  is created explicitly in init() so its mainContext can be passed to the store
+//  at construction time.
+//
 
 import SwiftUI
+import SwiftData
+import OSLog
+
+private let wristbandAppLogger = Logger(subsystem: "com.wristband.wristband", category: "wristbandApp")
 
 @main
 struct wristbandApp: App {
-    @State private var auth = AuthStore()
-    @State private var router = AppRouter()
+
+    @State private var auth: AuthStore
+    @State private var router: AppRouter
+    @State private var pendingStore: PendingWristbandWritesStore?
+
+    // Explicit ModelContainer so we can pass its mainContext to the pending store
+    // at init time. Using a stored let (not static) avoids actor-isolation issues
+    // with static lazy initialization. nil when container creation fails (disk full,
+    // migration error) — the app degrades to live-only writes in that case.
+    private let modelContainer: ModelContainer?
+
+    init() {
+        // Build the SwiftData container for the offline queue.
+        // On failure: log the error and leave the pending store nil; the app falls back
+        // to live-only writes. The optional @Environment reads in AppRootView and
+        // EventDetailView already handle a nil store gracefully.
+        var container: ModelContainer? = nil
+        var store: PendingWristbandWritesStore? = nil
+        do {
+            let mc = try ModelContainer(for: PendingWristbandWrite.self)
+            container = mc
+            store = PendingWristbandWritesStore(
+                modelContext: mc.mainContext,
+                writer: SupabaseWristbandWriter(client: SupabaseClientProvider.shared)
+            )
+        } catch {
+            wristbandAppLogger.error("Failed to create SwiftData container for PendingWristbandWrite — offline queue disabled: \(error)")
+        }
+        self.modelContainer = container
+
+        _auth = State(initialValue: AuthStore())
+        _router = State(initialValue: AppRouter())
+        _pendingStore = State(initialValue: store)
+    }
 
     var body: some Scene {
         WindowGroup {
-            AppRootView()
-                .preferredColorScheme(.light)
-                .environment(auth)
-                .environment(router)
+            Group {
+                if let container = modelContainer, let store = pendingStore {
+                    AppRootView()
+                        .modelContainer(container)
+                        .environment(store)
+                } else {
+                    AppRootView()
+                }
+            }
+            .preferredColorScheme(.light)
+            .environment(auth)
+            .environment(router)
         }
     }
 }

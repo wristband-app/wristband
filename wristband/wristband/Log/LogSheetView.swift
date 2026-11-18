@@ -26,35 +26,38 @@ import SwiftUI
 /// B09 Log sheet. Presents on top of EventDetailView at `.large` detent.
 ///
 /// Owns its own `LogSheetViewModel` as `@State`; the draft is discarded on dismiss.
+/// Pass a `LogDraftPrefill` to open the sheet pre-filled for an existing wristband
+/// (edit path). Omit it (or pass `nil`) for a new log.
 struct LogSheetView: View {
 
     let event: Event
     /// Called with the completed draft when the user taps "Collect wristband".
-    /// F4-01: the caller passes a no-op. F4-02 wires the Supabase insert.
     let onCollect: (LogDraft) -> Void
+
+    /// Serial from the prefill, used only in the hero preview ("NO. 0024").
+    private let previewSerial: Int?
 
     @State private var vm: LogSheetViewModel
     @Environment(\.dismiss) private var dismiss
 
-    init(event: Event, onCollect: @escaping (LogDraft) -> Void) {
+    /// Unified init for both new logs and edit prefill.
+    ///
+    /// - Parameters:
+    ///   - event: The event being logged.
+    ///   - prefill: If non-nil, the sheet opens with the slider, note, and
+    ///     visibility pre-set to the stored values (edit path). Pass `nil` for
+    ///     a fresh log.
+    ///   - onCollect: Closure called with the finished draft on "Collect wristband".
+    init(event: Event, prefill: LogDraftPrefill? = nil, onCollect: @escaping (LogDraft) -> Void) {
         self.event = event
         self.onCollect = onCollect
-        self._vm = State(wrappedValue: LogSheetViewModel())
+        self.previewSerial = prefill?.serial
+        if let prefill {
+            self._vm = State(wrappedValue: LogSheetViewModel(prefill: prefill))
+        } else {
+            self._vm = State(wrappedValue: LogSheetViewModel())
+        }
     }
-
-    #if DEBUG
-    /// Preview-only init that seeds the view model with a specific score and/or note.
-    /// Production code uses `init(event:onCollect:)` which starts at the default state.
-    /// `previewScore` is required to avoid ambiguity with the production init.
-    init(event: Event, previewScore: Int, previewNote: String = "", onCollect: @escaping (LogDraft) -> Void) {
-        self.event = event
-        self.onCollect = onCollect
-        let seed = LogSheetViewModel()
-        seed.setScore(previewScore)
-        seed.note = previewNote
-        self._vm = State(wrappedValue: seed)
-    }
-    #endif
 
     var body: some View {
         VStack(spacing: 0) {
@@ -62,7 +65,7 @@ struct LogSheetView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    HeroPreview(event: event, score: vm.score)
+                    HeroPreview(event: event, score: vm.score, serial: previewSerial)
                         .padding(.top, 10) // V4Log line 32: margin-top: 10px
 
                     RatingBlock(
@@ -172,6 +175,9 @@ private struct HeroPreview: View {
 
     let event: Event
     let score: Int
+    /// Serial from the existing wristband row (edit path). `nil` on a new log.
+    /// Shown as "NO. 0024" on the hero — Assumption A3 in the F4-02 spec.
+    var serial: Int? = nil
 
     private var previewWristband: Wristband {
         Wristband(
@@ -179,7 +185,7 @@ private struct HeroPreview: View {
             venueName: event.venueName,
             date: event.startsAt,
             score: score,
-            serial: nil // F4-02 assigns serial on insert; not shown on preview (Assumption A3)
+            serial: serial
         )
     }
 
@@ -414,24 +420,47 @@ private let previewEvent = Event(
 }
 
 #Preview("LogSheetView · score 0 — walked out") {
-    LogSheetView(event: previewEvent, previewScore: 0, onCollect: { _ in })
-        .presentationDetents([.large])
-        .presentationDragIndicator(.hidden)
-        .presentationBackground(Color.wbPaper)
+    LogSheetView(
+        event: previewEvent,
+        prefill: LogDraftPrefill(score: 0, note: "", visibility: .friends, serial: nil),
+        onCollect: { _ in }
+    )
+    .presentationDetents([.large])
+    .presentationDragIndicator(.hidden)
+    .presentationBackground(Color.wbPaper)
 }
 
 #Preview("LogSheetView · score 10 — all-time best") {
-    LogSheetView(event: previewEvent, previewScore: 10, onCollect: { _ in })
-        .presentationDetents([.large])
-        .presentationDragIndicator(.hidden)
-        .presentationBackground(Color.wbPaper)
+    LogSheetView(
+        event: previewEvent,
+        prefill: LogDraftPrefill(score: 10, note: "", visibility: .friends, serial: nil),
+        onCollect: { _ in }
+    )
+    .presentationDetents([.large])
+    .presentationDragIndicator(.hidden)
+    .presentationBackground(Color.wbPaper)
 }
 
 #Preview("LogSheetView · long note") {
     LogSheetView(
         event: previewEvent,
-        previewScore: 9,
-        previewNote: "The energy in that room was unlike anything I've heard. Front row for the encore, confetti everywhere — the whole crowd sang every word back.",
+        prefill: LogDraftPrefill(
+            score: 9,
+            note: "The energy in that room was unlike anything I've heard. Front row for the encore, confetti everywhere — the whole crowd sang every word back.",
+            visibility: .friends,
+            serial: 42
+        ),
+        onCollect: { _ in }
+    )
+    .presentationDetents([.large])
+    .presentationDragIndicator(.hidden)
+    .presentationBackground(Color.wbPaper)
+}
+
+#Preview("LogSheetView · prefill edit with serial") {
+    LogSheetView(
+        event: previewEvent,
+        prefill: LogDraftPrefill(score: 8, note: "Loved the encore.", visibility: .everyone, serial: 24),
         onCollect: { _ in }
     )
     .presentationDetents([.large])

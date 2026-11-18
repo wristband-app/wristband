@@ -91,6 +91,20 @@ final class LogSheetViewModel {
         return words[score]
     }
 
+    // MARK: - Prefill init
+
+    /// Convenience init that seeds the draft from an existing wristband.
+    ///
+    /// Used by `LogSheetView` when the user re-opens logging for an event they
+    /// have already collected. Score is applied through `setScore` so clamping
+    /// (0…10) is always enforced.
+    convenience init(prefill: LogDraftPrefill) {
+        self.init()
+        setScore(prefill.score)
+        note = prefill.note
+        visibility = prefill.visibility
+    }
+
     // MARK: - Draft factory
 
     /// Builds a `LogDraft` from the current state for the given event.

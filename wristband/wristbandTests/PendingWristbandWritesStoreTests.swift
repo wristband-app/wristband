@@ -1,0 +1,283 @@
+//
+//  PendingWristbandWritesStoreTests.swift
+//  wristbandTests
+//
+//  Unit tests for PendingWristbandWritesStore (F4-02).
+//  Uses an in-memory ModelContainer — no disk I/O, no Supabase calls.
+//
+//  Seams under test:
+//    - enqueue persists a row to the in-memory store.
+//    - Enqueuing the same (userID, eventID) twice replaces the first row.
+//    - flush with a succeeding writer removes all matching rows.
+//    - flush with a transient writer error retains all rows.
+//    - flush with a permanent writer error deletes the offending row.
+//    - flush ignores rows for a different user.
+//    - Re-entrant flush while one is in progress is coalesced.
+//
+
+import Testing
+import Foundation
+import SwiftData
+import Supabase
+@testable import wristband
+
+// MARK: - Helpers
+
+/// Builds an in-memory ModelContainer for PendingWristbandWrite.
+private func makeInMemoryContainer() throws -> ModelContainer {
+    let config = ModelConfiguration(isStoredInMemoryOnly: true)
+    return try ModelContainer(for: PendingWristbandWrite.self, configurations: config)
+}
+
+private let testUserID = UUID(uuidString: "AAAAAAAA-0000-0000-0000-000000000001")!
+private let otherUserID = UUID(uuidString: "BBBBBBBB-0000-0000-0000-000000000002")!
+private let testEventID = UUID(uuidString: "CCCCCCCC-0000-0000-0000-000000000003")!
+
+private func makeDraft(eventID: UUID = testEventID, score: Int = 9) -> LogDraft {
+    LogDraft(eventID: eventID, score: score, note: "Test note", visibility: .friends)
+}
+
+/// Writer that returns a fixed error (or nil for success) keyed by eventID.
+/// Allows one flush pass to exercise different error classes on different rows.
+private final class EventIDRoutingWriter: WristbandWriter, @unchecked Sendable {
+    /// Map from eventID → error to throw. Absent entries succeed.
+    var errorsByEventID: [UUID: Error] = [:]
+    private(set) var calledEventIDs: [UUID] = []
+
+    func save(_ draft: LogDraft) async throws {
+        calledEventIDs.append(draft.eventID)
+        if let error = errorsByEventID[draft.eventID] { throw error }
+    }
+}
+
+// MARK: - Suite
+
+@MainActor
+@Suite("PendingWristbandWritesStore")
+struct PendingWristbandWritesStoreTests {
+
+    // MARK: - Helpers
+
+    private func makeStore(
+        container: ModelContainer,
+        writer: any WristbandWriter = StubWristbandWriter(),
+        currentUserID: UUID? = testUserID
+    ) -> PendingWristbandWritesStore {
+        PendingWristbandWritesStore(
+            modelContext: container.mainContext,
+            writer: writer,
+            currentUserIDProvider: { currentUserID }
+        )
+    }
+
+    private func pendingWriteCount(in context: ModelContext) -> Int {
+        (try? context.fetchCount(FetchDescriptor<PendingWristbandWrite>())) ?? 0
+    }
+
+    // MARK: - enqueue
+
+    @Test("enqueue persists one row for a draft")
+    func enqueuePersiststsRow() throws {
+        let container = try makeInMemoryContainer()
+        let store = makeStore(container: container)
+
+        try store.enqueue(makeDraft(), for: testUserID)
+
+        #expect(pendingWriteCount(in: container.mainContext) == 1)
+    }
+
+    @Test("enqueue stores the correct field values")
+    func enqueueStoresCorrectValues() throws {
+        let container = try makeInMemoryContainer()
+        let store = makeStore(container: container)
+        let draft = LogDraft(eventID: testEventID, score: 7, note: "Loud crowd", visibility: .everyone)
+
+        try store.enqueue(draft, for: testUserID)
+
+        let writes = try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>())
+        #expect(writes.count == 1)
+        let write = try #require(writes.first)
+        #expect(write.userID == testUserID)
+        #expect(write.eventID == testEventID)
+        #expect(write.score == 7)
+        #expect(write.note == "Loud crowd")
+        #expect(write.visibility == "everyone")
+    }
+
+    @Test("enqueue with same (userID, eventID) replaces the earlier draft — dedupe")
+    func enqueueDeduplicates() throws {
+        let container = try makeInMemoryContainer()
+        let store = makeStore(container: container)
+
+        let first  = LogDraft(eventID: testEventID, score: 5, note: "Meh",        visibility: .friends)
+        let second = LogDraft(eventID: testEventID, score: 9, note: "Incredible", visibility: .everyone)
+
+        try store.enqueue(first,  for: testUserID)
+        try store.enqueue(second, for: testUserID)
+
+        let writes = try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>())
+        #expect(writes.count == 1, "must dedupe to exactly one row")
+        let write = try #require(writes.first)
+        #expect(write.score == 9,          "second draft's score must win")
+        #expect(write.note == "Incredible", "second draft's note must win")
+        #expect(write.visibility == "everyone")
+    }
+
+    @Test("enqueue different eventIDs for the same user stores two rows")
+    func enqueueDifferentEventsStoresTwoRows() throws {
+        let container = try makeInMemoryContainer()
+        let store = makeStore(container: container)
+        let event2 = UUID()
+
+        try store.enqueue(makeDraft(eventID: testEventID), for: testUserID)
+        try store.enqueue(makeDraft(eventID: event2),       for: testUserID)
+
+        #expect(pendingWriteCount(in: container.mainContext) == 2)
+    }
+
+    // MARK: - flush — success path
+
+    @Test("flush with succeeding writer removes all rows for the current user")
+    func flushSuccessRemovesRows() async throws {
+        let container = try makeInMemoryContainer()
+        let writer = StubWristbandWriter()
+        let store = makeStore(container: container, writer: writer)
+
+        try store.enqueue(makeDraft(), for: testUserID)
+        #expect(pendingWriteCount(in: container.mainContext) == 1)
+
+        await store.flush()
+
+        #expect(pendingWriteCount(in: container.mainContext) == 0)
+        #expect(writer.calls.count == 1)
+    }
+
+    @Test("flush calls writer with the correct draft fields")
+    func flushPassesCorrectDraftToWriter() async throws {
+        let container = try makeInMemoryContainer()
+        let writer = StubWristbandWriter()
+        let store = makeStore(container: container, writer: writer)
+        let draft = LogDraft(eventID: testEventID, score: 8, note: "Fun show", visibility: .everyone)
+
+        try store.enqueue(draft, for: testUserID)
+        await store.flush()
+
+        let call = try #require(writer.calls.first)
+        #expect(call.draft.eventID == testEventID)
+        #expect(call.draft.score == 8)
+        #expect(call.draft.note == "Fun show")
+        #expect(call.draft.visibility == .everyone)
+    }
+
+    // MARK: - flush — failure paths
+
+    @Test("flush with transient writer error retains all rows")
+    func flushTransientErrorRetainsRows() async throws {
+        struct TransientError: Error {}
+        let container = try makeInMemoryContainer()
+        let writer = StubWristbandWriter()
+        writer.stubbedError = TransientError()
+        let store = makeStore(container: container, writer: writer)
+
+        try store.enqueue(makeDraft(), for: testUserID)
+        await store.flush()
+
+        #expect(pendingWriteCount(in: container.mainContext) == 1, "transient error must retain the row")
+    }
+
+    @Test("flush with permanent writer error deletes the row")
+    func flushPermanentErrorDeletesRow() async throws {
+        let container = try makeInMemoryContainer()
+        let writer = StubWristbandWriter()
+        // 42501 = insufficient_privilege — class 42 is permanent.
+        writer.stubbedError = PostgrestError(code: "42501", message: "insufficient privilege")
+        let store = makeStore(container: container, writer: writer)
+
+        try store.enqueue(makeDraft(), for: testUserID)
+        #expect(pendingWriteCount(in: container.mainContext) == 1)
+
+        await store.flush()
+
+        #expect(pendingWriteCount(in: container.mainContext) == 0, "permanent error must drop the row")
+    }
+
+    @Test("flush in one pass: permanent error deletes its row, transient error retains its row")
+    func flushPermanentDeletesAndTransientRetainsInSamePass() async throws {
+        // Two pending writes for two different events.
+        // Event A gets a permanent (class-42) error → its row must be deleted.
+        // Event B gets a transient (network) error → its row must be retained.
+        struct NetworkError: Error {}
+        let eventA = UUID()
+        let eventB = UUID()
+        let container = try makeInMemoryContainer()
+        let writer = EventIDRoutingWriter()
+        writer.errorsByEventID[eventA] = PostgrestError(code: "42501", message: "insufficient privilege")
+        writer.errorsByEventID[eventB] = NetworkError()
+        let store = makeStore(container: container, writer: writer)
+
+        try store.enqueue(makeDraft(eventID: eventA), for: testUserID)
+        try store.enqueue(makeDraft(eventID: eventB), for: testUserID)
+        #expect(pendingWriteCount(in: container.mainContext) == 2)
+
+        await store.flush()
+
+        // After flush: exactly one row must remain and it must be for event B.
+        let remaining = try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>())
+        #expect(remaining.count == 1, "only the transiently-failed row must survive")
+        #expect(remaining.first?.eventID == eventB, "the retained row must belong to the transient-error event")
+        #expect(writer.calledEventIDs.count == 2, "writer must have been called once per row")
+    }
+
+    // MARK: - flush — user scoping
+
+    @Test("flush ignores rows belonging to a different user")
+    func flushIgnoresOtherUsersRows() async throws {
+        let container = try makeInMemoryContainer()
+        let writer = StubWristbandWriter()
+        // Current user is testUserID; enqueue a row for otherUserID.
+        let store = makeStore(container: container, writer: writer, currentUserID: testUserID)
+
+        try store.enqueue(makeDraft(), for: otherUserID)
+        await store.flush()
+
+        #expect(pendingWriteCount(in: container.mainContext) == 1, "other user's row must not be touched")
+        #expect(writer.calls.isEmpty, "writer must not be called for a different user's row")
+    }
+
+    @Test("flush with no current user (signed out) does nothing")
+    func flushWithNoUserDoesNothing() async throws {
+        let container = try makeInMemoryContainer()
+        let writer = StubWristbandWriter()
+        let store = makeStore(container: container, writer: writer, currentUserID: nil)
+
+        try store.enqueue(makeDraft(), for: testUserID)
+        await store.flush()
+
+        #expect(pendingWriteCount(in: container.mainContext) == 1)
+        #expect(writer.calls.isEmpty)
+    }
+
+    // MARK: - flush — re-entrance guard
+
+    @Test("re-entrant flush while one is in progress is coalesced (second call is a no-op)")
+    func flushReentranceIsCoalesced() async throws {
+        let container = try makeInMemoryContainer()
+        // A slow writer lets us trigger a second flush while the first is in flight.
+        let writer = StubWristbandWriter()
+        writer.sleepDuration = .milliseconds(100)
+        let store = makeStore(container: container, writer: writer)
+
+        try store.enqueue(makeDraft(), for: testUserID)
+
+        // Start first flush (runs asynchronously).
+        async let first = store.flush()
+        // Immediately start a second flush — should be coalesced.
+        async let second = store.flush()
+
+        await first
+        await second
+
+        // The writer must have been called exactly once.
+        #expect(writer.calls.count == 1, "writer must not be called twice for the same row")
+    }
+}

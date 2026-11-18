@@ -177,4 +177,43 @@ struct LogSheetViewModelTests {
         #expect(LogVisibility.friends.label  == "Friends")
         #expect(LogVisibility.everyone.label == "Everyone")
     }
+
+    // MARK: - init(prefill:)
+
+    @Test("init(prefill:) seeds score, note, and visibility from the prefill")
+    func initPrefillSeeds() {
+        let prefill = LogDraftPrefill(score: 7, note: "Loved the encore.", visibility: .everyone, serial: 42)
+        let vm = LogSheetViewModel(prefill: prefill)
+        #expect(vm.score == 7,            "score must match prefill.score")
+        #expect(vm.note == "Loved the encore.", "note must match prefill.note")
+        #expect(vm.visibility == .everyone, "visibility must match prefill.visibility")
+    }
+
+    @Test("init(prefill:) clamps score via setScore — out-of-range prefill is safe")
+    func initPrefillClampsScore() {
+        let prefill = LogDraftPrefill(score: 15, note: "", visibility: .friends, serial: nil)
+        let vm = LogSheetViewModel(prefill: prefill)
+        #expect(vm.score == 10, "score must be clamped to 10")
+    }
+
+    @Test("init(prefill:) with score 0 sets score to 0 (Walked out is valid)")
+    func initPrefillScoreZero() {
+        let prefill = LogDraftPrefill(score: 0, note: "", visibility: .friends, serial: nil)
+        let vm = LogSheetViewModel(prefill: prefill)
+        #expect(vm.score == 0)
+    }
+
+    @Test("init(prefill:) serial is not stored on the view model (hero preview only)")
+    func initPrefillSerialIsNotStoredOnVM() {
+        // The serial is used only by LogSheetView for the hero preview.
+        // LogSheetViewModel has no serial property — confirm it still builds and
+        // that makeDraft does not include serial.
+        let prefill = LogDraftPrefill(score: 8, note: "Nice", visibility: .friends, serial: 99)
+        let vm = LogSheetViewModel(prefill: prefill)
+        let draft = vm.makeDraft(for: stubEvent)
+        // If this compiles and score/note/visibility are correct, serial is not leaking.
+        #expect(draft.score == 8)
+        #expect(draft.note == "Nice")
+        #expect(draft.visibility == .friends)
+    }
 }
