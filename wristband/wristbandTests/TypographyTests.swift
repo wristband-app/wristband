@@ -76,7 +76,7 @@ struct TypographyTests {
 
     // MARK: - Smoke: case count
 
-    @Test("WBType has exactly 28 cases")
+    @Test("WBType has exactly 29 cases")
     func caseCount() {
         // 10 original tokens (display…meta)
         // + 10 added in F0-04: stubMonth, stubDay, tileDay, heroName (initial),
@@ -87,8 +87,9 @@ struct TypographyTests {
         // + 2 added in F1-02: introBody, finePrint
         // + 1 added in F1-04: fieldInput
         // + 1 added in F3-01: displayBig (56pt score display)
-        // = 28
-        #expect(WBType.allCases.count == 28)
+        // + 1 added in F4-01: logScore (64pt log-sheet score number)
+        // = 29
+        #expect(WBType.allCases.count == 29)
     }
 
     // MARK: - F0-04: allCases font loading
@@ -207,5 +208,19 @@ struct TypographyTests {
     func f102TokenRelativeTo() {
         #expect(WBType.introBody.relativeTo == .body,    "introBody relativeTo: expected .body")
         #expect(WBType.finePrint.relativeTo == .caption, "finePrint relativeTo: expected .caption")
+    }
+
+    // MARK: - F4-01: logScore
+
+    @Test("F4-01 logScore token values match V4Log.dc.html line 46")
+    func f401LogScoreToken() {
+        #expect(WBType.logScore.size       == 64,         "logScore size: expected 64 (V4Log line 46)")
+        #expect(WBType.logScore.lineHeight == 54,         "logScore lineHeight: expected 54 (V4Log line 46)")
+        #expect(WBType.logScore.tracking   == -3.0,       "logScore tracking: expected -3.0 (V4Log line 46)")
+        #expect(WBType.logScore.relativeTo == .largeTitle,"logScore relativeTo: expected .largeTitle")
+        #expect(
+            WBType.logScore.postScriptName == "PlusJakartaSans-ExtraBold",
+            "logScore postScriptName: expected ExtraBold (V4Log line 46 font-weight: 800)"
+        )
     }
 }
