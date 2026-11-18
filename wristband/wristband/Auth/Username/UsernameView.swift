@@ -296,12 +296,14 @@ struct UsernameView: View {
 }
 
 // MARK: - Previews
+// Previews use the DEBUG-only preview init, so they compile out of Release.
+#if DEBUG
 // All previews inject a pre-configured UsernameViewModel so they are offline
 // (no network calls) and show a deterministic state.
 
 #Preview("UsernameView — Available") {
     let vm = UsernameViewModel(previewState: .available, previewInput: "myhandle")
-    return UsernameView(viewModel: vm)
+    UsernameView(viewModel: vm)
         .environment(AppRouter())
         .environment(AuthStore(client: nil))
 }
@@ -311,7 +313,7 @@ struct UsernameView: View {
         previewState: .taken(suggestions: ["jordan27", "jordan_live", "jordan.1"]),
         previewInput: "jordan"
     )
-    return UsernameView(viewModel: vm)
+    UsernameView(viewModel: vm)
         .environment(AppRouter())
         .environment(AuthStore(client: nil))
 }
@@ -321,7 +323,7 @@ struct UsernameView: View {
         previewState: .taken(suggestions: ["jordan27", "jordan_live", "jordan.1"]),
         previewInput: "jordan"
     )
-    return UsernameView(viewModel: vm)
+    UsernameView(viewModel: vm)
         .environment(AppRouter())
         .environment(AuthStore(client: nil))
         .environment(\.dynamicTypeSize, .accessibility5)
@@ -329,8 +331,9 @@ struct UsernameView: View {
 
 #Preview("UsernameView — Reduce Motion") {
     let vm = UsernameViewModel(previewState: .available, previewInput: "myhandle")
-    return UsernameView(viewModel: vm)
+    UsernameView(viewModel: vm)
         .environment(AppRouter())
         .environment(AuthStore(client: nil))
         .environment(\.wbReduceMotion, true)
 }
+#endif
