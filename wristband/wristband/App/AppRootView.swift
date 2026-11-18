@@ -20,14 +20,19 @@ import SwiftUI
 
 /// App root. Switches between top-level routes with a cross-fade transition.
 ///
-/// Requires `AppRouter` and `AuthStore` in the SwiftUI environment.
-/// Both are injected by `wristbandApp`.
+/// Requires `AppRouter`, `AuthStore`, and `PendingWristbandWritesStore` in the
+/// SwiftUI environment. All three are injected by `wristbandApp`.
+/// Triggers a queue flush on first appear and on each transition to `.active`
+/// so pending writes post as soon as the app foregrounds.
 struct AppRootView: View {
 
     // MARK: - Environment
 
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
+    // F4-02: optional so previews that omit the store compile without crashing.
+    @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
+    @Environment(\.scenePhase) private var scenePhase
 
     // MARK: - Body
 
@@ -37,6 +42,14 @@ struct AppRootView: View {
                 .transition(.opacity)
         }
         .wbAnimation(Motion.standard, value: router.route)
+        .onAppear {
+            Task { await pendingStore?.flush() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await pendingStore?.flush() }
+            }
+        }
     }
 
     // MARK: - Private

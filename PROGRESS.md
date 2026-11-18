@@ -18,13 +18,10 @@ F4 Log and collect (in progress).
 - F3 Event detail #59 (F3-01a) and #60 (F3-01b), which closed #21
 - Hosted DB is up to date: the user pushed all migrations, including `event_requests` and `event_score`, on 2026-11-17
 
-**F4-01 log-sheet (#22):** reviewer APPROVED (pass 2), 390/390 unit tests; PR open.
+**F4-01 log-sheet (#22):** merged (#62).
+**F4-02 log-persist (#23):** reviewer APPROVED (pass 2), 439/439 unit tests; PR open.
 
-**Next ticket:** F4-02 log-persist (#23), from `main` on a new branch `feat/f4-log-persist`. Wire `LogSheetView`'s `onCollect` (EventDetailView passes `{ _ in }` today).
-- F4 order: F4-01 log sheet → F4-02 log-persist (SwiftData offline queue) → F4-03 collected reveal → F4-04 remove + undo.
-- **Known F4-04 dependency:** it swipes a wristband row on Profile, but the Profile collection list is F5. Either add a minimal list in F4-04 or reorder; decide when planning.
-- **Stop for the user after F4** (build loop: checkpoints after F0, F4, F8).
-- "I was there" on B08 (`EventDetailView`, marked `// F4:`) is where F4-01 opens the Log sheet.
+**Next ticket:** F4-03 collected-reveal (#24), branch `feat/f4-collected-reveal`. `EventDetailViewModel.lastOutcome` (`.posted`/`.queued`) is the hook; it replaces the interim Collect toast. Also pending: a small `fix:` PR for the Release build (`return` in `UsernameView` #Previews).
 
 **Waiting on the user:** `v0.F2` and `v0.F3` tags plus demos, the default-decision reviews in REVISIT.md, and Terms/Privacy URLs.
 

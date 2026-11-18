@@ -2,14 +2,19 @@
 //  EventDetailViewModel.swift
 //  wristband
 //
-//  Observable view model for the B08 Event Detail screen (F3-01).
-//  Owns loading of score, friends, and saved state via injected protocol seams.
-//  No Supabase SDK import — all data access goes through the seam protocols.
+//  Observable view model for the B08 Event Detail screen (F3-01) and log
+//  persistence (F4-02).
+//  Owns loading of score, friends, saved state, and prefill via injected seams.
+//  Owns the collect action: insert-or-update via WristbandWriter, offline fallback
+//  via PendingWristbandWritesStore.
+//  Supabase is imported for the default currentUserIDProvider closure only;
+//  all other data access goes through the seam protocols.
 //
 
 import Foundation
 import Observation
 import OSLog
+import Supabase
 
 private let logger = Logger(subsystem: "com.wristband.wristband", category: "EventDetailViewModel")
 
@@ -51,12 +56,32 @@ final class EventDetailViewModel {
     /// `true` while a save toggle is in flight; additional taps are ignored.
     private(set) var savedToggleInFlight: Bool = false
 
+    /// Pre-fill values loaded from the user's existing wristband, if any.
+    /// `nil` on first load or when the reader fails.
+    private(set) var prefill: LogDraftPrefill?
+
+    /// Toast shown after a collect attempt (success or offline).
+    var collectToast: WBToastContent?
+
+    /// Outcome of the most recent collect attempt.
+    private(set) var lastOutcome: LogOutcome?
+
+    /// `true` while a collect is in flight; additional taps are ignored.
+    private(set) var collectInFlight: Bool = false
+
     // MARK: - Dependencies
 
     let event: Event
     private let scoreReader: any EventScoreReader
     private let friendsReader: any FriendsEventWristbandsReader
     private let savedEventsClient: any SavedEventsClient
+    private let userWristbandReader: any UserWristbandReader
+    private let wristbandWriter: any WristbandWriter
+    private let currentUserIDProvider: @MainActor @Sendable () -> UUID?
+
+    /// Set by `EventDetailView` after the view appears (via `.task`). `nil` only
+    /// in test suites that do not exercise the collect path.
+    var pendingWritesStore: (any PendingWristbandWriting)?
 
     // MARK: - Init
 
@@ -65,11 +90,18 @@ final class EventDetailViewModel {
     ///   - scoreReader: Inject a stub in tests. Defaults to `SupabaseEventScoreReader`.
     ///   - friendsReader: Inject a stub in tests. Defaults to `SupabaseFriendsEventWristbandsReader`.
     ///   - savedEventsClient: Inject a stub in tests. Defaults to `SupabaseSavedEventsClient`.
+    ///   - userWristbandReader: Inject a stub in tests. Defaults to `SupabaseUserWristbandReader`.
+    ///   - wristbandWriter: Inject a stub in tests. Defaults to `SupabaseWristbandWriter`.
+    ///   - currentUserIDProvider: Closure returning the signed-in user's ID.
+    ///     Defaults to reading from `SupabaseClientProvider.shared`. Override in tests.
     init(
         event: Event,
         scoreReader: (any EventScoreReader)? = nil,
         friendsReader: (any FriendsEventWristbandsReader)? = nil,
-        savedEventsClient: (any SavedEventsClient)? = nil
+        savedEventsClient: (any SavedEventsClient)? = nil,
+        userWristbandReader: (any UserWristbandReader)? = nil,
+        wristbandWriter: (any WristbandWriter)? = nil,
+        currentUserIDProvider: (@MainActor @Sendable () -> UUID?)? = nil
     ) {
         self.event = event
         self.scoreReader = scoreReader ?? SupabaseEventScoreReader(
@@ -81,25 +113,36 @@ final class EventDetailViewModel {
         self.savedEventsClient = savedEventsClient ?? SupabaseSavedEventsClient(
             client: SupabaseClientProvider.shared
         )
+        self.userWristbandReader = userWristbandReader ?? SupabaseUserWristbandReader(
+            client: SupabaseClientProvider.shared
+        )
+        self.wristbandWriter = wristbandWriter ?? SupabaseWristbandWriter(
+            client: SupabaseClientProvider.shared
+        )
+        self.currentUserIDProvider = currentUserIDProvider ?? {
+            SupabaseClientProvider.shared?.auth.currentUser?.id
+        }
     }
 
     // MARK: - Load
 
-    /// Runs three concurrent requests (score, friends, saved) and updates section states.
+    /// Runs four concurrent requests and updates section states.
     ///
-    /// Each section fails independently: a score-reader failure leaves friends and saved
-    /// unaffected. Called from the view's `.task` modifier.
+    /// Each section fails independently. Called from the view's `.task` modifier.
     func load() async {
         scoreState = .loading
         friendsState = .loading
+        prefill = nil
 
         async let scoreTask = fetchScoreState()
         async let friendsTask = fetchFriendsState()
         async let savedTask = fetchSavedState()
+        async let prefillTask = fetchPrefillState()
 
         scoreState = await scoreTask
         friendsState = await friendsTask
         isSaved = await savedTask
+        prefill = await prefillTask
     }
 
     // MARK: - Save toggle
@@ -126,6 +169,76 @@ final class EventDetailViewModel {
                     variant: .error
                 )
                 logger.error("SavedEventsClient.setSaved failed: \(error)")
+            }
+        }
+    }
+
+    // MARK: - Collect
+
+    /// Saves the log draft to Supabase, or enqueues it for later if offline.
+    ///
+    /// - Debounces re-entrant calls while `collectInFlight == true`.
+    /// - On success: sets `lastOutcome = .posted` and a success toast.
+    /// - On `WristbandWriterError.notConfigured`: shows a sign-in prompt toast
+    ///   without enqueueing (the user has no session to scope the queue to).
+    /// - On any other error: enqueues the draft via `pendingWritesStore` and
+    ///   shows the offline toast.
+    func collect(_ draft: LogDraft) {
+        guard !collectInFlight else { return }
+        collectInFlight = true
+
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.collectInFlight = false }
+            do {
+                try await self.wristbandWriter.save(draft)
+                self.lastOutcome = .posted
+                self.collectToast = WBToastContent(
+                    message: "Wristband saved.",
+                    variant: .success
+                )
+            } catch WristbandWriterError.notConfigured {
+                // No active session — cannot enqueue (no userID to scope the row).
+                self.collectToast = WBToastContent(
+                    message: "Please sign in to save a wristband.",
+                    variant: .error
+                )
+                logger.error("collect: WristbandWriter.notConfigured — user not signed in")
+            } catch {
+                if isWristbandWriteErrorPermanent(error) {
+                    // Permanent error (constraint / RLS / data exception) — do not enqueue;
+                    // retrying will never succeed for this draft.
+                    logger.error("collect: permanent writer error — not enqueueing: \(error)")
+                    self.collectToast = WBToastContent(
+                        message: "We couldn't save your wristband. Please try again.",
+                        variant: .error
+                    )
+                } else {
+                    logger.error("collect: transient writer error: \(error)")
+                    guard let userID = self.currentUserIDProvider() else {
+                        // User signed out between tap and error — treat as notConfigured.
+                        self.collectToast = WBToastContent(
+                            message: "Please sign in to save a wristband.",
+                            variant: .error
+                        )
+                        return
+                    }
+                    do {
+                        try self.pendingWritesStore?.enqueue(draft, for: userID)
+                        self.lastOutcome = .queued
+                        self.collectToast = WBToastContent(
+                            message: "Saved on this phone. Will post when you're back online.",
+                            variant: .error
+                        )
+                    } catch {
+                        // SwiftData save failed — the row was not persisted.
+                        logger.error("collect: enqueue failed — draft not persisted: \(error)")
+                        self.collectToast = WBToastContent(
+                            message: "We couldn't save your wristband. Please try again.",
+                            variant: .error
+                        )
+                    }
+                }
             }
         }
     }
@@ -158,6 +271,23 @@ final class EventDetailViewModel {
         } catch {
             logger.error("SavedEventsClient.isSaved failed (assuming false): \(error)")
             return false
+        }
+    }
+
+    private func fetchPrefillState() async -> LogDraftPrefill? {
+        do {
+            guard let existing = try await userWristbandReader.myWristband(for: event.id) else {
+                return nil
+            }
+            return LogDraftPrefill(
+                score: existing.score,
+                note: existing.note ?? "",
+                visibility: LogVisibility(rawValue: existing.visibility) ?? .friends,
+                serial: existing.serial
+            )
+        } catch {
+            logger.error("UserWristbandReader.myWristband failed (no prefill): \(error)")
+            return nil
         }
     }
 }
