@@ -23,6 +23,8 @@ struct EventDetailView: View {
     let event: Event
 
     @State private var vm: EventDetailViewModel
+    // F4-01: drives the Log sheet presentation.
+    @State private var showLogSheet: Bool = false
     @Environment(\.dismiss) private var dismiss
 
     /// Production init. Creates a view model with live Supabase readers.
@@ -69,13 +71,24 @@ struct EventDetailView: View {
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
                 Button("I was there") {
-                    // F4: wire log / collect flow
+                    showLogSheet = true // F4-01: presents the Log sheet
                 }
                 .buttonStyle(.wbOrange)
                 .accessibilityHint("Opens the show logging flow.")
             }
         }
         .wbToast($vm.saveError)
+        // F4-01: Log sheet — presented at .large detent; persistence wired in F4-02.
+        .sheet(isPresented: $showLogSheet) {
+            LogSheetView(event: event, onCollect: { _ in
+                // F4-02: hand off draft to Supabase / SwiftData offline queue
+            })
+            .presentationDetents([.large])
+            .presentationDragIndicator(.hidden)
+            .presentationBackground(Color.wbPaper)
+        }
+        // F4-01: fires haptic only on false → true (sheet opening). Dismiss produces no haptic.
+        .sensoryFeedback(Haptics.sheetOpen(), trigger: showLogSheet) { _, new in new }
         .task { await vm.load() }
     }
 }

@@ -5,7 +5,7 @@ start the next ticket under "Current ticket".
 
 ## Current feature
 
-F4 Log and collect (not started; F3 done).
+F4 Log and collect (in progress).
 
 ## Current ticket
 
@@ -18,7 +18,9 @@ F4 Log and collect (not started; F3 done).
 - F3 Event detail #59 (F3-01a) and #60 (F3-01b), which closed #21
 - Hosted DB is up to date: the user pushed all migrations, including `event_requests` and `event_score`, on 2026-11-17
 
-**Next ticket:** F4-01 log-sheet (#22), from `main` on a new branch `feat/f4-log-sheet`.
+**F4-01 log-sheet (#22):** reviewer APPROVED (pass 2), 390/390 unit tests; PR open.
+
+**Next ticket:** F4-02 log-persist (#23), from `main` on a new branch `feat/f4-log-persist`. Wire `LogSheetView`'s `onCollect` (EventDetailView passes `{ _ in }` today).
 - F4 order: F4-01 log sheet → F4-02 log-persist (SwiftData offline queue) → F4-03 collected reveal → F4-04 remove + undo.
 - **Known F4-04 dependency:** it swipes a wristband row on Profile, but the Profile collection list is F5. Either add a minimal list in F4-04 or reorder; decide when planning.
 - **Stop for the user after F4** (build loop: checkpoints after F0, F4, F8).
@@ -26,7 +28,7 @@ F4 Log and collect (not started; F3 done).
 
 **Waiting on the user:** `v0.F2` and `v0.F3` tags plus demos, the default-decision reviews in REVISIT.md, and Terms/Privacy URLs.
 
-**Autonomy mode:** the 2026-11-17 overnight mode (merge on reviewer APPROVED + green CI without the screenshot check; questions go to REVISIT.md) ended when the user paused. On resume, confirm with the user whether UI PRs still wait for their screenshot check.
+**Autonomy mode (confirmed 2026-11-17 on resume):** merge on reviewer APPROVED + green CI without waiting for the screenshot check; screenshots and defaults go to REVISIT.md. Stop at the F4 checkpoint.
 
 **Working notes (proven this session):**
 - **Screenshots:** a temporary Swift Testing test hosts the view in `UIWindow(windowScene:)` via `UIHostingController`, sleeps ~1s, then captures with `UIGraphicsImageRenderer` + `window.drawHierarchy(afterScreenUpdates: true)`. Use a window of 402×874 (1400–1600 tall for AX5) and write PNGs to `.pipeline/<feature>/screenshots/`. Delete the test afterwards. `ImageRenderer` drops ScrollViews and NavigationStacks.

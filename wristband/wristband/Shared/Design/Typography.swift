@@ -80,6 +80,8 @@ enum WBType: CaseIterable {
     case fieldInput
     // F3-01: 56pt ExtraBold score display (V4Event.dc.html line 42: font-size 56px, font-weight 800, letter-spacing -2.4px)
     case displayBig
+    // F4-01: 64pt ExtraBold log-sheet score number (V4Log.dc.html line 46: font-size 64px, font-weight 800, letter-spacing -3px, line-height 54px)
+    case logScore
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -122,6 +124,8 @@ enum WBType: CaseIterable {
         case .fieldInput: return 17
         // F3-01: V4Event.dc.html line 42 (56px score display)
         case .displayBig: return 56
+        // F4-01: V4Log.dc.html line 46 (64px log-sheet score)
+        case .logScore:   return 64
         }
     }
 
@@ -164,6 +168,8 @@ enum WBType: CaseIterable {
         case .fieldInput: return 22
         // F3-01: V4Event line 42 (line-height 52px — tighter than size for large display numerals)
         case .displayBig: return 52
+        // F4-01: V4Log line 46 (line-height 54px — tighter than size for the log-sheet score)
+        case .logScore:   return 54
         }
     }
 
@@ -198,6 +204,7 @@ enum WBType: CaseIterable {
         case .finePrint:  return 0  // V4Welcome line 46: no letter-spacing
         case .fieldInput: return 0  // V4Username line 29: no letter-spacing
         case .displayBig: return -2.4  // V4Event line 42: letter-spacing: -2.4px
+        case .logScore:   return -3.0  // F4-01: V4Log line 46: letter-spacing: -3px
         }
     }
 
@@ -237,6 +244,8 @@ enum WBType: CaseIterable {
         case .fieldInput: return .headline
         // F3-01: 56pt score display scales with .largeTitle (same pairing as .display)
         case .displayBig: return .largeTitle
+        // F4-01: 64pt log-sheet score scales with .largeTitle (same pairing as .display and .displayBig)
+        case .logScore:   return .largeTitle
         }
     }
 
@@ -251,7 +260,8 @@ enum WBType: CaseIterable {
              .tileMonth, .rowScore, .heroScore,
              .serial,
              .tabLabelSelected,  // F0-06: ExtraBold (800) per V4Home line 124 font-weight: 800
-             .displayBig:        // F3-01: 56pt score display (V4Event line 42 font-weight: 800)
+             .displayBig,        // F3-01: 56pt score display (V4Event line 42 font-weight: 800)
+             .logScore:          // F4-01: 64pt log-sheet score (V4Log line 46 font-weight: 800)
             return "PlusJakartaSans-ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel:  // F0-05: Bold (700) per V4System lines 143–146
@@ -313,6 +323,8 @@ enum WBType: CaseIterable {
         case .fieldInput:  return ".wbFieldInput"
         // F3-01
         case .displayBig:  return ".wbDisplayBig"
+        // F4-01
+        case .logScore:    return ".wbLogScore"
         }
     }
 
@@ -323,7 +335,8 @@ enum WBType: CaseIterable {
              .stubMonth, .stubDay, .tileDay, .heroName,
              .tileMonth, .rowScore, .heroScore,
              .serial, .tabLabelSelected,
-             .displayBig:  // F3-01
+             .displayBig,  // F3-01
+             .logScore:    // F4-01
             return "ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel:
@@ -377,6 +390,8 @@ extension Font {
     static let wbFieldInput = WBType.fieldInput.font
     // F3-01: score display token (V4Event.dc.html line 42)
     static let wbDisplayBig = WBType.displayBig.font
+    // F4-01: log-sheet score token (V4Log.dc.html line 46)
+    static let wbLogScore   = WBType.logScore.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {
