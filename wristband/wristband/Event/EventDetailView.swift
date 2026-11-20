@@ -10,7 +10,7 @@
 //    ScoreBlock       — Display score + 11-bucket histogram
 //    FriendsSection   — Friends who were there (initials rows)
 //    DetailsSection   — Venue / Opener / Source
-//    StickyActionBar  — "I was there" orange button (inert, F4)
+//    StickyActionBar  — "I was there" orange button (opens the Log sheet)
 //
 
 import SwiftUI
@@ -31,6 +31,9 @@ struct EventDetailView: View {
     @State private var revealDone: Bool = false
     /// True from the Log sheet's appear to the end of its dismiss animation (the binding flips earlier).
     @State private var logSheetOnScreen: Bool = false
+    /// Opened from a row's Log pill: show the Log sheet once, after load so the edit prefill is ready.
+    private var openLogOnLoad = false
+    @State private var didAutoOpenLog = false
     @Environment(\.dismiss) private var dismiss
     // F4-02: optional so previews that do not inject the store still compile.
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
@@ -38,8 +41,9 @@ struct EventDetailView: View {
     @Environment(AppShell.self) private var appShell: AppShell?
 
     /// Production init. Creates a view model with live Supabase readers.
-    init(event: Event) {
+    init(event: Event, openLogOnLoad: Bool = false) {
         self.event = event
+        self.openLogOnLoad = openLogOnLoad
         _vm = State(initialValue: EventDetailViewModel(event: event))
     }
 
@@ -133,6 +137,11 @@ struct EventDetailView: View {
             // Wire the pending store before loading so collect() can enqueue if needed.
             vm.pendingWritesStore = pendingStore
             await vm.load()
+            guard !Task.isCancelled else { return }
+            if openLogOnLoad, !didAutoOpenLog {
+                didAutoOpenLog = true
+                showLogSheet = true
+            }
         }
     }
 }
