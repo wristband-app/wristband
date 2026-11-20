@@ -53,6 +53,7 @@ struct DesignTokensTests {
         ("wbAvatarInk4", 0x6B2BB0), // F5-01
         ("wbStackPlate1", 0xEE7B52), // F5-01
         ("wbStackPlate2", 0xF6B49B), // F5-01
+        ("wbToastAction", 0xFF8A5C), // F4-04: toast action label on ink; V4States line 134
     ]
 
     /// (asset-catalog name, dark-override sRGB hex)

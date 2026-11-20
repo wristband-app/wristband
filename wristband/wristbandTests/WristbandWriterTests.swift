@@ -55,6 +55,14 @@ struct WristbandWriterTests {
         }
     }
 
+    @Test("SupabaseWristbandWriter with nil client throws notConfigured on delete")
+    func nilClientDeleteThrowsNotConfigured() async {
+        let writer = SupabaseWristbandWriter(client: nil)
+        await #expect(throws: WristbandWriterError.notConfigured) {
+            try await writer.delete(wristbandID: UUID())
+        }
+    }
+
     @Test("StubWristbandWriter records the save call with the given draft")
     func stubRecordsSaveCall() async throws {
         let stub = StubWristbandWriter()

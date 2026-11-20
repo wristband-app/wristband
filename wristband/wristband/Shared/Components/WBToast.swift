@@ -3,7 +3,7 @@
 //  wristband
 //
 //  Reusable toast component for confirmation messages (F2-04).
-//  Used here first; reused in F4 (Undo on delete) and future tickets.
+//  Used here first; reused in F4-04 (Undo after removing a wristband).
 //
 //  Design reference: design/v4/screens/V4States.dc.html line 134
 //    — Ink (#0E0E11) surface, Paper label, min-height 52px, radius 16px,
@@ -42,6 +42,9 @@ struct WBToastContent: Equatable, Identifiable {
         case success
         /// Failure. Auto-dismisses after 6 seconds (user needs more time to read).
         case error
+        /// Confirmation with an Undo action. Auto-dismisses after 5 seconds
+        /// (V4Motion "Remove a wristband").
+        case undo
     }
 
     // MARK: - Properties
@@ -55,12 +58,15 @@ struct WBToastContent: Equatable, Identifiable {
     /// Determines dismiss duration and future colour tinting.
     let variant: Variant
 
-    /// Label for the trailing action pill. Reserved for F4 Undo; F2-04 passes `nil`.
+    /// Label for the trailing action pill, e.g. "Undo". `nil` for no action.
     let actionTitle: String?
 
-    /// Callback for the trailing action pill. Reserved for F4 Undo; F2-04 passes `nil`.
+    /// Callback for the trailing action pill.
     /// Not compared in `==` — closures are not `Equatable`.
     var action: (() -> Void)?
+
+    /// Overrides the variant's auto-dismiss time. F4-04 stretches Undo to 10s for VoiceOver.
+    let duration: TimeInterval?
 
     // MARK: - Init
 
@@ -68,12 +74,14 @@ struct WBToastContent: Equatable, Identifiable {
         message: String,
         variant: Variant,
         actionTitle: String? = nil,
-        action: (() -> Void)? = nil
+        action: (() -> Void)? = nil,
+        duration: TimeInterval? = nil
     ) {
         self.message = message
         self.variant = variant
         self.actionTitle = actionTitle
         self.action = action
+        self.duration = duration
     }
 
     // MARK: - Equatable
@@ -97,6 +105,7 @@ extension WBToastContent.Variant {
         switch self {
         case .success: return 4.0
         case .error:   return 6.0
+        case .undo:    return 5.0
         }
     }
 }
@@ -106,13 +115,22 @@ extension WBToastContent.Variant {
 /// Ink-surfaced toast pill. Rendered by `.wbToast(_:)`; not placed directly.
 ///
 /// Layout: HStack — message text (expands) + optional trailing action pill.
-/// The view is not interactive in F2-04 (no action shipped). The action
-/// parameter is modelled for F4 Undo reuse.
+/// With an action, the message and the button are separate accessibility elements.
 struct WBToast: View {
 
     let content: WBToastContent
 
     var body: some View {
+        if content.actionTitle == nil {
+            pill
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(content.message)
+        } else {
+            pill.accessibilityElement(children: .contain)
+        }
+    }
+
+    private var pill: some View {
         HStack(spacing: Spacing.sm) {
             Text(content.message)
                 .wbType(.meta)
@@ -125,10 +143,12 @@ struct WBToast: View {
                 } label: {
                     Text(actionTitle)
                         .wbType(.pillLabel)
-                        .foregroundStyle(Color.wbPaper)
+                        .foregroundStyle(Color.wbToastAction)
+                        .padding(.horizontal, Spacing.sm) // V4States line 134: 12pt side padding
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .frame(minHeight: 44)
             }
         }
         .padding(.leading, Spacing.md)
@@ -141,8 +161,6 @@ struct WBToast: View {
         )
         // V4States line 134 drop shadow; off-grid, inline per spec
         .shadow(color: Color.wbInk.opacity(0.25), radius: 14, y: 6)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(content.message)
     }
 }
 
@@ -152,7 +170,8 @@ extension View {
     /// Overlays a `WBToast` anchored to the bottom of this view when
     /// `binding.wrappedValue != nil`.
     ///
-    /// - Auto-dismisses after 4s for `.success`, 6s for `.error`.
+    /// - Auto-dismisses after 4s for `.success`, 6s for `.error`, 5s for `.undo`
+    ///   (or `content.duration` when set).
     /// - Posts a VoiceOver announcement on appear via
     ///   `AccessibilityNotification.Announcement` — the first use of this API
     ///   in the codebase.
@@ -224,7 +243,7 @@ private struct WBToastModifier: ViewModifier {
     private func scheduleDismiss() {
         dismissTask?.cancel()
         guard let toast = binding else { return }
-        let duration = toast.variant.dismissDuration
+        let duration = toast.duration ?? toast.variant.dismissDuration
         dismissTask = Task {
             try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled else { return }
@@ -259,18 +278,33 @@ private struct WBToastModifier: ViewModifier {
     }
 }
 
-#Preview("WBToast · with action (F4 shim)") {
+#Preview("WBToast · with Undo") {
     ZStack(alignment: .bottom) {
         Color.wbPaper.ignoresSafeArea()
         WBToast(content: WBToastContent(
-            message: "Show removed.",
-            variant: .success,
+            message: "Low Satellites wristband removed",
+            variant: .undo,
             actionTitle: "Undo",
             action: {}
         ))
         .padding(.horizontal, Spacing.md)
         .padding(.bottom, Spacing.lg)
     }
+}
+
+#Preview("WBToast · with Undo, AX5") {
+    ZStack(alignment: .bottom) {
+        Color.wbPaper.ignoresSafeArea()
+        WBToast(content: WBToastContent(
+            message: "Folk Fest · Day 2 wristband removed",
+            variant: .undo,
+            actionTitle: "Undo",
+            action: {}
+        ))
+        .padding(.horizontal, Spacing.md)
+        .padding(.bottom, Spacing.lg)
+    }
+    .environment(\.dynamicTypeSize, .accessibility5)
 }
 
 #Preview("WBToast · AX5") {

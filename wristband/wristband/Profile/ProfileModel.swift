@@ -75,6 +75,13 @@ struct ProfileWristband: Identifiable, Hashable, Sendable {
     }
 }
 
+/// A wristband hidden from Profile while its Undo window is open (F4-04).
+struct PendingRemoval: Equatable, Sendable {
+    let item: ProfileWristband
+    /// Index in `wristbands` at removal; used to put it back where it was.
+    let index: Int
+}
+
 enum WristbandGrouping: String, CaseIterable, Identifiable {
     case year, venue, score
 
@@ -277,6 +284,11 @@ enum ProfileFixtures {
 
     static let header = ProfileHeader(userID: userID, username: "jordan", displayName: "Jordan", city: "Edmonton")
 
+    /// Stable ids, so a previewed removal isn't resurrected by a re-fetch.
+    private static func fixtureID(_ kind: Int, _ index: Int) -> UUID {
+        UUID(uuidString: "0000000\(kind)-0000-0000-0000-\(String(format: "%012d", index))")!
+    }
+
     static func wristbands() -> [ProfileWristband] {
         let rows: [(String, String, String, String, Int)] = [
             ("Night Fever", "Rogers Place", "2026-11-07", "Edmonton", 9),
@@ -296,11 +308,11 @@ enum ProfileFixtures {
             let (name, venue, day, city, score) = row
             let startsAt = formatter.date(from: "\(day)T19:00:00Z")!
             let event = Event(
-                id: UUID(), name: name, venueName: venue, venueCity: city, startsAt: startsAt,
+                id: fixtureID(1, offset), name: name, venueName: venue, venueCity: city, startsAt: startsAt,
                 year: Calendar(identifier: .gregorian).component(.year, from: startsAt),
                 source: "preview", sourceId: "profile-\(offset)"
             )
-            return ProfileWristband(id: UUID(), score: score, serial: rows.count - offset, event: event)
+            return ProfileWristband(id: fixtureID(2, offset), score: score, serial: rows.count - offset, event: event)
         }
     }
 }

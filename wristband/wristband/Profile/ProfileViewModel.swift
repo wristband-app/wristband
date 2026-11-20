@@ -6,8 +6,10 @@
 //  derives stats / taste cards / groups on change (stored, never computed in `body`),
 //  and owns which groups are expanded.
 //
-//  F4-04 hook: `wristbands` is the single source of truth, keyed by `ProfileWristband.id`.
-//  Removing or restoring a row only needs to mutate it; derived data follows via `didSet`.
+//  F4-04: `wristbands` is the single source of truth, keyed by `ProfileWristband.id`.
+//  Removing a row hides it locally and starts an Undo window; the server DELETE is sent
+//  only when the window ends (delayed commit), so Undo never re-inserts a row and the
+//  serial and `created_at` stay the same. Derived data follows through `didSet`.
 //
 
 import Foundation
@@ -37,24 +39,53 @@ final class ProfileViewModel {
     private(set) var groups: [WristbandGroup] = []
     var grouping: WristbandGrouping = .year {
         didSet {
+            restoredID = nil
             expandedGroupIDs = []
             regroup()
         }
     }
     private(set) var expandedGroupIDs: Set<String> = []
-    var refreshToast: WBToastContent?
+    /// One toast for refresh errors, removal (Undo) and failed removal.
+    var toast: WBToastContent?
+    private(set) var pendingRemoval: PendingRemoval?
+    /// The id that was just put back (Undo or failed delete). Rows with this id use the
+    /// slide-in insertion transition. Cleared by the next toggle, grouping change or removal.
+    private(set) var restoredID: UUID?
+    /// Increments once per committed removal; drives the `.warning` haptic in ProfileView.
+    private(set) var removalCount = 0
+    /// Set by ProfileView from the environment store (nil in previews and tests).
+    var pendingWrites: (any PendingWristbandDiscarding)?
+    /// Set by ProfileView from the environment. WCAG 2.2.1: the Undo window is longer then.
+    var isVoiceOverRunning = false
+
+    /// Wraps a DELETE so it can finish if the app backgrounds. ProfileView installs the live one.
+    var backgroundActivity: (String, () async -> Void) async -> Void = { _, work in await work() }
+
+    private(set) var commitTask: Task<Void, Never>?
+    private var inFlightDeleteIDs: Set<UUID> = []
+    /// Confirmed deleted this session, so a stale GET can't flash the row back.
+    private var deletedIDs: Set<UUID> = []
 
     private let reader: any ProfileReader
+    private let deleter: any WristbandDeleter
+    private let undoWindow: Duration
+    private let voiceOverUndoWindow: Duration
     private let calendar: Calendar
     private let locale: Locale
     private var isLoading = false
 
     init(
         reader: (any ProfileReader)? = nil,
+        deleter: (any WristbandDeleter)? = nil,
+        undoWindow: Duration = .seconds(5),
+        voiceOverUndoWindow: Duration = .seconds(10),
         calendar: Calendar = .current,
         locale: Locale = Locale(identifier: "en_US_POSIX")
     ) {
         self.reader = reader ?? SupabaseProfileReader.live
+        self.deleter = deleter ?? SupabaseWristbandWriter(client: SupabaseClientProvider.shared)
+        self.undoWindow = undoWindow
+        self.voiceOverUndoWindow = voiceOverUndoWindow
         self.calendar = calendar
         self.locale = locale
     }
@@ -77,7 +108,7 @@ final class ProfileViewModel {
         if await fetch() {
             state = .loaded
         } else if state == .loaded {
-            refreshToast = WBToastContent(message: "We couldn't refresh your profile.", variant: .error)
+            toast = WBToastContent(message: "We couldn't refresh your profile.", variant: .error)
         } else {
             state = .failed
         }
@@ -89,6 +120,7 @@ final class ProfileViewModel {
     }
 
     func toggle(_ groupID: String) {
+        restoredID = nil
         if expandedGroupIDs.contains(groupID) {
             expandedGroupIDs.remove(groupID)
         } else {
@@ -97,6 +129,57 @@ final class ProfileViewModel {
     }
 
     func isExpanded(_ groupID: String) -> Bool { expandedGroupIDs.contains(groupID) }
+
+    // MARK: Removal (F4-04)
+
+    /// The Undo window for the current accessibility state.
+    var currentUndoWindow: Duration { isVoiceOverRunning ? voiceOverUndoWindow : undoWindow }
+
+    /// Hides the wristband, starts the undo window and shows the Undo toast.
+    func remove(_ id: UUID) {
+        guard state == .loaded, id != pendingRemoval?.item.id,
+              let index = wristbands.firstIndex(where: { $0.id == id }) else { return }
+        // One undo slot: a second removal sends the first DELETE straight away.
+        if let previous = takePendingRemoval() {
+            Task { await commit(previous) }
+        }
+        restoredID = nil
+        let item = wristbands.remove(at: index)
+        pendingRemoval = PendingRemoval(item: item, index: index)
+        removalCount += 1
+        let window = currentUndoWindow
+        toast = WBToastContent(
+            message: "\(item.event.name) wristband removed",
+            variant: .undo,
+            actionTitle: "Undo",
+            action: { [weak self] in self?.undo() },
+            duration: window / .seconds(1)
+        )
+        commitTask = Task { [weak self] in
+            try? await Task.sleep(for: window)
+            guard !Task.isCancelled, let self else { return }
+            // Drop our own handle first: takePendingRemoval() would cancel this very task,
+            // and a cancelled task makes the DELETE request throw.
+            self.commitTask = nil
+            await self.commitPendingRemoval()
+        }
+    }
+
+    /// Puts the pending wristband back. No-op once the window has closed.
+    func undo() {
+        guard let removal = pendingRemoval else { return }
+        commitTask?.cancel()
+        commitTask = nil
+        pendingRemoval = nil
+        putBack(removal)
+        toast = nil
+    }
+
+    /// Ends the window now and sends the DELETE (timer expiry, leaving Profile, backgrounding).
+    func commitPendingRemoval() async {
+        guard let removal = takePendingRemoval() else { return }
+        await commit(removal)
+    }
 
     // MARK: Private
 
@@ -109,11 +192,43 @@ final class ProfileViewModel {
             let (newHeader, newItems, newCounts) = try await (profile, items, counts)
             header = newHeader
             followCounts = newCounts
-            wristbands = newItems
+            let hiddenIDs = inFlightDeleteIDs.union(deletedIDs).union(pendingRemoval.map { [$0.item.id] } ?? [])
+            wristbands = newItems.filter { !hiddenIDs.contains($0.id) }
             return true
         } catch {
             return false
         }
+    }
+
+    /// Ends the window without sending anything: clears the timer, the pending slot and its toast.
+    private func takePendingRemoval() -> PendingRemoval? {
+        guard let removal = pendingRemoval else { return nil }
+        commitTask?.cancel()
+        commitTask = nil
+        pendingRemoval = nil
+        if toast?.actionTitle == "Undo" { toast = nil }
+        return removal
+    }
+
+    private func commit(_ removal: PendingRemoval) async {
+        inFlightDeleteIDs.insert(removal.item.id)
+        defer { inFlightDeleteIDs.remove(removal.item.id) }
+        await backgroundActivity("wristband-delete") {
+            do {
+                try await deleter.delete(wristbandID: removal.item.id)
+                deletedIDs.insert(removal.item.id)
+                pendingWrites?.discard(eventID: removal.item.event.id)
+            } catch {
+                putBack(removal)
+                toast = WBToastContent(message: "Couldn't remove. Try again.", variant: .error)
+            }
+        }
+    }
+
+    private func putBack(_ removal: PendingRemoval) {
+        guard !wristbands.contains(where: { $0.id == removal.item.id }) else { return }
+        restoredID = removal.item.id
+        wristbands.insert(removal.item, at: min(removal.index, wristbands.count))
     }
 
     private func regroup() {

@@ -34,7 +34,7 @@ private let logger = Logger(subsystem: "com.wristband.wristband", category: "Pen
 /// `EventDetailViewModel` calls `enqueue(_:for:)` when a live write fails.
 @MainActor
 @Observable
-final class PendingWristbandWritesStore: PendingWristbandWriting {
+final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristbandDiscarding {
 
     // MARK: - Private state
 
@@ -122,6 +122,26 @@ final class PendingWristbandWritesStore: PendingWristbandWriting {
         } catch {
             logger.error("PendingWristbandWritesStore enqueue: save failed — draft not persisted: \(error)")
             throw error
+        }
+    }
+
+    // MARK: - PendingWristbandDiscarding
+
+    /// Drops the queued write for `(current user, eventID)` so a later `flush()` cannot
+    /// insert a wristband the user just deleted.
+    func discard(eventID: UUID) {
+        guard let userIDValue = currentUserIDProvider() else { return }
+        let eventIDValue = eventID
+        let descriptor = FetchDescriptor<PendingWristbandWrite>(
+            predicate: #Predicate { write in
+                write.userID == userIDValue && write.eventID == eventIDValue
+            }
+        )
+        do {
+            for write in try modelContext.fetch(descriptor) { modelContext.delete(write) }
+            try modelContext.save()
+        } catch {
+            logger.error("PendingWristbandWritesStore discard: failed for eventID \(eventID): \(error)")
         }
     }
 

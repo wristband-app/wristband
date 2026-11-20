@@ -78,7 +78,7 @@ struct ProfileViewModelTests {
         await model.refresh()
         #expect(model.state == .loaded)
         #expect(model.wristbands.count == 11)
-        #expect(model.refreshToast?.message == "We couldn't refresh your profile.")
+        #expect(model.toast?.message == "We couldn't refresh your profile.")
     }
 
     @Test("failed refresh while failed stays failed")
@@ -89,7 +89,7 @@ struct ProfileViewModelTests {
         await model.load()
         await model.refresh()
         #expect(model.state == .failed)
-        #expect(model.refreshToast == nil)
+        #expect(model.toast == nil)
     }
 
     @Test("retry recovers from failed")

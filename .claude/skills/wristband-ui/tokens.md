@@ -21,6 +21,7 @@ sets with Any/Dark appearances, exposed as `Color` statics.
 | `.wbNight` | `#0E0E11` | `#0E0E11` | Collected and Share screens only. |
 | `.wbTicketmaster` | `#026CDF` | — | Ticketmaster import row only (brand). |
 | `.wbAvatar1…4` | `#FFE3D6` `#E3E8FF` `#DDF5EC` `#F3E3FF` | — | Initials avatar backgrounds only, picked by a stable hash of the user id. |
+| `.wbToastAction` | `#FF8A5C` | — | Toast action label on ink (V4States line 134). 7.9:1 on Ink. |
 | `.wbTabInactive` | `#5C5C68` | — | Unselected tab label and icon foreground. Added F0-06 to match V4Home line 124 (colour: #5C5C68; lighter than wbSecondary #6E6E7A). |
 
 Rules:
