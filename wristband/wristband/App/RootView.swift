@@ -70,7 +70,7 @@ struct RootView: View {
             }
         case .profile:
             NavigationStack {
-                ProfilePlaceholderView()
+                ProfileView()
             }
         }
     }

@@ -1,0 +1,84 @@
+//
+//  ProfileHeaderView.swift
+//  wristband
+//
+//  Avatar, name, handle and follower counts (V4Profile lines 25-32).
+//
+
+import SwiftUI
+
+struct ProfileHeaderView: View {
+
+    let header: ProfileHeader
+    /// Nil hides the counts line (the follows query failed).
+    let followCounts: FollowCounts?
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
+            : AnyLayout(HStackLayout(spacing: 14)) // V4Profile line 25: gap 14px
+        layout {
+            InitialsAvatar(initial: header.initial, seed: header.userID, diameter: 68) // V4Profile: 68px
+            VStack(alignment: .leading, spacing: 0) {
+                Text(header.name)
+                    .wbType(.profileName)
+                    .foregroundStyle(Color.wbInk)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    .accessibilityAddTraits(.isHeader)
+                if let handleLine = header.handleLine {
+                    Text(handleLine)
+                        .wbType(.profileHandle)
+                        .foregroundStyle(Color.wbSecondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                }
+                if let followCounts {
+                    countsLine(followCounts)
+                        .padding(.top, Spacing.xxs)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func countsLine(_ counts: FollowCounts) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 14)) // V4Profile line 31: gap 14px
+        return layout {
+            count(counts.followers, word: "followers")
+            count(counts.following, word: "following")
+        }
+        .wbType(.profileHandle)
+        .foregroundStyle(Color.wbInkMuted)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(counts.followers) followers, \(counts.following) following")
+    }
+
+    private func count(_ number: Int, word: String) -> some View {
+        Text("\(Text(number, format: .number).font(.wbProfileCount).foregroundStyle(Color.wbInk)) \(word)")
+    }
+}
+
+#Preview("ProfileHeaderView") {
+    ProfileHeaderView(header: ProfileFixtures.header, followCounts: FollowCounts(followers: 86, following: 64))
+        .padding(Spacing.lg)
+        .background(Color.wbPaper)
+}
+
+#Preview("ProfileHeaderView · no city, no counts") {
+    ProfileHeaderView(
+        header: ProfileHeader(userID: UUID(), username: "sam", displayName: nil, city: nil),
+        followCounts: nil
+    )
+    .padding(Spacing.lg)
+    .background(Color.wbPaper)
+}
+
+#Preview("ProfileHeaderView · AX5") {
+    ProfileHeaderView(header: ProfileFixtures.header, followCounts: FollowCounts(followers: 86, following: 64))
+        .padding(Spacing.lg)
+        .background(Color.wbPaper)
+        .environment(\.dynamicTypeSize, .accessibility5)
+}

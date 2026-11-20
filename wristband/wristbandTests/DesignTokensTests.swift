@@ -42,6 +42,17 @@ struct DesignTokensTests {
         ("wbAvailable",    0x0B6B50), // F1-04: "Available" success text under the field; V4Username line 43
         ("wbGrabber",      0xD9D9E0), // F4-01: sheet grabber pill fill (V4Log line 26)
         ("wbDashedStroke", 0xB8B8C2), // F4-01: photos placeholder dashed border (V4Log line 55)
+        ("wbTicketmaster", 0x026CDF), // F5-01
+        ("wbAvatar1", 0xFFE3D6), // F5-01
+        ("wbAvatar2", 0xE3E8FF), // F5-01
+        ("wbAvatar3", 0xDDF5EC), // F5-01
+        ("wbAvatar4", 0xF3E3FF), // F5-01
+        ("wbAvatarInk1", 0x9E2A05), // F5-01
+        ("wbAvatarInk2", 0x2B3FBF), // F5-01
+        ("wbAvatarInk3", 0x0B6B50), // F5-01
+        ("wbAvatarInk4", 0x6B2BB0), // F5-01
+        ("wbStackPlate1", 0xEE7B52), // F5-01
+        ("wbStackPlate2", 0xF6B49B), // F5-01
     ]
 
     /// (asset-catalog name, dark-override sRGB hex)
