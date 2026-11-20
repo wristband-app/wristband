@@ -31,6 +31,12 @@ protocol PendingWristbandWriting: AnyObject {
     /// Enqueues or overwrites a pending write for `(userID, eventID)`.
     /// - Throws: if the underlying SwiftData context fails to persist the row.
     func enqueue(_ draft: LogDraft, for userID: UUID) throws
+    /// True while a queued write for `eventID` hasn't synced yet.
+    func hasPendingWrite(for eventID: UUID) -> Bool
+}
+
+extension PendingWristbandWriting {
+    func hasPendingWrite(for eventID: UUID) -> Bool { false }
 }
 
 /// The subset of the store that wristband removal (F4-04) needs.

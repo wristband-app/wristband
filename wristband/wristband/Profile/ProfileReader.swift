@@ -66,6 +66,8 @@ struct SupabaseProfileReader: ProfileReader {
             let id: UUID
             let score: Int
             let serial: Int
+            let note: String?
+            let visibility: String
             let event: Event
         }
 
@@ -73,13 +75,16 @@ struct SupabaseProfileReader: ProfileReader {
         // people's rows this user is allowed to see (everyone / followees' friends).
         let rows: [Row] = try await client
             .from("wristbands")
-            .select("id,score,serial,created_at,event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id)")
+            .select("id,score,serial,created_at,note,visibility,event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id)")
             .eq("user_id", value: userID.uuidString)
             .execute()
             .value
         // PostgREST orders embedded resources, not parents, so sort here (date desc, serial desc).
         return rows
-            .map { ProfileWristband(id: $0.id, score: $0.score, serial: $0.serial, event: $0.event) }
+            .map { ProfileWristband(
+                id: $0.id, score: $0.score, serial: $0.serial, event: $0.event,
+                note: $0.note, visibility: LogVisibility(rawValue: $0.visibility) ?? .friends
+            ) }
             .sorted {
                 $0.event.startsAt != $1.event.startsAt ? $0.event.startsAt > $1.event.startsAt : $0.serial > $1.serial
             }

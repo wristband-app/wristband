@@ -33,6 +33,9 @@
 //  F1-04 adds one field-input token matching V4Username.dc.html line 29:
 //  `fieldInput` (17/22 SemiBold 0, username text field @ prefix and input, line 29).
 //
+//  F5-02 adds four Wristband detail tokens (V4Ticket.dc.html): `navTitle`, `noteBody`,
+//  `detailNames`, `linkRow`.
+//
 //  Usage:
 //    Text("Night Fever")
 //        .wbType(.display)
@@ -85,6 +88,8 @@ enum WBType: CaseIterable {
     // F5-01: Profile tokens (V4Profile.dc.html)
     case profileName, profileHandle, profileCount, statValue, statLabel
     case tasteLabel, tasteValue, groupTitle, importTitle, controlLabel
+    // F5-02: Wristband detail tokens (V4Ticket.dc.html)
+    case navTitle, noteBody, detailNames, linkRow
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -140,6 +145,11 @@ enum WBType: CaseIterable {
         case .groupTitle:    return 17
         case .importTitle:   return 15
         case .controlLabel:  return 13
+        // F5-02: V4Ticket top bar title 15px, note 17px, With names 14px, link row 16px
+        case .navTitle:      return 15
+        case .noteBody:      return 17
+        case .detailNames:   return 14
+        case .linkRow:       return 16
         }
     }
 
@@ -194,6 +204,10 @@ enum WBType: CaseIterable {
         case .groupTitle:    return 22
         case .importTitle:   return 20
         case .controlLabel:  return 18
+        case .navTitle:      return 20
+        case .noteBody:      return 26 // V4Ticket note line-height 26px
+        case .detailNames:   return 20
+        case .linkRow:       return 22
         }
     }
 
@@ -239,6 +253,7 @@ enum WBType: CaseIterable {
         case .groupTitle:    return -0.2
         case .importTitle:   return 0
         case .controlLabel:  return 0
+        case .navTitle, .noteBody, .detailNames, .linkRow: return 0
         }
     }
 
@@ -290,6 +305,10 @@ enum WBType: CaseIterable {
         case .groupTitle:    return .headline
         case .importTitle:   return .body
         case .controlLabel:  return .footnote
+        case .navTitle:      return .headline
+        case .noteBody:      return .body
+        case .detailNames:   return .subheadline
+        case .linkRow:       return .callout
         }
     }
 
@@ -310,16 +329,19 @@ enum WBType: CaseIterable {
             return "PlusJakartaSans-ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,  // F0-05: Bold (700) per V4System lines 143–146
-             .importTitle, .controlLabel:  // F5-01
+             .importTitle, .controlLabel,  // F5-01
+             .navTitle:  // F5-02: Bold (700) per V4Ticket top bar
             return "PlusJakartaSans-Bold"
         case .meta, .heroVenue, .rowVenue,
              .tabLabel,   // F0-06: SemiBold (600) per V4Home line 124 font-weight: 600
              .fieldInput, // F1-04: SemiBold (600) per V4Username line 29 font-weight: 600
-             .statLabel, .tasteLabel:  // F5-01
+             .statLabel, .tasteLabel,  // F5-01
+             .detailNames, .linkRow:  // F5-02: SemiBold (600) per V4Ticket
             return "PlusJakartaSans-SemiBold"
         case .body, .caption,
              .introBody, .finePrint,  // F1-02: Medium (500) per V4Welcome lines 39, 46
-             .profileHandle:          // F5-01
+             .profileHandle,          // F5-01
+             .noteBody:               // F5-02: Medium (500) per V4Ticket note
             return "PlusJakartaSans-Medium"
         }
     }
@@ -384,6 +406,11 @@ enum WBType: CaseIterable {
         case .groupTitle:    return ".wbGroupTitle"
         case .importTitle:   return ".wbImportTitle"
         case .controlLabel:  return ".wbControlLabel"
+        // F5-02
+        case .navTitle:      return ".wbNavTitle"
+        case .noteBody:      return ".wbNoteBody"
+        case .detailNames:   return ".wbDetailNames"
+        case .linkRow:       return ".wbLinkRow"
         }
     }
 
@@ -400,14 +427,17 @@ enum WBType: CaseIterable {
             return "ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,
-             .importTitle, .controlLabel:  // F5-01
+             .importTitle, .controlLabel,  // F5-01
+             .navTitle:  // F5-02
             return "Bold"
         case .meta, .heroVenue, .rowVenue, .tabLabel, .fieldInput,
-             .statLabel, .tasteLabel:  // F5-01
+             .statLabel, .tasteLabel,  // F5-01
+             .detailNames, .linkRow:  // F5-02
             return "SemiBold"
         case .body, .caption,
              .introBody, .finePrint,  // F1-02
-             .profileHandle:          // F5-01
+             .profileHandle,          // F5-01
+             .noteBody:               // F5-02
             return "Medium"
         }
     }
@@ -466,6 +496,11 @@ extension Font {
     static let wbGroupTitle    = WBType.groupTitle.font
     static let wbImportTitle   = WBType.importTitle.font
     static let wbControlLabel  = WBType.controlLabel.font
+    // F5-02: Wristband detail tokens (V4Ticket.dc.html)
+    static let wbNavTitle      = WBType.navTitle.font
+    static let wbNoteBody      = WBType.noteBody.font
+    static let wbDetailNames   = WBType.detailNames.font
+    static let wbLinkRow       = WBType.linkRow.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

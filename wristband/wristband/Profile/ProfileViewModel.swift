@@ -130,6 +130,15 @@ final class ProfileViewModel {
 
     func isExpanded(_ groupID: String) -> Bool { expandedGroupIDs.contains(groupID) }
 
+    /// Replaces a wristband after an edit on the detail screen (F5-02). Ignored while not loaded,
+    /// for unknown ids and for the wristband in its Undo window.
+    func applyEdit(_ edited: ProfileWristband) {
+        guard state == .loaded, edited.id != pendingRemoval?.item.id,
+              let index = wristbands.firstIndex(where: { $0.id == edited.id }) else { return }
+        restoredID = nil
+        wristbands[index] = edited
+    }
+
     // MARK: Removal (F4-04)
 
     /// The Undo window for the current accessibility state.

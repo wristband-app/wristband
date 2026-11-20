@@ -125,6 +125,17 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
         }
     }
 
+    func hasPendingWrite(for eventID: UUID) -> Bool {
+        guard let userIDValue = currentUserIDProvider() else { return false }
+        let eventIDValue = eventID
+        let descriptor = FetchDescriptor<PendingWristbandWrite>(
+            predicate: #Predicate { write in
+                write.userID == userIDValue && write.eventID == eventIDValue
+            }
+        )
+        return ((try? modelContext.fetchCount(descriptor)) ?? 0) > 0
+    }
+
     // MARK: - PendingWristbandDiscarding
 
     /// Drops the queued write for `(current user, eventID)` so a later `flush()` cannot

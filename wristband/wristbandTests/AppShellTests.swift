@@ -30,6 +30,12 @@ struct AppShellTests {
                 "Tab order: expected [.feed, .lineup, .profile] (V4Home line 124)")
     }
 
+    /// F5-02: the tab bar is only hidden while a detail screen asks for it.
+    @Test("AppShell.isTabBarHidden defaults to false")
+    func tabBarVisibleByDefault() {
+        #expect(AppShell().isTabBarHidden == false)
+    }
+
     // MARK: - AppTab titles
 
     @Test("AppTab titles match V4Home line 124")

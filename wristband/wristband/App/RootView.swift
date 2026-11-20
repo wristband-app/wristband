@@ -47,6 +47,10 @@ struct RootView: View {
             .padding(.bottom, FloatingTabBar.bottomInset)
             // Prevent the overlay from travelling with the keyboard when a sheet presents.
             .ignoresSafeArea(.keyboard, edges: .bottom)
+            .opacity(shell.isTabBarHidden ? 0 : 1)
+            .allowsHitTesting(!shell.isTabBarHidden)
+            .accessibilityHidden(shell.isTabBarHidden)
+            .wbAnimation(Motion.standard, value: shell.isTabBarHidden)
         }
         .sheet(isPresented: $shell.isSearchPresented) {
             SearchStartView()

@@ -16,6 +16,8 @@ import SwiftUI
 struct ProfileWristbandsSection: View {
 
     @Bindable var viewModel: ProfileViewModel
+    let zoomNamespace: Namespace.ID
+    let onOpen: (ProfileWristband) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -37,7 +39,9 @@ struct ProfileWristbandsSection: View {
                         isExpanded: viewModel.isExpanded(group.id),
                         openRowID: $openSwipeID,
                         restoredID: viewModel.restoredID,
-                        onToggle: { toggle(group.id) },
+                        zoomNamespace: zoomNamespace,
+                        onToggle: { closeOpenRowOr { toggle(group.id) } },
+                        onOpen: open,
                         onRemove: { viewModel.remove($0) }
                     )
                     .transition(groupTransition(group))
@@ -94,6 +98,15 @@ struct ProfileWristbandsSection: View {
             : .opacity
     }
 
+    /// A swiped-open row closes first; navigation only happens from a closed section (iOS Mail behaviour).
+    private func open(_ item: ProfileWristband) {
+        closeOpenRowOr { onOpen(item) }
+    }
+
+    private func closeOpenRowOr(_ action: () -> Void) {
+        if openSwipeID != nil { openSwipeID = nil } else { action() }
+    }
+
     private func toggle(_ groupID: String) {
         withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
             viewModel.toggle(groupID)
@@ -109,7 +122,9 @@ struct WristbandGroupView: View {
     let isExpanded: Bool
     @Binding var openRowID: UUID?
     let restoredID: UUID?
+    let zoomNamespace: Namespace.ID
     let onToggle: () -> Void
+    let onOpen: (ProfileWristband) -> Void
     let onRemove: (UUID) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -136,7 +151,7 @@ struct WristbandGroupView: View {
                         let rest = Array(group.items.enumerated().dropFirst())
                         ForEach(rest, id: \.element.id) { index, item in
                             SwipeToDeleteRow(id: item.id, openID: $openRowID, onDelete: { onRemove(item.id) }) {
-                                ProfileWristbandRow(item: item)
+                                rowButton(item)
                             }
                             .zIndex(Double(-index))
                             .transition(item.id == restoredID ? restoreOrFan(index: index) : fan(index: index))
@@ -144,7 +159,7 @@ struct WristbandGroupView: View {
                     }
                 } else {
                     SwipeToDeleteRow(id: top.id, openID: $openRowID, onDelete: { onRemove(top.id) }) {
-                        ProfileWristbandRow(item: top)
+                        rowButton(top)
                     }
                 }
             }
@@ -201,18 +216,34 @@ struct WristbandGroupView: View {
 
     // MARK: Stack
 
+    /// Collapsed: expands the stack. Expanded: the top band is a row like the others and opens
+    /// detail; the group header collapses.
+    @ViewBuilder
     private func stackButton(_ top: ProfileWristband) -> some View {
-        Button(action: onToggle) {
-            WristbandStackView(wristband: top.wristband, moreCount: isExpanded ? 0 : group.items.count - 1)
+        if isExpanded {
+            rowButton(top, wristband: { WristbandStackView(wristband: top.wristband, moreCount: 0) })
+        } else {
+            Button(action: onToggle) {
+                WristbandStackView(wristband: top.wristband, moreCount: group.items.count - 1)
+            }
+            .buttonStyle(.wbPress)
+            .accessibilityLabel("Open \(group.title), \(group.items.count) wristbands")
+            .accessibilityValue("Collapsed")
+            .accessibilityHint("Shows or hides these wristbands")
+        }
+    }
+
+    /// The tap target for one wristband. The zoom source sits on the label so the zoom starts from the band.
+    private func rowButton(_ item: ProfileWristband) -> some View {
+        rowButton(item, wristband: { ProfileWristbandRow(item: item) })
+    }
+
+    private func rowButton<Label: View>(_ item: ProfileWristband, @ViewBuilder wristband: () -> Label) -> some View {
+        Button { onOpen(item) } label: {
+            wristband().matchedTransitionSource(id: item.id, in: zoomNamespace)
         }
         .buttonStyle(.wbPress)
-        .accessibilityLabel(
-            isExpanded
-                ? WristbandAccessibilityLabel.label(for: top.wristband, variant: .yours)
-                : "Open \(group.title), \(group.items.count) wristbands"
-        )
-        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-        .accessibilityHint("Shows or hides these wristbands")
+        .accessibilityHint("Opens this wristband")
     }
 
     // MARK: Restore
@@ -256,7 +287,7 @@ struct WristbandGroupView: View {
 
 // MARK: - Row
 
-/// One wristband row. Kept as its own struct so the detail push (F5-02) can wrap it in a single place.
+/// One wristband row. The tap target and zoom source around it live in `WristbandGroupView`.
 struct ProfileWristbandRow: View {
     let item: ProfileWristband
 
@@ -311,11 +342,12 @@ private struct SectionPreview: View {
     var expand = false
     var removesFirst = false
     @State private var model: ProfileViewModel?
+    @Namespace private var zoomNamespace
 
     var body: some View {
         ScrollView {
             if let model {
-                ProfileWristbandsSection(viewModel: model)
+                ProfileWristbandsSection(viewModel: model, zoomNamespace: zoomNamespace, onOpen: { _ in })
                     .padding(.horizontal, Spacing.lg)
             }
         }

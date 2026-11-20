@@ -6,6 +6,9 @@
 //  Replaces the Profile tab placeholder. The root navigation bar is hidden; the settings
 //  glyph lives in the scroll content, as in the design.
 //
+//  F5-02: tapping a wristband pushes WristbandDetailView (zoom from the band) and hides the
+//  floating tab bar while it is on screen.
+//
 //  Refresh triggers: first appearance, the Profile tab becoming selected, the Search
 //  sheet closing while Profile is selected, and pull-to-refresh. Tabs stay mounted, so
 //  `.task` alone would never pick up a wristband collected through Search.
@@ -18,12 +21,18 @@ struct ProfileView: View {
 
     @State private var viewModel: ProfileViewModel
     @State private var showSettings = false
+    @State private var selectedWristband: ProfileWristband?
+    @Namespace private var wristbandZoom
 
     // Optional so previews that don't inject AppShell still compile.
     @Environment(AppShell.self) private var shell: AppShell?
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.wbReduceMotion) private var reduceMotionOverride
+
+    private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
     init(viewModel: ProfileViewModel? = nil) {
         _viewModel = State(initialValue: viewModel ?? ProfileViewModel())
@@ -37,6 +46,20 @@ struct ProfileView: View {
             }
         }
         .contentMargins(.horizontal, Spacing.lg, for: .scrollContent)
+        // F5-02: zoom from the tapped band; a standard push under Reduce Motion.
+        .navigationDestination(item: $selectedWristband) { item in
+            if reduceMotion {
+                detail(for: item)
+            } else {
+                detail(for: item)
+                    .navigationTransition(.zoom(sourceID: item.id, in: wristbandZoom))
+            }
+        }
+        // initial: a fresh Profile (e.g. after signing in again) resets a flag left true by a previous session.
+        .onChange(of: selectedWristband != nil, initial: true) { _, isShown in
+            shell?.isTabBarHidden = isShown
+            if isShown { commitPendingRemoval() }
+        }
         .background(Color.wbPaper)
         // Before the safe-area inset, so the toast sits above the floating tab bar.
         .wbToast($viewModel.toast)
@@ -90,6 +113,15 @@ struct ProfileView: View {
         end()
     }
 
+    private func detail(for item: ProfileWristband) -> some View {
+        WristbandDetailView(
+            item: item,
+            collection: viewModel.wristbands,
+            onUpdate: { viewModel.applyEdit($0) },
+            onDelete: { selectedWristband = nil; viewModel.remove(item.id) }
+        )
+    }
+
     /// Ends the Undo window early (Search, Settings, another tab) so the server agrees with the screen.
     private func commitPendingRemoval() {
         Task { await viewModel.commitPendingRemoval() }
@@ -137,7 +169,7 @@ struct ProfileView: View {
                     ProfileEmptyWristbands { shell?.isSearchPresented = true }
                         .padding(.top, 26) // V4Profile line 53: section margin-top 26px
                 } else {
-                    ProfileWristbandsSection(viewModel: viewModel)
+                    ProfileWristbandsSection(viewModel: viewModel, zoomNamespace: wristbandZoom) { selectedWristband = $0 }
                 }
             }
         }

@@ -74,10 +74,11 @@ struct StickyActionBar<Content: View>: View {
         .frame(maxWidth: .infinity)
         .background {
             if reduceTransparency {
-                Color.wbPaper
+                Color.wbPaper.ignoresSafeArea(edges: .bottom)
             } else {
                 Rectangle()
                     .fill(.ultraThinMaterial)
+                    .ignoresSafeArea(edges: .bottom)
             }
         }
     }
