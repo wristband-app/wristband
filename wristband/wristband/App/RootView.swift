@@ -9,6 +9,9 @@
 //  Inactive tabs use `.opacity(0).allowsHitTesting(false).accessibilityHidden(true)`
 //  so navigation paths are preserved across tab switches.
 //
+//  RootView owns the FriendsStore (F7-01) and injects it app-wide; it is recreated per
+//  shell session, so sign-out drops the previous user's follow graph.
+//
 //  Overlay insets from V4Home.dc.html line 122: left/right 16pt, bottom 26pt, gap 10pt.
 //
 
@@ -24,6 +27,7 @@ import SwiftUI
 struct RootView: View {
 
     @Environment(AppShell.self) private var shell
+    @State private var friends = FriendsStore()
 
     var body: some View {
         @Bindable var shell = shell
@@ -57,6 +61,7 @@ struct RootView: View {
         }
         // Fire haptic only on false → true (sheet opening). Dismiss produces no haptic.
         .sensoryFeedback(Haptics.sheetOpen(), trigger: shell.isSearchPresented) { _, new in new }
+        .environment(friends)
     }
 
     // MARK: - Private

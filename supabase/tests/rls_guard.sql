@@ -346,3 +346,110 @@ begin
     raise exception 'search_events: anon cannot search events';
   end if;
 end$$ language plpgsql;
+
+-- F7-01: follows RLS probe. Select all authenticated, insert/delete self only,
+-- no self-follow. Probe users get profiles via handle_new_user, as in a real sign-up.
+do $$
+declare
+  v_a uuid := gen_random_uuid();
+  v_b uuid := gen_random_uuid();
+  v_c uuid := gen_random_uuid();
+  v_count   int;
+  v_blocked bool;
+begin
+  -- 0. one policy each, by name.
+  select count(*) into v_count from pg_policies
+    where schemaname = 'public' and tablename = 'follows'
+      and (   (cmd = 'SELECT' and policyname = 'follows select authenticated')
+           or (cmd = 'INSERT' and policyname = 'follows insert self')
+           or (cmd = 'DELETE' and policyname = 'follows delete self'));
+  if v_count <> 3 then
+    raise exception 'follows: expected 3 named policies, found % (F7-01)', v_count;
+  end if;
+
+  insert into auth.users (id, aud, role, email)
+    values (v_a, 'authenticated', 'authenticated', 'rls-probe-f7-a@example.invalid'),
+           (v_b, 'authenticated', 'authenticated', 'rls-probe-f7-b@example.invalid'),
+           (v_c, 'authenticated', 'authenticated', 'rls-probe-f7-c@example.invalid');
+
+  -- 1. as a: insert (a -> b) succeeds.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  insert into public.follows (follower_id, followee_id) values (v_a, v_b);
+
+  -- 2. as a: insert (b -> c) is blocked.
+  v_blocked := false;
+  begin
+    insert into public.follows (follower_id, followee_id) values (v_b, v_c);
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    reset role;
+    raise exception 'follows: cross-user insert was not blocked (F7-01)';
+  end if;
+
+  -- 5. as a: self-follow rejected by follows_no_self.
+  v_blocked := false;
+  begin
+    insert into public.follows (follower_id, followee_id) values (v_a, v_a);
+  exception when check_violation then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    reset role;
+    raise exception 'follows: self-follow was not rejected (F7-01)';
+  end if;
+  reset role;
+
+  -- 3. as c (unrelated): can select the row.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_c), true);
+  select count(*) into v_count from public.follows
+    where follower_id = v_a and followee_id = v_b;
+  reset role;
+  if v_count <> 1 then
+    raise exception 'follows: unrelated user saw % rows (expected 1) (F7-01)', v_count;
+  end if;
+
+  -- 4. as b (non-owner): delete removes 0 rows; row still there.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_b), true);
+  delete from public.follows where follower_id = v_a and followee_id = v_b;
+  get diagnostics v_count = row_count;
+  reset role;
+  if v_count <> 0 then
+    raise exception 'follows: non-owner delete removed % rows (F7-01)', v_count;
+  end if;
+  select count(*) into v_count from public.follows
+    where follower_id = v_a and followee_id = v_b;
+  if v_count <> 1 then
+    raise exception 'follows: row missing after non-owner delete (F7-01)';
+  end if;
+
+  -- 6. as a (owner): delete removes 1 row.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  delete from public.follows where follower_id = v_a and followee_id = v_b;
+  get diagnostics v_count = row_count;
+  reset role;
+  if v_count <> 1 then
+    raise exception 'follows: owner delete removed % rows (expected 1) (F7-01)', v_count;
+  end if;
+
+  delete from public.follows  where follower_id in (v_a, v_b, v_c);
+  delete from public.profiles where id          in (v_a, v_b, v_c);
+  delete from auth.users      where id          in (v_a, v_b, v_c);
+
+exception when others then
+  reset role;
+  delete from public.follows  where follower_id in (v_a, v_b, v_c);
+  delete from public.profiles where id          in (v_a, v_b, v_c);
+  delete from auth.users      where id          in (v_a, v_b, v_c);
+  raise;
+end
+$$ language plpgsql;
