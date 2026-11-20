@@ -59,7 +59,8 @@ create policy "notifications update own"
 
 -- follows → "started following you". Best effort: the inner block swallows any error so a
 -- notification bug can never block a follow. SECURITY DEFINER because clients have no INSERT
--- on notifications. search_path pinned and EXECUTE revoked, like event_score / handle_new_user.
+-- on notifications. search_path pinned. EXECUTE is revoked from public and, below, from anon and
+-- authenticated by name (Supabase default privileges grant those directly), so it isn't RPC-callable.
 create or replace function public.notify_on_follow()
 returns trigger
 language plpgsql
@@ -127,3 +128,7 @@ revoke all on function public.notify_on_wristband() from public;
 create trigger wristbands_notify
   after insert on public.wristbands
   for each row execute function public.notify_on_wristband();
+
+-- Supabase default privileges grant EXECUTE to anon/authenticated by name; revoke from public
+-- doesn't cover that.
+revoke execute on function public.notify_on_follow(), public.notify_on_wristband() from anon, authenticated;

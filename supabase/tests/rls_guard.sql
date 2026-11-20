@@ -585,6 +585,21 @@ begin
   perform set_config('request.jwt.claims',
     format('{"sub":"%s","role":"authenticated"}', v_a), true);
   delete from public.follows where follower_id = v_a and followee_id = v_b;
+  reset role;
+
+  -- while the follow doesn't exist, b can't see the follow row (the policy hides it).
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_b), true);
+  select count(*) into v_count from public.notifications where kind = 'follow';
+  reset role;
+  if v_count <> 0 then
+    raise exception 'notifications: follow row visible to b after unfollow (% rows) (F7-04)', v_count;
+  end if;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
   insert into public.follows (follower_id, followee_id) values (v_a, v_b);
   reset role;
   select count(*) into v_count from public.notifications
@@ -715,6 +730,12 @@ begin
   reset role;
   if v_count <> 0 then
     raise exception 'notifications: c still sees % first_wristband row(s) after unfollowing (F7-04)', v_count;
+  end if;
+  -- hidden, not deleted: the row is still there as postgres.
+  select count(*) into v_count from public.notifications
+    where kind = 'first_wristband' and user_id = v_c and actor_id = v_a;
+  if v_count <> 1 then
+    raise exception 'notifications: unfollow left % first_wristband row(s) for c (expected 1) (F7-04)', v_count;
   end if;
 
   -- 9. a deletes the wristband: its notifications cascade away.
