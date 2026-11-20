@@ -4,8 +4,9 @@
 //
 //  Protocol seam for checking which events the signed-in user has already logged (F2-02).
 //  `SupabaseWristbandsReader` is the live conformance backed by `public.wristbands`.
-//  The SELECT policy (wristbands select visible, user_id = auth.uid() branch) scopes
-//  results to the current user's own rows — no new RLS policy required.
+//  Filters by the signed-in user's id explicitly: the wristbands SELECT policy also
+//  returns public and followed users' rows, so RLS alone would mark shows other
+//  people logged.
 //
 //  Only this file imports the Supabase SDK for the wristbands seam; callers import
 //  Foundation only.
@@ -19,8 +20,7 @@ import Supabase
 /// Abstracts the lookup that checks which events the current user has already logged.
 ///
 /// Inject a stub in tests. Live conformance queries `public.wristbands` with
-/// `.in("event_id", values:)` and relies on the existing RLS policy to filter to
-/// the authenticated user's own rows.
+/// `.in("event_id", values:)` filtered to the signed-in user's `user_id`.
 protocol WristbandsReader: Sendable {
     /// Returns the subset of `eventIDs` the current user has already logged.
     /// Caller passes the recent events it just fetched.
@@ -51,7 +51,8 @@ struct SupabaseWristbandsReader: WristbandsReader {
 
     func loggedEventIDs(in eventIDs: [UUID]) async throws -> Set<UUID> {
         guard let client else { throw WristbandsReaderError.notConfigured }
-        guard !eventIDs.isEmpty else { return [] }
+        // Signed out has logged nothing: return [] rather than throw (which would surface as lastError).
+        guard !eventIDs.isEmpty, let userID = client.auth.currentUser?.id else { return [] }
 
         // Decoded only to extract the event_id; not exposed beyond this function.
         struct Row: Decodable { let event_id: UUID }
@@ -59,6 +60,7 @@ struct SupabaseWristbandsReader: WristbandsReader {
         let rows: [Row] = try await client
             .from("wristbands")
             .select("event_id")
+            .eq("user_id", value: userID.uuidString)
             .in("event_id", values: eventIDs.map(\.uuidString))
             .execute()
             .value
