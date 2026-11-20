@@ -63,6 +63,16 @@ struct ProfileWristband: Identifiable, Hashable, Sendable {
     let score: Int
     let serial: Int
     let event: Event
+    /// Added for the detail screen (F5-02); after `event` so existing call sites still compile.
+    var note: String? = nil
+    var visibility: LogVisibility = .friends
+
+    /// Same wristband with new edit values. A note that is blank after trimming becomes nil.
+    func edited(score: Int, note: String, visibility: LogVisibility) -> ProfileWristband {
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ProfileWristband(id: id, score: score, serial: serial, event: event,
+                                note: trimmed.isEmpty ? nil : note, visibility: visibility)
+    }
 
     var wristband: Wristband {
         Wristband(
@@ -289,6 +299,8 @@ enum ProfileFixtures {
         UUID(uuidString: "0000000\(kind)-0000-0000-0000-\(String(format: "%012d", index))")!
     }
 
+    static let fixtureNote = "Floor, about ten rows back. The encore went on twenty minutes past curfew and nobody left."
+
     static func wristbands() -> [ProfileWristband] {
         let rows: [(String, String, String, String, Int)] = [
             ("Night Fever", "Rogers Place", "2026-11-07", "Edmonton", 9),
@@ -312,7 +324,10 @@ enum ProfileFixtures {
                 year: Calendar(identifier: .gregorian).component(.year, from: startsAt),
                 source: "preview", sourceId: "profile-\(offset)"
             )
-            return ProfileWristband(id: fixtureID(2, offset), score: score, serial: rows.count - offset, event: event)
+            return ProfileWristband(
+                id: fixtureID(2, offset), score: score, serial: rows.count - offset, event: event,
+                note: offset == 0 ? fixtureNote : nil
+            )
         }
     }
 }

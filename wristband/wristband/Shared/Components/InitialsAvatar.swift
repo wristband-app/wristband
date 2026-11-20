@@ -13,6 +13,7 @@ struct InitialsAvatar: View {
     let initial: String
     let seed: UUID
     let diameter: CGFloat
+    var type: WBType = .profileName
 
     private static let backgrounds: [Color] = [.wbAvatar1, .wbAvatar2, .wbAvatar3, .wbAvatar4]
     private static let foregrounds: [Color] = [.wbAvatarInk1, .wbAvatarInk2, .wbAvatarInk3, .wbAvatarInk4]
@@ -25,7 +26,7 @@ struct InitialsAvatar: View {
     var body: some View {
         let index = Self.paletteIndex(for: seed)
         Text(initial)
-            .wbType(.profileName)
+            .wbType(type)
             // The glyph sits in a fixed circle, so it stops growing before it would overflow.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(Self.foregrounds[index])

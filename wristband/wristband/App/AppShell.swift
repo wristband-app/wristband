@@ -28,4 +28,8 @@ final class AppShell {
 
     /// Whether the Search sheet (the full-screen SearchStartView) is currently presented.
     var isSearchPresented: Bool = false
+
+    /// True while a full-width bottom bar owns the screen (Wristband detail, F5-02), so the
+    /// floating tab bar and search button step aside.
+    var isTabBarHidden: Bool = false
 }
