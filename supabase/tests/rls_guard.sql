@@ -453,3 +453,79 @@ exception when others then
   raise;
 end
 $$ language plpgsql;
+
+-- F7-02: wristbands visibility probe (the feed relies on the "wristbands select visible"
+-- policy). A follows B; nobody follows C. B and C each have a friends and an everyone row.
+do $$
+declare
+  v_a uuid := gen_random_uuid();
+  v_b uuid := gen_random_uuid();
+  v_c uuid := gen_random_uuid();
+  v_event_1 uuid;
+  v_event_2 uuid;
+  v_count int;
+  v_text  text;
+begin
+  insert into auth.users (id, aud, role, email)
+    values (v_a, 'authenticated', 'authenticated', 'rls-probe-f7-feed-a@example.invalid'),
+           (v_b, 'authenticated', 'authenticated', 'rls-probe-f7-feed-b@example.invalid'),
+           (v_c, 'authenticated', 'authenticated', 'rls-probe-f7-feed-c@example.invalid');
+
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe F7-02 one', 'Probe Venue', '2026-01-01 00:00:00+00', 'rls-probe', 'probe-event-f7-02-1')
+  returning id into v_event_1;
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe F7-02 two', 'Probe Venue', '2026-01-02 00:00:00+00', 'rls-probe', 'probe-event-f7-02-2')
+  returning id into v_event_2;
+
+  insert into public.follows (follower_id, followee_id) values (v_a, v_b);
+
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_b, v_event_1, 8, 'friends'),
+           (v_b, v_event_2, 8, 'everyone'),
+           (v_c, v_event_1, 8, 'friends'),
+           (v_c, v_event_2, 8, 'everyone');
+
+  -- as a: both of b's rows, only c's everyone row.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  select count(*) into v_count from public.wristbands
+    where user_id = v_b and event_id in (v_event_1, v_event_2);
+  if v_count <> 2 then
+    reset role;
+    raise exception 'wristbands: follower saw % of the followee''s rows (expected 2) (F7-02)', v_count;
+  end if;
+  select string_agg(visibility, ',') into v_text from public.wristbands
+    where user_id = v_c and event_id in (v_event_1, v_event_2);
+  if v_text is distinct from 'everyone' then
+    reset role;
+    raise exception 'wristbands: non-followee rows visible as % (expected only everyone) (F7-02)', v_text;
+  end if;
+
+  -- as c: b's friends row stays hidden.
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_c), true);
+  select count(*) into v_count from public.wristbands
+    where user_id = v_b and visibility = 'friends' and event_id in (v_event_1, v_event_2);
+  reset role;
+  if v_count <> 0 then
+    raise exception 'wristbands: a non-follower saw a friends row (F7-02)';
+  end if;
+
+  delete from public.wristbands where event_id in (v_event_1, v_event_2);
+  delete from public.follows    where follower_id = v_a;
+  delete from public.events     where id in (v_event_1, v_event_2);
+  delete from public.profiles   where id in (v_a, v_b, v_c);
+  delete from auth.users        where id in (v_a, v_b, v_c);
+
+exception when others then
+  reset role;
+  delete from public.wristbands where event_id in (v_event_1, v_event_2);
+  delete from public.follows    where follower_id = v_a;
+  delete from public.events     where id in (v_event_1, v_event_2);
+  delete from public.profiles   where id in (v_a, v_b, v_c);
+  delete from auth.users        where id in (v_a, v_b, v_c);
+  raise;
+end
+$$ language plpgsql;

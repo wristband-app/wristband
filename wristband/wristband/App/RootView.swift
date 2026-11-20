@@ -71,7 +71,7 @@ struct RootView: View {
         switch tab {
         case .feed:
             NavigationStack {
-                FeedPlaceholderView()
+                FeedView()
             }
         case .lineup:
             NavigationStack {

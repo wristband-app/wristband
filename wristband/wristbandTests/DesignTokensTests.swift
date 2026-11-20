@@ -54,6 +54,8 @@ struct DesignTokensTests {
         ("wbStackPlate1", 0xEE7B52), // F5-01
         ("wbStackPlate2", 0xF6B49B), // F5-01
         ("wbToastAction", 0xFF8A5C), // F4-04: toast action label on ink; V4States line 134
+        ("wbPosterGlow", 0x40404C), // F7-02: poster gradient centre; V4Home line 36
+        ("wbPosterMid",  0x1D1D23), // F7-02: poster gradient 55% stop; V4Home line 36
     ]
 
     /// (asset-catalog name, dark-override sRGB hex)
