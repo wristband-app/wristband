@@ -57,7 +57,7 @@ final class EventsStore {
 
     // MARK: - Search
 
-    /// Runs a full-text search for `query`.
+    /// Runs an event search for `query`.
     ///
     /// - Empty or whitespace-only input: clears `results`, `lastError`, `isLoading` and
     ///   returns without touching the network.
