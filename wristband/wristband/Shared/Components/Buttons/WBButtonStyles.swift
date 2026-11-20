@@ -228,7 +228,8 @@ struct WBPillButtonStyle: ButtonStyle {
     /// - `orange`: Orange background, Paper label. Accepted 4.15:1 contrast exception. E.g. B02/B03 "Log".
     /// - `ink`: Ink background, Paper label. V4Search "Follow" (people row) and
     ///          "Request this show" (empty-state CTA). Distinct from WBInkButtonStyle (54pt primary).
-    enum Tint { case fill, orange, ink }
+    /// - `paper`: Paper background, Ink label. On a Fill surface, e.g. the notifications banner's Dismiss.
+    enum Tint { case fill, orange, ink, paper }
 
     // MARK: - Constants
 
@@ -262,6 +263,7 @@ struct WBPillButtonStyle: ButtonStyle {
             case .fill:   bg = Self.enabledBackground; fg = Self.enabledForeground
             case .orange: bg = .wbOrange;              fg = .wbPaper
             case .ink:    bg = .wbInk;                 fg = .wbPaper
+            case .paper:  bg = .wbPaper;               fg = .wbInk
             }
         }
         let verticalPadding = (Self.hitAreaHeight - Self.visualHeight) / 2  // 4pt each side

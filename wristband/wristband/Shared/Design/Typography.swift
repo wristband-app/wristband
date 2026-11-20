@@ -92,6 +92,8 @@ enum WBType: CaseIterable {
     case navTitle, noteBody, detailNames, linkRow
     // F7-02: Feed tokens (V4Home.dc.html lines 38, 39, 59; V4States.dc.html line 27)
     case feedName, feedAction, avatarSmall, posterTitle, posterChipDay, posterChipDate, emptyTitle
+    // F7-04: Activity rows (V4Activity)
+    case activityText, activityName, avatarMedium
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -159,6 +161,8 @@ enum WBType: CaseIterable {
         case .posterChipDay:         return 11
         case .posterChipDate:        return 13
         case .emptyTitle:            return 28
+        case .activityText, .activityName: return 15
+        case .avatarMedium:          return 16
         }
     }
 
@@ -223,6 +227,8 @@ enum WBType: CaseIterable {
         case .posterChipDay:         return 14
         case .posterChipDate:        return 16
         case .emptyTitle:            return 32 // V4States line 27 line-height 32px
+        case .activityText, .activityName: return 20 // V4Activity line-height 20px
+        case .avatarMedium:          return 16 // V4Activity avatar: no explicit line-height, matches size
         }
     }
 
@@ -273,6 +279,7 @@ enum WBType: CaseIterable {
         case .posterTitle:   return -0.3 // V4Home line 39
         case .posterChipDay: return 0.6  // V4Home line 38
         case .emptyTitle:    return -0.8 // V4States line 27
+        case .activityText, .activityName, .avatarMedium: return 0 // V4Activity: no letter-spacing
         }
     }
 
@@ -334,6 +341,8 @@ enum WBType: CaseIterable {
         case .posterChipDay:         return .caption2
         case .posterChipDate:        return .footnote
         case .emptyTitle:            return .title
+        case .activityText, .activityName: return .body
+        case .avatarMedium:          return .headline
         }
     }
 
@@ -351,13 +360,15 @@ enum WBType: CaseIterable {
              .displayBig,        // F3-01: 56pt score display (V4Event line 42 font-weight: 800)
              .logScore,          // F4-01: 64pt log-sheet score (V4Log line 46 font-weight: 800)
              .profileName, .profileCount, .statValue, .tasteValue, .groupTitle,  // F5-01
-             .avatarSmall, .posterTitle, .posterChipDay, .posterChipDate, .emptyTitle:  // F7-02
+             .avatarSmall, .posterTitle, .posterChipDay, .posterChipDate, .emptyTitle,  // F7-02
+             .avatarMedium:  // F7-04: ExtraBold (800) per V4Activity avatar
             return "PlusJakartaSans-ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,  // F0-05: Bold (700) per V4System lines 143–146
              .importTitle, .controlLabel,  // F5-01
              .navTitle,  // F5-02: Bold (700) per V4Ticket top bar
-             .feedName:  // F7-02: Bold (700) per V4Home line 59
+             .feedName,  // F7-02: Bold (700) per V4Home line 59
+             .activityName:  // F7-04: Bold (700) per V4Activity
             return "PlusJakartaSans-Bold"
         case .meta, .heroVenue, .rowVenue,
              .tabLabel,   // F0-06: SemiBold (600) per V4Home line 124 font-weight: 600
@@ -369,7 +380,8 @@ enum WBType: CaseIterable {
              .introBody, .finePrint,  // F1-02: Medium (500) per V4Welcome lines 39, 46
              .profileHandle,          // F5-01
              .noteBody,               // F5-02: Medium (500) per V4Ticket note
-             .feedAction:             // F7-02: Medium (500) per V4Home line 59
+             .feedAction,             // F7-02: Medium (500) per V4Home line 59
+             .activityText:           // F7-04: Medium (500) per V4Activity
             return "PlusJakartaSans-Medium"
         }
     }
@@ -447,6 +459,10 @@ enum WBType: CaseIterable {
         case .posterChipDay:  return ".wbPosterChipDay"
         case .posterChipDate: return ".wbPosterChipDate"
         case .emptyTitle:     return ".wbEmptyTitle"
+        // F7-04
+        case .activityText:   return ".wbActivityText"
+        case .activityName:   return ".wbActivityName"
+        case .avatarMedium:   return ".wbAvatarMedium"
         }
     }
 
@@ -460,13 +476,15 @@ enum WBType: CaseIterable {
              .displayBig,  // F3-01
              .logScore,    // F4-01
              .profileName, .profileCount, .statValue, .tasteValue, .groupTitle,  // F5-01
-             .avatarSmall, .posterTitle, .posterChipDay, .posterChipDate, .emptyTitle:  // F7-02
+             .avatarSmall, .posterTitle, .posterChipDay, .posterChipDate, .emptyTitle,  // F7-02
+             .avatarMedium:  // F7-04
             return "ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,
              .importTitle, .controlLabel,  // F5-01
              .navTitle,  // F5-02
-             .feedName:  // F7-02
+             .feedName,  // F7-02
+             .activityName:  // F7-04
             return "Bold"
         case .meta, .heroVenue, .rowVenue, .tabLabel, .fieldInput,
              .statLabel, .tasteLabel,  // F5-01
@@ -476,7 +494,8 @@ enum WBType: CaseIterable {
              .introBody, .finePrint,  // F1-02
              .profileHandle,          // F5-01
              .noteBody,               // F5-02
-             .feedAction:             // F7-02
+             .feedAction,             // F7-02
+             .activityText:           // F7-04
             return "Medium"
         }
     }
@@ -548,6 +567,10 @@ extension Font {
     static let wbPosterChipDay  = WBType.posterChipDay.font
     static let wbPosterChipDate = WBType.posterChipDate.font
     static let wbEmptyTitle     = WBType.emptyTitle.font
+    // F7-04: Activity tokens (V4Activity.dc.html)
+    static let wbActivityText   = WBType.activityText.font
+    static let wbActivityName   = WBType.activityName.font
+    static let wbAvatarMedium   = WBType.avatarMedium.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

@@ -1,0 +1,116 @@
+//
+//  ActivityRow.swift
+//  wristband
+//
+//  One notification row (F7-04). Design: design/v4/screens/V4Activity.dc.html.
+//  Avatar, sentence with the time, the Follow back pill for follows, the unread dot.
+//  The hairline between rows belongs to the parent.
+//
+
+import SwiftUI
+
+struct ActivityRow: View {
+
+    let item: ActivityItem
+    let now: Date
+    let calendar: Calendar
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private static let avatarDiameter: CGFloat = 44
+    private static let dotDiameter: CGFloat = 8
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Accessibility sizes: the pill drops under the text so nothing is squeezed.
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    HStack(spacing: Spacing.sm) {
+                        summary
+                        dot
+                    }
+                    pill
+                }
+            } else {
+                HStack(spacing: Spacing.sm) {
+                    summary
+                    pill
+                    dot
+                }
+            }
+        }
+        .padding(.vertical, Spacing.sm)
+    }
+
+    /// Avatar and sentence: one VoiceOver element.
+    private var summary: some View {
+        HStack(spacing: Spacing.sm) {
+            InitialsAvatar(initial: item.initials, seed: item.actorID, diameter: Self.avatarDiameter, type: .avatarMedium)
+            sentence
+                .wbType(.activityText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel)
+    }
+
+    private var sentence: Text {
+        let name = Text(verbatim: item.actorName).font(.wbActivityName).foregroundStyle(Color.wbInk)
+        let rest = Text(verbatim: " \(item.actionText)").foregroundStyle(Color.wbInkMuted)
+        let time = Text(verbatim: " · \(FeedTime.label(for: item.createdAt, now: now, calendar: calendar))")
+            .foregroundStyle(Color.wbSecondary)
+        return Text("\(name)\(rest)\(time)")
+    }
+
+    @ViewBuilder
+    private var pill: some View {
+        if item.kind == .follow {
+            FollowButton(userID: item.actorID, name: item.actorName)
+        }
+    }
+
+    @ViewBuilder
+    private var dot: some View {
+        if item.isUnread {
+            Circle()
+                .fill(Color.wbOrange)
+                .frame(width: Self.dotDiameter, height: Self.dotDiameter)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var spokenLabel: String {
+        let time = FeedTime.spokenLabel(for: item.createdAt, now: now, calendar: calendar)
+        return "\(item.isUnread ? "Unread. " : "")\(item.spokenText), \(time)"
+    }
+}
+
+// MARK: - Previews
+
+#if DEBUG
+private struct ActivityRowPreview: View {
+    @State private var friends: FriendsStore
+    private let now = Date()
+
+    init() {
+        let client = PreviewFollowsClient()
+        _friends = State(initialValue: FriendsStore(
+            reader: client, writer: client, currentUserID: { PreviewFollowsClient.me }))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(ActivityFixtures.items(now: now)) {
+                ActivityRow(item: $0, now: now, calendar: .current)
+            }
+        }
+        .padding(.horizontal, Spacing.lg)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Color.wbPaper)
+        .environment(friends)
+    }
+}
+
+#Preview("ActivityRow") { ActivityRowPreview() }
+#Preview("ActivityRow · AX5") { ActivityRowPreview().environment(\.dynamicTypeSize, .accessibility5) }
+#endif

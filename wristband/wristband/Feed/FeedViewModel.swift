@@ -27,19 +27,32 @@ final class FeedViewModel {
     var pushedEvent: Event?
     /// When true, the pushed event opens with its Log sheet up ("I was there too").
     private(set) var logOnOpen = false
+    /// Drives the bell's orange dot. Cleared at once by `openActivity()`; refreshed on every fetch.
+    private(set) var hasUnreadActivity = false
+    /// Pushes Activity onto Feed's NavigationStack. Cleared by NavigationStack on pop.
+    var isActivityPresented = false
 
     /// Nothing from friends and nothing of your own: the V4States "nothing collected" layout.
     var isNewAccount: Bool { state == .loaded && items.isEmpty && ownWristbandCount == 0 }
 
     private let reader: any FeedReader
+    private let activity: any ActivityReader
     private let now: () -> Date
     private let calendar: Calendar
     private var isLoading = false
+    /// Bumped when Activity opens, so an unread count fetched before the tap can't bring the dot back.
+    private var unreadGeneration = 0
 
     private static let logger = Logger(subsystem: "com.wristband.wristband", category: "feed")
 
-    init(reader: (any FeedReader)? = nil, now: @escaping () -> Date = { Date() }, calendar: Calendar = .current) {
+    init(
+        reader: (any FeedReader)? = nil,
+        activity: (any ActivityReader)? = nil,
+        now: @escaping () -> Date = { Date() },
+        calendar: Calendar = .current
+    ) {
         self.reader = reader ?? SupabaseFeedReader.live
+        self.activity = activity ?? SupabaseActivityReader.live
         self.now = now
         self.calendar = calendar
     }
@@ -49,6 +62,14 @@ final class FeedViewModel {
         guard pushedEvent == nil else { return }
         logOnOpen = log
         pushedEvent = event
+    }
+
+    /// Ignored while an event or Activity is already pushed.
+    func openActivity() {
+        guard pushedEvent == nil, !isActivityPresented else { return }
+        unreadGeneration += 1
+        hasUnreadActivity = false
+        isActivityPresented = true
     }
 
     /// First load.
@@ -84,14 +105,18 @@ final class FeedViewModel {
         async let feed = reader.friendsFeed(limit: 50)
         async let count = reader.myWristbandCount()
         async let week = fetchThisWeek(from: startOfToday)
+        let generation = unreadGeneration
+        async let unread = fetchHasUnread()
         do {
             let (newItems, newCount) = try await (feed, count)
             items = newItems
             ownWristbandCount = newCount
             thisWeek = await week
+            applyUnread(await unread, generation: generation)
             return true
         } catch {
             _ = await week
+            applyUnread(await unread, generation: generation)
             return false
         }
     }
@@ -103,5 +128,19 @@ final class FeedViewModel {
             Self.logger.error("This week failed: \(error.localizedDescription)")
             return []
         }
+    }
+
+    private func fetchHasUnread() async -> Bool {
+        do {
+            return try await activity.unreadCount() > 0
+        } catch {
+            Self.logger.error("Unread count failed: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// Dropped when Activity opened while the count was in flight.
+    private func applyUnread(_ hasUnread: Bool, generation: Int) {
+        if generation == unreadGeneration { hasUnreadActivity = hasUnread }
     }
 }
