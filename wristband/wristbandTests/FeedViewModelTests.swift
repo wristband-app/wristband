@@ -1,0 +1,244 @@
+//
+//  FeedViewModelTests.swift
+//  wristbandTests
+//
+//  F7-02: load / refresh / retry, the new-account decision, carousel isolation and scope.
+//
+
+import Testing
+import Foundation
+@testable import wristband
+
+/// Canned `FeedReader` with result switches, call counters and an optional gate on `friendsFeed`.
+final class StubFeedReader: FeedReader, @unchecked Sendable {
+    struct StubError: Error {}
+
+    var feed: Result<[FeedItem], Error> = .success([])
+    var count: Result<Int, Error> = .success(0)
+    var week: Result<[Event], Error> = .success([])
+    private(set) var feedCalls = 0
+    private(set) var feedLimits: [Int] = []
+    private(set) var weekCalls: [(start: Date, days: Int, limit: Int)] = []
+    /// When set, `friendsFeed` waits for `release()` before returning.
+    var gated = false
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    func friendsFeed(limit: Int) async throws -> [FeedItem] {
+        feedCalls += 1
+        feedLimits.append(limit)
+        if gated { await withCheckedContinuation { continuation = $0 } }
+        return try feed.get()
+    }
+
+    func myWristbandCount() async throws -> Int { try count.get() }
+
+    func thisWeek(from start: Date, days: Int, limit: Int) async throws -> [Event] {
+        weekCalls.append((start, days, limit))
+        return try week.get()
+    }
+
+    func release() {
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
+@MainActor
+@Suite("FeedViewModel")
+struct FeedViewModelTests {
+
+    private static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+    private static let now = ISO8601DateFormatter().date(from: "2026-11-18T15:30:00Z")!
+
+    private static let items = FeedFixtures.items(now: now)
+
+    private func makeModel(_ reader: StubFeedReader) -> FeedViewModel {
+        FeedViewModel(reader: reader, now: { Self.now }, calendar: Self.utc)
+    }
+
+    private func loadedReader() -> StubFeedReader {
+        let reader = StubFeedReader()
+        reader.feed = .success(Self.items)
+        reader.count = .success(3)
+        reader.week = .success(FeedFixtures.thisWeek())
+        return reader
+    }
+
+    @Test("load success: items in reader order and the carousel set")
+    func loadSuccess() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        #expect(model.state == .loading)
+        await model.load()
+        #expect(model.state == .loaded)
+        #expect(model.items == Self.items)
+        #expect(model.thisWeek == FeedFixtures.thisWeek())
+    }
+
+    @Test("empty feed with no own wristbands is a new account; with wristbands it is not")
+    func newAccountDecision() async {
+        let reader = StubFeedReader()
+        let model = makeModel(reader)
+        await model.load()
+        #expect(model.isNewAccount)
+
+        reader.count = .success(3)
+        await model.refresh()
+        #expect(!model.isNewAccount)
+        #expect(model.items.isEmpty)
+    }
+
+    @Test("a feed failure or a count failure on first load is .failed")
+    func firstLoadFailure() async {
+        let feedFails = loadedReader()
+        feedFails.feed = .failure(StubFeedReader.StubError())
+        let first = makeModel(feedFails)
+        await first.load()
+        #expect(first.state == .failed)
+        #expect(first.items.isEmpty)
+
+        let countFails = loadedReader()
+        countFails.count = .failure(StubFeedReader.StubError())
+        let second = makeModel(countFails)
+        await second.load()
+        #expect(second.state == .failed)
+        #expect(!second.isNewAccount)
+    }
+
+    @Test("a carousel failure leaves the feed loaded and the carousel empty")
+    func weekFailureIsIsolated() async {
+        let reader = loadedReader()
+        reader.week = .failure(StubFeedReader.StubError())
+        let model = makeModel(reader)
+        await model.load()
+        #expect(model.state == .loaded)
+        #expect(model.items.count == 3)
+        #expect(model.thisWeek.isEmpty)
+    }
+
+    @Test("refresh calls the reader again and replaces the items")
+    func refreshReplaces() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        await model.load()
+        reader.feed = .success([Self.items[1]])
+        await model.refresh()
+        #expect(reader.feedCalls == 2)
+        #expect(model.items == [Self.items[1]])
+    }
+
+    @Test("a refresh failure keeps the items and shows the toast")
+    func refreshFailureKeepsItems() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        await model.load()
+        reader.feed = .failure(StubFeedReader.StubError())
+        await model.refresh()
+        #expect(model.state == .loaded)
+        #expect(model.items.count == 3)
+        #expect(model.toast?.message == "We couldn't refresh your feed.")
+    }
+
+    @Test("retry after a failure loads")
+    func retryAfterFailure() async {
+        let reader = loadedReader()
+        reader.feed = .failure(StubFeedReader.StubError())
+        let model = makeModel(reader)
+        await model.load()
+        #expect(model.state == .failed)
+        reader.feed = .success(Self.items)
+        await model.retry()
+        #expect(model.state == .loaded)
+        #expect(model.items.count == 3)
+    }
+
+    @Test("a second load while the first is running does not fetch again")
+    func loadingGuard() async {
+        let reader = loadedReader()
+        reader.gated = true
+        let model = makeModel(reader)
+        let first = Task { await model.load() }
+        while reader.feedCalls == 0 { await Task.yield() }
+        await model.load()
+        #expect(reader.feedCalls == 1)
+        reader.release()
+        await first.value
+        #expect(model.state == .loaded)
+    }
+
+    @Test("the carousel asks for 7 days from the start of today")
+    func weekWindow() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        await model.load()
+        let call = reader.weekCalls.first
+        #expect(call?.start == ISO8601DateFormatter().date(from: "2026-11-18T00:00:00Z"))
+        #expect(call?.days == 7)
+        #expect(call?.limit == 10)
+    }
+
+    @Test("changing scope does not fetch")
+    func scopeDoesNotFetch() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        await model.load()
+        model.scope = .everyone
+        #expect(reader.feedCalls == 1)
+    }
+
+    @Test("the feed asks the reader for at most 50 items")
+    func feedLimit() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        await model.load()
+        await model.refresh()
+        #expect(reader.feedLimits == [50, 50])
+    }
+
+    @Test("a refresh that fails before any content loaded goes to .failed, not a toast")
+    func refreshBeforeContentFails() async {
+        let reader = loadedReader()
+        reader.feed = .failure(StubFeedReader.StubError())
+        let model = makeModel(reader)
+        await model.refresh()
+        #expect(model.state == .failed)
+        #expect(model.toast == nil)
+    }
+
+    @Test("refresh while Everyone is selected keeps the scope and still reloads the carousel")
+    func refreshInEveryoneKeepsScope() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        await model.load()
+        model.scope = .everyone
+        await model.refresh()
+        #expect(model.scope == .everyone)
+        #expect(reader.weekCalls.count == 2)
+    }
+
+    @Test("a new account that gains a friend's wristband stops being new on refresh")
+    func newAccountToLoaded() async {
+        let reader = StubFeedReader()
+        let model = makeModel(reader)
+        await model.load()
+        #expect(model.isNewAccount)
+        reader.feed = .success(Self.items)
+        await model.refresh()
+        #expect(!model.isNewAccount)
+        #expect(model.items.count == 3)
+    }
+
+    @Test("the new-account decision is false while loading and after a failure")
+    func newAccountNotWhileLoadingOrFailed() async {
+        let reader = StubFeedReader()
+        reader.feed = .failure(StubFeedReader.StubError())
+        let model = makeModel(reader)
+        #expect(!model.isNewAccount)
+        await model.load()
+        #expect(!model.isNewAccount)
+    }
+}

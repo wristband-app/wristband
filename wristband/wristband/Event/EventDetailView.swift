@@ -159,11 +159,10 @@ private struct HeroHeader: View {
     var body: some View {
         ZStack {
             // 1. Radial gradient background — V4Event line 24.
-            // Colors #40404C and #1D1D23 have no token; inline per spec (V4Event line 24).
             EllipticalGradient(
                 stops: [
-                    .init(color: Color(red: 0x40/255.0, green: 0x40/255.0, blue: 0x4C/255.0), location: 0),     // #40404C V4Event line 24
-                    .init(color: Color(red: 0x1D/255.0, green: 0x1D/255.0, blue: 0x23/255.0), location: 0.55),  // #1D1D23 V4Event line 24
+                    .init(color: Color.wbPosterGlow, location: 0),     // #40404C V4Event line 24
+                    .init(color: Color.wbPosterMid, location: 0.55),  // #1D1D23 V4Event line 24
                     .init(color: Color.wbInk, location: 1),                                                      // #141418 = wbInk V4Event line 24
                 ],
                 center: UnitPoint(x: 0.72, y: 0.18),

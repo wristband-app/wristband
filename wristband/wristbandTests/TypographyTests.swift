@@ -91,8 +91,10 @@ struct TypographyTests {
         // + 10 added in F5-01: profileName, profileHandle, profileCount, statValue, statLabel,
         //                       tasteLabel, tasteValue, groupTitle, importTitle, controlLabel
         // + 4 added in F5-02: navTitle, noteBody, detailNames, linkRow
-        // = 43
-        #expect(WBType.allCases.count == 43)
+        // + 7 added in F7-02: feedName, feedAction, avatarSmall, posterTitle, posterChipDay,
+        //                       posterChipDate, emptyTitle
+        // = 50
+        #expect(WBType.allCases.count == 50)
     }
 
     // MARK: - F0-04: allCases font loading
