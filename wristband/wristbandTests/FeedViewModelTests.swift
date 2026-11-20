@@ -241,4 +241,35 @@ struct FeedViewModelTests {
         await model.load()
         #expect(!model.isNewAccount)
     }
+
+
+    private static let eventA = Event(id: UUID(), name: "A", venueName: "V", venueCity: "C", startsAt: now, year: 2026, source: "t", sourceId: "a")
+    private static let eventB = Event(id: UUID(), name: "B", venueName: "V", venueCity: "C", startsAt: now, year: 2026, source: "t", sourceId: "b")
+
+    @Test("openEvent with log pushes the event and flags the sheet")
+    func openEventWithLog() {
+        let model = makeModel(StubFeedReader())
+        model.openEvent(Self.eventA, log: true)
+        #expect(model.pushedEvent == Self.eventA)
+        #expect(model.logOnOpen)
+    }
+
+    @Test("a plain openEvent after a popped log open does not flag the sheet")
+    func plainOpenAfterPop() {
+        let model = makeModel(StubFeedReader())
+        model.openEvent(Self.eventA, log: true)
+        model.pushedEvent = nil
+        model.openEvent(Self.eventB)
+        #expect(model.pushedEvent == Self.eventB)
+        #expect(!model.logOnOpen)
+    }
+
+    @Test("openEvent is ignored while an event is already pushed")
+    func secondOpenIgnored() {
+        let model = makeModel(StubFeedReader())
+        model.openEvent(Self.eventA, log: true)
+        model.openEvent(Self.eventB)
+        #expect(model.pushedEvent == Self.eventA)
+        #expect(model.logOnOpen)
+    }
 }

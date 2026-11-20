@@ -13,7 +13,6 @@ import SwiftUI
 struct FeedView: View {
 
     @State private var viewModel: FeedViewModel
-    @State private var selectedEvent: Event?
 
     @Environment(AppShell.self) private var shell: AppShell?
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -36,8 +35,10 @@ struct FeedView: View {
                 content
             }
         }
-        .navigationDestination(item: $selectedEvent) { EventDetailView(event: $0) }
-        .onChange(of: selectedEvent != nil, initial: true) { _, isShown in
+        .navigationDestination(item: Bindable(viewModel).pushedEvent) {
+            EventDetailView(event: $0, openLogOnLoad: viewModel.logOnOpen)
+        }
+        .onChange(of: viewModel.pushedEvent != nil, initial: true) { _, isShown in
             shell?.isTabBarHidden = isShown
         }
         .background(Color.wbPaper)
@@ -53,7 +54,7 @@ struct FeedView: View {
                 Task { await viewModel.refresh() }
             } else {
                 // The event can stay pushed when Done switches to Profile; don't leave the tab bar hidden.
-                selectedEvent = nil
+                viewModel.pushedEvent = nil
             }
         }
         .onChange(of: shell?.isSearchPresented) { oldValue, newValue in
@@ -122,7 +123,7 @@ struct FeedView: View {
             if !viewModel.thisWeek.isEmpty {
                 ThisWeekCarousel(
                     events: viewModel.thisWeek,
-                    onSelect: { selectedEvent = $0 },
+                    onSelect: { viewModel.openEvent($0) },
                     onSeeAll: { shell?.isSearchPresented = true }
                 )
                 .padding(.top, Self.sectionGap)
@@ -165,7 +166,12 @@ struct FeedView: View {
             let now = Date()
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(viewModel.items) { item in
-                    FeedCardView(item: item, now: now) { selectedEvent = item.event }
+                    FeedCardView(
+                        item: item,
+                        now: now,
+                        onOpenEvent: { viewModel.openEvent(item.event) },
+                        onIWasThere: { viewModel.openEvent(item.event, log: true) }
+                    )
                 }
             }
             .padding(.horizontal, Spacing.lg)
