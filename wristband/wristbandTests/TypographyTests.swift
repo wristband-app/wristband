@@ -93,8 +93,9 @@ struct TypographyTests {
         // + 4 added in F5-02: navTitle, noteBody, detailNames, linkRow
         // + 7 added in F7-02: feedName, feedAction, avatarSmall, posterTitle, posterChipDay,
         //                       posterChipDate, emptyTitle
-        // = 50
-        #expect(WBType.allCases.count == 50)
+        // + 3 added in F7-04: activityText, activityName, avatarMedium
+        // = 53
+        #expect(WBType.allCases.count == 53)
     }
 
     // MARK: - F0-04: allCases font loading
@@ -227,5 +228,19 @@ struct TypographyTests {
             WBType.logScore.postScriptName == "PlusJakartaSans-ExtraBold",
             "logScore postScriptName: expected ExtraBold (V4Log line 46 font-weight: 800)"
         )
+    }
+
+    // MARK: - F7-04: Activity tokens
+
+    @Test("F7-04 activity tokens match V4Activity.dc.html")
+    func f704ActivityTokens() {
+        #expect(WBType.activityText.size == 15 && WBType.activityText.lineHeight == 20)
+        #expect(WBType.activityText.postScriptName == "PlusJakartaSans-Medium")
+        #expect(WBType.activityName.size == 15 && WBType.activityName.lineHeight == 20)
+        #expect(WBType.activityName.postScriptName == "PlusJakartaSans-Bold")
+        #expect(WBType.avatarMedium.size == 16 && WBType.avatarMedium.lineHeight == 16)
+        #expect(WBType.avatarMedium.postScriptName == "PlusJakartaSans-ExtraBold")
+        #expect(WBType.activityText.relativeTo == .body && WBType.activityName.relativeTo == .body)
+        #expect(WBType.avatarMedium.relativeTo == .headline)
     }
 }

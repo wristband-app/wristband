@@ -57,7 +57,11 @@ struct FeedViewModelTests {
     private static let items = FeedFixtures.items(now: now)
 
     private func makeModel(_ reader: StubFeedReader) -> FeedViewModel {
-        FeedViewModel(reader: reader, now: { Self.now }, calendar: Self.utc)
+        FeedViewModel(reader: reader, activity: StubActivityReader(), now: { Self.now }, calendar: Self.utc)
+    }
+
+    private func makeModel(_ reader: StubFeedReader, unread: StubActivityReader) -> FeedViewModel {
+        FeedViewModel(reader: reader, activity: unread, now: { Self.now }, calendar: Self.utc)
     }
 
     private func loadedReader() -> StubFeedReader {
@@ -271,5 +275,71 @@ struct FeedViewModelTests {
         model.openEvent(Self.eventB)
         #expect(model.pushedEvent == Self.eventA)
         #expect(model.logOnOpen)
+    }
+
+    // MARK: - F7-04: Activity bell
+
+    @Test("unread count above zero lights the bell dot")
+    func unreadLightsDot() async {
+        let unread = StubActivityReader()
+        unread.unread = .success(2)
+        let model = makeModel(loadedReader(), unread: unread)
+        await model.load()
+        #expect(model.hasUnreadActivity)
+    }
+
+    @Test("zero unread leaves the dot off")
+    func zeroUnreadNoDot() async {
+        let model = makeModel(loadedReader(), unread: StubActivityReader())
+        await model.load()
+        #expect(!model.hasUnreadActivity)
+    }
+
+    @Test("an unread count failure means no dot and the feed still loads")
+    func unreadFailureIsolated() async {
+        let unread = StubActivityReader()
+        unread.unread = .failure(StubActivityReader.StubError())
+        let model = makeModel(loadedReader(), unread: unread)
+        await model.load()
+        #expect(model.state == .loaded)
+        #expect(model.items == Self.items)
+        #expect(!model.hasUnreadActivity)
+    }
+
+    @Test("openActivity clears the dot and presents Activity")
+    func openActivityClearsDot() async {
+        let unread = StubActivityReader()
+        unread.unread = .success(1)
+        let model = makeModel(loadedReader(), unread: unread)
+        await model.load()
+        model.openActivity()
+        #expect(!model.hasUnreadActivity)
+        #expect(model.isActivityPresented)
+    }
+
+    @Test("an unread fetch that resolves after openActivity can't bring the dot back")
+    func staleUnreadIgnored() async {
+        let unread = StubActivityReader()
+        unread.unread = .success(3)
+        unread.gatesUnread = true
+        let model = makeModel(loadedReader(), unread: unread)
+        let loading = Task { await model.load() }
+        while !unread.isWaiting { await Task.yield() }
+        model.openActivity()
+        unread.release()
+        await loading.value
+        #expect(!model.hasUnreadActivity)
+        // The next refresh shows the server's truth.
+        unread.gatesUnread = false
+        await model.refresh()
+        #expect(model.hasUnreadActivity)
+    }
+
+    @Test("openActivity is ignored while an event is pushed")
+    func openActivityIgnoredWithEvent() {
+        let model = makeModel(loadedReader(), unread: StubActivityReader())
+        model.openEvent(Self.items[0].event)
+        model.openActivity()
+        #expect(!model.isActivityPresented)
     }
 }

@@ -38,7 +38,10 @@ struct FeedView: View {
         .navigationDestination(item: Bindable(viewModel).pushedEvent) {
             EventDetailView(event: $0, openLogOnLoad: viewModel.logOnOpen)
         }
-        .onChange(of: viewModel.pushedEvent != nil, initial: true) { _, isShown in
+        .navigationDestination(isPresented: Bindable(viewModel).isActivityPresented) {
+            ActivityView()
+        }
+        .onChange(of: viewModel.pushedEvent != nil || viewModel.isActivityPresented, initial: true) { _, isShown in
             shell?.isTabBarHidden = isShown
         }
         .background(Color.wbPaper)
@@ -55,6 +58,7 @@ struct FeedView: View {
             } else {
                 // The event can stay pushed when Done switches to Profile; don't leave the tab bar hidden.
                 viewModel.pushedEvent = nil
+                viewModel.isActivityPresented = false
             }
         }
         .onChange(of: shell?.isSearchPresented) { oldValue, newValue in
@@ -73,19 +77,32 @@ struct FeedView: View {
                 .foregroundStyle(Color.wbInk)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Spacing.sm)
-            // Inert until the Activity ticket (F7-04); no unread dot yet.
-            Button {} label: {
+            Button { viewModel.openActivity() } label: {
                 Image(systemName: "bell")
                     .font(.wbTitle)
                     .foregroundStyle(Color.wbInk)
                     .frame(minWidth: Self.touchTarget, minHeight: Self.touchTarget)
+                    .overlay(alignment: .topTrailing) { if viewModel.hasUnreadActivity { unreadDot } }
             }
             .buttonStyle(.wbPress)
             .accessibilityLabel("Activity")
-            .accessibilityHint("Not available yet")
+            .accessibilityValue(viewModel.hasUnreadActivity ? "Unread" : "")
+            .accessibilityHint("Opens Activity")
         }
         .frame(minHeight: Self.touchTarget)
         .padding(.horizontal, Spacing.lg)
+    }
+
+    /// V4Home bell: 9px dot with a 2px Paper ring, right 10 / top 9 inside the 44pt target.
+    private var unreadDot: some View {
+        Circle()
+            .fill(Color.wbOrange)
+            .frame(width: Self.unreadDotDiameter, height: Self.unreadDotDiameter)
+            .padding(Self.unreadDotRing)
+            .background(Circle().fill(Color.wbPaper))
+            .padding(.top, Self.unreadDotTop - Self.unreadDotRing)
+            .padding(.trailing, Self.unreadDotTrailing - Self.unreadDotRing)
+            .accessibilityHidden(true)
     }
 
     // MARK: States
@@ -204,6 +221,10 @@ struct FeedView: View {
 
     private static let sectionGap: CGFloat = 22 // V4Home line 30: margin-top 22px
     private static let touchTarget: CGFloat = 44
+    private static let unreadDotDiameter: CGFloat = 9 // V4Home bell dot: 9px
+    private static let unreadDotRing: CGFloat = 2     // V4Home bell dot: 0 0 0 2px ring
+    private static let unreadDotTop: CGFloat = 9      // V4Home bell dot: top 9px
+    private static let unreadDotTrailing: CGFloat = 10 // V4Home bell dot: right 10px
     private static let controlBottomGap: CGFloat = 14 // V4Home line 54: margin 24px 0 14px
     private static let emptyStateHeightShare: CGFloat = 0.7
 }
@@ -292,9 +313,14 @@ private struct FeedSkeletonView: View {
 private struct FeedPreview: View {
     var mode: PreviewFeedReader.Mode = .loaded
     var scope: FeedScope = .friends
+    var unread = 0
 
     var body: some View {
-        let model = FeedViewModel(reader: PreviewFeedReader(mode: mode), calendar: Calendar(identifier: .gregorian))
+        let model = FeedViewModel(
+            reader: PreviewFeedReader(mode: mode),
+            activity: PreviewActivityReader(mode: .unread(unread)),
+            calendar: Calendar(identifier: .gregorian)
+        )
         NavigationStack { FeedView(viewModel: model) }
             .task {
                 await model.load()
@@ -313,5 +339,6 @@ private struct FeedPreview: View {
 #Preview("Feed · no friend activity") { FeedPreview(mode: .noFriendActivity) }
 #Preview("Feed · Everyone") { FeedPreview(scope: .everyone) }
 #Preview("Feed · no carousel") { FeedPreview(mode: .noCarousel) }
+#Preview("Feed · unread activity") { FeedPreview(unread: 2) }
 #Preview("Feed · AX5") { FeedPreview().environment(\.dynamicTypeSize, .accessibility5) }
 #endif
