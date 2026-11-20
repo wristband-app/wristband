@@ -210,22 +210,27 @@ $$ language plpgsql;
 -- F3-01: event_score SECURITY DEFINER probe.
 -- Seeds two users who do NOT follow each other, each with a wristband
 -- (visibility='friends') for the same event. Calls event_score as user A
--- and asserts count=2 and avg=(scoreA+scoreB)/2 — confirming the function
+-- and asserts count=2 with the average and histogram hidden (fewer than 3
+-- ratings). A third user then rates, and avg=(A+B+C)/3 confirms the function
 -- bypasses the wristbands RLS visibility filter.
 do $$
 declare
   v_user_a   uuid    := gen_random_uuid();
   v_user_b   uuid    := gen_random_uuid();
+  v_user_c   uuid    := gen_random_uuid();
   v_event_id uuid;
   v_score_a  int     := 7;
   v_score_b  int     := 9;
+  v_score_c  int     := 9;  -- mean 8.33…: exercises round-to-2 vs numeric(4,2)
+  v_buckets  int[];
   v_avg      numeric;
   v_count    int;
 begin
   -- Seed probe users; handle_new_user creates their profiles.
   insert into auth.users (id, aud, role, email)
     values (v_user_a, 'authenticated', 'authenticated', 'rls-probe-f3-a@example.invalid'),
-           (v_user_b, 'authenticated', 'authenticated', 'rls-probe-f3-b@example.invalid');
+           (v_user_b, 'authenticated', 'authenticated', 'rls-probe-f3-b@example.invalid'),
+           (v_user_c, 'authenticated', 'authenticated', 'rls-probe-f3-c@example.invalid');
 
   -- Insert a probe event (cleaned up at end).
   insert into public.events (name, venue_name, starts_at, source, source_id)
@@ -244,7 +249,7 @@ begin
   perform set_config('request.jwt.claims',
     format('{"sub":"%s","role":"authenticated"}', v_user_a), true);
 
-  select es.avg, es.count into v_avg, v_count
+  select es.avg, es.count, es.buckets into v_avg, v_count, v_buckets
     from public.event_score(v_event_id) es;
 
   reset role;
@@ -256,24 +261,43 @@ begin
       v_count;
   end if;
 
-  if v_avg <> (v_score_a + v_score_b)::numeric / 2 then
+  -- Fewer than 3 ratings: average and histogram must not leak individual scores.
+  if v_avg <> 0 or v_buckets <> array_fill(0, array[11]) then
     raise exception
-      'event_score: expected avg=%, got % (F3-01)',
-      (v_score_a + v_score_b)::numeric / 2, v_avg;
+      'event_score: with 2 ratings expected avg=0 and empty histogram, got avg=% buckets=%',
+      v_avg, v_buckets;
+  end if;
+
+  insert into public.wristbands (user_id, event_id, score, note, visibility)
+    values (v_user_c, v_event_id, v_score_c, 'probe note C', 'friends');
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_user_a), true);
+
+  select es.avg, es.count into v_avg, v_count
+    from public.event_score(v_event_id) es;
+
+  reset role;
+
+  if v_count <> 3 or v_avg <> round((v_score_a + v_score_b + v_score_c)::numeric / 3, 2) then
+    raise exception
+      'event_score: with 3 ratings expected count=3 avg=%, got count=% avg=% (F3-01)',
+      round((v_score_a + v_score_b + v_score_c)::numeric / 3, 2), v_count, v_avg;
   end if;
 
   -- Cleanup in normal path.
   -- Deleting auth.users cascades to profiles → wristbands; event can then be deleted.
-  delete from public.wristbands where user_id in (v_user_a, v_user_b);
-  delete from public.profiles   where id      in (v_user_a, v_user_b);
-  delete from auth.users        where id      in (v_user_a, v_user_b);
+  delete from public.wristbands where user_id in (v_user_a, v_user_b, v_user_c);
+  delete from public.profiles   where id      in (v_user_a, v_user_b, v_user_c);
+  delete from auth.users        where id      in (v_user_a, v_user_b, v_user_c);
   delete from public.events     where id = v_event_id;
 
 exception when others then
   reset role;
-  delete from public.wristbands where user_id in (v_user_a, v_user_b);
-  delete from public.profiles   where id      in (v_user_a, v_user_b);
-  delete from auth.users        where id      in (v_user_a, v_user_b);
+  delete from public.wristbands where user_id in (v_user_a, v_user_b, v_user_c);
+  delete from public.profiles   where id      in (v_user_a, v_user_b, v_user_c);
+  delete from auth.users        where id      in (v_user_a, v_user_b, v_user_c);
   delete from public.events     where id = v_event_id;
   raise;
 end
