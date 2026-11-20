@@ -14,6 +14,7 @@ struct ActivityRow: View {
     let item: ActivityItem
     let now: Date
     let calendar: Calendar
+    let onOpenProfile: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -42,16 +43,22 @@ struct ActivityRow: View {
         .padding(.vertical, Spacing.sm)
     }
 
-    /// Avatar and sentence: one VoiceOver element.
+    /// Avatar and sentence: one VoiceOver element that opens the actor's profile.
     private var summary: some View {
-        HStack(spacing: Spacing.sm) {
-            InitialsAvatar(initial: item.initials, seed: item.actorID, diameter: Self.avatarDiameter, type: .avatarMedium)
-            sentence
-                .wbType(.activityText)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        Button(action: onOpenProfile) {
+            HStack(spacing: Spacing.sm) {
+                InitialsAvatar(initial: item.initials, seed: item.actorID, diameter: Self.avatarDiameter, type: .avatarMedium)
+                sentence
+                    .wbType(.activityText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.wbPress)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
+        .accessibilityHint("Opens \(item.actorName)'s profile")
+        .accessibilityAddTraits(.isButton)
     }
 
     private var sentence: Text {
@@ -101,7 +108,7 @@ private struct ActivityRowPreview: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(ActivityFixtures.items(now: now)) {
-                ActivityRow(item: $0, now: now, calendar: .current)
+                ActivityRow(item: $0, now: now, calendar: .current, onOpenProfile: {})
             }
         }
         .padding(.horizontal, Spacing.lg)

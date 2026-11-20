@@ -94,8 +94,9 @@ struct TypographyTests {
         // + 7 added in F7-02: feedName, feedAction, avatarSmall, posterTitle, posterChipDay,
         //                       posterChipDate, emptyTitle
         // + 3 added in F7-04: activityText, activityName, avatarMedium
-        // = 53
-        #expect(WBType.allCases.count == 53)
+        // + 2 added in F7-05: wideButtonLabel, metaStrong
+        // = 55
+        #expect(WBType.allCases.count == 55)
     }
 
     // MARK: - F0-04: allCases font loading

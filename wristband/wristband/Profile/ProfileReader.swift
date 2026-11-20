@@ -61,7 +61,13 @@ struct SupabaseProfileReader: ProfileReader {
 
     func myWristbands() async throws -> [ProfileWristband] {
         let (client, userID) = try session()
+        return try await Self.wristbands(client: client, ownerID: userID)
+    }
 
+    /// One owner's wristbands, newest first. Shared with Friend profile (F7-05).
+    /// The user_id filter is required: the wristbands SELECT policy also returns other
+    /// people's rows this user is allowed to see (everyone / followees' friends).
+    static func wristbands(client: SupabaseClient, ownerID: UUID) async throws -> [ProfileWristband] {
         struct Row: Decodable {
             let id: UUID
             let score: Int
@@ -71,12 +77,10 @@ struct SupabaseProfileReader: ProfileReader {
             let event: Event
         }
 
-        // The user_id filter is required: the wristbands SELECT policy also returns other
-        // people's rows this user is allowed to see (everyone / followees' friends).
         let rows: [Row] = try await client
             .from("wristbands")
             .select("id,score,serial,created_at,note,visibility,event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id)")
-            .eq("user_id", value: userID.uuidString)
+            .eq("user_id", value: ownerID.uuidString)
             .execute()
             .value
         // PostgREST orders embedded resources, not parents, so sort here (date desc, serial desc).

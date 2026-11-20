@@ -12,6 +12,7 @@ import SwiftUI
 struct ActivityView: View {
 
     @State private var viewModel: ActivityViewModel
+    @State private var pushedFriend: FriendRef?
 
     @Environment(FriendsStore.self) private var friends
     @Environment(\.dismiss) private var dismiss
@@ -44,6 +45,7 @@ struct ActivityView: View {
         }
         .background(Color.wbPaper)
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(item: $pushedFriend) { FriendProfileView(friend: $0, reservesTabBarSpace: false) }
         .wbToast(Bindable(viewModel).toast)
         .wbToast($friends.toast)
         .task {
@@ -96,7 +98,10 @@ struct ActivityView: View {
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(group.items) { item in
-                    ActivityRow(item: item, now: now, calendar: viewModel.calendar)
+                    ActivityRow(item: item, now: now, calendar: viewModel.calendar) {
+                        guard pushedFriend == nil else { return }
+                        pushedFriend = FriendRef(id: item.actorID, displayName: item.actorDisplayName, username: item.actorUsername)
+                    }
                     if item.id != group.items.last?.id {
                         Rectangle().fill(Color.wbHairline).frame(height: 1)
                     }

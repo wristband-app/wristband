@@ -41,7 +41,10 @@ struct FeedView: View {
         .navigationDestination(isPresented: Bindable(viewModel).isActivityPresented) {
             ActivityView()
         }
-        .onChange(of: viewModel.pushedEvent != nil || viewModel.isActivityPresented, initial: true) { _, isShown in
+        .navigationDestination(item: Bindable(viewModel).pushedFriend) { friend in
+            FriendProfileView(friend: friend, onEventShownChange: { viewModel.isFriendShowingEvent = $0 })
+        }
+        .onChange(of: viewModel.hidesTabBar, initial: true) { _, isShown in
             shell?.isTabBarHidden = isShown
         }
         .background(Color.wbPaper)
@@ -187,6 +190,7 @@ struct FeedView: View {
                         item: item,
                         now: now,
                         onOpenEvent: { viewModel.openEvent(item.event) },
+                        onOpenFriend: { viewModel.openFriend(FriendRef(id: item.ownerID, displayName: item.ownerDisplayName, username: item.ownerUsername)) },
                         onIWasThere: { viewModel.openEvent(item.event, log: true) }
                     )
                 }
