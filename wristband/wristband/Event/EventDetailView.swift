@@ -25,9 +25,17 @@ struct EventDetailView: View {
     @State private var vm: EventDetailViewModel
     // F4-01: drives the Log sheet presentation.
     @State private var showLogSheet: Bool = false
+    // F4-03: drives the Reveal full-screen cover presentation.
+    @State private var showReveal: Bool = false
+    /// Set by Done; the tab switch and Search close run after the cover finishes dismissing.
+    @State private var revealDone: Bool = false
+    /// True from the Log sheet's appear to the end of its dismiss animation (the binding flips earlier).
+    @State private var logSheetOnScreen: Bool = false
     @Environment(\.dismiss) private var dismiss
     // F4-02: optional so previews that do not inject the store still compile.
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
+    // F4-03: optional so previews that do not inject AppShell still compile.
+    @Environment(AppShell.self) private var appShell: AppShell?
 
     /// Production init. Creates a view model with live Supabase readers.
     init(event: Event) {
@@ -82,16 +90,45 @@ struct EventDetailView: View {
         .wbToast($vm.saveError)
         .wbToast($vm.collectToast)
         // F4-02: Log sheet — passes prefill for the edit path; collect wired to Supabase.
-        .sheet(isPresented: $showLogSheet) {
+        // F4-03: a collect that resolved while the sheet was closing presents Reveal here,
+        // so the cover never stacks on a dismissing sheet.
+        .sheet(isPresented: $showLogSheet, onDismiss: {
+            logSheetOnScreen = false
+            if vm.lastOutcome != nil { showReveal = true }
+        }) {
             LogSheetView(event: event, prefill: vm.prefill, onCollect: { draft in
                 vm.collect(draft)
             })
+            .onAppear { logSheetOnScreen = true }
             .presentationDetents([.large])
             .presentationDragIndicator(.hidden)
             .presentationBackground(Color.wbPaper)
         }
         // F4-01: fires haptic only on false → true (sheet opening). Dismiss produces no haptic.
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showLogSheet) { _, new in new }
+        // F4-03: watch for a collect outcome and present Reveal.
+        .onChange(of: vm.lastOutcome) { _, newOutcome in
+            if newOutcome != nil, !logSheetOnScreen {
+                showReveal = true
+            }
+        }
+        // F4-03: Reveal full-screen cover. `onDone` handles navigation + state reset.
+        .fullScreenCover(isPresented: $showReveal, onDismiss: {
+            vm.clearRevealState()
+            // Run after the cover is gone so two presentations never dismiss in one transaction.
+            if revealDone {
+                revealDone = false
+                appShell?.selectedTab = .profile
+                appShell?.isSearchPresented = false
+            }
+        }) {
+            if let wristband = vm.collectedWristband, let outcome = vm.lastOutcome {
+                RevealView(wristband: wristband, outcome: outcome) {
+                    revealDone = true
+                    showReveal = false
+                }
+            }
+        }
         .task {
             // Wire the pending store before loading so collect() can enqueue if needed.
             vm.pendingWritesStore = pendingStore

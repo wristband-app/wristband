@@ -60,11 +60,16 @@ final class EventDetailViewModel {
     /// `nil` on first load or when the reader fails.
     private(set) var prefill: LogDraftPrefill?
 
-    /// Toast shown after a collect attempt (success or offline).
+    /// Toast shown after a collect attempt (error cases only; success/queued use Reveal).
     var collectToast: WBToastContent?
 
     /// Outcome of the most recent collect attempt.
+    /// Non-nil causes `EventDetailView` to present `RevealView`. Cleared by `clearRevealState()`.
     private(set) var lastOutcome: LogOutcome?
+
+    /// The wristband to show on `RevealView`. Set alongside `lastOutcome` on success/queued paths.
+    /// Cleared by `clearRevealState()`.
+    private(set) var collectedWristband: Wristband?
 
     /// `true` while a collect is in flight; additional taps are ignored.
     private(set) var collectInFlight: Bool = false
@@ -178,11 +183,13 @@ final class EventDetailViewModel {
     /// Saves the log draft to Supabase, or enqueues it for later if offline.
     ///
     /// - Debounces re-entrant calls while `collectInFlight == true`.
-    /// - On success: sets `lastOutcome = .posted` and a success toast.
-    /// - On `WristbandWriterError.notConfigured`: shows a sign-in prompt toast
-    ///   without enqueueing (the user has no session to scope the queue to).
-    /// - On any other error: enqueues the draft via `pendingWritesStore` and
-    ///   shows the offline toast.
+    /// - On success: sets `lastOutcome = .posted`, `collectedWristband`, no toast.
+    ///   `EventDetailView` observes `lastOutcome` and presents `RevealView`.
+    /// - On transient error → enqueue: sets `lastOutcome = .queued`, `collectedWristband`, no toast.
+    ///   The offline message lives inside `RevealView` when `outcome == .queued`.
+    /// - On `WristbandWriterError.notConfigured`: shows a sign-in prompt toast without
+    ///   enqueueing (no userID to scope the queue to). `lastOutcome` unchanged.
+    /// - On permanent error or enqueue failure: shows an error toast. `lastOutcome` unchanged.
     func collect(_ draft: LogDraft) {
         guard !collectInFlight else { return }
         collectInFlight = true
@@ -192,11 +199,9 @@ final class EventDetailViewModel {
             defer { self.collectInFlight = false }
             do {
                 try await self.wristbandWriter.save(draft)
+                self.collectedWristband = self.makeCollectedWristband(from: draft)
                 self.lastOutcome = .posted
-                self.collectToast = WBToastContent(
-                    message: "Wristband saved.",
-                    variant: .success
-                )
+                // No success toast — RevealView surfaces the outcome instead.
             } catch WristbandWriterError.notConfigured {
                 // No active session — cannot enqueue (no userID to scope the row).
                 self.collectToast = WBToastContent(
@@ -225,11 +230,9 @@ final class EventDetailViewModel {
                     }
                     do {
                         try self.pendingWritesStore?.enqueue(draft, for: userID)
+                        self.collectedWristband = self.makeCollectedWristband(from: draft)
                         self.lastOutcome = .queued
-                        self.collectToast = WBToastContent(
-                            message: "Saved on this phone. Will post when you're back online.",
-                            variant: .error
-                        )
+                        // No offline toast — the offline message lives inside RevealView.
                     } catch {
                         // SwiftData save failed — the row was not persisted.
                         logger.error("collect: enqueue failed — draft not persisted: \(error)")
@@ -241,6 +244,34 @@ final class EventDetailViewModel {
                 }
             }
         }
+    }
+
+    // MARK: - Reveal state
+
+    /// Clears the Reveal presentation state so re-opening the event does not re-present Reveal.
+    ///
+    /// Called by `EventDetailView` in the `fullScreenCover`'s `onDismiss` and from the
+    /// Reveal Done callback, ensuring `lastOutcome` is nil whenever the cover is not shown.
+    func clearRevealState() {
+        lastOutcome = nil
+        collectedWristband = nil
+    }
+
+    // MARK: - Private helpers
+
+    /// Builds the `Wristband` value shown on `RevealView` from the collected draft.
+    ///
+    /// Uses the event's metadata and the draft's score. The serial comes from `prefill`
+    /// (available on the edit path) and is nil on new collects because the DB-assigned
+    /// serial is not fetched back (A5 — deferred to F11).
+    private func makeCollectedWristband(from draft: LogDraft) -> Wristband {
+        Wristband(
+            eventName: event.name,
+            venueName: event.venueName,
+            date: event.startsAt,
+            score: draft.score,
+            serial: prefill?.serial
+        )
     }
 
     // MARK: - Private fetch helpers

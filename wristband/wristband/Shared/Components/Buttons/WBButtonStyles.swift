@@ -170,7 +170,7 @@ struct WBTextButtonStyle: ButtonStyle {
     // MARK: Variant
 
     enum Variant {
-        case ink, orange
+        case ink, orange, paper
     }
 
     // MARK: Colour constants
@@ -183,6 +183,7 @@ struct WBTextButtonStyle: ButtonStyle {
         switch variant {
         case .ink:    return .wbInk
         case .orange: return .wbOrangeText
+        case .paper:  return .wbPaper // on Night surfaces (Reveal)
         }
     }
 
@@ -296,6 +297,7 @@ extension ButtonStyle where Self == WBFillButtonStyle {
 extension ButtonStyle where Self == WBTextButtonStyle {
     static var wbTextInk: WBTextButtonStyle { .init(variant: .ink) }
     static var wbTextOrange: WBTextButtonStyle { .init(variant: .orange) }
+    static var wbTextPaper: WBTextButtonStyle { .init(variant: .paper) }
 }
 
 extension ButtonStyle where Self == WBPillButtonStyle {
