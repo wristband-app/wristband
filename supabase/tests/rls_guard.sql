@@ -278,3 +278,47 @@ exception when others then
   raise;
 end
 $$ language plpgsql;
+
+-- search_events: partial words, typos and city match, best match first.
+-- Probe terms come from supabase/seed.sql ("Crimson Echo", "Crimson Circuit",
+-- Chicago venues); update them in lockstep if the seed changes.
+do $$
+declare
+  first_name text;
+  hits int;
+begin
+  select name into first_name from public.search_events('crim') limit 1;
+  if first_name is null or first_name not ilike 'crimson%' then
+    raise exception 'search_events: prefix "crim" should rank a Crimson show first, got %', first_name;
+  end if;
+
+  select count(*) into hits from public.search_events('crimsn') where name ilike 'crimson%';
+  if hits < 1 then
+    raise exception 'search_events: typo "crimsn" found no Crimson shows';
+  end if;
+
+  select count(*) into hits from public.search_events('chicago') where venue_city = 'Chicago';
+  if hits < 1 then
+    raise exception 'search_events: city "chicago" found no Chicago shows';
+  end if;
+
+  select count(*) into hits from public.search_events('   ');
+  if hits <> 0 then
+    raise exception 'search_events: blank query should return 0 rows, got %', hits;
+  end if;
+
+  select count(*) into hits from public.search_events('%');
+  if hits <> 0 then
+    raise exception 'search_events: "%%" should match literally (0 rows), got %', hits;
+  end if;
+end$$ language plpgsql;
+
+-- search_events as a signed-out caller: proves the anon grant and events RLS
+-- (the probes above run as postgres, which skips both).
+do $$
+begin
+  set local role anon;
+  if not exists (select 1 from public.search_events('crim')) then
+    raise exception 'search_events: anon cannot search events';
+  end if;
+end$$ language plpgsql;

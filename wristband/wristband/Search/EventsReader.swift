@@ -2,7 +2,7 @@
 //  EventsReader.swift
 //  wristband
 //
-//  Protocol seam for full-text event search (F2-01).
+//  Protocol seam for event search (F2-01; search_events RPC since the search fix).
 //  `SupabaseEventsReader` is the live conformance; inject a stub in unit tests.
 //
 //  Only this file imports the Supabase SDK within the Search feature; EventsStore
@@ -37,8 +37,8 @@ enum EventsReaderError: Error {
 /// Implementations are called with any non-empty query and must not special-case
 /// the input; trimming and empty-input handling live in `EventsStore.search`.
 protocol EventsReader: Sendable {
-    /// Full-text search over name + venue_name using websearch_to_tsquery.
-    /// Returns rows ordered by starts_at descending. Caller trims whitespace
+    /// Search-as-you-type over name, venue and city (`search_events` RPC): partial
+    /// words and typos match, best match first. Caller trims whitespace
     /// and decides what empty input means; implementations may be called
     /// with any non-empty query and must not special-case it.
     func search(query: String, limit: Int) async throws -> [Event]
@@ -65,12 +65,14 @@ struct SupabaseEventsReader: EventsReader {
 
     func search(query: String, limit: Int) async throws -> [Event] {
         guard let client else { throw EventsReaderError.notConfigured }
+        struct Params: Encodable {
+            let q: String
+            let max_results: Int
+        }
+        // Ranking (prefix, then word, then contains, then typo similarity) lives in SQL.
         return try await client
-            .from("events")
+            .rpc("search_events", params: Params(q: query, max_results: limit))
             .select("id,name,venue_name,venue_city,starts_at,year,source,source_id")
-            .textSearch("search", query: query, type: .websearch)
-            .order("starts_at", ascending: false)
-            .limit(limit)
             .execute()
             .value
     }
