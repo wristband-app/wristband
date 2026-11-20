@@ -277,6 +277,71 @@ struct FeedViewModelTests {
         #expect(model.logOnOpen)
     }
 
+    // MARK: - F7-05: Friend profile
+
+    private static let friend = FriendRef(id: UUID(), displayName: "Maya Chen", username: "maya")
+
+    @Test("openFriend pushes the friend and resets the showing-event flag")
+    func openFriendPushes() {
+        let model = makeModel(StubFeedReader())
+        model.isFriendShowingEvent = true
+        model.openFriend(Self.friend)
+        #expect(model.pushedFriend == Self.friend)
+        #expect(!model.isFriendShowingEvent)
+    }
+
+    @Test("openFriend is ignored while an event, Activity or friend is pushed")
+    func openFriendGuards() {
+        let withEvent = makeModel(StubFeedReader())
+        withEvent.openEvent(Self.eventA)
+        withEvent.openFriend(Self.friend)
+        #expect(withEvent.pushedFriend == nil)
+
+        let withActivity = makeModel(StubFeedReader())
+        withActivity.openActivity()
+        withActivity.openFriend(Self.friend)
+        #expect(withActivity.pushedFriend == nil)
+
+        let withFriend = makeModel(StubFeedReader())
+        withFriend.openFriend(Self.friend)
+        withFriend.openFriend(FriendRef(id: UUID(), displayName: nil, username: "dev"))
+        #expect(withFriend.pushedFriend == Self.friend)
+    }
+
+    @Test("openEvent and openActivity are ignored while a friend is pushed")
+    func eventAndActivityIgnoredUnderFriend() {
+        let model = makeModel(StubFeedReader())
+        model.openFriend(Self.friend)
+        model.openEvent(Self.eventA)
+        model.openActivity()
+        #expect(model.pushedEvent == nil)
+        #expect(!model.isActivityPresented)
+    }
+
+    @Test("hidesTabBar truth table")
+    func hidesTabBarTable() {
+        let model = makeModel(StubFeedReader())
+        #expect(!model.hidesTabBar)
+
+        model.isFriendShowingEvent = true
+        #expect(!model.hidesTabBar) // flag without a friend
+
+        model.isFriendShowingEvent = false
+        model.openFriend(Self.friend)
+        #expect(!model.hidesTabBar) // friend only: bar stays
+
+        model.isFriendShowingEvent = true
+        #expect(model.hidesTabBar) // friend + event above it
+
+        let withEvent = makeModel(StubFeedReader())
+        withEvent.openEvent(Self.eventA)
+        #expect(withEvent.hidesTabBar)
+
+        let withActivity = makeModel(StubFeedReader())
+        withActivity.openActivity()
+        #expect(withActivity.hidesTabBar)
+    }
+
     // MARK: - F7-04: Activity bell
 
     @Test("unread count above zero lights the bell dot")

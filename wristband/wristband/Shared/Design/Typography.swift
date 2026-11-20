@@ -94,6 +94,8 @@ enum WBType: CaseIterable {
     case feedName, feedAction, avatarSmall, posterTitle, posterChipDay, posterChipDate, emptyTitle
     // F7-04: Activity rows (V4Activity)
     case activityText, activityName, avatarMedium
+    // F7-05: Friend profile (V4Friend): wide Following button 15/700, score digits 13/800
+    case wideButtonLabel, metaStrong
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -163,6 +165,8 @@ enum WBType: CaseIterable {
         case .emptyTitle:            return 28
         case .activityText, .activityName: return 15
         case .avatarMedium:          return 16
+        case .wideButtonLabel:       return 15 // V4Friend: Following 15px/700
+        case .metaStrong:            return 13 // V4Friend: score digits 13px/800
         }
     }
 
@@ -229,6 +233,8 @@ enum WBType: CaseIterable {
         case .emptyTitle:            return 32 // V4States line 27 line-height 32px
         case .activityText, .activityName: return 20 // V4Activity line-height 20px
         case .avatarMedium:          return 16 // V4Activity avatar: no explicit line-height, matches size
+        case .wideButtonLabel:       return 20
+        case .metaStrong:            return 18
         }
     }
 
@@ -280,6 +286,7 @@ enum WBType: CaseIterable {
         case .posterChipDay: return 0.6  // V4Home line 38
         case .emptyTitle:    return -0.8 // V4States line 27
         case .activityText, .activityName, .avatarMedium: return 0 // V4Activity: no letter-spacing
+        case .wideButtonLabel, .metaStrong: return 0 // V4Friend: no letter-spacing
         }
     }
 
@@ -343,6 +350,8 @@ enum WBType: CaseIterable {
         case .emptyTitle:            return .title
         case .activityText, .activityName: return .body
         case .avatarMedium:          return .headline
+        case .wideButtonLabel:       return .subheadline
+        case .metaStrong:            return .footnote
         }
     }
 
@@ -361,14 +370,16 @@ enum WBType: CaseIterable {
              .logScore,          // F4-01: 64pt log-sheet score (V4Log line 46 font-weight: 800)
              .profileName, .profileCount, .statValue, .tasteValue, .groupTitle,  // F5-01
              .avatarSmall, .posterTitle, .posterChipDay, .posterChipDate, .emptyTitle,  // F7-02
-             .avatarMedium:  // F7-04: ExtraBold (800) per V4Activity avatar
+             .avatarMedium,  // F7-04: ExtraBold (800) per V4Activity avatar
+             .metaStrong:    // F7-05: ExtraBold (800) per V4Friend score digits
             return "PlusJakartaSans-ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,  // F0-05: Bold (700) per V4System lines 143–146
              .importTitle, .controlLabel,  // F5-01
              .navTitle,  // F5-02: Bold (700) per V4Ticket top bar
              .feedName,  // F7-02: Bold (700) per V4Home line 59
-             .activityName:  // F7-04: Bold (700) per V4Activity
+             .activityName,  // F7-04: Bold (700) per V4Activity
+             .wideButtonLabel:  // F7-05: Bold (700) per V4Friend Following
             return "PlusJakartaSans-Bold"
         case .meta, .heroVenue, .rowVenue,
              .tabLabel,   // F0-06: SemiBold (600) per V4Home line 124 font-weight: 600
@@ -463,6 +474,8 @@ enum WBType: CaseIterable {
         case .activityText:   return ".wbActivityText"
         case .activityName:   return ".wbActivityName"
         case .avatarMedium:   return ".wbAvatarMedium"
+        case .wideButtonLabel: return ".wbWideButtonLabel"
+        case .metaStrong:     return ".wbMetaStrong"
         }
     }
 
@@ -477,14 +490,16 @@ enum WBType: CaseIterable {
              .logScore,    // F4-01
              .profileName, .profileCount, .statValue, .tasteValue, .groupTitle,  // F5-01
              .avatarSmall, .posterTitle, .posterChipDay, .posterChipDate, .emptyTitle,  // F7-02
-             .avatarMedium:  // F7-04
+             .avatarMedium,  // F7-04
+             .metaStrong:    // F7-05
             return "ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,
              .importTitle, .controlLabel,  // F5-01
              .navTitle,  // F5-02
              .feedName,  // F7-02
-             .activityName:  // F7-04
+             .activityName,  // F7-04
+             .wideButtonLabel:  // F7-05
             return "Bold"
         case .meta, .heroVenue, .rowVenue, .tabLabel, .fieldInput,
              .statLabel, .tasteLabel,  // F5-01
@@ -571,6 +586,9 @@ extension Font {
     static let wbActivityText   = WBType.activityText.font
     static let wbActivityName   = WBType.activityName.font
     static let wbAvatarMedium   = WBType.avatarMedium.font
+    // F7-05: Friend profile tokens (V4Friend.dc.html)
+    static let wbWideButtonLabel = WBType.wideButtonLabel.font
+    static let wbMetaStrong      = WBType.metaStrong.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

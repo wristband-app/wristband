@@ -31,6 +31,15 @@ final class FeedViewModel {
     private(set) var hasUnreadActivity = false
     /// Pushes Activity onto Feed's NavigationStack. Cleared by NavigationStack on pop.
     var isActivityPresented = false
+    /// Pushes Friend profile onto Feed's NavigationStack. Cleared by NavigationStack on pop.
+    var pushedFriend: FriendRef?
+    /// True while Event detail sits above the pushed Friend profile (reported by that screen).
+    var isFriendShowingEvent = false
+
+    /// The floating tab bar steps aside under Event detail, Activity and an event above Friend profile.
+    var hidesTabBar: Bool {
+        pushedEvent != nil || isActivityPresented || (pushedFriend != nil && isFriendShowingEvent)
+    }
 
     /// Nothing from friends and nothing of your own: the V4States "nothing collected" layout.
     var isNewAccount: Bool { state == .loaded && items.isEmpty && ownWristbandCount == 0 }
@@ -59,17 +68,24 @@ final class FeedViewModel {
 
     /// Ignored while an event is already pushed (double taps, pill + band).
     func openEvent(_ event: Event, log: Bool = false) {
-        guard pushedEvent == nil else { return }
+        guard pushedEvent == nil, pushedFriend == nil else { return }
         logOnOpen = log
         pushedEvent = event
     }
 
-    /// Ignored while an event or Activity is already pushed.
+    /// Ignored while an event, Activity or friend is already pushed.
     func openActivity() {
-        guard pushedEvent == nil, !isActivityPresented else { return }
+        guard pushedEvent == nil, pushedFriend == nil, !isActivityPresented else { return }
         unreadGeneration += 1
         hasUnreadActivity = false
         isActivityPresented = true
+    }
+
+    /// Ignored while an event, Activity or friend is already pushed.
+    func openFriend(_ friend: FriendRef) {
+        guard pushedEvent == nil, pushedFriend == nil, !isActivityPresented else { return }
+        isFriendShowingEvent = false
+        pushedFriend = friend
     }
 
     /// First load.

@@ -13,6 +13,7 @@ struct FeedCardView: View {
     let item: FeedItem
     let now: Date
     let onOpenEvent: () -> Void
+    let onOpenFriend: () -> Void
     let onIWasThere: () -> Void
 
     var body: some View {
@@ -44,6 +45,15 @@ struct FeedCardView: View {
     private static let rowGap: CGFloat = 10 // V4Home line 59: gap 10px
 
     private var header: some View {
+        Button(action: onOpenFriend) { headerContent }
+            .buttonStyle(.wbPress)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(item.ownerName) was there, \(FeedTime.spokenLabel(for: item.createdAt, now: now, calendar: .current))")
+            .accessibilityHint("Opens \(item.ownerName)'s profile")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private var headerContent: some View {
         HStack(alignment: .top, spacing: Self.rowGap) {
             InitialsAvatar(initial: item.initials, seed: item.ownerID, diameter: 36, type: .avatarSmall)
             (Text(item.ownerName).font(.wbFeedName).foregroundStyle(Color.wbInk)
@@ -54,8 +64,7 @@ struct FeedCardView: View {
                 .foregroundStyle(Color.wbSecondary)
                 .frame(minHeight: 36)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.ownerName) was there, \(FeedTime.spokenLabel(for: item.createdAt, now: now, calendar: .current))")
+        .contentShape(Rectangle())
     }
 }
 
@@ -63,7 +72,7 @@ struct FeedCardView: View {
     let now = Date()
     VStack(spacing: 0) {
         ForEach(FeedFixtures.items(now: now)) { item in
-            FeedCardView(item: item, now: now, onOpenEvent: {}, onIWasThere: {})
+            FeedCardView(item: item, now: now, onOpenEvent: {}, onOpenFriend: {}, onIWasThere: {})
         }
     }
     .padding(.horizontal, Spacing.lg)

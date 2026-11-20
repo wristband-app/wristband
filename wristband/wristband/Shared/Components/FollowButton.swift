@@ -15,9 +15,16 @@ import SwiftUI
 
 struct FollowButton: View {
 
+    /// `.pill` is the compact row button; `.wide` is the full-width Friend profile button (V4Friend).
+    enum Style { case pill, wide }
+
     let userID: UUID
     /// Used for the VoiceOver label only.
     let name: String
+    var style: Style = .pill
+
+    /// V4Friend: Following button height 44px.
+    static let wideHeight: CGFloat = 44
 
     @Environment(FriendsStore.self) private var friends
 
@@ -28,11 +35,17 @@ struct FollowButton: View {
     var body: some View {
         if userID != friends.currentUserID {
             let state = friends.state(for: userID)
-            Button(state.title) {
-                Task { await friends.toggle(userID) }
+            Group {
+                switch style {
+                case .pill:
+                    Button(state.title) { toggle() }
+                        .buttonStyle(WBPillButtonStyle(state.tint))
+                        .fixedSize()
+                case .wide:
+                    Button { toggle() } label: { wideLabel(state) }
+                        .buttonStyle(.wbPress)
+                }
             }
-            .buttonStyle(WBPillButtonStyle(state.tint))
-            .fixedSize()
             .disabled(isLoading)
             .wbAnimation(Motion.standard, value: state)
             .accessibilityLabel("\(state.title) \(name)")
@@ -41,6 +54,28 @@ struct FollowButton: View {
             .task { await friends.loadIfNeeded() }
         }
     }
+
+    private func toggle() {
+        Task { await friends.toggle(userID) }
+    }
+
+    /// Following = Fill and Ink with a checkmark; otherwise Ink and Paper. Disabled = Fill and Secondary.
+    private func wideLabel(_ state: FollowState) -> some View {
+        let isFollowing = state == .following
+        let background: Color = isLoading ? .wbFill : (isFollowing ? .wbFill : .wbInk)
+        let foreground: Color = isLoading ? .wbSecondary : (isFollowing ? .wbInk : .wbPaper)
+        return HStack(spacing: 6) { // V4Friend: gap 6px
+            if isFollowing { Image(systemName: "checkmark").fontWeight(.bold) }
+            Text(state.title)
+        }
+        .wbType(.wideButtonLabel)
+        .foregroundStyle(foreground)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, Spacing.md)
+        .frame(maxWidth: .infinity, minHeight: Self.wideHeight)
+        .background(Capsule().fill(background))
+        .contentShape(Capsule())
+    }
 }
 
 // MARK: - Previews
@@ -48,8 +83,10 @@ struct FollowButton: View {
 #if DEBUG
 private struct FollowButtonPreview: View {
     @State private var friends: FriendsStore
+    private let style: FollowButton.Style
 
-    init(_ mode: PreviewFollowsClient.Mode) {
+    init(_ mode: PreviewFollowsClient.Mode, style: FollowButton.Style = .pill) {
+        self.style = style
         let client = PreviewFollowsClient(mode)
         _friends = State(initialValue: FriendsStore(
             reader: client, writer: client, currentUserID: { PreviewFollowsClient.me }))
@@ -70,7 +107,16 @@ private struct FollowButtonPreview: View {
         .environment(friends)
     }
 
+    @ViewBuilder
     private func row(_ name: String, _ id: UUID) -> some View {
+        if style == .wide {
+            FollowButton(userID: id, name: name, style: .wide)
+        } else {
+            pillRow(name, id)
+        }
+    }
+
+    private func pillRow(_ name: String, _ id: UUID) -> some View {
         HStack(spacing: Spacing.sm) {
             InitialsAvatar(initial: String(name.prefix(1)), seed: id, diameter: 44)
             Text(name).wbType(.body).foregroundStyle(Color.wbInk)
@@ -88,5 +134,10 @@ private struct FollowButtonPreview: View {
 }
 #Preview("Reduce Motion") {
     FollowButtonPreview(.loaded).environment(\.wbReduceMotion, true)
+}
+#Preview("Wide · states") { FollowButtonPreview(.loaded, style: .wide) }
+#Preview("Wide · loading") { FollowButtonPreview(.loading, style: .wide) }
+#Preview("Wide · AX5") {
+    FollowButtonPreview(.loaded, style: .wide).environment(\.dynamicTypeSize, .accessibility5)
 }
 #endif
