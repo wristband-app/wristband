@@ -529,3 +529,242 @@ exception when others then
   raise;
 end
 $$ language plpgsql;
+
+-- F7-04: notifications probe. Triggers on follows and wristbands write the rows; clients
+-- can only read and mark read. A follows B; B and D both have wristbands for event E.
+-- Users: a = actor, b = follows a and shares E, c = follows a (no wristband), d = shares E, no follow.
+do $$
+declare
+  v_a uuid := gen_random_uuid();
+  v_b uuid := gen_random_uuid();
+  v_c uuid := gen_random_uuid();
+  v_d uuid := gen_random_uuid();
+  v_event   uuid;
+  v_wb_a    uuid;
+  v_count   int;
+  v_blocked bool;
+begin
+  -- 0. exactly two policies, by name and command; none for INSERT or DELETE.
+  select count(*) into v_count from pg_policies
+    where schemaname = 'public' and tablename = 'notifications';
+  if v_count <> 2 then
+    raise exception 'notifications: expected 2 policies, found % (F7-04)', v_count;
+  end if;
+  select count(*) into v_count from pg_policies
+    where schemaname = 'public' and tablename = 'notifications'
+      and (   (cmd = 'SELECT' and policyname = 'notifications select own')
+           or (cmd = 'UPDATE' and policyname = 'notifications update own'));
+  if v_count <> 2 then
+    raise exception 'notifications: policies are not the 2 named ones (F7-04)';
+  end if;
+
+  insert into auth.users (id, aud, role, email)
+    values (v_a, 'authenticated', 'authenticated', 'rls-probe-f7-act-a@example.invalid'),
+           (v_b, 'authenticated', 'authenticated', 'rls-probe-f7-act-b@example.invalid'),
+           (v_c, 'authenticated', 'authenticated', 'rls-probe-f7-act-c@example.invalid'),
+           (v_d, 'authenticated', 'authenticated', 'rls-probe-f7-act-d@example.invalid');
+
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe F7-04', 'Probe Venue', '2026-01-01 00:00:00+00', 'rls-probe', 'probe-event-f7-04')
+  returning id into v_event;
+
+  -- 2. as a: follow b. The trigger fires under a client role and writes b's row.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  insert into public.follows (follower_id, followee_id) values (v_a, v_b);
+  reset role;
+  select count(*) into v_count from public.notifications
+    where kind = 'follow' and user_id = v_b and actor_id = v_a;
+  if v_count <> 1 then
+    raise exception 'notifications: follow created % rows for the followee (expected 1) (F7-04)', v_count;
+  end if;
+
+  -- 3. unfollow and follow again: still one row.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  delete from public.follows where follower_id = v_a and followee_id = v_b;
+  reset role;
+
+  -- while the follow doesn't exist, b can't see the follow row (the policy hides it).
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_b), true);
+  select count(*) into v_count from public.notifications where kind = 'follow';
+  reset role;
+  if v_count <> 0 then
+    raise exception 'notifications: follow row visible to b after unfollow (% rows) (F7-04)', v_count;
+  end if;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  insert into public.follows (follower_id, followee_id) values (v_a, v_b);
+  reset role;
+  select count(*) into v_count from public.notifications
+    where kind = 'follow' and user_id = v_b and actor_id = v_a;
+  if v_count <> 1 then
+    raise exception 'notifications: refollow left % rows (expected 1) (F7-04)', v_count;
+  end if;
+
+  -- 4. as b: sees own row. As c: sees none of b's.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_b), true);
+  select count(*) into v_count from public.notifications;
+  reset role;
+  if v_count <> 1 then
+    raise exception 'notifications: recipient saw % rows (expected 1) (F7-04)', v_count;
+  end if;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_c), true);
+  select count(*) into v_count from public.notifications where user_id = v_b;
+  reset role;
+  if v_count <> 0 then
+    raise exception 'notifications: unrelated user saw % of another user''s rows (F7-04)', v_count;
+  end if;
+
+  -- 5. as c: direct inserts are refused (no INSERT privilege), for self and for b.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_c), true);
+  v_blocked := false;
+  begin
+    insert into public.notifications (user_id, actor_id, kind) values (v_c, v_a, 'follow');
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    reset role;
+    raise exception 'notifications: client insert for self was not blocked (F7-04)';
+  end if;
+  v_blocked := false;
+  begin
+    insert into public.notifications (user_id, actor_id, kind) values (v_b, v_a, 'follow');
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    reset role;
+    raise exception 'notifications: client insert for another user was not blocked (F7-04)';
+  end if;
+
+  -- 6. as c: update of b's row touches 0 rows.
+  update public.notifications set read_at = now() where user_id = v_b;
+  get diagnostics v_count = row_count;
+  reset role;
+  if v_count <> 0 then
+    raise exception 'notifications: non-owner update touched % rows (F7-04)', v_count;
+  end if;
+
+  -- as b: read_at update touches 1 row; any other column is refused.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_b), true);
+  update public.notifications set read_at = now() where user_id = v_b;
+  get diagnostics v_count = row_count;
+  if v_count <> 1 then
+    reset role;
+    raise exception 'notifications: owner read_at update touched % rows (expected 1) (F7-04)', v_count;
+  end if;
+  v_blocked := false;
+  begin
+    update public.notifications set actor_id = v_c where user_id = v_b;
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  reset role;
+  if not v_blocked then
+    raise exception 'notifications: updating actor_id was not blocked (F7-04)';
+  end if;
+
+  -- 7. b and c follow a. b and d log event E first (as postgres, bypassing RLS; triggers still fire).
+  insert into public.follows (follower_id, followee_id) values (v_b, v_a), (v_c, v_a);
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_b, v_event, 8, 'friends'),
+           (v_d, v_event, 8, 'friends');
+
+  -- a logs E (friends-only) as a client.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_a, v_event, 10, 'friends')
+  returning id into v_wb_a;
+  reset role;
+
+  select count(*) into v_count from public.notifications
+    where kind = 'same_show' and user_id = v_b and actor_id = v_a and wristband_id = v_wb_a;
+  if v_count <> 1 then
+    raise exception 'notifications: same_show for a follower who shares the show: % rows (expected 1) (F7-04)', v_count;
+  end if;
+  select count(*) into v_count from public.notifications where user_id = v_d and actor_id = v_a;
+  if v_count <> 0 then
+    raise exception 'notifications: non-follower d got % rows from a (expected 0) (F7-04)', v_count;
+  end if;
+  select count(*) into v_count from public.notifications
+    where kind = 'first_wristband' and user_id = v_c and actor_id = v_a and wristband_id = v_wb_a;
+  if v_count <> 1 then
+    raise exception 'notifications: first_wristband for follower c: % rows (expected 1) (F7-04)', v_count;
+  end if;
+  select count(*) into v_count from public.notifications
+    where kind = 'first_wristband' and user_id = v_b and actor_id = v_a;
+  if v_count <> 0 then
+    raise exception 'notifications: b got first_wristband as well as same_show (F7-04)';
+  end if;
+  select count(*) into v_count from public.notifications where user_id = v_a and actor_id = v_a;
+  if v_count <> 0 then
+    raise exception 'notifications: a notified themselves (F7-04)';
+  end if;
+
+  -- 8. c unfollows a: a's friends-only wristband is hidden from c, so is the notification.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_c), true);
+  delete from public.follows where follower_id = v_c and followee_id = v_a;
+  select count(*) into v_count from public.notifications
+    where kind = 'first_wristband' and actor_id = v_a;
+  reset role;
+  if v_count <> 0 then
+    raise exception 'notifications: c still sees % first_wristband row(s) after unfollowing (F7-04)', v_count;
+  end if;
+  -- hidden, not deleted: the row is still there as postgres.
+  select count(*) into v_count from public.notifications
+    where kind = 'first_wristband' and user_id = v_c and actor_id = v_a;
+  if v_count <> 1 then
+    raise exception 'notifications: unfollow left % first_wristband row(s) for c (expected 1) (F7-04)', v_count;
+  end if;
+
+  -- 9. a deletes the wristband: its notifications cascade away.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  delete from public.wristbands where id = v_wb_a;
+  reset role;
+  select count(*) into v_count from public.notifications where wristband_id = v_wb_a;
+  if v_count <> 0 then
+    raise exception 'notifications: % row(s) survived the wristband delete (F7-04)', v_count;
+  end if;
+
+  -- 10. cleanup.
+  delete from public.notifications where user_id in (v_a, v_b, v_c, v_d);
+  delete from public.wristbands    where event_id = v_event;
+  delete from public.follows       where follower_id in (v_a, v_b, v_c, v_d);
+  delete from public.events        where id = v_event;
+  delete from public.profiles      where id in (v_a, v_b, v_c, v_d);
+  delete from auth.users           where id in (v_a, v_b, v_c, v_d);
+
+exception when others then
+  reset role;
+  delete from public.notifications where user_id in (v_a, v_b, v_c, v_d);
+  delete from public.wristbands    where event_id = v_event;
+  delete from public.follows       where follower_id in (v_a, v_b, v_c, v_d);
+  delete from public.events        where id = v_event;
+  delete from public.profiles      where id in (v_a, v_b, v_c, v_d);
+  delete from auth.users           where id in (v_a, v_b, v_c, v_d);
+  raise;
+end
+$$ language plpgsql;
