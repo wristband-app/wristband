@@ -13,6 +13,7 @@ struct FeedCardView: View {
     let item: FeedItem
     let now: Date
     let onOpenEvent: () -> Void
+    let onIWasThere: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Self.rowGap) {
@@ -28,13 +29,11 @@ struct FeedCardView: View {
                     .foregroundStyle(Color.wbInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button {
-                // Wired in F7-03.
-            } label: {
+            Button(action: onIWasThere) {
                 Label("I was there too", systemImage: "plus")
             }
             .buttonStyle(WBPillButtonStyle(.fill))
-            .accessibilityHint("Not available yet")
+            .accessibilityHint("Opens the Log sheet for \(item.event.name).")
         }
         .padding(.vertical, Spacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,7 +63,7 @@ struct FeedCardView: View {
     let now = Date()
     VStack(spacing: 0) {
         ForEach(FeedFixtures.items(now: now)) { item in
-            FeedCardView(item: item, now: now) {}
+            FeedCardView(item: item, now: now, onOpenEvent: {}, onIWasThere: {})
         }
     }
     .padding(.horizontal, Spacing.lg)

@@ -23,6 +23,10 @@ final class FeedViewModel {
     private(set) var ownWristbandCount = 0
     var scope: FeedScope = .friends
     var toast: WBToastContent?
+    /// Pushed onto Feed's NavigationStack. Cleared by NavigationStack on pop.
+    var pushedEvent: Event?
+    /// When true, the pushed event opens with its Log sheet up ("I was there too").
+    private(set) var logOnOpen = false
 
     /// Nothing from friends and nothing of your own: the V4States "nothing collected" layout.
     var isNewAccount: Bool { state == .loaded && items.isEmpty && ownWristbandCount == 0 }
@@ -38,6 +42,13 @@ final class FeedViewModel {
         self.reader = reader ?? SupabaseFeedReader.live
         self.now = now
         self.calendar = calendar
+    }
+
+    /// Ignored while an event is already pushed (double taps, pill + band).
+    func openEvent(_ event: Event, log: Bool = false) {
+        guard pushedEvent == nil else { return }
+        logOnOpen = log
+        pushedEvent = event
     }
 
     /// First load.

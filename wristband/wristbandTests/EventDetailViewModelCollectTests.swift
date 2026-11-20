@@ -415,4 +415,50 @@ struct EventDetailViewModelCollectTests {
 
         #expect(vm.prefill?.note == "")
     }
+
+    @Test("lookup finds a wristband: prefill set, auto-open allowed, no toast")
+    func autoOpenWithExistingWristband() async {
+        let reader = StubUserWristbandReader()
+        reader.stubbedResult = ExistingWristband(score: 7, note: "n", visibility: "friends", serial: 12)
+        let vm = makeVM(wristbandReader: reader)
+        await vm.load()
+        #expect(vm.prefill != nil)
+        #expect(!vm.prefillLookupFailed)
+        #expect(vm.shouldAutoOpenLog())
+        #expect(vm.collectToast == nil)
+    }
+
+    @Test("lookup finds nothing: no prefill, auto-open allowed")
+    func autoOpenWithNoWristband() async {
+        let vm = makeVM(wristbandReader: StubUserWristbandReader())
+        await vm.load()
+        #expect(vm.prefill == nil)
+        #expect(!vm.prefillLookupFailed)
+        #expect(vm.shouldAutoOpenLog())
+    }
+
+    @Test("lookup throws: auto-open blocked with an error toast")
+    func autoOpenBlockedWhenLookupFails() async {
+        struct NetworkError: Error {}
+        let reader = StubUserWristbandReader()
+        reader.stubbedError = NetworkError()
+        let vm = makeVM(wristbandReader: reader)
+        await vm.load()
+        #expect(vm.prefillLookupFailed)
+        #expect(!vm.shouldAutoOpenLog())
+        #expect(vm.collectToast?.message == "We couldn't check your wristbands for this show. Please try again.")
+        #expect(vm.collectToast?.variant == .error)
+    }
+
+    @Test("reloading after a failed lookup resets the failure flag")
+    func reloadResetsLookupFailure() async {
+        struct NetworkError: Error {}
+        let reader = StubUserWristbandReader()
+        reader.stubbedError = NetworkError()
+        let vm = makeVM(wristbandReader: reader)
+        await vm.load()
+        reader.stubbedError = nil
+        await vm.load()
+        #expect(!vm.prefillLookupFailed)
+    }
 }

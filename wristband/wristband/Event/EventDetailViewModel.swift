@@ -60,6 +60,9 @@ final class EventDetailViewModel {
     /// `nil` on first load or when the reader fails.
     private(set) var prefill: LogDraftPrefill?
 
+    /// `true` when the last own-wristband lookup threw (as opposed to finding none).
+    private(set) var prefillLookupFailed = false
+
     /// Toast shown after a collect attempt (error cases only; success/queued use Reveal).
     var collectToast: WBToastContent?
 
@@ -138,6 +141,7 @@ final class EventDetailViewModel {
         scoreState = .loading
         friendsState = .loading
         prefill = nil
+        prefillLookupFailed = false
 
         async let scoreTask = fetchScoreState()
         async let friendsTask = fetchFriendsState()
@@ -148,6 +152,18 @@ final class EventDetailViewModel {
         friendsState = await friendsTask
         isSaved = await savedTask
         prefill = await prefillTask
+    }
+
+    /// Called once after load when the screen was opened to log (Feed / Search pill).
+    /// Returns false and shows a toast when the own-wristband check failed, so a blank
+    /// draft can't overwrite an existing wristband's note.
+    func shouldAutoOpenLog() -> Bool {
+        guard prefillLookupFailed else { return true }
+        collectToast = WBToastContent(
+            message: "We couldn't check your wristbands for this show. Please try again.",
+            variant: .error
+        )
+        return false
     }
 
     // MARK: - Save toggle
@@ -318,6 +334,7 @@ final class EventDetailViewModel {
             )
         } catch {
             logger.error("UserWristbandReader.myWristband failed (no prefill): \(error)")
+            prefillLookupFailed = true
             return nil
         }
     }
