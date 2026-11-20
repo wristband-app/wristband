@@ -31,9 +31,23 @@ struct EventScore: Sendable {
         buckets.indices.max(by: { buckets[$0] < buckets[$1] }) ?? 0
     }
 
-    /// Formatted score string for display. Returns "—" when count is zero.
+    /// Below this many ratings the server hides the average and histogram (privacy).
+    static let minimumRatings = 3
+
+    /// True when there are enough ratings to show the average and histogram.
+    var isShown: Bool { count >= Self.minimumRatings }
+
+    /// Formatted score string for display. Returns "—" until `isShown`.
     var averageDisplay: String {
-        count == 0 ? "—" : String(format: "%.1f", avg)
+        isShown ? String(format: "%.1f", avg) : "—"
+    }
+
+    /// "1 rating", "12 ratings", or "2 ratings · score at 3" while hidden.
+    var countCaption: String {
+        let noun = count == 1 ? "rating" : "ratings"
+        return isShown || count == 0
+            ? "\(count) \(noun)"
+            : "\(count) \(noun) · score at \(Self.minimumRatings)"
     }
 }
 

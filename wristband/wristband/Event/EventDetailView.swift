@@ -358,13 +358,13 @@ private struct ScoreBlock: View {
                     .foregroundStyle(Color.wbInk)
                     .accessibilityHidden(true)          // Combined label on the HStack covers this
 
-                Text("\(score.count) ratings")
+                Text(score.countCaption)
                     .wbType(.meta)                      // V4Event line 42: 13px color #6E6E7A
                     .foregroundStyle(Color.wbSecondary)
                     .accessibilityHidden(true)
             }
 
-            if score.count > 0 {
+            if score.isShown {
                 // Histogram — V4Event lines 43–46.
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .bottom, spacing: 3) { // V4Event line 43: gap 3px
@@ -413,7 +413,9 @@ private struct ScoreBlock: View {
     }
 
     private func scoreAccessibilityLabel(_ score: EventScore) -> String {
-        guard score.count > 0 else { return "0 ratings." }
+        guard score.isShown else {
+            return "No score yet. \(score.count) of \(EventScore.minimumRatings) ratings needed."
+        }
         return "Score \(score.averageDisplay) out of 10 across \(score.count) ratings. Most common score: \(score.tallestBucketIndex)."
     }
 }
@@ -773,6 +775,17 @@ private func makePreviewVM(
             event: previewEvent,
             viewModel: makePreviewVM(
                 score: EventScore(avg: 0, count: 0, buckets: Array(repeating: 0, count: 11))
+            )
+        )
+    }
+}
+
+#Preview("EventDetailView · under 3 ratings (hidden)") {
+    NavigationStack {
+        EventDetailView(
+            event: previewEvent,
+            viewModel: makePreviewVM(
+                score: EventScore(avg: 0, count: 2, buckets: Array(repeating: 0, count: 11))
             )
         )
     }

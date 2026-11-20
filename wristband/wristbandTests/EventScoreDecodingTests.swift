@@ -106,4 +106,18 @@ struct EventScoreDecodingTests {
         let score = EventScore(avg: 5.0, count: 0, buckets: Array(repeating: 0, count: 11))
         #expect(score.averageDisplay == "—")
     }
+
+    @Test("score stays hidden below 3 ratings and shows at 3")
+    func scoreHiddenBelowMinimum() {
+        let two = EventScore(avg: 0, count: 2, buckets: Array(repeating: 0, count: 11))
+        #expect(!two.isShown)
+        #expect(two.averageDisplay == "—")
+        #expect(two.countCaption == "2 ratings · score at 3")
+        #expect(EventScore(avg: 0, count: 1, buckets: Array(repeating: 0, count: 11)).countCaption == "1 rating · score at 3")
+
+        let three = EventScore(avg: 8, count: 3, buckets: Array(repeating: 0, count: 11))
+        #expect(three.isShown)
+        #expect(three.averageDisplay == "8.0")
+        #expect(three.countCaption == "3 ratings")
+    }
 }
