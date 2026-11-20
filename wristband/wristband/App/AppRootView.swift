@@ -76,12 +76,14 @@ struct AppRootView: View {
     AppRootView()
         .environment(AppRouter())
         .environment(AuthStore())
+        .environment(AppShell())
 }
 
 #Preview("AppRootView — AX5") {
     AppRootView()
         .environment(AppRouter())
         .environment(AuthStore())
+        .environment(AppShell())
         .environment(\.dynamicTypeSize, .accessibility5)
 }
 
@@ -89,5 +91,6 @@ struct AppRootView: View {
     AppRootView()
         .environment(AppRouter())
         .environment(AuthStore())
+        .environment(AppShell())
         .environment(\.wbReduceMotion, true)
 }

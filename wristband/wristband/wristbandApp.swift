@@ -21,6 +21,7 @@ struct wristbandApp: App {
 
     @State private var auth: AuthStore
     @State private var router: AppRouter
+    @State private var appShell: AppShell
     @State private var pendingStore: PendingWristbandWritesStore?
 
     // Explicit ModelContainer so we can pass its mainContext to the pending store
@@ -50,6 +51,7 @@ struct wristbandApp: App {
 
         _auth = State(initialValue: AuthStore())
         _router = State(initialValue: AppRouter())
+        _appShell = State(initialValue: AppShell())
         _pendingStore = State(initialValue: store)
     }
 
@@ -67,6 +69,7 @@ struct wristbandApp: App {
             .preferredColorScheme(.light)
             .environment(auth)
             .environment(router)
+            .environment(appShell)
         }
     }
 }

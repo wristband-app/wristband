@@ -161,6 +161,7 @@ struct AppShellTests {
     func rootViewRendersAtAX5() throws {
         let renderer = ImageRenderer(
             content: RootView()
+                .environment(AppShell())  // F4-03: AppShell required after RootView was updated
                 .environment(\.dynamicTypeSize, .accessibility5)
         )
         renderer.proposedSize = ProposedViewSize(width: 390, height: 844)
