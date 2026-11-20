@@ -23,6 +23,12 @@ protocol WristbandWriter: Sendable {
     func save(_ draft: LogDraft) async throws
 }
 
+/// Deletes one of the signed-in user's wristbands by `wristbands.id` (F4-04).
+protocol WristbandDeleter: Sendable {
+    /// Idempotent: deleting a row that no longer exists succeeds.
+    func delete(wristbandID: UUID) async throws
+}
+
 // MARK: - Errors
 
 /// Errors thrown by `WristbandWriter` implementations.
@@ -42,7 +48,7 @@ enum WristbandWriterError: Error, Equatable {
 ///
 /// When `client` is `nil` (no `Config.xcconfig`) all calls throw
 /// `WristbandWriterError.notConfigured` without touching the network.
-struct SupabaseWristbandWriter: WristbandWriter {
+struct SupabaseWristbandWriter: WristbandWriter, WristbandDeleter {
 
     private let client: SupabaseClient?
 
@@ -101,6 +107,20 @@ struct SupabaseWristbandWriter: WristbandWriter {
                 .execute()
         }
         // Any other error propagates up to the caller.
+    }
+
+    /// Covered by RLS policy "wristbands delete self" (owner only). With RLS, a delete
+    /// that matches 0 rows returns no error, which callers treat as success.
+    func delete(wristbandID: UUID) async throws {
+        guard let client, let userID = client.auth.currentUser?.id else {
+            throw WristbandWriterError.notConfigured
+        }
+        try await client
+            .from("wristbands")
+            .delete()
+            .eq("id", value: wristbandID.uuidString)
+            .eq("user_id", value: userID.uuidString) // belt-and-braces; RLS already enforces it
+            .execute()
     }
 }
 

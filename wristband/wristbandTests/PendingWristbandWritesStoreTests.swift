@@ -74,6 +74,34 @@ struct PendingWristbandWritesStoreTests {
         (try? context.fetchCount(FetchDescriptor<PendingWristbandWrite>())) ?? 0
     }
 
+    // MARK: - discard
+
+    @Test("discard removes only the current user's row for that event")
+    func discardRemovesOnlyMatchingRow() throws {
+        let container = try makeInMemoryContainer()
+        let store = makeStore(container: container)
+        let otherEventID = UUID()
+        try store.enqueue(makeDraft(), for: testUserID)
+        try store.enqueue(makeDraft(eventID: otherEventID), for: testUserID)
+        try store.enqueue(makeDraft(), for: otherUserID)
+
+        store.discard(eventID: testEventID)
+
+        let remaining = try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>())
+        #expect(remaining.count == 2)
+        #expect(!remaining.contains { $0.userID == testUserID && $0.eventID == testEventID })
+    }
+
+    @Test("discard with no signed-in user is a no-op")
+    func discardWithoutUserIsNoOp() throws {
+        let container = try makeInMemoryContainer()
+        try makeStore(container: container).enqueue(makeDraft(), for: testUserID)
+
+        makeStore(container: container, currentUserID: nil).discard(eventID: testEventID)
+
+        #expect(pendingWriteCount(in: container.mainContext) == 1)
+    }
+
     // MARK: - enqueue
 
     @Test("enqueue persists one row for a draft")

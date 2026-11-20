@@ -69,6 +69,11 @@ struct WBToastTests {
         #expect(WBToastContent.Variant.error.dismissDuration == 6.0)
     }
 
+    @Test("undo variant dismiss duration is 5 seconds")
+    func undoDismissDurationIs5Seconds() {
+        #expect(WBToastContent.Variant.undo.dismissDuration == 5.0)
+    }
+
     // MARK: - Identifiable
 
     @Test("Each new WBToastContent has a unique id")

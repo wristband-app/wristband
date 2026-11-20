@@ -143,7 +143,7 @@ struct ProfileGapTests {
         await model.load()
         reader.wristbands = .failure(StubProfileReader.StubError())
         await model.refresh()
-        #expect(model.refreshToast?.message == "We couldn't refresh your profile.")
+        #expect(model.toast?.message == "We couldn't refresh your profile.")
         #expect(model.state == .loaded)
         #expect(model.stats.shows == 11)
     }

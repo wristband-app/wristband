@@ -142,4 +142,13 @@ struct PreviewProfileReader: ProfileReader {
         }
     }
 }
+
+/// Canned deleter for previews. `fails` makes every delete throw.
+struct PreviewWristbandDeleter: WristbandDeleter {
+    var fails = false
+
+    func delete(wristbandID: UUID) async throws {
+        if fails { throw ProfileReaderError.notConfigured }
+    }
+}
 #endif

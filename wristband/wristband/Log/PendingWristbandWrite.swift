@@ -33,6 +33,13 @@ protocol PendingWristbandWriting: AnyObject {
     func enqueue(_ draft: LogDraft, for userID: UUID) throws
 }
 
+/// The subset of the store that wristband removal (F4-04) needs.
+@MainActor
+protocol PendingWristbandDiscarding: AnyObject {
+    /// Drops any queued write for (current user, eventID). Best-effort; logs and swallows errors.
+    func discard(eventID: UUID)
+}
+
 // MARK: - PendingWristbandWrite
 
 /// A single queued wristband write waiting for a network connection.

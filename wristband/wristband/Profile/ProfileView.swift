@@ -12,6 +12,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct ProfileView: View {
 
@@ -20,6 +21,9 @@ struct ProfileView: View {
 
     // Optional so previews that don't inject AppShell still compile.
     @Environment(AppShell.self) private var shell: AppShell?
+    @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
     init(viewModel: ProfileViewModel? = nil) {
         _viewModel = State(initialValue: viewModel ?? ProfileViewModel())
@@ -34,25 +38,61 @@ struct ProfileView: View {
         }
         .contentMargins(.horizontal, Spacing.lg, for: .scrollContent)
         .background(Color.wbPaper)
+        // Before the safe-area inset, so the toast sits above the floating tab bar.
+        .wbToast($viewModel.toast)
         .safeAreaInset(edge: .bottom) {
             Color.clear
                 .frame(height: FloatingTabBar.height + FloatingTabBar.bottomInset)
         }
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await viewModel.refresh() }
-        .task { await viewModel.load() }
+        .task {
+            viewModel.pendingWrites = pendingStore
+            viewModel.backgroundActivity = Self.runInBackground
+            await viewModel.load()
+        }
+        .onChange(of: voiceOverEnabled, initial: true) { _, enabled in
+            viewModel.isVoiceOverRunning = enabled
+        }
         .onChange(of: shell?.selectedTab) { _, newTab in
             if newTab == .profile { Task { await viewModel.refresh() } }
+            else { commitPendingRemoval() }
         }
         .onChange(of: shell?.isSearchPresented) { oldValue, newValue in
             if oldValue == true, newValue == false, shell?.selectedTab == .profile {
                 Task { await viewModel.refresh() }
             }
+            if newValue == true { commitPendingRemoval() }
+        }
+        .onChange(of: showSettings) { _, isShowing in
+            if isShowing { commitPendingRemoval() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { commitPendingRemoval() }
         }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
         // Fire haptic only on false → true (sheet opening). Dismiss produces no haptic.
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showSettings) { _, new in new }
-        .wbToast($viewModel.refreshToast)
+        // On the screen, not the row: the row (or the whole section) leaves the tree in the same update.
+        .sensoryFeedback(Haptics.delete(), trigger: viewModel.removalCount)
+    }
+
+    /// Runs `work` under a background-task assertion so a DELETE can finish after backgrounding.
+    private static func runInBackground(_ name: String, _ work: () async -> Void) async {
+        var identifier = UIBackgroundTaskIdentifier.invalid
+        func end() {
+            guard identifier != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(identifier)
+            identifier = .invalid
+        }
+        identifier = UIApplication.shared.beginBackgroundTask(withName: name) { end() }
+        await work()
+        end()
+    }
+
+    /// Ends the Undo window early (Search, Settings, another tab) so the server agrees with the screen.
+    private func commitPendingRemoval() {
+        Task { await viewModel.commitPendingRemoval() }
     }
 
     // MARK: Settings
@@ -142,16 +182,21 @@ struct ProfileView: View {
 private struct ProfilePreview: View {
     var mode: PreviewProfileReader.Mode = .loaded
     var grouping: WristbandGrouping = .year
+    var deleteFails = false
+    var removesFirst = false
 
     var body: some View {
         let model = ProfileViewModel(
             reader: PreviewProfileReader(mode: mode),
+            deleter: PreviewWristbandDeleter(fails: deleteFails),
+            undoWindow: removesFirst ? .seconds(1) : .seconds(5),
             calendar: Calendar(identifier: .gregorian)
         )
         NavigationStack { ProfileView(viewModel: model) }
             .task {
                 await model.load()
                 model.grouping = grouping
+                if removesFirst, let first = model.wristbands.first { model.remove(first.id) }
             }
             .environment(AppShell())
             .environment(AuthStore(client: nil))
@@ -162,6 +207,7 @@ private struct ProfilePreview: View {
 #Preview("Profile · loaded, Year") { ProfilePreview() }
 #Preview("Profile · Venue") { ProfilePreview(grouping: .venue) }
 #Preview("Profile · Score") { ProfilePreview(grouping: .score) }
+#Preview("Profile · delete fails") { ProfilePreview(deleteFails: true, removesFirst: true) }
 #Preview("Profile · empty") { ProfilePreview(mode: .empty) }
 #Preview("Profile · loading") { ProfilePreview(mode: .loading) }
 #Preview("Profile · error") { ProfilePreview(mode: .failing) }

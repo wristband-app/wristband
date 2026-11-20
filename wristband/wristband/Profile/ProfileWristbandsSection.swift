@@ -23,8 +23,10 @@ struct ProfileWristbandsSection: View {
 
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
-    // Note for F4-04: in groups of 2 or more the top band is drawn by WristbandStackView,
-    // not ProfileWristbandRow, so swipe-to-remove must cover that band too.
+    @State private var openSwipeID: UUID?
+
+    // Swipe-to-remove covers every individually visible band; a collapsed stack stands for
+    // N wristbands, so it isn't swipeable until it is open.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             titleRow
@@ -33,11 +35,15 @@ struct ProfileWristbandsSection: View {
                     WristbandGroupView(
                         group: group,
                         isExpanded: viewModel.isExpanded(group.id),
-                        onToggle: { toggle(group.id) }
+                        openRowID: $openSwipeID,
+                        restoredID: viewModel.restoredID,
+                        onToggle: { toggle(group.id) },
+                        onRemove: { viewModel.remove($0) }
                     )
-                    .transition(.opacity)
+                    .transition(groupTransition(group))
                 }
             }
+            .wbAnimation(Motion.standard, value: viewModel.groups)
             .padding(.top, Spacing.xxs)
         }
         .padding(.top, 26) // V4Profile line 53: margin-top 26px
@@ -80,6 +86,14 @@ struct ProfileWristbandsSection: View {
         )
     }
 
+    /// A whole single-item group that comes back (Undo or a failed delete) slides in; every
+    /// other group change cross-fades.
+    private func groupTransition(_ group: WristbandGroup) -> AnyTransition {
+        group.items.contains { $0.id == viewModel.restoredID }
+            ? .asymmetric(insertion: WristbandGroupView.restoreTransition(reduceMotion: reduceMotion), removal: .opacity)
+            : .opacity
+    }
+
     private func toggle(_ groupID: String) {
         withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
             viewModel.toggle(groupID)
@@ -93,7 +107,10 @@ struct WristbandGroupView: View {
 
     let group: WristbandGroup
     let isExpanded: Bool
+    @Binding var openRowID: UUID?
+    let restoredID: UUID?
     let onToggle: () -> Void
+    let onRemove: (UUID) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -109,17 +126,26 @@ struct WristbandGroupView: View {
             header
             if let top = group.items.first {
                 if isStack {
-                    stackButton(top)
+                    // Collapsed stacks aren't swipeable; once open the top band is a row like the others.
+                    SwipeToDeleteRow(id: top.id, openID: $openRowID, isEnabled: isExpanded, onDelete: { onRemove(top.id) }) {
+                        stackButton(top)
+                    }
+                    .id(top.id) // resets swipe state when the top band changes
+                    .transition(restoreOrFade(top.id))
                     if isExpanded {
                         let rest = Array(group.items.enumerated().dropFirst())
                         ForEach(rest, id: \.element.id) { index, item in
-                            ProfileWristbandRow(item: item)
-                                .zIndex(Double(-index))
-                                .transition(fan(index: index))
+                            SwipeToDeleteRow(id: item.id, openID: $openRowID, onDelete: { onRemove(item.id) }) {
+                                ProfileWristbandRow(item: item)
+                            }
+                            .zIndex(Double(-index))
+                            .transition(item.id == restoredID ? restoreOrFan(index: index) : fan(index: index))
                         }
                     }
                 } else {
-                    ProfileWristbandRow(item: top)
+                    SwipeToDeleteRow(id: top.id, openID: $openRowID, onDelete: { onRemove(top.id) }) {
+                        ProfileWristbandRow(item: top)
+                    }
                 }
             }
         }
@@ -189,6 +215,27 @@ struct WristbandGroupView: View {
         .accessibilityHint("Shows or hides these wristbands")
     }
 
+    // MARK: Restore
+
+    /// Leave the way you came: the band left to the leading edge and returns from it.
+    static func restoreTransition(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity)
+    }
+
+    private func restoreOrFade(_ id: UUID) -> AnyTransition {
+        id == restoredID
+            ? .asymmetric(insertion: Self.restoreTransition(reduceMotion: reduceMotion), removal: .opacity)
+            : .opacity
+    }
+
+    /// Only the insertion half differs, so a stale `restoredID` never changes how a row leaves.
+    private func restoreOrFan(index: Int) -> AnyTransition {
+        .asymmetric(
+            insertion: Self.restoreTransition(reduceMotion: reduceMotion),
+            removal: fan(index: index)
+        )
+    }
+
     // MARK: Fan
 
     /// Rows start behind the top band and slide down, each 40ms after the previous.
@@ -209,8 +256,7 @@ struct WristbandGroupView: View {
 
 // MARK: - Row
 
-/// One wristband row. Kept as its own struct so swipe-to-remove (F4-04) and the detail
-/// push (F5-02) can wrap it in a single place.
+/// One wristband row. Kept as its own struct so the detail push (F5-02) can wrap it in a single place.
 struct ProfileWristbandRow: View {
     let item: ProfileWristband
 
@@ -251,6 +297,7 @@ struct ProfileEmptyWristbands: View {
 private func loadedModel(grouping: WristbandGrouping = .year, expand: Bool = false) async -> ProfileViewModel {
     let model = ProfileViewModel(
         reader: PreviewProfileReader(),
+        deleter: PreviewWristbandDeleter(),
         calendar: Calendar(identifier: .gregorian)
     )
     await model.load()
@@ -262,6 +309,7 @@ private func loadedModel(grouping: WristbandGrouping = .year, expand: Bool = fal
 private struct SectionPreview: View {
     let grouping: WristbandGrouping
     var expand = false
+    var removesFirst = false
     @State private var model: ProfileViewModel?
 
     var body: some View {
@@ -272,7 +320,12 @@ private struct SectionPreview: View {
             }
         }
         .background(Color.wbPaper)
-        .task { model = await loadedModel(grouping: grouping, expand: expand) }
+        .wbToast(Binding(get: { model?.toast }, set: { model?.toast = $0 }))
+        .task {
+            let loaded = await loadedModel(grouping: grouping, expand: expand)
+            model = loaded
+            if removesFirst, let first = loaded.wristbands.first { loaded.remove(first.id) }
+        }
     }
 }
 
@@ -286,6 +339,7 @@ private struct SectionPreview: View {
 #Preview("Section · Reduce Motion") {
     SectionPreview(grouping: .year, expand: true).environment(\.wbReduceMotion, true)
 }
+#Preview("Section · removing") { SectionPreview(grouping: .year, removesFirst: true) }
 #Preview("ProfileEmptyWristbands") {
     ProfileEmptyWristbands(onLogShow: {})
         .padding(.horizontal, Spacing.lg)
