@@ -55,6 +55,9 @@ struct WristbandView: View {
     /// so they read as bites out of the band. Defaults to paper; pass `.wbNight`
     /// on Collected / Share screens.
     var pageColor: Color = .wbPaper
+    /// Optional trailing text on the venue line (e.g. "+6 more" on a collapsed stack).
+    /// Visual only; the VoiceOver label is unchanged.
+    var subtitleSuffix: String? = nil
 
     // MARK: - Environment
 
@@ -241,8 +244,9 @@ struct WristbandView: View {
     }
 
     private var venueSubtitle: some View {
-        let year = Calendar.current.component(.year, from: wristband.date)
-        let subtitle = "\(wristband.venueName) · \(year)"
+        let subtitle = WristbandView.subtitle(
+            venue: wristband.venueName, date: wristband.date, suffix: subtitleSuffix
+        )
         return Text(subtitle)
             .wbType(size == .hero ? .heroVenue : .rowVenue) // V4System line 58 (12px) / lines 71,82,93 (11px); .wbMeta is 13px
             .foregroundStyle(
@@ -329,6 +333,19 @@ struct WristbandView: View {
     }
 
     // MARK: - Date formatting helpers
+
+    /// The venue line: "Venue · Year", plus "  ·  suffix" (two spaces each side) when a suffix is set.
+    static func subtitle(
+        venue: String,
+        date: Date,
+        suffix: String?,
+        calendar: Calendar = .current
+    ) -> String {
+        let year = calendar.component(.year, from: date)
+        let base = "\(venue) · \(year)"
+        guard let suffix else { return base }
+        return "\(base)  ·  \(suffix)"
+    }
 
     /// Returns the 3-letter uppercase month abbreviation for the stub (e.g. "NOV").
     ///
@@ -445,6 +462,7 @@ enum WristbandAccessibilityLabel {
             WristbandView(wristband: paperLanterns, size: .hero, variant: .yours)
             // Row variants
             WristbandView(wristband: folkFest, size: .row, variant: .yours)
+            WristbandView(wristband: folkFest, size: .row, variant: .yours, subtitleSuffix: "+6 more")
             WristbandView(wristband: lowSat, size: .row, variant: .friend(ownerFirstName: "Sam"))
             WristbandView(wristband: paperLanterns, size: .row, variant: .notLogged)
         }

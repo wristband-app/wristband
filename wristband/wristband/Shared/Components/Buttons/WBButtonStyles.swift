@@ -280,6 +280,16 @@ struct WBPillButtonStyle: ButtonStyle {
     }
 }
 
+// MARK: - WBPressButtonStyle
+
+/// Leaves the label untouched and adds only the press feedback. For tappable wristbands and stacks.
+struct WBPressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .modifier(WBPressModifier(isPressed: configuration.isPressed))
+    }
+}
+
 // MARK: - ButtonStyle extension sugar
 
 extension ButtonStyle where Self == WBInkButtonStyle {
@@ -298,6 +308,10 @@ extension ButtonStyle where Self == WBTextButtonStyle {
     static var wbTextInk: WBTextButtonStyle { .init(variant: .ink) }
     static var wbTextOrange: WBTextButtonStyle { .init(variant: .orange) }
     static var wbTextPaper: WBTextButtonStyle { .init(variant: .paper) }
+}
+
+extension ButtonStyle where Self == WBPressButtonStyle {
+    static var wbPress: WBPressButtonStyle { .init() }
 }
 
 extension ButtonStyle where Self == WBPillButtonStyle {

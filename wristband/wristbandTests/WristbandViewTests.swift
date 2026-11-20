@@ -159,3 +159,29 @@ struct WristbandStubFormattingTests {
         #expect(result == expected, "stubDay returned \(result), expected \(expected)")
     }
 }
+
+// MARK: - Subtitle suffix (F5-01)
+
+@MainActor
+@Suite("Wristband subtitle")
+struct WristbandSubtitleTests {
+
+    private static var utc: Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        return cal
+    }
+    private static let nov7_2026 = utc.date(from: DateComponents(year: 2026, month: 11, day: 7))!
+
+    @Test("subtitle without a suffix is 'Venue · Year'")
+    func withoutSuffix() {
+        #expect(WristbandView.subtitle(venue: "Rogers Place", date: Self.nov7_2026, suffix: nil, calendar: Self.utc)
+                == "Rogers Place · 2026")
+    }
+
+    @Test("subtitle with a suffix adds two spaces each side of the dot")
+    func withSuffix() {
+        #expect(WristbandView.subtitle(venue: "Rogers Place", date: Self.nov7_2026, suffix: "+6 more", calendar: Self.utc)
+                == "Rogers Place · 2026  ·  +6 more")
+    }
+}

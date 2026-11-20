@@ -82,6 +82,9 @@ enum WBType: CaseIterable {
     case displayBig
     // F4-01: 64pt ExtraBold log-sheet score number (V4Log.dc.html line 46: font-size 64px, font-weight 800, letter-spacing -3px, line-height 54px)
     case logScore
+    // F5-01: Profile tokens (V4Profile.dc.html)
+    case profileName, profileHandle, profileCount, statValue, statLabel
+    case tasteLabel, tasteValue, groupTitle, importTitle, controlLabel
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -126,6 +129,17 @@ enum WBType: CaseIterable {
         case .displayBig: return 56
         // F4-01: V4Log.dc.html line 46 (64px log-sheet score)
         case .logScore:   return 64
+        // F5-01: V4Profile.dc.html
+        case .profileName:   return 24
+        case .profileHandle: return 14
+        case .profileCount:  return 14
+        case .statValue:     return 22
+        case .statLabel:     return 12
+        case .tasteLabel:    return 11
+        case .tasteValue:    return 17
+        case .groupTitle:    return 17
+        case .importTitle:   return 15
+        case .controlLabel:  return 13
         }
     }
 
@@ -170,6 +184,16 @@ enum WBType: CaseIterable {
         case .displayBig: return 52
         // F4-01: V4Log line 46 (line-height 54px — tighter than size for the log-sheet score)
         case .logScore:   return 54
+        case .profileName:   return 30
+        case .profileHandle: return 20
+        case .profileCount:  return 20
+        case .statValue:     return 26
+        case .statLabel:     return 16
+        case .tasteLabel:    return 14
+        case .tasteValue:    return 22
+        case .groupTitle:    return 22
+        case .importTitle:   return 20
+        case .controlLabel:  return 18
         }
     }
 
@@ -205,6 +229,16 @@ enum WBType: CaseIterable {
         case .fieldInput: return 0  // V4Username line 29: no letter-spacing
         case .displayBig: return -2.4  // V4Event line 42: letter-spacing: -2.4px
         case .logScore:   return -3.0  // F4-01: V4Log line 46: letter-spacing: -3px
+        case .profileName:   return -0.5
+        case .profileHandle: return 0
+        case .profileCount:  return 0
+        case .statValue:     return -0.4
+        case .statLabel:     return 0
+        case .tasteLabel:    return 0
+        case .tasteValue:    return -0.3
+        case .groupTitle:    return -0.2
+        case .importTitle:   return 0
+        case .controlLabel:  return 0
         }
     }
 
@@ -246,6 +280,16 @@ enum WBType: CaseIterable {
         case .displayBig: return .largeTitle
         // F4-01: 64pt log-sheet score scales with .largeTitle (same pairing as .display and .displayBig)
         case .logScore:   return .largeTitle
+        case .profileName:   return .title2
+        case .profileHandle: return .subheadline
+        case .profileCount:  return .subheadline
+        case .statValue:     return .title2
+        case .statLabel:     return .caption
+        case .tasteLabel:    return .caption2
+        case .tasteValue:    return .headline
+        case .groupTitle:    return .headline
+        case .importTitle:   return .body
+        case .controlLabel:  return .footnote
         }
     }
 
@@ -261,17 +305,21 @@ enum WBType: CaseIterable {
              .serial,
              .tabLabelSelected,  // F0-06: ExtraBold (800) per V4Home line 124 font-weight: 800
              .displayBig,        // F3-01: 56pt score display (V4Event line 42 font-weight: 800)
-             .logScore:          // F4-01: 64pt log-sheet score (V4Log line 46 font-weight: 800)
+             .logScore,          // F4-01: 64pt log-sheet score (V4Log line 46 font-weight: 800)
+             .profileName, .profileCount, .statValue, .tasteValue, .groupTitle:  // F5-01
             return "PlusJakartaSans-ExtraBold"
         case .headline,
-             .buttonLabel, .pillLabel:  // F0-05: Bold (700) per V4System lines 143–146
+             .buttonLabel, .pillLabel,  // F0-05: Bold (700) per V4System lines 143–146
+             .importTitle, .controlLabel:  // F5-01
             return "PlusJakartaSans-Bold"
         case .meta, .heroVenue, .rowVenue,
              .tabLabel,   // F0-06: SemiBold (600) per V4Home line 124 font-weight: 600
-             .fieldInput: // F1-04: SemiBold (600) per V4Username line 29 font-weight: 600
+             .fieldInput, // F1-04: SemiBold (600) per V4Username line 29 font-weight: 600
+             .statLabel, .tasteLabel:  // F5-01
             return "PlusJakartaSans-SemiBold"
         case .body, .caption,
-             .introBody, .finePrint:  // F1-02: Medium (500) per V4Welcome lines 39, 46
+             .introBody, .finePrint,  // F1-02: Medium (500) per V4Welcome lines 39, 46
+             .profileHandle:          // F5-01
             return "PlusJakartaSans-Medium"
         }
     }
@@ -325,6 +373,17 @@ enum WBType: CaseIterable {
         case .displayBig:  return ".wbDisplayBig"
         // F4-01
         case .logScore:    return ".wbLogScore"
+        // F5-01
+        case .profileName:   return ".wbProfileName"
+        case .profileHandle: return ".wbProfileHandle"
+        case .profileCount:  return ".wbProfileCount"
+        case .statValue:     return ".wbStatValue"
+        case .statLabel:     return ".wbStatLabel"
+        case .tasteLabel:    return ".wbTasteLabel"
+        case .tasteValue:    return ".wbTasteValue"
+        case .groupTitle:    return ".wbGroupTitle"
+        case .importTitle:   return ".wbImportTitle"
+        case .controlLabel:  return ".wbControlLabel"
         }
     }
 
@@ -336,15 +395,19 @@ enum WBType: CaseIterable {
              .tileMonth, .rowScore, .heroScore,
              .serial, .tabLabelSelected,
              .displayBig,  // F3-01
-             .logScore:    // F4-01
+             .logScore,    // F4-01
+             .profileName, .profileCount, .statValue, .tasteValue, .groupTitle:  // F5-01
             return "ExtraBold"
         case .headline,
-             .buttonLabel, .pillLabel:
+             .buttonLabel, .pillLabel,
+             .importTitle, .controlLabel:  // F5-01
             return "Bold"
-        case .meta, .heroVenue, .rowVenue, .tabLabel, .fieldInput:
+        case .meta, .heroVenue, .rowVenue, .tabLabel, .fieldInput,
+             .statLabel, .tasteLabel:  // F5-01
             return "SemiBold"
         case .body, .caption,
-             .introBody, .finePrint:  // F1-02
+             .introBody, .finePrint,  // F1-02
+             .profileHandle:          // F5-01
             return "Medium"
         }
     }
@@ -392,6 +455,17 @@ extension Font {
     static let wbDisplayBig = WBType.displayBig.font
     // F4-01: log-sheet score token (V4Log.dc.html line 46)
     static let wbLogScore   = WBType.logScore.font
+    // F5-01: Profile tokens (V4Profile.dc.html)
+    static let wbProfileName   = WBType.profileName.font
+    static let wbProfileHandle = WBType.profileHandle.font
+    static let wbProfileCount  = WBType.profileCount.font
+    static let wbStatValue     = WBType.statValue.font
+    static let wbStatLabel     = WBType.statLabel.font
+    static let wbTasteLabel    = WBType.tasteLabel.font
+    static let wbTasteValue    = WBType.tasteValue.font
+    static let wbGroupTitle    = WBType.groupTitle.font
+    static let wbImportTitle   = WBType.importTitle.font
+    static let wbControlLabel  = WBType.controlLabel.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {
