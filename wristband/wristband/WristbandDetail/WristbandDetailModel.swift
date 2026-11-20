@@ -18,13 +18,18 @@ struct WristbandRank: Equatable, Sendable {
 }
 
 enum WristbandRanking {
-    /// Score desc, then show date desc, then serial desc (matches Lineup). Nil when `id` isn't in `items`.
-    static func rank(of id: UUID, in items: [ProfileWristband]) -> WristbandRank? {
-        let sorted = items.sorted {
+    /// Score desc, then show date desc, then serial desc. Lineup lists in this exact order.
+    static func ranked(_ items: [ProfileWristband]) -> [ProfileWristband] {
+        items.sorted {
             if $0.score != $1.score { return $0.score > $1.score }
             if $0.event.startsAt != $1.event.startsAt { return $0.event.startsAt > $1.event.startsAt }
             return $0.serial > $1.serial
         }
+    }
+
+    /// Nil when `id` isn't in `items`.
+    static func rank(of id: UUID, in items: [ProfileWristband]) -> WristbandRank? {
+        let sorted = ranked(items)
         guard let index = sorted.firstIndex(where: { $0.id == id }) else { return nil }
         return WristbandRank(position: index + 1, total: sorted.count)
     }

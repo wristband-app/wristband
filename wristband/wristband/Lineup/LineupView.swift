@@ -1,0 +1,291 @@
+//
+//  LineupView.swift
+//  wristband
+//
+//  B12 Lineup screen (F6-01). Design: design/v4/screens/V4Lineup.dc.html.
+//  A flat ranked list of your wristbands, best night first. Detail opens with the same
+//  zoom + hidden tab bar as Profile. Refresh triggers mirror Profile: first appearance,
+//  Lineup becoming the selected tab, Search closing while selected, pull-to-refresh.
+//
+
+import SwiftUI
+import UIKit
+
+struct LineupView: View {
+
+    @State private var viewModel: LineupViewModel
+    @State private var selected: ProfileWristband?
+    @Namespace private var zoomNamespace
+
+    @Environment(AppShell.self) private var shell: AppShell?
+    @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.wbReduceMotion) private var reduceMotionOverride
+
+    private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
+
+    init(viewModel: LineupViewModel? = nil) {
+        _viewModel = State(initialValue: viewModel ?? LineupViewModel())
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                header
+                content
+            }
+        }
+        .contentMargins(.horizontal, Spacing.lg, for: .scrollContent) // V4Lineup: padding 0 20px
+        .navigationDestination(item: $selected) { item in
+            if reduceMotion {
+                detail(for: item)
+            } else {
+                detail(for: item)
+                    .navigationTransition(.zoom(sourceID: item.id, in: zoomNamespace))
+            }
+        }
+        .onChange(of: selected != nil, initial: true) { _, isShown in
+            shell?.isTabBarHidden = isShown
+            if isShown { commitPendingRemoval() }
+        }
+        .background(Color.wbPaper)
+        .wbToast(Bindable(viewModel.source).toast)
+        .safeAreaInset(edge: .bottom) {
+            Color.clear.frame(height: FloatingTabBar.height + FloatingTabBar.bottomInset)
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .refreshable { await viewModel.refresh() }
+        .task {
+            viewModel.source.pendingWrites = pendingStore
+            viewModel.source.backgroundActivity = Self.runInBackground
+            await viewModel.load()
+        }
+        .onChange(of: voiceOverEnabled, initial: true) { _, enabled in
+            viewModel.source.isVoiceOverRunning = enabled
+        }
+        .onChange(of: shell?.selectedTab) { _, newTab in
+            if newTab == .lineup { Task { await viewModel.refresh() } }
+            else { commitPendingRemoval() }
+        }
+        .onChange(of: shell?.isSearchPresented) { oldValue, newValue in
+            if oldValue == true, newValue == false, shell?.selectedTab == .lineup {
+                Task { await viewModel.refresh() }
+            }
+            if newValue == true { commitPendingRemoval() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { commitPendingRemoval() }
+        }
+        .onChange(of: viewModel.source.wristbands) { viewModel.recompute() }
+        .sensoryFeedback(Haptics.delete(), trigger: viewModel.source.removalCount)
+    }
+
+    /// Runs `work` under a background-task assertion so a DELETE can finish after backgrounding.
+    private static func runInBackground(_ name: String, _ work: () async -> Void) async {
+        var identifier = UIBackgroundTaskIdentifier.invalid
+        func end() {
+            guard identifier != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(identifier)
+            identifier = .invalid
+        }
+        identifier = UIApplication.shared.beginBackgroundTask(withName: name) { end() }
+        await work()
+        end()
+    }
+
+    private func detail(for item: ProfileWristband) -> some View {
+        WristbandDetailView(
+            item: item,
+            collection: viewModel.source.wristbands,
+            onUpdate: { viewModel.applyEdit($0) },
+            onDelete: { selected = nil; viewModel.remove(item.id) }
+        )
+    }
+
+    private func commitPendingRemoval() {
+        Task { await viewModel.source.commitPendingRemoval() }
+    }
+
+    // MARK: Header
+
+    private var showsScope: Bool { viewModel.state == .loaded && !viewModel.hasNoWristbands }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: 44) // V4Lineup: 44px top spacer
+            Text("Lineup")
+                .wbType(.largeTitle)
+                .foregroundStyle(Color.wbInk)
+                .accessibilityAddTraits(.isHeader)
+            if viewModel.state == .loading {
+                Text("00 shows ranked · 0.0 average")
+                    .wbType(.body)
+                    .foregroundStyle(Color.wbSecondary)
+                    .padding(.top, Spacing.xxs)
+                    .redacted(reason: .placeholder)
+                    .accessibilityHidden(true)
+            } else if let summary = viewModel.summary {
+                Text(summary)
+                    .wbType(.body)
+                    .foregroundStyle(Color.wbSecondary)
+                    .padding(.top, Spacing.xxs)
+            }
+            if showsScope {
+                WBSegmentedControl(
+                    selection: scopeBinding,
+                    options: LineupScope.allCases,
+                    title: \.title,
+                    accessibilityLabel: "Time range"
+                )
+                .padding(.top, Spacing.md)
+                .padding(.bottom, Spacing.xs)
+            }
+        }
+    }
+
+    private var scopeBinding: Binding<LineupScope> {
+        Binding(
+            get: { viewModel.scope },
+            set: { newValue in
+                withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
+                    viewModel.scope = newValue
+                }
+            }
+        )
+    }
+
+    // MARK: States
+
+    @ViewBuilder
+    private var content: some View {
+        switch viewModel.state {
+        case .loading:
+            skeleton
+        case .failed:
+            errorState
+        case .loaded:
+            if viewModel.hasNoWristbands {
+                emptyState
+            } else if viewModel.isEmptyForScope {
+                scopeEmptyState
+            } else {
+                rowList
+            }
+        }
+    }
+
+    private var rowList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(viewModel.rows) { row in
+                LineupRowView(
+                    row: row,
+                    year: viewModel.year(of: row),
+                    spokenLabel: viewModel.spokenLabel(row),
+                    zoomNamespace: zoomNamespace
+                ) { selected = row.item }
+            }
+        }
+        .wbAnimation(Motion.standard, value: viewModel.rows)
+    }
+
+    private var skeleton: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            ForEach(0..<5, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
+                    .fill(Color.wbFill)
+                    .frame(height: 56)
+            }
+        }
+        .padding(.top, Spacing.md)
+        .redacted(reason: .placeholder)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading your lineup")
+    }
+
+    private var errorState: some View {
+        VStack(spacing: Spacing.md) {
+            Text("We couldn't load your lineup.")
+                .wbType(.body)
+                .foregroundStyle(Color.wbSecondary)
+                .multilineTextAlignment(.center)
+            Button("Retry") { Task { await viewModel.retry() } }
+                .buttonStyle(.wbFill)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, Spacing.xxl)
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Text("No wristbands yet")
+                .wbType(.headline)
+                .foregroundStyle(Color.wbInk)
+                .accessibilityAddTraits(.isHeader)
+            Text("Rank every show you've been to. Log one to start your lineup.")
+                .wbType(.body)
+                .foregroundStyle(Color.wbSecondary)
+            // Ink, not orange: it opens Search; it doesn't make a wristband.
+            Button("Log a show") { shell?.isSearchPresented = true }
+                .buttonStyle(.wbInk)
+                .padding(.top, Spacing.xs)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, Spacing.md)
+    }
+
+    private var scopeEmptyState: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Text(viewModel.scope == .festivals ? "No festivals yet." : "No shows this year yet.")
+                .wbType(.headline)
+                .foregroundStyle(Color.wbInk)
+            if viewModel.scope == .festivals {
+                Text("Festival tagging is coming in a later update.")
+                    .wbType(.body)
+                    .foregroundStyle(Color.wbSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, Spacing.md)
+    }
+}
+
+// MARK: - Previews
+
+#if DEBUG
+private struct LineupPreview: View {
+    var mode: PreviewProfileReader.Mode = .loaded
+    var scope: LineupScope = .allTime
+    var removesFirst = false
+
+    var body: some View {
+        let source = ProfileViewModel(
+            reader: PreviewProfileReader(mode: mode),
+            deleter: PreviewWristbandDeleter(),
+            calendar: Calendar(identifier: .gregorian),
+            refreshFailureMessage: "We couldn't refresh your lineup."
+        )
+        let model = LineupViewModel(source: source, calendar: Calendar(identifier: .gregorian))
+        NavigationStack { LineupView(viewModel: model) }
+            .task {
+                await model.load()
+                model.scope = scope
+                if removesFirst, let first = model.rows.first { model.remove(first.id) }
+            }
+            .environment(AppShell())
+            .environment(AuthStore(client: nil))
+            .environment(AppRouter())
+    }
+}
+
+#Preview("Lineup · loaded") { LineupPreview() }
+#Preview("Lineup · This year") { LineupPreview(scope: .thisYear) }
+#Preview("Lineup · Festivals") { LineupPreview(scope: .festivals) }
+#Preview("Lineup · removing") { LineupPreview(removesFirst: true) }
+#Preview("Lineup · empty") { LineupPreview(mode: .empty) }
+#Preview("Lineup · loading") { LineupPreview(mode: .loading) }
+#Preview("Lineup · error") { LineupPreview(mode: .failing) }
+#Preview("Lineup · AX5") { LineupPreview().environment(\.dynamicTypeSize, .accessibility5) }
+#Preview("Lineup · Reduce Motion") { LineupPreview().environment(\.wbReduceMotion, true) }
+#endif
