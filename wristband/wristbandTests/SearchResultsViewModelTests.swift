@@ -226,6 +226,19 @@ struct SearchResultsViewModelTests {
         #expect(vm.recentSearches.recent.first == "folk fest")
     }
 
+    @Test("Log pill pushes the event with logOnOpen; a plain open clears it")
+    func logPillSetsLogOnOpen() async {
+        let (vm, _, _) = makeVM(events: [makeSampleEvent()])
+        let event = makeSampleEvent()
+
+        vm.onResultOpened(event, log: true)
+        #expect(vm.pushedEvent?.id == event.id)
+        #expect(vm.logOnOpen)
+
+        vm.openEvent(event)
+        #expect(!vm.logOnOpen)
+    }
+
     // MARK: - filteredEmptyState (AC §9)
 
     @Test("filteredEmptyState returns false while loading, regardless of tab")

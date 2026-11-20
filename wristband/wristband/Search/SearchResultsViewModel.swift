@@ -106,6 +106,9 @@ final class SearchResultsViewModel {
     /// Cleared by NavigationStack when the destination view is dismissed.
     var pushedEvent: Event?
 
+    /// When true, the pushed event opens with its Log sheet up (the row's Log pill).
+    private(set) var logOnOpen = false
+
     // MARK: - Dependencies (let: shared references)
 
     let eventsStore: EventsStore
@@ -208,17 +211,18 @@ final class SearchResultsViewModel {
 
     /// Called when the user opens a result row (taps into event detail).
     /// Records the current query so "used this search" appears in Recent.
-    /// Navigation to the detail view is deferred to F3-01.
-    func onResultOpened(_ event: Event) {
+    /// `log: true` (the row's Log pill) opens the detail with its Log sheet up.
+    func onResultOpened(_ event: Event, log: Bool = false) {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             recentSearches.add(trimmed)
         }
-        pushedEvent = event
+        openEvent(event, log: log)
     }
 
     /// Pushes event detail without recording a search query. Called from Were-you-there rows.
-    func openEvent(_ event: Event) {
+    func openEvent(_ event: Event, log: Bool = false) {
+        logOnOpen = log
         pushedEvent = event
     }
 

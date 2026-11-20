@@ -10,7 +10,6 @@
 //       — hasQuery == true  → SearchResultsContent (B03)
 //       — hasQuery == false → Were-you-there / Recent / Browse / Can't find (B02)
 //
-//  F4    wires the Log pill taps.
 //  F2-04 wires the Request button.
 //  F3-01 wires result-row navigation.
 //
@@ -67,7 +66,7 @@ struct SearchStartContent: View {
                 // Non-scrolling header: SearchField + Cancel.
                 searchFieldRow
                     .padding(.horizontal, Spacing.lg)
-                    .padding(.top, Spacing.xxs)
+                    .padding(.top, Spacing.md)
 
                 // Tab bar: shown only in B03 mode, still non-scrolling.
                 if resultsVM.hasQuery {
@@ -102,9 +101,9 @@ struct SearchStartContent: View {
             // Falls back to the standard push when Reduce Motion is on.
             .navigationDestination(item: $resultsVM.pushedEvent) { event in
                 if reduceMotion {
-                    EventDetailView(event: event)
+                    EventDetailView(event: event, openLogOnLoad: resultsVM.logOnOpen)
                 } else {
-                    EventDetailView(event: event)
+                    EventDetailView(event: event, openLogOnLoad: resultsVM.logOnOpen)
                         .navigationTransition(.zoom(sourceID: event.id, in: heroNamespace))
                 }
             }
@@ -196,7 +195,8 @@ struct SearchStartContent: View {
                         event: event,
                         isLogged: vm.isLogged(event),
                         relativeDay: vm.relativeDay(for: event.startsAt),
-                        onOpen: { resultsVM.openEvent(event) }
+                        onOpen: { resultsVM.openEvent(event) },
+                        onLog: { resultsVM.openEvent(event, log: true) }
                     )
                     // F3-01b: mark row as the zoom transition source.
                     .matchedTransitionSource(id: event.id, in: heroNamespace)
@@ -276,6 +276,7 @@ private struct WereYouThereRow: View {
     let isLogged: Bool
     let relativeDay: String
     var onOpen: () -> Void = {}
+    var onLog: () -> Void = {}
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -311,7 +312,7 @@ private struct WereYouThereRow: View {
                 .layoutPriority(1)
 
                 Button {
-                    // F4: wire log / collect flow
+                    onLog()
                 } label: {
                     Text("Log")
                 }
@@ -328,7 +329,7 @@ private struct WereYouThereRow: View {
         )
         .accessibilityHint("Double tap to open show details.")
         .accessibilityAction(named: "Log") {
-            // F4: wire log / collect flow
+            onLog()
         }
     }
 }

@@ -102,7 +102,7 @@ struct SearchResultsContent: View {
                         SearchShowsRow(
                             event: event,
                             isLogged: vm.loggedEventIDs.contains(event.id),
-                            onLog: { /* F4: wire log / collect flow */ },
+                            onLog: { vm.onResultOpened(event, log: true) },
                             onOpen: { vm.onResultOpened(event) /* F3-01: push detail */ }
                         )
                         // F3-01b: mark row as the zoom transition source.
@@ -292,14 +292,13 @@ private struct SearchShowsRow: View {
 
                 if !isLogged {
                     Button {
-                        onLog()  // F4: wire log / collect flow.
+                        onLog()
                     } label: {
                         Text("Log")
                     }
                     .buttonStyle(WBPillButtonStyle(.orange))
                     .fixedSize()
                 }
-                // F4: when F4 lands, show "You + score" badge from user's own wristband score.
             }
             .padding(.vertical, Spacing.xs)
         }
@@ -311,7 +310,7 @@ private struct SearchShowsRow: View {
         )
         .accessibilityHint("Double tap to open show details.")
         .accessibilityAction(named: "Log") {
-            onLog()  // F4: wire log / collect flow.
+            onLog()
         }
     }
 }
