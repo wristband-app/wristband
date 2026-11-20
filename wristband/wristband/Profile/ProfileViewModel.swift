@@ -70,6 +70,7 @@ final class ProfileViewModel {
     private let deleter: any WristbandDeleter
     private let undoWindow: Duration
     private let voiceOverUndoWindow: Duration
+    private let refreshFailureMessage: String
     private let calendar: Calendar
     private let locale: Locale
     private var isLoading = false
@@ -80,8 +81,10 @@ final class ProfileViewModel {
         undoWindow: Duration = .seconds(5),
         voiceOverUndoWindow: Duration = .seconds(10),
         calendar: Calendar = .current,
-        locale: Locale = Locale(identifier: "en_US_POSIX")
+        locale: Locale = Locale(identifier: "en_US_POSIX"),
+        refreshFailureMessage: String = "We couldn't refresh your profile."
     ) {
+        self.refreshFailureMessage = refreshFailureMessage
         self.reader = reader ?? SupabaseProfileReader.live
         self.deleter = deleter ?? SupabaseWristbandWriter(client: SupabaseClientProvider.shared)
         self.undoWindow = undoWindow
@@ -108,7 +111,7 @@ final class ProfileViewModel {
         if await fetch() {
             state = .loaded
         } else if state == .loaded {
-            toast = WBToastContent(message: "We couldn't refresh your profile.", variant: .error)
+            toast = WBToastContent(message: refreshFailureMessage, variant: .error)
         } else {
             state = .failed
         }

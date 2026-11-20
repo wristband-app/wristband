@@ -70,7 +70,7 @@ struct RootView: View {
             }
         case .lineup:
             NavigationStack {
-                LineupPlaceholderView()
+                LineupView()
             }
         case .profile:
             NavigationStack {
