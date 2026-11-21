@@ -97,7 +97,7 @@ struct ActivityView: View {
                 ForEach(group.items) { item in
                     ActivityRow(item: item, now: now, calendar: viewModel.calendar) {
                         guard pushedFriend == nil else { return }
-                        pushedFriend = FriendRef(id: item.actorID, displayName: item.actorDisplayName, username: item.actorUsername)
+                        pushedFriend = FriendRef(id: item.actorID, displayName: item.actorDisplayName, username: item.actorUsername, avatarURL: item.actorAvatarURL)
                     }
                     if item.id != group.items.last?.id {
                         Rectangle().fill(Color.wbHairline).frame(height: 1)

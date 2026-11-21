@@ -18,7 +18,7 @@ struct FriendWristbandEntry: Identifiable, Sendable {
     let displayName: String
     /// Username without the `@` prefix.
     let username: String
-    /// Remote URL for the owner's avatar image. `nil` until F7 avatar upload lands.
+    /// Public URL of the owner's avatar photo; `nil` when they have none.
     let avatarURL: URL?
     /// Score (0–10) the friend gave this event.
     let score: Int

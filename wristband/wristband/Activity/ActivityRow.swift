@@ -47,7 +47,7 @@ struct ActivityRow: View {
     private var summary: some View {
         Button(action: onOpenProfile) {
             HStack(spacing: Spacing.sm) {
-                InitialsAvatar(initial: item.initials, seed: item.actorID, diameter: Self.avatarDiameter, type: .avatarMedium)
+                AvatarView(url: item.actorAvatarURL, initial: item.initials, seed: item.actorID, diameter: Self.avatarDiameter, type: .avatarMedium)
                 sentence
                     .wbType(.activityText)
                     .frame(maxWidth: .infinity, alignment: .leading)

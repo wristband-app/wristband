@@ -47,13 +47,13 @@ private struct WristbandWithProfile: Decodable {
         let id: UUID
         let username: String?
         let displayName: String?
-        let avatarURL: URL?
+        let avatarPath: String?
 
         enum CodingKeys: String, CodingKey {
             case id
             case username
             case displayName = "display_name"
-            case avatarURL   = "avatar_url"
+            case avatarPath  = "avatar_url"
         }
     }
 }
@@ -109,7 +109,7 @@ struct SupabaseFriendsEventWristbandsReader: FriendsEventWristbandsReader {
                 ownerID: row.user.id,
                 displayName: row.user.displayName ?? row.user.username ?? "Unknown",
                 username: row.user.username ?? "",
-                avatarURL: row.user.avatarURL,
+                avatarURL: AvatarStorage.publicURL(path: row.user.avatarPath),
                 score: row.score,
                 note: row.note
             )

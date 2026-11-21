@@ -16,6 +16,7 @@ struct ProfileHeader: Equatable, Sendable {
     let username: String?
     let displayName: String?
     let city: String?
+    var avatarURL: URL? = nil
 
     /// Trimmed display name, else username, else "You".
     var name: String {

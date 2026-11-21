@@ -129,13 +129,29 @@ struct ActivityModelTests {
           "wristband":{"id":"00000000-0000-0000-0000-0000000000B2","score":8,"event":\(Self.eventJSON)}}
         ]
         """
-        let items = try decode(json).compactMap(\.item)
+        let items = try decode(json).compactMap { $0.item(avatarBase: nil) }
         #expect(items.map(\.kind) == [.follow, .sameShow, .firstWristband])
         #expect(items.map(\.isUnread) == [true, false, true])
         #expect(items[0].actorName == "Dev Patel")
         #expect(items[1].actorName == "maya")
         #expect(items[1].score == 10 && items[1].event?.name == "Night Fever")
         #expect(items[2].actorName == "Someone")
+    }
+
+    @Test("actor avatar_url resolves to the public URL only for a valid own-folder path")
+    func resolvesAvatar() throws {
+        let base = URL(string: "https://proj.supabase.co")!
+        func url(_ avatar: String) throws -> URL? {
+            let json = """
+            [{"id":"00000000-0000-0000-0000-000000000001","kind":"follow","read_at":null,"created_at":"2026-11-18T10:00:00Z",
+              "actor_id":"00000000-0000-0000-0000-0000000000A1","actor":{"username":"dev","display_name":"Dev","avatar_url":\(avatar)},"wristband":null}]
+            """
+            return try decode(json)[0].item(avatarBase: base)?.actorAvatarURL
+        }
+        let path = "0a0a0a0a-0a0a-0a0a-0a0a-0a0a0a0a0a0a/1700000000000.jpg"
+        #expect(try url("\"\(path)\"") == URL(string: "https://proj.supabase.co/storage/v1/object/public/avatars/\(path)"))
+        #expect(try url("null") == nil)
+        #expect(try url("\"https://evil.example/a.jpg\"") == nil)
     }
 
     @Test("unknown kinds and wristband kinds without a visible event are dropped")
@@ -150,7 +166,7 @@ struct ActivityModelTests {
           "actor_id":"00000000-0000-0000-0000-0000000000A1","actor":null,"wristband":null}
         ]
         """
-        let items = try decode(json).compactMap(\.item)
+        let items = try decode(json).compactMap { $0.item(avatarBase: nil) }
         #expect(items.count == 1)
         #expect(items.first?.kind == .follow)
     }

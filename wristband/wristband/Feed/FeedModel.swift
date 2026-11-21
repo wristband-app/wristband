@@ -33,6 +33,7 @@ struct FeedItem: Identifiable, Hashable, Sendable {
     let note: String?
     let createdAt: Date
     let event: Event
+    var ownerAvatarURL: URL? = nil
 
     /// Trimmed display name, else username, else "Someone".
     var ownerName: String {

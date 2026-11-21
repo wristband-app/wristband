@@ -31,6 +31,8 @@ struct wristbandApp: App {
     private let modelContainer: ModelContainer?
 
     init() {
+        // Avatars are cached for a year; the defaults (~512 KB / 10 MB) are too small for a feed of them.
+        URLCache.shared = URLCache(memoryCapacity: 16 * 1024 * 1024, diskCapacity: 64 * 1024 * 1024)
         // Build the SwiftData container for the offline queue.
         // On failure: log the error and leave the pending store nil; the app falls back
         // to live-only writes. The optional @Environment reads in AppRootView and

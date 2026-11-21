@@ -46,6 +46,7 @@ struct SupabaseProfileReader: ProfileReader {
             let username: String?
             let display_name: String?
             let city: String?
+            let avatar_url: String?
         }
 
         let rows: [Row] = try await client
@@ -56,7 +57,8 @@ struct SupabaseProfileReader: ProfileReader {
             .execute()
             .value
         guard let row = rows.first else { throw ProfileReaderError.notConfigured }
-        return ProfileHeader(userID: row.id, username: row.username, displayName: row.display_name, city: row.city)
+        return ProfileHeader(userID: row.id, username: row.username, displayName: row.display_name, city: row.city,
+                             avatarURL: AvatarStorage.publicURL(path: row.avatar_url))
     }
 
     func myWristbands() async throws -> [ProfileWristband] {

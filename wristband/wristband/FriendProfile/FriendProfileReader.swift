@@ -48,17 +48,19 @@ struct SupabaseFriendProfileReader: FriendProfileReader {
             let username: String?
             let display_name: String?
             let city: String?
+            let avatar_url: String?
         }
 
         let rows: [Row] = try await client
             .from("profiles")
-            .select("id,username,display_name,city")
+            .select("id,username,display_name,city,avatar_url")
             .eq("id", value: userID.uuidString)
             .limit(1)
             .execute()
             .value
         return rows.first.map {
-            FriendHeader(userID: $0.id, username: $0.username, displayName: $0.display_name, city: $0.city)
+            FriendHeader(userID: $0.id, username: $0.username, displayName: $0.display_name, city: $0.city,
+                         avatarURL: AvatarStorage.publicURL(path: $0.avatar_url))
         }
     }
 
