@@ -24,6 +24,8 @@ struct OnboardingView: View {
                 IntroSlidesView(onDone: advance)
             case .photo:
                 PhotoStepView(userID: viewModel.userID, onBack: viewModel.goBack, onDone: advance)
+            case .artists:
+                ArtistsStepView(userID: viewModel.userID, onBack: viewModel.goBack, onDone: advance)
             }
         }
         .id(viewModel.step)
