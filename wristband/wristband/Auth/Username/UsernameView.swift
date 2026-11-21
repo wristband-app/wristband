@@ -17,7 +17,8 @@
 //
 //  On successful save:
 //    auth.currentUsername = savedUsername
-//    router.advanceAfterUsernameSet() → route = .shell
+//    auth.beginOnboarding(); router.advanceAfterUsernameSet(needsOnboarding:) → .onboarding
+//    (or .shell when no user is available, e.g. previews)
 //  The existing AppRootView cross-fade (.wbAnimation(Motion.standard, …)) handles
 //  the transition; no new animation code is added here.
 //
@@ -84,7 +85,8 @@ struct UsernameView: View {
         GeometryReader { geometry in
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
-                    OnboardingProgressDots(current: 1, total: 6)
+                    OnboardingProgressDots(current: OnboardingProgress.usernamePosition,
+                                           total: OnboardingProgress.totalSteps)
 
                     contentBlock(
                         inputBinding: $viewModel.input,
@@ -290,7 +292,8 @@ struct UsernameView: View {
 
     private func continueAction() async {
         await viewModel.save(auth: auth) {
-            router.advanceAfterUsernameSet()
+            auth.beginOnboarding()
+            router.advanceAfterUsernameSet(needsOnboarding: auth.needsOnboarding)
         }
     }
 }

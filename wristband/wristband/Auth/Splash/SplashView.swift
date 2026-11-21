@@ -86,7 +86,8 @@ struct SplashView: View {
                 await profile
             } catch { return }
             router.advanceFromSplash(isSignedIn: auth.isSignedIn,
-                                     needsUsername: auth.needsUsername)
+                                     needsUsername: auth.needsUsername,
+                                     needsOnboarding: auth.needsOnboarding)
         }
     }
 }

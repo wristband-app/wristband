@@ -12,6 +12,7 @@
 //         adds advanceAfterSignIn(needsUsername:) for post-Apple-sign-in routing.
 //  F1-04: adds advanceAfterUsernameSet() for the username → shell transition.
 //  F1-05: adds returnToSplash() so sign-out can return to the splash screen.
+//  F9-01: adds the .onboarding route (needsOnboarding params default to false) and finishOnboarding().
 //
 
 import Observation
@@ -33,22 +34,26 @@ final class AppRouter {
     /// Advances from the splash to the appropriate next route.
     ///
     /// Decision table:
-    /// | isSignedIn | needsUsername | route     |
-    /// | false      | —             | .welcome  |
-    /// | true       | true          | .username |
-    /// | true       | false         | .shell    |
+    /// | isSignedIn | needsUsername | needsOnboarding | route       |
+    /// | false      | —             | —               | .welcome    |
+    /// | true       | true          | —               | .username   |
+    /// | true       | false         | true            | .onboarding |
+    /// | true       | false         | false           | .shell      |
     ///
     /// This is the single decision point so it is unit-testable without SwiftUI.
     /// - Parameters:
     ///   - isSignedIn: Pass `auth.isSignedIn` at the moment the splash hold ends.
     ///   - needsUsername: Pass `auth.needsUsername`. Defaults to `false` so callers
     ///     compiled before F1-03 (and existing tests) continue to work.
-    func advanceFromSplash(isSignedIn: Bool, needsUsername: Bool = false) {
+    ///   - needsOnboarding: Pass `auth.needsOnboarding`. Defaults to `false`.
+    func advanceFromSplash(isSignedIn: Bool, needsUsername: Bool = false, needsOnboarding: Bool = false) {
         guard route == .splash else { return }
         if !isSignedIn {
             route = .welcome
         } else if needsUsername {
             route = .username
+        } else if needsOnboarding {
+            route = .onboarding
         } else {
             route = .shell
         }
@@ -60,18 +65,31 @@ final class AppRouter {
     /// (defensive: prevents overwriting `.shell` or `.username` if entered via
     /// a different path).
     ///
-    /// - Parameter needsUsername: When `true`, routes to `.username`; otherwise `.shell`.
-    func advanceAfterSignIn(needsUsername: Bool) {
+    /// - Parameters:
+    ///   - needsUsername: When `true`, routes to `.username` (beats `needsOnboarding`).
+    ///   - needsOnboarding: When `true` and a username exists, routes to `.onboarding`; otherwise `.shell`.
+    func advanceAfterSignIn(needsUsername: Bool, needsOnboarding: Bool = false) {
         guard route == .welcome else { return }
-        route = needsUsername ? .username : .shell
+        if needsUsername {
+            route = .username
+        } else {
+            route = needsOnboarding ? .onboarding : .shell
+        }
     }
 
-    /// Advances from the username screen to the main shell after a username is saved.
+    /// Advances from the username screen after a username is saved: to `.onboarding`
+    /// when `needsOnboarding`, otherwise the main shell.
     ///
     /// No-op unless the current route is `.username`; prevents overwriting any other
     /// route if called from a stale async context.
-    func advanceAfterUsernameSet() {
+    func advanceAfterUsernameSet(needsOnboarding: Bool = false) {
         guard route == .username else { return }
+        route = needsOnboarding ? .onboarding : .shell
+    }
+
+    /// Leaves onboarding for the shell. No-op unless the current route is `.onboarding`.
+    func finishOnboarding() {
+        guard route == .onboarding else { return }
         route = .shell
     }
 

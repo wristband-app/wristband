@@ -1,0 +1,43 @@
+//
+//  OnboardingView.swift
+//  wristband
+//
+//  F9-01: container for the `.onboarding` route. Renders the current step and
+//  finishes to the shell. Later steps (F9-02..07) add a case to the switch.
+//
+
+import SwiftUI
+
+struct OnboardingView: View {
+
+    @Environment(AppRouter.self) private var router
+    @State private var viewModel: OnboardingViewModel
+
+    init(userID: UUID?, progress: OnboardingProgressStore) {
+        _viewModel = State(initialValue: OnboardingViewModel(userID: userID, progress: progress))
+    }
+
+    var body: some View {
+        ZStack {
+            switch viewModel.step {
+            case .intro:
+                IntroSlidesView(onDone: advance)
+            }
+        }
+        .id(viewModel.step)
+        .transition(.opacity)
+        .wbAnimation(Motion.standard, value: viewModel.step)
+        .background(Color.wbPaper)
+    }
+
+    private func advance() {
+        if viewModel.advance() == nil {
+            router.finishOnboarding()
+        }
+    }
+}
+
+#Preview("OnboardingView") {
+    OnboardingView(userID: nil, progress: OnboardingProgressStore())
+        .environment(AppRouter())
+}
