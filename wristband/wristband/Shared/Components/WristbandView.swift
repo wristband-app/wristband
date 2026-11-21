@@ -64,11 +64,11 @@ struct WristbandView: View {
     // MARK: - Environment
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// Measured width of the stub at accessibility sizes, where it sizes to its text
-    /// and the notches must follow the perforation.
     /// Score ring diameters scaled with their score type style (same bases as default: 34 / 44).
     @ScaledMetric(relativeTo: .body) private var scaledRowDiameter: CGFloat = 34
     @ScaledMetric(relativeTo: .title3) private var scaledHeroDiameter: CGFloat = 44
+    /// Measured width of the stub at accessibility sizes, where it sizes to its text
+    /// and the notches must follow the perforation.
     @State private var measuredStubWidth: CGFloat = 0
 
     // MARK: - Derived geometry constants
@@ -431,8 +431,8 @@ struct WristbandView: View {
 // MARK: - StubWidthModifier
 
 /// Default sizes: the stub is a fixed-width column. Accessibility sizes: the column
-/// sizes to its text (never wrapping by character), keeps the default width as a
-/// minimum, and reports its width so the notches can follow the perforation.
+/// sizes to its text (never wrapping by character) and reports its width so the
+/// notches can follow the perforation.
 private struct StubWidthModifier: ViewModifier {
     let isAccessibilitySize: Bool
     let width: CGFloat
