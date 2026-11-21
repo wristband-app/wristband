@@ -96,6 +96,8 @@ enum WBType: CaseIterable {
     case activityText, activityName, avatarMedium
     // F7-05: Friend profile (V4Friend): wide Following button 15/700, score digits 13/800
     case wideButtonLabel, metaStrong
+    // F8-01: Share (V4Share): export-canvas score/name/meta/mini score+suffix, action labels
+    case shareScore, shareName, shareMeta, shareMiniScore, shareMiniSuffix, shareAction
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -167,6 +169,12 @@ enum WBType: CaseIterable {
         case .avatarMedium:          return 16
         case .wideButtonLabel:       return 15 // V4Friend: Following 15px/700
         case .metaStrong:            return 13 // V4Friend: score digits 13px/800
+        case .shareScore:            return 76 // V4Share line 22: 76px
+        case .shareName:             return 12 // V4Share: 12px
+        case .shareMeta:             return 9  // V4Share: 9px
+        case .shareMiniScore:        return 26 // V4Share: 26px
+        case .shareMiniSuffix:       return 10 // V4Share: 10px
+        case .shareAction:           return 12 // V4Share: 12px
         }
     }
 
@@ -235,6 +243,12 @@ enum WBType: CaseIterable {
         case .avatarMedium:          return 16 // V4Activity avatar: no explicit line-height, matches size
         case .wideButtonLabel:       return 20
         case .metaStrong:            return 18
+        case .shareScore:            return 64 // V4Share: line-height 64px
+        case .shareName:             return 15
+        case .shareMeta:             return 12
+        case .shareMiniScore:        return 26 // V4Share: line-height 26px
+        case .shareMiniSuffix:       return 12
+        case .shareAction:           return 15
         }
     }
 
@@ -287,6 +301,8 @@ enum WBType: CaseIterable {
         case .emptyTitle:    return -0.8 // V4States line 27
         case .activityText, .activityName, .avatarMedium: return 0 // V4Activity: no letter-spacing
         case .wideButtonLabel, .metaStrong: return 0 // V4Friend: no letter-spacing
+        case .shareScore:    return -4 // V4Share: letter-spacing -4px
+        case .shareName, .shareMeta, .shareMiniScore, .shareMiniSuffix, .shareAction: return 0
         }
     }
 
@@ -352,6 +368,10 @@ enum WBType: CaseIterable {
         case .avatarMedium:          return .headline
         case .wideButtonLabel:       return .subheadline
         case .metaStrong:            return .footnote
+        case .shareScore:            return .largeTitle
+        case .shareName, .shareAction: return .caption
+        case .shareMeta, .shareMiniSuffix: return .caption2
+        case .shareMiniScore:        return .title2
         }
     }
 
@@ -371,7 +391,8 @@ enum WBType: CaseIterable {
              .profileName, .profileCount, .statValue, .tasteValue, .groupTitle,  // F5-01
              .avatarSmall, .posterTitle, .posterChipDay, .posterChipDate, .emptyTitle,  // F7-02
              .avatarMedium,  // F7-04: ExtraBold (800) per V4Activity avatar
-             .metaStrong:    // F7-05: ExtraBold (800) per V4Friend score digits
+             .metaStrong,    // F7-05: ExtraBold (800) per V4Friend score digits
+             .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix:  // F8-01: ExtraBold (800) per V4Share
             return "PlusJakartaSans-ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,  // F0-05: Bold (700) per V4System lines 143–146
@@ -385,7 +406,8 @@ enum WBType: CaseIterable {
              .tabLabel,   // F0-06: SemiBold (600) per V4Home line 124 font-weight: 600
              .fieldInput, // F1-04: SemiBold (600) per V4Username line 29 font-weight: 600
              .statLabel, .tasteLabel,  // F5-01
-             .detailNames, .linkRow:  // F5-02: SemiBold (600) per V4Ticket
+             .detailNames, .linkRow,  // F5-02: SemiBold (600) per V4Ticket
+             .shareMeta, .shareAction:  // F8-01: SemiBold (600) per V4Share
             return "PlusJakartaSans-SemiBold"
         case .body, .caption,
              .introBody, .finePrint,  // F1-02: Medium (500) per V4Welcome lines 39, 46
@@ -476,6 +498,12 @@ enum WBType: CaseIterable {
         case .avatarMedium:   return ".wbAvatarMedium"
         case .wideButtonLabel: return ".wbWideButtonLabel"
         case .metaStrong:     return ".wbMetaStrong"
+        case .shareScore:     return ".wbShareScore"
+        case .shareName:      return ".wbShareName"
+        case .shareMeta:      return ".wbShareMeta"
+        case .shareMiniScore: return ".wbShareMiniScore"
+        case .shareMiniSuffix: return ".wbShareMiniSuffix"
+        case .shareAction:    return ".wbShareAction"
         }
     }
 
@@ -491,7 +519,8 @@ enum WBType: CaseIterable {
              .profileName, .profileCount, .statValue, .tasteValue, .groupTitle,  // F5-01
              .avatarSmall, .posterTitle, .posterChipDay, .posterChipDate, .emptyTitle,  // F7-02
              .avatarMedium,  // F7-04
-             .metaStrong:    // F7-05
+             .metaStrong,    // F7-05
+             .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix:  // F8-01
             return "ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,
@@ -503,7 +532,8 @@ enum WBType: CaseIterable {
             return "Bold"
         case .meta, .heroVenue, .rowVenue, .tabLabel, .fieldInput,
              .statLabel, .tasteLabel,  // F5-01
-             .detailNames, .linkRow:  // F5-02
+             .detailNames, .linkRow,  // F5-02
+             .shareMeta, .shareAction:  // F8-01
             return "SemiBold"
         case .body, .caption,
              .introBody, .finePrint,  // F1-02
@@ -589,6 +619,13 @@ extension Font {
     // F7-05: Friend profile tokens (V4Friend.dc.html)
     static let wbWideButtonLabel = WBType.wideButtonLabel.font
     static let wbMetaStrong      = WBType.metaStrong.font
+    // F8-01: Share tokens (V4Share.dc.html)
+    static let wbShareScore      = WBType.shareScore.font
+    static let wbShareName       = WBType.shareName.font
+    static let wbShareMeta       = WBType.shareMeta.font
+    static let wbShareMiniScore  = WBType.shareMiniScore.font
+    static let wbShareMiniSuffix = WBType.shareMiniSuffix.font
+    static let wbShareAction     = WBType.shareAction.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

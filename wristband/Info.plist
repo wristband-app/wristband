@@ -14,6 +14,8 @@
         <string>PlusJakartaSans-ExtraBold.ttf</string>
         <string>BagelFatOne-Regular.ttf</string>
     </array>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Wristband saves the images you share to your Photos library.</string>
     <key>UILaunchScreen</key>
     <dict>
         <key>UIColorName</key>

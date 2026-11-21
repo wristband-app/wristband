@@ -20,6 +20,8 @@ enum Radius {
     static let hero: CGFloat = 14
     /// 16pt — posters and artwork.
     static let poster: CGFloat = 16
+    /// 20pt — Share layout tiles (V4Share).
+    static let shareTile: CGFloat = 20
     /// 28pt — sheets.
     static let sheet: CGFloat = 28
     // Note: capsule buttons use SwiftUI's Capsule() shape, not a Radius token.

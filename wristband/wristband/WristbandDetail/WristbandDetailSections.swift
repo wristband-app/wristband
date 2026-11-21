@@ -251,7 +251,7 @@ struct DetailEventLinkRow: View {
 
 // MARK: - Action buttons
 
-/// Edit (1/3) and Share (2/3). Share is inert until F8. Stacked, primary first, at accessibility sizes.
+/// Edit (1/3) and Share (2/3). Share opens ShareView. Stacked, primary first, at accessibility sizes.
 struct DetailActionButtons: View {
     let isSaving: Bool
     let onEdit: () -> Void
@@ -287,7 +287,7 @@ struct DetailActionButtons: View {
     private var shareButton: some View {
         Button(action: onShare) { Label("Share", systemImage: "square.and.arrow.up") }
             .buttonStyle(.wbInk)
-            .accessibilityLabel("Share, not available yet") // F8: share sheet
+            .accessibilityHint("Opens share options for this wristband")
     }
 }
 

@@ -56,6 +56,10 @@ struct DesignTokensTests {
         ("wbToastAction", 0xFF8A5C), // F4-04: toast action label on ink; V4States line 134
         ("wbPosterGlow", 0x40404C), // F7-02: poster gradient centre; V4Home line 36
         ("wbPosterMid",  0x1D1D23), // F7-02: poster gradient 55% stop; V4Home line 36
+        ("wbNightTile",   0x26262C), // F8-01: Share tile and action circles; V4Share
+        ("wbNightChecker", 0x303038), // F8-01: transparency checkerboard; V4Share
+        ("wbOrangeOnNight", 0xFF6A3C), // F8-01: score digit and ring on Night exports; V4Share
+        ("wbNightSecondary", 0xB8B8C2), // F8-01: caption on Night; V4Share
     ]
 
     /// (asset-catalog name, dark-override sRGB hex)

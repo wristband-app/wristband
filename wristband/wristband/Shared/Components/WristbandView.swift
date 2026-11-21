@@ -8,10 +8,12 @@
 //  Display spec: design/v4/screens/V4System.dc.html lines 52–99.
 //  Component reference: .claude/skills/wristband-ui/components.md
 //
-//  Notch limitation: the two paper-coloured circles that simulate cut-outs
-//  work only when the band sits on a paper (#FFFFFF) background. For Night
-//  backgrounds (Reveal F4-03, Share F8-01), pass `pageColor: .wbNight`.
-//  An `@Environment(\.wbPageColor)` is deferred until a second consumer appears.
+//  Notches: the two circles that simulate cut-outs are painted in `pageColor`, so they
+//  read as bites only when the band sits on that colour (paper by default; pass
+//  `.wbNight` on Reveal F4-03). Pass `pageColor: .clear` (Share export F8-01) and the
+//  circles become real transparent cut-outs instead (destinationOut inside a
+//  compositing group). An `@Environment(\.wbPageColor)` is deferred until a second
+//  consumer appears.
 //
 
 import SwiftUI
@@ -109,7 +111,23 @@ struct WristbandView: View {
     // MARK: - Body
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        bandWithNotches
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        // The hairline outline must be drawn after clip so it follows the rounded rect edge.
+        .overlay {
+            if variant == .notLogged {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Color.wbHairline, lineWidth: 1)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            WristbandAccessibilityLabel.label(for: wristband, variant: variant)
+        )
+    }
+
+    private var bandWithNotches: some View {
+        let band = ZStack(alignment: .topLeading) {
             // Layer 1: surface fill
             surfaceLayer
 
@@ -124,18 +142,14 @@ struct WristbandView: View {
                 notchesLayer(height: proxy.size.height)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        // The hairline outline must be drawn after clip so it follows the rounded rect edge.
-        .overlay {
-            if variant == .notLogged {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.wbHairline, lineWidth: 1)
+        return Group {
+            if pageColor == .clear {
+                // destinationOut notches only erase within this group, so isolate it.
+                band.compositingGroup()
+            } else {
+                band
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            WristbandAccessibilityLabel.label(for: wristband, variant: variant)
-        )
     }
 
     // MARK: - Layer 1: Surface
@@ -307,17 +321,25 @@ struct WristbandView: View {
         let halfDiameter: CGFloat = diameter / 2
         return ZStack(alignment: .topLeading) {
             // Top notch: circle centre sits on the top edge
-            Circle()
-                .fill(pageColor)
+            notchCircle
                 .frame(width: diameter, height: diameter)
                 .offset(x: notchX, y: -halfDiameter) // V4System: top: -7px
             // Bottom notch: circle centre sits on the bottom edge
-            Circle()
-                .fill(pageColor)
+            notchCircle
                 .frame(width: diameter, height: diameter)
                 .offset(x: notchX, y: height - halfDiameter) // V4System: bottom: -7px
         }
         .accessibilityHidden(true)
+    }
+
+    /// Paper/Night: a circle painted in the page colour. Clear: an erasing circle (real cut-out).
+    @ViewBuilder
+    private var notchCircle: some View {
+        if pageColor == .clear {
+            Circle().fill(Color.black).blendMode(.destinationOut)
+        } else {
+            Circle().fill(pageColor)
+        }
     }
 
     // MARK: - Score ring helper
