@@ -768,3 +768,210 @@ exception when others then
   raise;
 end
 $$ language plpgsql;
+
+-- F10-05: delete_my_account probe. A, B and C are seeded across every user-owned table (the
+-- triggers add the notifications). A deletes themself: nothing of A may remain, nothing that
+-- doesn't involve A may change, events survive, and a repeat call is a no-op. Also guards the
+-- catalog: every public FK to auth.users / profiles must be ON DELETE CASCADE, so a future
+-- table that forgets it fails here instead of blocking account deletion.
+-- Rows are counted as postgres (RLS skipped). The snapshot is a text of per-table counts of
+-- rows that don't involve a_id: profiles, wristbands, saved_events, event_requests, follows,
+-- notifications.
+create or replace function pg_temp.f10_snapshot(a_id uuid, a_wristbands uuid[])
+returns text
+language sql
+as $$
+  select concat_ws('/',
+    (select count(*) from public.profiles       where id <> a_id),
+    (select count(*) from public.wristbands     where user_id <> a_id),
+    (select count(*) from public.saved_events   where user_id <> a_id),
+    (select count(*) from public.event_requests where user_id <> a_id),
+    (select count(*) from public.follows        where follower_id <> a_id and followee_id <> a_id),
+    (select count(*) from public.notifications
+       where user_id <> a_id and actor_id <> a_id
+         and (wristband_id is null or not (wristband_id = any (a_wristbands)))));
+$$;
+
+do $$
+declare
+  v_a  uuid := gen_random_uuid();
+  v_b  uuid := gen_random_uuid();
+  v_c  uuid := gen_random_uuid();
+  v_e1 uuid;
+  v_e2 uuid;
+  v_wb_a    uuid[];
+  v_before  text;
+  v_after   text;
+  v_count   int;
+  v_blocked bool;
+  v_message text;
+  v_offenders text;
+begin
+  -- 0. catalog: shape, grants and the cascade guard.
+  select count(*) into v_count from pg_proc
+    where oid = 'public.delete_my_account()'::regprocedure and pronargs = 0 and prosecdef;
+  if v_count <> 1 then
+    raise exception 'delete_my_account: must take no arguments and be SECURITY DEFINER (F10-05)';
+  end if;
+  if has_function_privilege('anon', 'public.delete_my_account()', 'execute') then
+    raise exception 'delete_my_account: anon can execute it (F10-05)';
+  end if;
+  if not has_function_privilege('authenticated', 'public.delete_my_account()', 'execute') then
+    raise exception 'delete_my_account: authenticated cannot execute it (F10-05)';
+  end if;
+  select string_agg(c.conrelid::regclass::text || '.' || c.conname, ', ') into v_offenders
+    from pg_constraint c
+    join pg_class t on t.oid = c.conrelid
+    where c.contype = 'f'
+      and t.relnamespace = 'public'::regnamespace
+      and c.confrelid in ('auth.users'::regclass, 'public.profiles'::regclass)
+      and c.confdeltype <> 'c';
+  if v_offenders is not null then
+    raise exception 'delete_my_account: FK to auth.users/profiles is not ON DELETE CASCADE: % (F10-05)', v_offenders;
+  end if;
+
+  -- 1. seed as postgres. B logs E1 first, then the follows, then A logs E1, so the triggers write
+  -- follow rows (A as actor and as recipient), same_show (b, A's wristband) and first_wristband (c).
+  insert into auth.users (id, aud, role, email)
+    values (v_a, 'authenticated', 'authenticated', 'rls-probe-f10-a@example.invalid'),
+           (v_b, 'authenticated', 'authenticated', 'rls-probe-f10-b@example.invalid'),
+           (v_c, 'authenticated', 'authenticated', 'rls-probe-f10-c@example.invalid');
+
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe F10-05 one', 'Probe Venue', '2026-01-01 00:00:00+00', 'probe-f10', 'probe-event-f10-1')
+  returning id into v_e1;
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe F10-05 two', 'Probe Venue', '2026-01-02 00:00:00+00', 'probe-f10', 'probe-event-f10-2')
+  returning id into v_e2;
+
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_b, v_e1, 8, 'friends'),
+           (v_c, v_e2, 7, 'friends');
+  insert into public.follows (follower_id, followee_id)
+    values (v_a, v_b), (v_b, v_a), (v_c, v_a), (v_b, v_c);
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_a, v_e1, 10, 'friends');
+  insert into public.saved_events (user_id, event_id) values (v_a, v_e2), (v_b, v_e2);
+  insert into public.event_requests (user_id, query) values (v_a, 'probe f10 a'), (v_b, 'probe f10 b');
+
+  select array_agg(id) into v_wb_a from public.wristbands where user_id = v_a;
+
+  -- 2. snapshot, and prove the seed isn't vacuous: A is involved in every table.
+  if (select count(*) from public.wristbands where user_id = v_a) = 0
+     or (select count(*) from public.saved_events where user_id = v_a) = 0
+     or (select count(*) from public.event_requests where user_id = v_a) = 0
+     or (select count(*) from public.follows where follower_id = v_a) = 0
+     or (select count(*) from public.follows where followee_id = v_a) = 0
+     or (select count(*) from public.notifications where user_id = v_a) = 0
+     or (select count(*) from public.notifications where actor_id = v_a) = 0
+     or (select count(*) from public.notifications where wristband_id = any (v_wb_a)) = 0 then
+    raise exception 'delete_my_account: seed did not create rows for every table involving a (F10-05)';
+  end if;
+  v_before := pg_temp.f10_snapshot(v_a, v_wb_a);
+  select count(*) into v_count from public.notifications
+    where user_id <> v_a and actor_id <> v_a;
+  if v_count = 0 then
+    raise exception 'delete_my_account: seed has no notifications that exclude a (F10-05)';
+  end if;
+
+  -- 3. anon can't call it.
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  v_blocked := false;
+  begin
+    perform public.delete_my_account();
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  reset role;
+  if not v_blocked then
+    raise exception 'delete_my_account: anon call was not blocked (F10-05)';
+  end if;
+
+  -- 4. authenticated without a sub claim: our own 42501.
+  set local role authenticated;
+  perform set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+  v_blocked := false;
+  begin
+    perform public.delete_my_account();
+  exception when insufficient_privilege then
+    v_blocked := true;
+    v_message := sqlerrm;
+  end;
+  reset role;
+  if not v_blocked or v_message not like '%not signed in%' then
+    raise exception 'delete_my_account: call without a sub was not refused by the function (F10-05)';
+  end if;
+  if pg_temp.f10_snapshot(v_a, v_wb_a) <> v_before
+     or not exists (select 1 from auth.users where id = v_a) then
+    raise exception 'delete_my_account: a refused call changed data (F10-05)';
+  end if;
+
+  -- 5. as a: delete themself.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  perform public.delete_my_account();
+  reset role;
+
+  -- 6. nothing of a remains; everyone else is untouched; events survive.
+  if exists (select 1 from auth.users where id = v_a)
+     or exists (select 1 from public.profiles where id = v_a)
+     or exists (select 1 from public.wristbands where user_id = v_a or id = any (v_wb_a))
+     or exists (select 1 from public.saved_events where user_id = v_a)
+     or exists (select 1 from public.event_requests where user_id = v_a)
+     or exists (select 1 from public.follows where follower_id = v_a or followee_id = v_a)
+     or exists (select 1 from public.notifications
+                where user_id = v_a or actor_id = v_a or wristband_id = any (v_wb_a)) then
+    raise exception 'delete_my_account: rows of a survived the delete (F10-05)';
+  end if;
+  v_after := pg_temp.f10_snapshot(v_a, v_wb_a);
+  if v_after <> v_before then
+    raise exception 'delete_my_account: others'' rows changed: before % after % (F10-05)', v_before, v_after;
+  end if;
+  select count(*) into v_count from auth.users where id in (v_b, v_c);
+  if v_count <> 2 then
+    raise exception 'delete_my_account: b or c vanished from auth.users (F10-05)';
+  end if;
+  select count(*) into v_count from public.profiles where id in (v_b, v_c);
+  if v_count <> 2 then
+    raise exception 'delete_my_account: b or c vanished from profiles (F10-05)';
+  end if;
+  select count(*) into v_count from public.events where id in (v_e1, v_e2);
+  if v_count <> 2 then
+    raise exception 'delete_my_account: events did not survive (F10-05)';
+  end if;
+
+  -- 7. repeat call with the same (now stale) token: no-op, no error.
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  perform public.delete_my_account();
+  reset role;
+  if pg_temp.f10_snapshot(v_a, v_wb_a) <> v_before then
+    raise exception 'delete_my_account: repeat call changed data (F10-05)';
+  end if;
+
+  -- 8. cleanup.
+  delete from public.notifications  where user_id in (v_a, v_b, v_c);
+  delete from public.wristbands     where event_id in (v_e1, v_e2);
+  delete from public.saved_events   where user_id in (v_a, v_b, v_c);
+  delete from public.event_requests where user_id in (v_a, v_b, v_c);
+  delete from public.follows        where follower_id in (v_a, v_b, v_c);
+  delete from public.events         where id in (v_e1, v_e2);
+  delete from public.profiles       where id in (v_a, v_b, v_c);
+  delete from auth.users            where id in (v_a, v_b, v_c);
+
+exception when others then
+  reset role;
+  delete from public.notifications  where user_id in (v_a, v_b, v_c);
+  delete from public.wristbands     where event_id in (v_e1, v_e2);
+  delete from public.saved_events   where user_id in (v_a, v_b, v_c);
+  delete from public.event_requests where user_id in (v_a, v_b, v_c);
+  delete from public.follows        where follower_id in (v_a, v_b, v_c);
+  delete from public.events         where id in (v_e1, v_e2);
+  delete from public.profiles       where id in (v_a, v_b, v_c);
+  delete from auth.users            where id in (v_a, v_b, v_c);
+  raise;
+end
+$$ language plpgsql;
