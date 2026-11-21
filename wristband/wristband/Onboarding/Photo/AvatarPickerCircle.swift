@@ -70,6 +70,7 @@ struct AvatarPickerCircle: View {
     }
 }
 
+#if DEBUG
 #Preview("AvatarPickerCircle — empty") {
     AvatarPickerCircle(image: nil, isProcessing: false)
         .padding(Spacing.lg)
@@ -88,7 +89,6 @@ struct AvatarPickerCircle: View {
         .background(Color.wbPaper)
 }
 
-#if DEBUG
 /// Preview-only stand-in for a picked photo.
 enum PreviewImage {
     static var sample: UIImage {
