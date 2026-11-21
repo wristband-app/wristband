@@ -1086,6 +1086,39 @@ begin
       raise exception 'avatars: a updated % of their own object(s) (expected 1) (F9-02)', v_count;
     end if;
 
+    -- 3b. as a: renaming the object into b's folder or to a bad name is refused (update WITH CHECK).
+    foreach v_text in array array[v_b::text || '/1.jpg', v_a::text || '/x.png'] loop
+      v_blocked := false;
+      begin
+        update storage.objects set name = v_text
+          where bucket_id = 'avatars' and name = v_a::text || '/1732000000000.jpg';
+      exception when insufficient_privilege then
+        v_blocked := true;
+      end;
+      if not v_blocked then
+        reset role;
+        raise exception 'avatars: a could rename their object to % (F9-02)', v_text;
+      end if;
+    end loop;
+
+    -- 3c. anon cannot insert into avatars.
+    set local role anon;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    v_blocked := false;
+    begin
+      insert into storage.objects (bucket_id, name)
+        values ('avatars', v_a::text || '/1732000000001.jpg');
+    exception when insufficient_privilege then
+      v_blocked := true;
+    end;
+    if not v_blocked then
+      reset role;
+      raise exception 'avatars: anon insert was not blocked (F9-02)';
+    end if;
+    set local role authenticated;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_a), true);
+
     -- 4. profiles constraints, as a.
     update public.profiles set avatar_url = v_a::text || '/1732000000000.jpg' where id = v_a;
     get diagnostics v_count = row_count;
@@ -1105,7 +1138,7 @@ begin
         raise exception 'profiles: avatar_url % was accepted (F9-02)', v_text;
       end if;
     end loop;
-    foreach v_text in array array['  ', ' Jo', repeat('x', 41)] loop
+    foreach v_text in array array['  ', ' Jo', E'Jo\n', E'\tJo', E'J\u0001o', repeat('x', 41)] loop
       v_blocked := false;
       begin
         update public.profiles set display_name = v_text where id = v_a;

@@ -36,7 +36,9 @@ alter table public.profiles
     check (avatar_url is null or avatar_url ~ ('^' || id::text || '/[0-9]+\.jpg$')),
   add constraint profiles_display_name_shape
     check (display_name is null
-           or (char_length(display_name) between 1 and 40 and display_name = btrim(display_name)));
+           or (char_length(display_name) between 1 and 40
+               and display_name !~ '^[[:space:]]|[[:space:]]$'
+               and display_name !~ '[[:cntrl:]]'));
 
 comment on column public.profiles.avatar_url is
   'Object path in the public avatars bucket: <id>/<unix-ms>.jpg. Not a URL; the app builds the public URL.';
