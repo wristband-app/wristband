@@ -6,7 +6,7 @@
 //  Design reference: design/v4/screens/V4Reveal.dc.html
 //  Motion reference: design/v4/screens/V4Motion.dc.html ("Collect the wristband" row)
 //
-//  Surface: wbNight (#0E0E11). Single orange action: Share CTA (inert until F8).
+//  Surface: wbNight (#0E0E11). Single orange action: Share CTA (opens ShareView, F8-01).
 //  Arrival: Motion.arrival spring (response 0.40, damping 0.8) with a landing haptic
 //  fired in the withAnimation completion (the frame the band stops moving).
 //  Reduce Motion: 0.2s cross-fade (opacity only); no translate; haptic still fires.
@@ -20,7 +20,7 @@ import Accessibility
 /// B10 Reveal full-screen cover.
 ///
 /// Presents on `wbNight`. Shows the just-collected wristband with an arrival spring
-/// animation, an orange Share CTA (inert, F8), and a Done link that returns the user
+/// animation, an orange Share CTA (opens ShareView), and a Done link that returns the user
 /// to the Profile tab.
 ///
 /// - Parameters:
@@ -42,6 +42,8 @@ struct RevealView: View {
     @State private var landHaptic: Bool = false
     /// Guards against double-firing the animation on unexpected reappears.
     @State private var hasAnimated: Bool = false
+    /// Presents the Share cover. Separate from the Reveal cover, so closing Share leaves Reveal up.
+    @State private var showShare: Bool = false
 
     // MARK: - Environment
 
@@ -108,6 +110,8 @@ struct RevealView: View {
             AccessibilityNotification.Announcement("Collected. \(wristband.eventName).").post()
         }
         .sensoryFeedback(Haptics.land(), trigger: landHaptic)
+        .fullScreenCover(isPresented: $showShare) { ShareView(wristband: wristband) }
+        .sensoryFeedback(Haptics.sheetOpen(), trigger: showShare) { _, new in new }
     }
 
     // MARK: - Orange glow
@@ -173,15 +177,15 @@ struct RevealView: View {
 
     // MARK: - Share CTA
 
-    /// Orange "Share to your story" button — inert until F8.
+    /// Orange "Share to your story" button.
     private var shareCTA: some View {
         Button {
-            // F8: share sheet — intentionally empty until implemented.
+            showShare = true
         } label: {
             Label("Share to your story", systemImage: "square.and.arrow.up")
         }
         .buttonStyle(.wbOrange)
-        .accessibilityLabel("Share to your story, not available yet")
+        .accessibilityHint("Opens layouts to share this wristband")
     }
 
     // MARK: - Done link

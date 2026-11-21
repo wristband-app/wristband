@@ -15,6 +15,7 @@ struct WristbandDetailView: View {
     @State private var vm: WristbandDetailViewModel
     @State private var showLog = false
     @State private var showEvent = false
+    @State private var showShare = false
     let onDelete: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -67,7 +68,7 @@ struct WristbandDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
-                DetailActionButtons(isSaving: vm.isSaving, onEdit: { showLog = true }, onShare: {})
+                DetailActionButtons(isSaving: vm.isSaving, onEdit: { showLog = true }, onShare: { showShare = true })
             }
         }
         .wbToast($vm.toast)
@@ -79,6 +80,8 @@ struct WristbandDetailView: View {
                 .presentationBackground(Color.wbPaper)
         }
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showLog) { _, new in new }
+        .fullScreenCover(isPresented: $showShare) { ShareView(wristband: vm.item.wristband) }
+        .sensoryFeedback(Haptics.sheetOpen(), trigger: showShare) { _, new in new }
         .navigationDestination(isPresented: $showEvent) { EventDetailView(event: vm.item.event) }
         .onChange(of: showEvent) { old, new in
             if old, !new { Task { await vm.reloadOwnWristband() } }

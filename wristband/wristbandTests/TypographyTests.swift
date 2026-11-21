@@ -95,8 +95,9 @@ struct TypographyTests {
         //                       posterChipDate, emptyTitle
         // + 3 added in F7-04: activityText, activityName, avatarMedium
         // + 2 added in F7-05: wideButtonLabel, metaStrong
-        // = 55
-        #expect(WBType.allCases.count == 55)
+        // + 6 added in F8-01: shareScore, shareName, shareMeta, shareMiniScore, shareMiniSuffix, shareAction
+        // = 61
+        #expect(WBType.allCases.count == 61)
     }
 
     // MARK: - F0-04: allCases font loading
