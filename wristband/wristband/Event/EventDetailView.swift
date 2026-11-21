@@ -84,8 +84,10 @@ struct EventDetailView: View {
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Share, not available yet", systemImage: "square.and.arrow.up") {} // F8: share sheet
-                    .disabled(true)
+                ShareLink(item: ShareText.event(event)) {
+                    Label("Share show", systemImage: "square.and.arrow.up")
+                }
+                .accessibilityHint("Shares this show's name, venue and date.")
             }
         }
         .toolbarVisibility(.hidden, for: .tabBar)

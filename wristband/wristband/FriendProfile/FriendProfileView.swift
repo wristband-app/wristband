@@ -108,8 +108,7 @@ struct FriendProfileView: View {
     }
 
     private var shareButton: some View {
-        // Inert until F8 (same as the Event detail hero).
-        Button {} label: {
+        ShareLink(item: ShareText.person(viewModel.header)) {
             Image(systemName: "square.and.arrow.up")
                 .imageScale(.large)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -118,7 +117,8 @@ struct FriendProfileView: View {
                 .background(Circle().fill(Color.wbFill))
         }
         .buttonStyle(.wbPress)
-        .accessibilityLabel("Share, not available yet")
+        .accessibilityLabel("Share profile")
+        .accessibilityHint("Shares \(viewModel.header.firstName)'s name and username.")
     }
 
     private func statBand(_ stats: FriendStats) -> some View {
