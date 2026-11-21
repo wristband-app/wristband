@@ -461,4 +461,79 @@ struct EventDetailViewModelCollectTests {
         await vm.load()
         #expect(!vm.prefillLookupFailed)
     }
+
+    @Test("canOpenLog is false before load completes, true after a clean lookup")
+    func canOpenLogLifecycle() async {
+        let vm = makeVM(wristbandReader: StubUserWristbandReader())
+        #expect(!vm.canOpenLog)
+        await vm.load()
+        #expect(vm.canOpenLog)
+        #expect(vm.prefill == nil)
+        #expect(await vm.prepareLogSheet())
+    }
+
+    @Test("failed lookup: canOpenLog false; retry success opens with prefill")
+    func retrySuccessPrefills() async {
+        struct NetworkError: Error {}
+        let reader = StubUserWristbandReader()
+        reader.stubbedError = NetworkError()
+        let vm = makeVM(wristbandReader: reader)
+        await vm.load()
+        #expect(!vm.canOpenLog)
+
+        reader.stubbedError = nil
+        reader.stubbedResult = ExistingWristband(score: 9, note: "n", visibility: "friends", serial: 3)
+        #expect(await vm.prepareLogSheet())
+        #expect(vm.prefill?.score == 9)
+        #expect(vm.canOpenLog)
+        #expect(reader.queriedEventIDs.count == 2)
+    }
+
+    @Test("failed lookup: retry failure returns false with the error toast")
+    func retryFailureShowsToast() async {
+        struct NetworkError: Error {}
+        let reader = StubUserWristbandReader()
+        reader.stubbedError = NetworkError()
+        let vm = makeVM(wristbandReader: reader)
+        await vm.load()
+        #expect(!(await vm.prepareLogSheet()))
+        #expect(vm.collectToast?.variant == .error)
+        #expect(vm.prefill == nil)
+    }
+
+    @Test("double tap during a retry runs the lookup once")
+    func doubleTapRunsLookupOnce() async {
+        struct NetworkError: Error {}
+        let reader = GatedUserWristbandReader()
+        reader.stubbedError = NetworkError()
+        let vm = makeVM(wristbandReader: reader)
+        await vm.load()
+        reader.stubbedError = nil
+        reader.shouldSuspend = true
+
+        async let first = vm.prepareLogSheet()
+        while reader.queriedEventIDs.count < 2 { await Task.yield() }
+        let second = await vm.prepareLogSheet()
+        reader.release()
+        #expect(!second)
+        #expect(await first)
+        #expect(reader.queriedEventIDs.count == 2)
+    }
+}
+
+/// Suspends `myWristband` until `release()` so a test can tap again mid-retry.
+private final class GatedUserWristbandReader: UserWristbandReader, @unchecked Sendable {
+    var stubbedError: Error?
+    var shouldSuspend = false
+    private(set) var queriedEventIDs: [UUID] = []
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    func myWristband(for eventID: UUID) async throws -> ExistingWristband? {
+        queriedEventIDs.append(eventID)
+        if let error = stubbedError { throw error }
+        if shouldSuspend { await withCheckedContinuation { continuation = $0 } }
+        return nil
+    }
+
+    func release() { continuation?.resume(); continuation = nil }
 }

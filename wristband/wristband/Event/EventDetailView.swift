@@ -85,9 +85,11 @@ struct EventDetailView: View {
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
                 Button("I was there") {
-                    showLogSheet = true // F4-01: presents the Log sheet
+                    // F4-01: presents the Log sheet, once the own-wristband lookup is safe.
+                    Task { if await vm.prepareLogSheet() { showLogSheet = true } }
                 }
                 .buttonStyle(.wbOrange)
+                .disabled(!vm.isLookupSettled)
                 .accessibilityHint("Opens the show logging flow.")
             }
         }

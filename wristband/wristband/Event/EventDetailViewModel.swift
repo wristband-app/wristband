@@ -63,6 +63,15 @@ final class EventDetailViewModel {
     /// `true` when the last own-wristband lookup threw (as opposed to finding none).
     private(set) var prefillLookupFailed = false
 
+    /// `true` once the first `load()` has finished, so the own-wristband lookup has an answer.
+    private(set) var isLookupSettled = false
+
+    /// `true` while `prepareLogSheet()` is retrying the lookup; extra taps are ignored.
+    private var isRetryingLookup = false
+
+    /// The Log sheet can open without risking a blank draft over an existing wristband.
+    var canOpenLog: Bool { isLookupSettled && !prefillLookupFailed }
+
     /// Toast shown after a collect attempt (error cases only; success/queued use Reveal).
     var collectToast: WBToastContent?
 
@@ -142,6 +151,7 @@ final class EventDetailViewModel {
         friendsState = .loading
         prefill = nil
         prefillLookupFailed = false
+        isLookupSettled = false
 
         async let scoreTask = fetchScoreState()
         async let friendsTask = fetchFriendsState()
@@ -152,6 +162,19 @@ final class EventDetailViewModel {
         friendsState = await friendsTask
         isSaved = await savedTask
         prefill = await prefillTask
+        isLookupSettled = true
+    }
+
+    /// Manual "I was there": returns true when the sheet is safe to open. After a failed
+    /// lookup it re-runs only the own-wristband lookup, and shows the error toast if that fails too.
+    func prepareLogSheet() async -> Bool {
+        guard isLookupSettled, !isRetryingLookup else { return false }
+        guard prefillLookupFailed else { return true }
+        isRetryingLookup = true
+        defer { isRetryingLookup = false }
+        prefillLookupFailed = false
+        prefill = await fetchPrefillState()
+        return shouldAutoOpenLog()
     }
 
     /// Called once after load when the screen was opened to log (Feed / Search pill).
