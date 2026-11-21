@@ -15,7 +15,7 @@ final class OnboardingViewModel {
 
     private(set) var step: OnboardingStep
 
-    private let userID: UUID?
+    let userID: UUID?
     private let progress: OnboardingProgressStore
     private let steps: [OnboardingStep]
 
@@ -42,5 +42,13 @@ final class OnboardingViewModel {
         step = next
         if let userID { progress.save(next, for: userID) }
         return next
+    }
+
+    /// Moves to the previous step and persists it. No-op on the first step.
+    func goBack() {
+        guard let index = steps.firstIndex(of: step), index > 0 else { return }
+        let previous = steps[index - 1]
+        step = previous
+        if let userID { progress.save(previous, for: userID) }
     }
 }

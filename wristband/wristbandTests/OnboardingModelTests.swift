@@ -11,10 +11,11 @@ import Testing
 @Suite("Onboarding model")
 struct OnboardingModelTests {
 
-    @Test("F9-01 ships the intro step only, with no 6-step bar position")
+    @Test("F9-02 flow is intro then photo; photo is bar step 2")
     func steps() {
-        #expect(OnboardingStep.allCases == [.intro])
+        #expect(OnboardingStep.allCases == [.intro, .photo])
         #expect(OnboardingStep.intro.progressPosition == nil)
+        #expect(OnboardingStep.photo.progressPosition == 2)
     }
 
     @Test("progress numbering")

@@ -3,7 +3,7 @@
 //  wristband
 //
 //  F9-01: container for the `.onboarding` route. Renders the current step and
-//  finishes to the shell. Later steps (F9-02..07) add a case to the switch.
+//  finishes to the shell. Later steps (F9-03..07) add a case to the switch.
 //
 
 import SwiftUI
@@ -22,6 +22,8 @@ struct OnboardingView: View {
             switch viewModel.step {
             case .intro:
                 IntroSlidesView(onDone: advance)
+            case .photo:
+                PhotoStepView(userID: viewModel.userID, onBack: viewModel.goBack, onDone: advance)
             }
         }
         .id(viewModel.step)

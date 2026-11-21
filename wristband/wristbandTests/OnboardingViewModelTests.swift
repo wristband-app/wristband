@@ -54,4 +54,42 @@ struct OnboardingViewModelTests {
     func emptySteps() {
         #expect(OnboardingViewModel(userID: nil, progress: isolatedStore(), steps: []).advance() == nil)
     }
+
+    @Test("advance moves intro to photo and persists it")
+    func advanceToPhoto() {
+        let store = isolatedStore()
+        let id = UUID()
+        let viewModel = OnboardingViewModel(userID: id, progress: store)
+        #expect(viewModel.advance() == .photo)
+        #expect(store.pendingStep(for: id) == .photo)
+    }
+
+    @Test("advance on photo finishes and clears the flag")
+    func advanceFromPhotoFinishes() {
+        let store = isolatedStore()
+        let id = UUID()
+        store.save(.photo, for: id)
+        let viewModel = OnboardingViewModel(userID: id, progress: store)
+        #expect(viewModel.step == .photo)
+        #expect(viewModel.advance() == nil)
+        #expect(store.pendingStep(for: id) == nil)
+    }
+
+    @Test("goBack moves photo to intro and persists it")
+    func goBackPersists() {
+        let store = isolatedStore()
+        let id = UUID()
+        store.save(.photo, for: id)
+        let viewModel = OnboardingViewModel(userID: id, progress: store)
+        viewModel.goBack()
+        #expect(viewModel.step == .intro)
+        #expect(store.pendingStep(for: id) == .intro)
+    }
+
+    @Test("goBack on the first step is a no-op")
+    func goBackOnFirst() {
+        let viewModel = OnboardingViewModel(userID: UUID(), progress: isolatedStore())
+        viewModel.goBack()
+        #expect(viewModel.step == .intro)
+    }
 }

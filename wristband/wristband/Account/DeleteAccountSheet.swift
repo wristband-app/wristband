@@ -8,6 +8,7 @@
 //
 
 import Auth
+import Supabase
 import SwiftUI
 
 // MARK: - DeleteAccountSheet
@@ -27,8 +28,17 @@ struct DeleteAccountSheet: View {
     private static let keepButtonMinHeight: CGFloat = 50
     private static let fieldHint = "Type your username exactly to turn on Delete account."
 
-    init(username: String?, wristbandCount: Int?, deleter: any AccountDeleter = SupabaseAccountDeleter(client: SupabaseClientProvider.shared)) {
+    init(username: String?, wristbandCount: Int?, deleter: any AccountDeleter = Self.liveDeleter) {
         _viewModel = State(initialValue: DeleteAccountViewModel(username: username, wristbandCount: wristbandCount, deleter: deleter))
+    }
+
+    /// Removes the user's avatar objects (not cascaded by the database), then deletes the account.
+    private static var liveDeleter: AvatarCleanupAccountDeleter {
+        AvatarCleanupAccountDeleter(
+            avatars: SupabaseAvatarStore(client: SupabaseClientProvider.shared),
+            currentUserID: { SupabaseClientProvider.shared?.auth.currentUser?.id },
+            inner: SupabaseAccountDeleter(client: SupabaseClientProvider.shared)
+        )
     }
 
     /// Previews only: starts with a known username, typed text and phase.
