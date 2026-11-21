@@ -25,7 +25,7 @@ struct FeedReaderTests {
 
     @Test func thisWeekThrowsNotConfigured() async {
         await #expect(throws: FeedReaderError.notConfigured) {
-            try await reader.thisWeek(from: Date(), days: 7, limit: 10)
+            try await reader.thisWeek(from: Date(), days: 7, limit: 10, city: nil)
         }
     }
 }

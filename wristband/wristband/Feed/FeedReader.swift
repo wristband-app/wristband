@@ -20,7 +20,10 @@ protocol FeedReader: Sendable {
     /// How many wristbands the viewer owns (decides the new-account empty state).
     func myWristbandCount() async throws -> Int
     /// Events starting in `[start, start + days)`, soonest first.
-    func thisWeek(from start: Date, days: Int, limit: Int) async throws -> [Event]
+    /// Only events whose `venue_city` equals `city` (case-insensitive) when it is non-nil.
+    func thisWeek(from start: Date, days: Int, limit: Int, city: String?) async throws -> [Event]
+    /// The viewer's `profiles.city`, or nil when unset.
+    func myCity() async throws -> String?
 }
 
 /// Thrown when there is no Supabase client or no signed-in session.
@@ -109,18 +112,38 @@ struct SupabaseFeedReader: FeedReader {
         return count ?? 0
     }
 
-    func thisWeek(from start: Date, days: Int, limit: Int) async throws -> [Event] {
+    func thisWeek(from start: Date, days: Int, limit: Int, city: String?) async throws -> [Event] {
         guard let client else { throw FeedReaderError.notConfigured }
         let end = Calendar.current.date(byAdding: .day, value: days, to: start) ?? start.addingTimeInterval(Double(days) * 86_400)
-        return try await client
+        var query = client
             .from("events")
             .select("id,name,venue_name,venue_city,starts_at,year,source,source_id")
             .gte("starts_at", value: iso8601.string(from: start))
             .lt("starts_at", value: iso8601.string(from: end))
+        if let city {
+            // Escape LIKE wildcards so the city is matched literally.
+            let escaped = city.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "%", with: "\\%")
+                .replacingOccurrences(of: "_", with: "\\_")
+            query = query.ilike("venue_city", pattern: escaped)
+        }
+        return try await query
             .order("starts_at", ascending: true)
             .limit(limit)
             .execute()
             .value
+    }
+
+    func myCity() async throws -> String? {
+        let (client, userID) = try session()
+        struct Row: Decodable { let city: String? }
+        let rows: [Row] = try await client
+            .from("profiles")
+            .select("city")
+            .eq("id", value: userID.uuidString)
+            .execute()
+            .value
+        return rows.first?.city
     }
 
     private func session() throws -> (SupabaseClient, UUID) {
@@ -152,9 +175,14 @@ struct PreviewFeedReader: FeedReader {
         return mode == .newAccount ? 0 : 11
     }
 
-    func thisWeek(from start: Date, days: Int, limit: Int) async throws -> [Event] {
+    func thisWeek(from start: Date, days: Int, limit: Int, city: String?) async throws -> [Event] {
         try await gate()
         return mode == .noCarousel ? [] : FeedFixtures.thisWeek()
+    }
+
+    func myCity() async throws -> String? {
+        try await gate()
+        return nil
     }
 
     private func gate() async throws {
