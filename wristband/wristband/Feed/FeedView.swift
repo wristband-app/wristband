@@ -84,7 +84,8 @@ struct FeedView: View {
     private var bellButton: some View {
         Button("Activity", systemImage: viewModel.hasUnreadActivity ? "bell.badge" : "bell") { viewModel.openActivity() }
             .symbolRenderingMode(.palette)
-            .foregroundStyle(Color.wbOrange, Color.wbInk) // badge layer, bell layer
+            // Palette gives a one-layer symbol the first style, so plain `bell` must get Ink first.
+            .foregroundStyle(viewModel.hasUnreadActivity ? Color.wbOrange : Color.wbInk, Color.wbInk) // badge layer, bell layer
             .accessibilityValue(viewModel.hasUnreadActivity ? "Unread" : "")
             .accessibilityHint("Opens Activity")
     }
