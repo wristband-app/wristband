@@ -94,6 +94,8 @@ enum WBType: CaseIterable {
     case shareScore, shareName, shareMeta, shareMiniScore, shareMiniSuffix, shareAction
     // F9-01: Intro slides (V4Intro2): 220px numeral, 14/800 rank + avatar initials (V4Intro3), 17/800 rank score
     case introNumeral, introRank, introScore
+    // F9-03: Artists step (V4Artists): disc monogram 26/800 -0.5, label 13/700
+    case artistMonogram, artistLabel
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -171,6 +173,8 @@ enum WBType: CaseIterable {
         case .introNumeral:          return 220 // V4Intro2: 220px
         case .introRank:             return 14  // V4Intro2 rank 14px; V4Intro3 avatar initials 14px
         case .introScore:            return 17  // V4Intro2: score 17px
+        case .artistMonogram:        return 26  // V4Artists: 26px
+        case .artistLabel:           return 13  // V4Artists: 13px
         }
     }
 
@@ -245,6 +249,8 @@ enum WBType: CaseIterable {
         case .introNumeral:          return 190 // V4Intro2: line-height 190px
         case .introRank:             return 14
         case .introScore:            return 17
+        case .artistMonogram:        return 26
+        case .artistLabel:           return 16 // V4Artists: line-height 16px
         }
     }
 
@@ -299,6 +305,8 @@ enum WBType: CaseIterable {
         case .shareName, .shareMeta, .shareMiniScore, .shareMiniSuffix, .shareAction: return 0
         case .introNumeral:  return -14 // V4Intro2: letter-spacing -14px
         case .introRank, .introScore: return 0
+        case .artistMonogram: return -0.5 // V4Artists: letter-spacing -0.5px
+        case .artistLabel:    return 0
         }
     }
 
@@ -368,6 +376,8 @@ enum WBType: CaseIterable {
         case .introNumeral:          return .largeTitle
         case .introRank:             return .footnote
         case .introScore:            return .headline
+        case .artistMonogram:        return .title2
+        case .artistLabel:           return .footnote
         }
     }
 
@@ -388,7 +398,8 @@ enum WBType: CaseIterable {
              .avatarMedium,  // F7-04: ExtraBold (800) per V4Activity avatar
              .metaStrong,    // F7-05: ExtraBold (800) per V4Friend score digits
              .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix,  // F8-01: ExtraBold (800) per V4Share
-             .introNumeral, .introRank, .introScore:  // F9-01: ExtraBold (800) per V4Intro2/3
+             .introNumeral, .introRank, .introScore,  // F9-01: ExtraBold (800) per V4Intro2/3
+             .artistMonogram:  // F9-03: ExtraBold (800) per V4Artists
             return "PlusJakartaSans-ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,  // F0-05: Bold (700) per V4System lines 143–146
@@ -396,7 +407,8 @@ enum WBType: CaseIterable {
              .navTitle,  // F5-02: Bold (700) per V4Ticket top bar
              .feedName,  // F7-02: Bold (700) per V4Home line 59
              .activityName,  // F7-04: Bold (700) per V4Activity
-             .wideButtonLabel:  // F7-05: Bold (700) per V4Friend Following
+             .wideButtonLabel,  // F7-05: Bold (700) per V4Friend Following
+             .artistLabel:  // F9-03: Bold (700) per V4Artists
             return "PlusJakartaSans-Bold"
         case .meta, .heroVenue, .rowVenue,
              .fieldInput, // F1-04: SemiBold (600) per V4Username line 29 font-weight: 600
@@ -499,6 +511,8 @@ enum WBType: CaseIterable {
         case .introNumeral:   return ".wbIntroNumeral"
         case .introRank:      return ".wbIntroRank"
         case .introScore:     return ".wbIntroScore"
+        case .artistMonogram: return ".wbArtistMonogram"
+        case .artistLabel:    return ".wbArtistLabel"
         }
     }
 
@@ -516,7 +530,8 @@ enum WBType: CaseIterable {
              .avatarMedium,  // F7-04
              .metaStrong,    // F7-05
              .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix,  // F8-01
-             .introNumeral, .introRank, .introScore:  // F9-01
+             .introNumeral, .introRank, .introScore,  // F9-01
+             .artistMonogram:  // F9-03
             return "ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,
@@ -524,7 +539,8 @@ enum WBType: CaseIterable {
              .navTitle,  // F5-02
              .feedName,  // F7-02
              .activityName,  // F7-04
-             .wideButtonLabel:  // F7-05
+             .wideButtonLabel,  // F7-05
+             .artistLabel:  // F9-03
             return "Bold"
         case .meta, .heroVenue, .rowVenue, .fieldInput,
              .statLabel, .tasteLabel,  // F5-01
@@ -623,6 +639,9 @@ extension Font {
     static let wbIntroNumeral    = WBType.introNumeral.font
     static let wbIntroRank       = WBType.introRank.font
     static let wbIntroScore      = WBType.introScore.font
+    // F9-03: Artists step (V4Artists)
+    static let wbArtistMonogram  = WBType.artistMonogram.font
+    static let wbArtistLabel     = WBType.artistLabel.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

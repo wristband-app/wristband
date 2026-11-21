@@ -64,13 +64,24 @@ struct OnboardingViewModelTests {
         #expect(store.pendingStep(for: id) == .photo)
     }
 
-    @Test("advance on photo finishes and clears the flag")
-    func advanceFromPhotoFinishes() {
+    @Test("advance on photo moves to artists")
+    func advanceFromPhotoToArtists() {
         let store = isolatedStore()
         let id = UUID()
         store.save(.photo, for: id)
         let viewModel = OnboardingViewModel(userID: id, progress: store)
         #expect(viewModel.step == .photo)
+        #expect(viewModel.advance() == .artists)
+        #expect(store.pendingStep(for: id) == .artists)
+    }
+
+    @Test("advance on artists finishes and clears the flag")
+    func advanceFromArtistsFinishes() {
+        let store = isolatedStore()
+        let id = UUID()
+        store.save(.artists, for: id)
+        let viewModel = OnboardingViewModel(userID: id, progress: store)
+        #expect(viewModel.step == .artists)
         #expect(viewModel.advance() == nil)
         #expect(store.pendingStep(for: id) == nil)
     }
