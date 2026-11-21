@@ -8,54 +8,6 @@
 
 import SwiftUI
 
-// MARK: - Top bar
-
-/// Back, title, More. The system bar is hidden; this is the design's 44pt custom bar.
-struct DetailTopBar: View {
-    let isSaving: Bool
-    let onBack: () -> Void
-    let onEdit: () -> Void
-    let onDelete: () -> Void
-
-    var body: some View {
-        HStack {
-            Button(action: onBack) {
-                Image(systemName: "chevron.left")
-                    .imageScale(.large)
-                    .fontWeight(.bold)
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .foregroundStyle(Color.wbInk)
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityShowsLargeContentViewer()
-            .accessibilityLabel("Back")
-            Spacer()
-            Text("Wristband")
-                .wbType(.navTitle)
-                .foregroundStyle(Color.wbInk)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            Menu {
-                Button("Edit", systemImage: "pencil", action: onEdit)
-                    .disabled(isSaving)
-                Button("Delete wristband", systemImage: "trash", role: .destructive, action: onDelete)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .imageScale(.large)
-                    .fontWeight(.bold)
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .foregroundStyle(Color.wbInk)
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityShowsLargeContentViewer()
-            .accessibilityLabel("More")
-            .accessibilityHint("Edit or delete this wristband")
-        }
-        .padding(.horizontal, Spacing.sm) // V4Ticket: padding 0 12px
-    }
-}
-
 // MARK: - Stat band
 
 /// Rank, everyone's average, friends there. Same look as `ProfileStatBand`.
@@ -307,7 +259,6 @@ private struct SectionsPreview: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xl) {
-                DetailTopBar(isSaving: false, onBack: {}, onEdit: {}, onDelete: {})
                 DetailStatBand(rank: WristbandRank(position: 2, total: 24), scoreState: .loaded(previewScore),
                                friendsState: .loaded(previewFriends), onOpenEvent: {})
                 DetailStatBand(rank: WristbandRank(position: 1, total: 1),

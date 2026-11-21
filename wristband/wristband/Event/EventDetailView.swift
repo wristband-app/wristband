@@ -6,7 +6,7 @@
 //  Design reference: design/v4/screens/V4Event.dc.html
 //
 //  Sections (top to bottom):
-//    HeroHeader       — radial-gradient hero with Back / Save / Share circle buttons
+//    HeroHeader       — radial-gradient hero; Back / Save / Share are the native toolbar
 //    ScoreBlock       — Display score + 11-bucket histogram
 //    FriendsSection   — Friends who were there (initials rows)
 //    DetailsSection   — Venue / Opener / Source
@@ -34,7 +34,6 @@ struct EventDetailView: View {
     /// Opened from a row's Log pill: show the Log sheet once, after load so the edit prefill is ready.
     private var openLogOnLoad = false
     @State private var didAutoOpenLog = false
-    @Environment(\.dismiss) private var dismiss
     // F4-02: optional so previews that do not inject the store still compile.
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
     // F4-03: optional so previews that do not inject AppShell still compile.
@@ -56,13 +55,7 @@ struct EventDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                HeroHeader(
-                    event: event,
-                    isSaved: vm.isSaved,
-                    onBack: { dismiss() },
-                    onSave: { vm.toggleSaved() },
-                    onShare: { /* F8: share sheet */ }
-                )
+                HeroHeader(event: event)
 
                 ScoreBlock(state: vm.scoreState)
                     .padding(.horizontal, Spacing.lg)
@@ -81,7 +74,20 @@ struct EventDetailView: View {
         // Hero is full-bleed under the status bar; HeroHeader reserves its own 54pt status spacer (V4Event line 27).
         .ignoresSafeArea(edges: .top)
         .background(Color.wbPaper)
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollEdgeEffectHidden(true, for: .top)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(vm.isSaved ? "Saved" : "Save show",
+                       systemImage: vm.isSaved ? "bookmark.fill" : "bookmark") { vm.toggleSaved() }
+                    .accessibilityHint("Double tap to toggle.")
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Share, not available yet", systemImage: "square.and.arrow.up") {} // F8: share sheet
+                    .disabled(true)
+            }
+        }
         .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
@@ -154,10 +160,6 @@ struct EventDetailView: View {
 private struct HeroHeader: View {
 
     let event: Event
-    let isSaved: Bool
-    let onBack: () -> Void
-    let onSave: () -> Void
-    let onShare: () -> Void
 
     var body: some View {
         ZStack {
@@ -193,40 +195,11 @@ private struct HeroHeader: View {
             .frame(height: 250)                             // V4Event line 26
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
 
-            // 4. Content: status spacer + circle buttons + flex spacer + title block.
+            // 4. Content: status spacer + nav bar row + flex spacer + title block.
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 54)   // V4Event line 27: status bar spacer 54px
 
-                // Circle buttons row — V4Event line 28: height 44px, padding 0 12px.
-                HStack {
-                    HeroCircleButton(
-                        systemName: "chevron.left",
-                        accessibilityLabel: "Back",
-                        accessibilityHint: "Returns to the previous screen.",
-                        action: onBack
-                    )
-
-                    Spacer()
-
-                    HStack(spacing: Spacing.xs) {  // V4Event line 28: gap 8px between save/share
-                        HeroCircleButton(
-                            systemName: isSaved ? "bookmark.fill" : "bookmark",
-                            accessibilityLabel: isSaved ? "Saved" : "Save show",
-                            accessibilityHint: "Double tap to toggle.",
-                            useHierarchicalRendering: true,
-                            action: onSave
-                        )
-                        .wbAnimation(Motion.standard, value: isSaved)
-
-                        HeroCircleButton(
-                            systemName: "square.and.arrow.up",
-                            accessibilityLabel: "Share, not available yet", // F8:
-                            accessibilityHint: "",
-                            action: onShare
-                        )
-                    }
-                }
-                .padding(.horizontal, Spacing.sm) // V4Event line 28: padding: 0 12px
+                Color.clear.frame(height: 44)   // Nav bar row: V4Event line 28 (native toolbar draws Back / Save / Share)
 
                 Spacer(minLength: 0)
 
@@ -273,45 +246,6 @@ private struct HeroHeader: View {
         f.dateFormat = "EEE, MMM d, yyyy · h:mm a"
         return f
     }()
-}
-
-// MARK: - HeroCircleButton
-
-/// 40 × 40pt circle button on a translucent Night background.
-///
-/// Hit target is extended to 44pt via `.padding(2)` + `.contentShape(Rectangle())`.
-/// Source: V4Event line 29.
-private struct HeroCircleButton: View {
-
-    let systemName: String
-    let accessibilityLabel: String
-    let accessibilityHint: String
-    var useHierarchicalRendering: Bool = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Group {
-                if useHierarchicalRendering {
-                    Image(systemName: systemName)
-                        .symbolRenderingMode(.hierarchical)
-                } else {
-                    Image(systemName: systemName)
-                }
-            }
-            .font(.system(size: 20, weight: .semibold)) // V4Event line 29: 20pt SF Symbol in fixed 40pt circle
-            .foregroundStyle(Color.white)
-            .frame(width: 40, height: 40)               // V4Event line 29
-            .background(
-                Circle().fill(Color.wbNight.opacity(0.32)) // V4Event line 29: rgba(14,14,17,0.32)
-            )
-        }
-        .buttonStyle(.plain)
-        .padding(2) // Extend hit target from 40pt to 44pt (HIG minimum)
-        .contentShape(Rectangle())
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint(accessibilityHint)
-    }
 }
 
 // MARK: - ScoreBlock
@@ -744,6 +678,14 @@ private func makePreviewVM(
 #Preview("EventDetailView · default (B08)") {
     NavigationStack {
         EventDetailView(event: previewEvent, viewModel: makePreviewVM())
+    }
+}
+
+#Preview("EventDetailView · pushed") {
+    NavigationStack {
+        Color.wbPaper.navigationDestination(isPresented: .constant(true)) {
+            EventDetailView(event: previewEvent, viewModel: makePreviewVM())
+        }
     }
 }
 

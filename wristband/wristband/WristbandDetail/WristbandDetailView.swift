@@ -18,7 +18,6 @@ struct WristbandDetailView: View {
     @State private var showShare = false
     let onDelete: () -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
 
     /// Production init: live Supabase readers.
@@ -39,33 +38,45 @@ struct WristbandDetailView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            DetailTopBar(isSaving: vm.isSaving, onBack: { dismiss() }, onEdit: { showLog = true }, onDelete: onDelete)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    WristbandView(wristband: vm.item.wristband, size: .hero, variant: .yours)
-                        .shadow(color: Color.wbBandOrange.opacity(0.22), radius: 11, y: 14) // V4Ticket: drop-shadow(0 14px 22px .22)
-                    DetailStatBand(
-                        rank: vm.rank, scoreState: vm.scoreState, friendsState: vm.friendsState,
-                        onOpenEvent: { showEvent = true }
-                    )
-                    .padding(.top, Spacing.lg) // V4Ticket: margin-top 20px
-                    DetailNoteSection(note: vm.item.note)
-                        .padding(.top, 22) // V4Ticket: margin-top 22px
-                    DetailPhotosSection()
-                        .padding(.top, Spacing.xl)
-                    DetailWithSection(friendsState: vm.friendsState)
-                        .padding(.top, Spacing.xl)
-                    DetailEventLinkRow(onTap: { showEvent = true })
-                        .padding(.top, Spacing.xl)
-                }
-                .padding(.horizontal, Spacing.lg)
-                .padding(.top, Spacing.sm)
-                .padding(.bottom, Spacing.xl)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                WristbandView(wristband: vm.item.wristband, size: .hero, variant: .yours)
+                    .shadow(color: Color.wbBandOrange.opacity(0.22), radius: 11, y: 14) // V4Ticket: drop-shadow(0 14px 22px .22)
+                DetailStatBand(
+                    rank: vm.rank, scoreState: vm.scoreState, friendsState: vm.friendsState,
+                    onOpenEvent: { showEvent = true }
+                )
+                .padding(.top, Spacing.lg) // V4Ticket: margin-top 20px
+                DetailNoteSection(note: vm.item.note)
+                    .padding(.top, 22) // V4Ticket: margin-top 22px
+                DetailPhotosSection()
+                    .padding(.top, Spacing.xl)
+                DetailWithSection(friendsState: vm.friendsState)
+                    .padding(.top, Spacing.xl)
+                DetailEventLinkRow(onTap: { showEvent = true })
+                    .padding(.top, Spacing.xl)
             }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.sm)
+            .padding(.bottom, Spacing.xl)
         }
         .background(Color.wbPaper)
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle("Wristband")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("Wristband").wbType(.navTitle).foregroundStyle(Color.wbInk).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Edit", systemImage: "pencil") { showLog = true }
+                        .disabled(vm.isSaving)
+                    Button("Delete wristband", systemImage: "trash", role: .destructive, action: onDelete)
+                }
+                .accessibilityHint("Edit or delete this wristband")
+            }
+        }
         .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
@@ -132,9 +143,19 @@ private struct PreviewWriter: WristbandWriter {
 private struct DetailPreview: View {
     enum Scenario { case loaded, loading, failing, emptyNote, underThree, noFriends, longNote }
     var scenario: Scenario = .loaded
+    /// Pushed over a root so the native back button shows.
+    var isPushed = false
 
     var body: some View {
-        NavigationStack { WristbandDetailView(viewModel: makeModel()) }
+        if isPushed {
+            NavigationStack {
+                Color.wbPaper.navigationDestination(isPresented: .constant(true)) {
+                    WristbandDetailView(viewModel: makeModel())
+                }
+            }
+        } else {
+            NavigationStack { WristbandDetailView(viewModel: makeModel()) }
+        }
     }
 
     private func makeModel() -> WristbandDetailViewModel {
@@ -175,6 +196,7 @@ private struct DetailPreview: View {
 }
 
 #Preview("Detail · loaded") { DetailPreview() }
+#Preview("Detail · pushed") { DetailPreview(isPushed: true) }
 #Preview("Detail · loading") { DetailPreview(scenario: .loading) }
 #Preview("Detail · readers failing") { DetailPreview(scenario: .failing) }
 #Preview("Detail · empty note") { DetailPreview(scenario: .emptyNote) }
