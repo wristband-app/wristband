@@ -409,6 +409,7 @@ private extension Event {
     )
 }
 
+#if DEBUG
 // MARK: - Preview helpers (file-private)
 
 private struct PreviewSuccessEventRequestWriter: EventRequestWriter {
@@ -579,3 +580,4 @@ private func makeResultsVM(
         await vm.eventsStore.awaitSearch()
     }
 }
+#endif
