@@ -187,23 +187,26 @@ struct ShareView: View {
 
 // MARK: - ShareActionLabel
 
-/// A 56pt circle with a symbol and a label below. Disabled = tile fill + secondary text.
+/// A `circleDiameter` circle with a symbol and a label below. Disabled = tile fill + secondary text.
 private struct ShareActionLabel: View {
     let title: String
     let systemImage: String
     let isPrimary: Bool
     let isEnabled: Bool
 
+    private static let circleDiameter: CGFloat = 56 // V4Share action circle: 56px
+    private static let labelGap: CGFloat = 6        // V4Share: circle to label 6px
+
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(HStackLayout(spacing: Spacing.md))
-            : AnyLayout(VStackLayout(spacing: 6))
+            : AnyLayout(VStackLayout(spacing: Self.labelGap))
         return layout {
             Circle()
                 .fill(isPrimary && isEnabled ? Color.wbOrange : Color.wbNightTile)
-                .frame(width: 56, height: 56)
+                .frame(width: Self.circleDiameter, height: Self.circleDiameter)
                 .overlay {
                     Image(systemName: systemImage)
                         .font(.wbTitle)
