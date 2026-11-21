@@ -1165,3 +1165,150 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- F9-03: favourite_artists RLS, name-shape constraint and account-deletion cascade.
+-- Same sentinel pattern as F9-02: the inner block ends by raising WBPRB and catches only that,
+-- so every row and the set local role / claims roll back on success and on failure.
+do $$
+declare
+  v_a uuid := 'a9030000-0000-4000-8000-00000000000a';
+  v_b uuid := 'b9030000-0000-4000-8000-00000000000b';
+  v_count   int;
+  v_blocked bool;
+  v_text    text;
+begin
+  begin
+    -- 0. catalog.
+    if not (select relrowsecurity from pg_class where oid = 'public.favourite_artists'::regclass) then
+      raise exception 'favourite_artists: RLS is not enabled (F9-03)';
+    end if;
+    select string_agg(policyname || ':' || cmd, ',' order by policyname) into v_text
+      from pg_policies where schemaname = 'public' and tablename = 'favourite_artists';
+    if v_text is distinct from
+       'favourite_artists delete self:DELETE,favourite_artists insert self:INSERT,favourite_artists select self:SELECT' then
+      raise exception 'favourite_artists policies are not the 3 named ones: % (F9-03)', v_text;
+    end if;
+    select count(*) into v_count from pg_constraint
+      where conrelid = 'public.favourite_artists'::regclass and contype = 'c'
+        and conname = 'favourite_artists_name_shape';
+    if v_count <> 1 then
+      raise exception 'favourite_artists_name_shape constraint missing (F9-03)';
+    end if;
+
+    -- 1. seed (profiles come from handle_new_user); b gets one row as postgres.
+    insert into auth.users (id, aud, role, email)
+      values (v_a, 'authenticated', 'authenticated', 'rls-probe-f93-a@example.invalid'),
+             (v_b, 'authenticated', 'authenticated', 'rls-probe-f93-b@example.invalid');
+    insert into public.favourite_artists (user_id, artist_name) values (v_b, 'Night Fever');
+
+    -- 2. as a: own inserts work, b's row is blocked, duplicate is a unique violation.
+    set local role authenticated;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    insert into public.favourite_artists (user_id, artist_name)
+      values (v_a, 'Glass Coast'), (v_a, 'Night Fever');
+    v_blocked := false;
+    begin
+      insert into public.favourite_artists (user_id, artist_name) values (v_b, 'Glass Coast');
+    exception when insufficient_privilege then
+      v_blocked := true;
+    end;
+    if not v_blocked then
+      reset role;
+      raise exception 'favourite_artists: a inserted a row for b (F9-03)';
+    end if;
+    v_blocked := false;
+    begin
+      insert into public.favourite_artists (user_id, artist_name) values (v_a, 'Glass Coast');
+    exception when unique_violation then
+      v_blocked := true;
+    end;
+    if not v_blocked then
+      reset role;
+      raise exception 'favourite_artists: duplicate (a, name) was accepted (F9-03)';
+    end if;
+
+    -- 3. name shape.
+    foreach v_text in array array['', '  ', ' Glass', E'Glass\n', E'G\u0001x', repeat('x', 101)] loop
+      v_blocked := false;
+      begin
+        insert into public.favourite_artists (user_id, artist_name) values (v_a, v_text);
+      exception when check_violation then
+        v_blocked := true;
+      end;
+      if not v_blocked then
+        reset role;
+        raise exception 'favourite_artists: name "%" was accepted (F9-03)', v_text;
+      end if;
+    end loop;
+    insert into public.favourite_artists (user_id, artist_name) values (v_a, repeat('x', 100));
+    delete from public.favourite_artists where user_id = v_a and artist_name = repeat('x', 100);
+
+    -- 4. as b: a's rows are invisible, undeletable and not updatable.
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_b), true);
+    select count(*) into v_count from public.favourite_artists where user_id = v_a;
+    if v_count <> 0 then
+      reset role;
+      raise exception 'favourite_artists: b can see % of a''s rows (F9-03)', v_count;
+    end if;
+    delete from public.favourite_artists where user_id = v_a;
+    get diagnostics v_count = row_count;
+    if v_count <> 0 then
+      reset role;
+      raise exception 'favourite_artists: b deleted % of a''s rows (F9-03)', v_count;
+    end if;
+    update public.favourite_artists set artist_name = 'Hijack' where user_id = v_a;
+    get diagnostics v_count = row_count;
+    if v_count <> 0 then
+      reset role;
+      raise exception 'favourite_artists: b updated % of a''s rows (F9-03)', v_count;
+    end if;
+
+    -- 5. as anon: no rows (a permission error also counts as a pass).
+    set local role anon;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    begin
+      select count(*) into v_count from public.favourite_artists;
+      if v_count <> 0 then
+        reset role;
+        raise exception 'favourite_artists: anon can see % rows (F9-03)', v_count;
+      end if;
+    exception when insufficient_privilege then
+      null;
+    end;
+
+    -- 6. as a: sees own 2 rows, deletes one.
+    set local role authenticated;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    select count(*) into v_count from public.favourite_artists;
+    if v_count <> 2 then
+      reset role;
+      raise exception 'favourite_artists: a sees % rows (expected 2) (F9-03)', v_count;
+    end if;
+    delete from public.favourite_artists where user_id = v_a and artist_name = 'Glass Coast';
+    get diagnostics v_count = row_count;
+    if v_count <> 1 then
+      reset role;
+      raise exception 'favourite_artists: a deleted % rows (expected 1) (F9-03)', v_count;
+    end if;
+
+    -- 7. account deletion cascades; b's row survives.
+    reset role;
+    delete from auth.users where id = v_a;
+    select count(*) into v_count from public.favourite_artists where user_id = v_a;
+    if v_count <> 0 then
+      raise exception 'favourite_artists: % rows survived a''s deletion (F9-03)', v_count;
+    end if;
+    select count(*) into v_count from public.favourite_artists where user_id = v_b;
+    if v_count <> 1 then
+      raise exception 'favourite_artists: b has % rows after a''s deletion (expected 1) (F9-03)', v_count;
+    end if;
+
+    raise exception 'f9-03 probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;
