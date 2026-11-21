@@ -3,7 +3,7 @@
 //  wristband
 //
 //  B15 Activity (F7-04). Design: design/v4/screens/V4Activity.dc.html and V4States.dc.html.
-//  Pushed from the Feed bell. Back bar, large title, optional notifications-off banner,
+//  Pushed from the Feed bell. Native back button, large title, optional notifications-off banner,
 //  then Today / This week / Earlier rows.
 //
 
@@ -15,7 +15,6 @@ struct ActivityView: View {
     @State private var pushedFriend: FriendRef?
 
     @Environment(FriendsStore.self) private var friends
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     init(viewModel: ActivityViewModel? = nil) {
@@ -24,50 +23,28 @@ struct ActivityView: View {
 
     var body: some View {
         @Bindable var friends = friends
-        VStack(spacing: 0) {
-            backBar
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    Text("Activity")
-                        .wbType(.largeTitle)
-                        .foregroundStyle(Color.wbInk)
-                        .accessibilityAddTraits(.isHeader)
-                    if viewModel.showsPermissionBanner {
-                        NotificationsOffBanner(onOpenSettings: openNotificationSettings, onDismiss: viewModel.dismissBanner)
-                            .padding(.top, Spacing.md)
-                    }
-                    content
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Text("Activity")
+                    .wbType(.largeTitle)
+                    .foregroundStyle(Color.wbInk)
+                    .accessibilityAddTraits(.isHeader)
+                if viewModel.showsPermissionBanner {
+                    NotificationsOffBanner(onOpenSettings: openNotificationSettings, onDismiss: viewModel.dismissBanner)
+                        .padding(.top, Spacing.md)
                 }
-                .padding(.horizontal, Spacing.lg)
-                .padding(.bottom, Self.bottomPadding)
+                content
             }
-            .refreshable { await viewModel.refresh() }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.bottom, Self.bottomPadding)
         }
+        .refreshable { await viewModel.refresh() }
         .background(Color.wbPaper)
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $pushedFriend) { FriendProfileView(friend: $0) }
         .wbToast(Bindable(viewModel).toast)
         .wbToast($friends.toast)
         .task { await viewModel.start() }
-    }
-
-    // MARK: Back bar
-
-    private var backBar: some View {
-        HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left")
-                    .imageScale(.large)
-                    .fontWeight(.bold)
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .foregroundStyle(Color.wbInk)
-                    .frame(minWidth: Self.touchTarget, minHeight: Self.touchTarget)
-            }
-            .accessibilityShowsLargeContentViewer()
-            .accessibilityLabel("Back")
-            Spacer()
-        }
-        .padding(.horizontal, Spacing.sm) // V4Activity: top bar padding 0 12px
     }
 
     // MARK: States
@@ -140,7 +117,6 @@ struct ActivityView: View {
 
     private static let sectionGap: CGFloat = 22 // V4Activity: section header margin-top 22px
     private static let bottomPadding: CGFloat = 40 // V4Activity: scroll padding 0 20px 40px
-    private static let touchTarget: CGFloat = 44
 }
 
 // MARK: - Skeleton
@@ -186,12 +162,14 @@ private struct ActivitySkeletonView: View {
 private struct ActivityPreview: View {
     var mode: PreviewActivityReader.Mode = .loaded
     var denied = false
+    var pushed = false
 
     @State private var friends: FriendsStore
 
-    init(mode: PreviewActivityReader.Mode = .loaded, denied: Bool = false) {
+    init(mode: PreviewActivityReader.Mode = .loaded, denied: Bool = false, pushed: Bool = false) {
         self.mode = mode
         self.denied = denied
+        self.pushed = pushed
         let client = PreviewFollowsClient()
         _friends = State(initialValue: FriendsStore(
             reader: client, writer: client, currentUserID: { PreviewFollowsClient.me }))
@@ -205,7 +183,13 @@ private struct ActivityPreview: View {
             defaults: defaults,
             calendar: Calendar(identifier: .gregorian)
         )
-        NavigationStack { ActivityView(viewModel: model) }
+        NavigationStack {
+            if pushed {
+                Color.wbPaper.navigationDestination(isPresented: .constant(true)) { ActivityView(viewModel: model) }
+            } else {
+                ActivityView(viewModel: model)
+            }
+        }
             .environment(friends)
     }
 }
@@ -215,5 +199,6 @@ private struct ActivityPreview: View {
 #Preview("Activity · error") { ActivityPreview(mode: .failing) }
 #Preview("Activity · loading") { ActivityPreview(mode: .loading) }
 #Preview("Activity · banner") { ActivityPreview(denied: true) }
+#Preview("Activity · pushed") { ActivityPreview(pushed: true) }
 #Preview("Activity · AX5") { ActivityPreview(denied: true).environment(\.dynamicTypeSize, .accessibility5) }
 #endif

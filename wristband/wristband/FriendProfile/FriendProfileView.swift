@@ -3,7 +3,7 @@
 //  wristband
 //
 //  B16 Friend profile (F7-05). Design: design/v4/screens/V4Friend.dc.html.
-//  Back bar, header, Following + Share, stat band, "You were both there" and the friend's
+//  Native back button, header, Following + Share, stat band, "You were both there" and the friend's
 //  wristbands. Pushed from a Feed card or an Activity row. Everything shown is limited to
 //  what wristbands RLS lets you see.
 //
@@ -23,7 +23,6 @@ struct FriendProfileView: View {
 
     @Environment(FriendsStore.self) private var friends
     @Environment(AppShell.self) private var shell: AppShell?
-    @Environment(\.dismiss) private var dismiss
 
     private static let initiallyShownCommonCount = 3
     private static let touchTarget: CGFloat = 44
@@ -38,20 +37,25 @@ struct FriendProfileView: View {
 
     var body: some View {
         @Bindable var friends = friends
-        VStack(spacing: 0) {
-            backBar
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    content
-                }
-                .padding(.horizontal, Spacing.lg)
-                .padding(.top, Spacing.xxs)
-                .padding(.bottom, Spacing.xl)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                content
             }
-            .refreshable { await viewModel.refresh() }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.xxs)
+            .padding(.bottom, Spacing.xl)
         }
+        .refreshable { await viewModel.refresh() }
         .background(Color.wbPaper)
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationTitle(viewModel.header.handle ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                if let handle = viewModel.header.handle {
+                    Text(handle).wbType(.navTitle).foregroundStyle(Color.wbInk).lineLimit(1)
+                }
+            }
+        }
         .navigationDestination(item: $pushedEvent) { EventDetailView(event: $0) }
         .onChange(of: pushedEvent != nil) { _, isShown in
             if !isShown { Task { await viewModel.refresh() } }
@@ -69,35 +73,6 @@ struct FriendProfileView: View {
     private func open(_ event: Event) {
         guard pushedEvent == nil else { return }
         pushedEvent = event
-    }
-
-    // MARK: Back bar
-
-    private var backBar: some View {
-        ZStack {
-            if let handle = viewModel.header.handle {
-                Text(handle)
-                    .wbType(.navTitle)
-                    .foregroundStyle(Color.wbInk)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, Self.touchTarget + Spacing.xs)
-            }
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .imageScale(.large)
-                        .fontWeight(.bold)
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .foregroundStyle(Color.wbInk)
-                        .frame(minWidth: Self.touchTarget, minHeight: Self.touchTarget)
-                }
-                .accessibilityShowsLargeContentViewer()
-                .accessibilityLabel("Back")
-                Spacer()
-            }
-        }
-        .frame(minHeight: Self.touchTarget)
-        .padding(.horizontal, Spacing.sm) // V4Friend: top bar padding 0 12px
     }
 
     // MARK: States
@@ -263,10 +238,12 @@ struct FriendProfileView: View {
 #if DEBUG
 private struct FriendProfilePreview: View {
     var mode: PreviewFriendProfileReader.Mode = .loaded
+    var pushed = false
     @State private var friends: FriendsStore
 
-    init(mode: PreviewFriendProfileReader.Mode = .loaded) {
+    init(mode: PreviewFriendProfileReader.Mode = .loaded, pushed: Bool = false) {
         self.mode = mode
+        self.pushed = pushed
         let client = PreviewFollowsClient(.loaded)
         _friends = State(initialValue: FriendsStore(
             reader: client, writer: client, currentUserID: { PreviewFollowsClient.me }))
@@ -274,7 +251,15 @@ private struct FriendProfilePreview: View {
 
     var body: some View {
         let model = FriendProfileViewModel(friend: FriendFixtures.ref, reader: PreviewFriendProfileReader(mode: mode))
-        NavigationStack { FriendProfileView(friend: FriendFixtures.ref, viewModel: model) }
+        NavigationStack {
+            if pushed {
+                Color.wbPaper.navigationDestination(isPresented: .constant(true)) {
+                    FriendProfileView(friend: FriendFixtures.ref, viewModel: model)
+                }
+            } else {
+                FriendProfileView(friend: FriendFixtures.ref, viewModel: model)
+            }
+        }
             .environment(friends)
             .environment(AppShell())
     }
@@ -286,5 +271,6 @@ private struct FriendProfilePreview: View {
 #Preview("Friend · loading") { FriendProfilePreview(mode: .loading) }
 #Preview("Friend · failed") { FriendProfilePreview(mode: .failing) }
 #Preview("Friend · not found") { FriendProfilePreview(mode: .notFound) }
+#Preview("Friend · pushed") { FriendProfilePreview(pushed: true) }
 #Preview("Friend · AX5") { FriendProfilePreview().environment(\.dynamicTypeSize, .accessibility5) }
 #endif

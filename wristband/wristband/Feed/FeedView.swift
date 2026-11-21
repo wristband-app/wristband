@@ -3,7 +3,7 @@
 //  wristband
 //
 //  B01 Discover tab, formerly Feed (F7-02). Design: design/v4/screens/V4Home.dc.html and V4States.dc.html.
-//  Header, search entry, "This week" carousel, Friends / Everyone control and the feed.
+//  Native toolbar (wordmark, bell), search entry, "This week" carousel, Friends / Everyone control and the feed.
 //  Refresh triggers mirror Lineup: first appearance, pull-to-refresh, Discover becoming the
 //  selected tab, Search closing while Discover is selected, returning from a pushed screen.
 //
@@ -28,7 +28,6 @@ struct FeedView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                header
                 FeedSearchEntry { shell?.isSearchPresented = true }
                     .padding(.horizontal, Spacing.lg)
                     .padding(.top, Spacing.xxs)
@@ -46,7 +45,11 @@ struct FeedView: View {
         }
         .background(Color.wbPaper)
         .wbToast(Bindable(viewModel).toast)
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { wordmark }
+                .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) { bellButton }
+        }
         .refreshable { await viewModel.refresh() }
         .task { await viewModel.load() }
         .onChange(of: shell?.selectedTab) { _, newTab in
@@ -68,41 +71,23 @@ struct FeedView: View {
         }
     }
 
-    // MARK: Header
+    // MARK: Toolbar
 
-    private var header: some View {
-        HStack {
-            Text("wristband")
-                .font(Font.wbWordmark(size: 26)) // V4Home: Bagel Fat One 26px, same as Splash
-                .foregroundStyle(Color.wbInk)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: Spacing.sm)
-            Button { viewModel.openActivity() } label: {
-                Image(systemName: "bell")
-                    .font(.wbTitle)
-                    .foregroundStyle(Color.wbInk)
-                    .frame(minWidth: Self.touchTarget, minHeight: Self.touchTarget)
-                    .overlay(alignment: .topTrailing) { if viewModel.hasUnreadActivity { unreadDot } }
-            }
-            .buttonStyle(.wbPress)
-            .accessibilityLabel("Activity")
-            .accessibilityValue(viewModel.hasUnreadActivity ? "Unread" : "")
-            .accessibilityHint("Opens Activity")
-        }
-        .frame(minHeight: Self.touchTarget)
-        .padding(.horizontal, Spacing.lg)
+    private var wordmark: some View {
+        Text("wristband")
+            .font(Font.wbWordmark(size: 26)) // V4Home: Bagel Fat One 26px, same as Splash
+            .foregroundStyle(Color.wbInk)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // keeps the fixed-height bar from clipping
+            .accessibilityAddTraits(.isHeader)
     }
 
-    /// V4Home bell: 9px dot with a 2px Paper ring, right 10 / top 9 inside the 44pt target.
-    private var unreadDot: some View {
-        Circle()
-            .fill(Color.wbOrange)
-            .frame(width: Self.unreadDotDiameter, height: Self.unreadDotDiameter)
-            .padding(Self.unreadDotRing)
-            .background(Circle().fill(Color.wbPaper))
-            .padding(.top, Self.unreadDotTop - Self.unreadDotRing)
-            .padding(.trailing, Self.unreadDotTrailing - Self.unreadDotRing)
-            .accessibilityHidden(true)
+    private var bellButton: some View {
+        Button("Activity", systemImage: viewModel.hasUnreadActivity ? "bell.badge" : "bell") { viewModel.openActivity() }
+            .symbolRenderingMode(.palette)
+            // Palette gives a one-layer symbol the first style, so plain `bell` must get Ink first.
+            .foregroundStyle(viewModel.hasUnreadActivity ? Color.wbOrange : Color.wbInk, Color.wbInk) // badge layer, bell layer
+            .accessibilityValue(viewModel.hasUnreadActivity ? "Unread" : "")
+            .accessibilityHint("Opens Activity")
     }
 
     // MARK: States
@@ -222,11 +207,6 @@ struct FeedView: View {
     }
 
     private static let sectionGap: CGFloat = 22 // V4Home line 30: margin-top 22px
-    private static let touchTarget: CGFloat = 44
-    private static let unreadDotDiameter: CGFloat = 9 // V4Home bell dot: 9px
-    private static let unreadDotRing: CGFloat = 2     // V4Home bell dot: 0 0 0 2px ring
-    private static let unreadDotTop: CGFloat = 9      // V4Home bell dot: top 9px
-    private static let unreadDotTrailing: CGFloat = 10 // V4Home bell dot: right 10px
     private static let controlBottomGap: CGFloat = 14 // V4Home line 54: margin 24px 0 14px
     private static let emptyStateHeightShare: CGFloat = 0.7
 }

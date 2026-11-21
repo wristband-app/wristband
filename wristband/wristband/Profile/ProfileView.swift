@@ -3,8 +3,8 @@
 //  wristband
 //
 //  B13 Profile screen (F5-01). Design: design/v4/screens/V4Profile.dc.html.
-//  Replaces the Profile tab placeholder. The root navigation bar is hidden; the settings
-//  glyph lives in the scroll content (native toolbar comes in NL-3).
+//  Replaces the Profile tab placeholder. Settings is a trailing glass button in the
+//  native navigation bar.
 //
 //  F5-02: tapping a wristband pushes WristbandDetailView (zoom from the band); the detail
 //  hides the native tab bar while it is on screen.
@@ -41,7 +41,6 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                settingsRow
                 content
             }
         }
@@ -60,7 +59,11 @@ struct ProfileView: View {
         }
         .background(Color.wbPaper)
         .wbToast($viewModel.toast)
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Settings", systemImage: "slider.horizontal.3") { showSettings = true }
+            }
+        }
         .refreshable { await viewModel.refresh() }
         .task {
             viewModel.pendingWrites = pendingStore
@@ -118,26 +121,6 @@ struct ProfileView: View {
     /// Ends the Undo window early (Search, Settings, another tab) so the server agrees with the screen.
     private func commitPendingRemoval() {
         Task { await viewModel.commitPendingRemoval() }
-    }
-
-    // MARK: Settings
-
-    private var settingsRow: some View {
-        HStack {
-            Spacer()
-            Button {
-                showSettings = true
-            } label: {
-                Image(systemName: "slider.horizontal.3")
-                    .imageScale(.large)
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .foregroundStyle(Color.wbInk)
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityShowsLargeContentViewer()
-            .padding(.trailing, -10) // V4Profile line 22: margin-right -10px, so the glyph meets the margin
-            .accessibilityLabel("Settings")
-        }
     }
 
     // MARK: States
