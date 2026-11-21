@@ -4,7 +4,7 @@
 //
 //  Search sheet — hosts both B02 (start) and B03 (results) layouts (F2-02, F2-03).
 //  Regions (top to bottom):
-//    1. SearchField + Cancel row (non-scrolling header)
+//    1. Native `.searchable` drawer + Close toolbar button
 //    2. SearchTabBar (non-scrolling, shown only when hasQuery == true)
 //    3. ScrollView:
 //       — hasQuery == true  → SearchResultsContent (B03)
@@ -46,28 +46,14 @@ struct SearchStartContent: View {
     @Bindable var resultsVM: SearchResultsViewModel
     let onCancel: () -> Void
 
-    @FocusState private var fieldFocused: Bool
     @Namespace private var heroNamespace
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var wbReduceMotionOverride
     private var reduceMotion: Bool { systemReduceMotion || wbReduceMotionOverride }
 
-    /// AX sizes stack Cancel under the field so typed text keeps the full width (accessibility.md).
-    private var headerLayout: AnyLayout {
-        dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.sm))
-    }
-
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // Non-scrolling header: SearchField + Cancel.
-                searchFieldRow
-                    .padding(.horizontal, Spacing.lg)
-                    .padding(.top, Spacing.md)
-
                 // Tab bar: shown only in B03 mode, still non-scrolling.
                 if resultsVM.hasQuery {
                     SearchTabBar(selectedTab: $resultsVM.selectedTab)
@@ -96,7 +82,18 @@ struct SearchStartContent: View {
                 .wbAnimation(Motion.standard, value: resultsVM.hasQuery)
             }
             .background(Color.wbPaper)
-            .toolbar(.hidden, for: .navigationBar)
+            .searchable(
+                text: $resultsVM.query,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Shows, artists, venues, people"
+            )
+            .onSubmit(of: .search) { Task { await resultsVM.onSubmit() } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) { onCancel() }
+                        .accessibilityLabel("Close search")
+                }
+            }
             // F3-01b: zoom transition from the tapped row (B02 and B03).
             // Falls back to the standard push when Reduce Motion is on.
             .navigationDestination(item: $resultsVM.pushedEvent) { event in
@@ -112,34 +109,6 @@ struct SearchStartContent: View {
         .wbToast($resultsVM.toast)
         .onChange(of: resultsVM.query) { _, newValue in
             Task { await resultsVM.onQueryChange(newValue) }
-        }
-        .task {
-            // Auto-focus the field after the sheet entrance animation settles.
-            // 200ms delay matches the username field's autofocus pattern (PROGRESS.md Decisions).
-            try? await Task.sleep(for: .milliseconds(200))
-            fieldFocused = true
-        }
-    }
-
-    // MARK: - Header
-
-    private var searchFieldRow: some View {
-        headerLayout {
-            SearchField(
-                text: $resultsVM.query,
-                isFocused: $fieldFocused,
-                placeholder: "Shows, artists, venues, people"
-            ) {
-                Task { await resultsVM.onSubmit() }
-            }
-
-            Button {
-                onCancel()
-            } label: {
-                Text("Cancel")
-            }
-            .buttonStyle(.wbTextInk)
-            .accessibilityLabel("Cancel, close search")
         }
     }
 
