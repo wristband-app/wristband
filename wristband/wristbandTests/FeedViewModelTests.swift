@@ -281,6 +281,23 @@ struct FeedViewModelTests {
 
     private static let friend = FriendRef(id: UUID(), displayName: "Maya Chen", username: "maya")
 
+    @Test("hasPushedScreen is true for each pushed screen and false after the pop (#82)")
+    func hasPushedScreenTracksPushes() {
+        let model = makeModel(StubFeedReader())
+        #expect(!model.hasPushedScreen)
+        model.openFriend(Self.friend)
+        #expect(model.hasPushedScreen)
+        model.pushedFriend = nil
+        #expect(!model.hasPushedScreen)
+        model.openActivity()
+        #expect(model.hasPushedScreen)
+        model.isActivityPresented = false
+        model.openEvent(Self.eventA)
+        #expect(model.hasPushedScreen)
+        model.pushedEvent = nil
+        #expect(!model.hasPushedScreen)
+    }
+
     @Test("openFriend pushes the friend and resets the showing-event flag")
     func openFriendPushes() {
         let model = makeModel(StubFeedReader())
@@ -406,5 +423,19 @@ struct FeedViewModelTests {
         model.openEvent(Self.items[0].event)
         model.openActivity()
         #expect(!model.isActivityPresented)
+    }
+}
+
+extension FeedViewModelTests {
+    @Test("a second load after success keeps the content when the reader now fails (#82)")
+    func reappearWhileOfflineKeepsContent() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        await model.load()
+        reader.feed = .failure(StubFeedReader.StubError())
+        await model.load()
+        #expect(model.state == .loaded)
+        #expect(model.items.count == 3)
+        #expect(model.toast == nil)
     }
 }

@@ -95,9 +95,10 @@ final class ProfileViewModel {
 
     var isEmpty: Bool { state == .loaded && wristbands.isEmpty }
 
-    /// First load. `.loading` becomes `.loaded` or `.failed`.
+    /// First load. `.loading` becomes `.loaded` or `.failed`. Does nothing once content is showing:
+    /// `.task` re-runs on every reappear, and `refresh()` keeps content on failure.
     func load() async {
-        guard !isLoading else { return }
+        guard state != .loaded, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         state = await fetch() ? .loaded : .failed

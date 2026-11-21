@@ -293,3 +293,33 @@ struct EventDetailViewModelTests {
         #expect(savedClient.setSavedCalls.count == 1)
     }
 }
+
+@MainActor
+@Suite("EventDetailViewModel reappear (#82)")
+struct EventDetailReappearTests {
+    @Test("a second load keeps loaded sections when the readers now fail")
+    func reappearWhileOfflineKeepsContent() async {
+        let scoreReader = StubEventScoreReader()
+        let friendsReader = StubFriendsReader()
+        let vm = makeVM(scoreReader: scoreReader, friendsReader: friendsReader)
+        await vm.load()
+        scoreReader.stubbedError = URLError(.notConnectedToInternet)
+        friendsReader.stubbedError = URLError(.notConnectedToInternet)
+        await vm.load()
+        #expect(vm.scoreState.isLoaded)
+        #expect(vm.friendsState.isLoaded)
+        #expect(vm.isLookupSettled)
+    }
+
+    @Test("first load failure is unavailable and a later load recovers")
+    func failureThenRecovery() async {
+        let scoreReader = StubEventScoreReader()
+        scoreReader.stubbedError = URLError(.notConnectedToInternet)
+        let vm = makeVM(scoreReader: scoreReader)
+        await vm.load()
+        #expect(!vm.scoreState.isLoaded)
+        scoreReader.stubbedError = nil
+        await vm.load()
+        #expect(vm.scoreState.isLoaded)
+    }
+}

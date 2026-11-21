@@ -63,12 +63,12 @@ final class WristbandDetailViewModel {
 
     /// Each section fails on its own.
     func load() async {
-        scoreState = .loading
-        friendsState = .loading
+        if !scoreState.isLoaded { scoreState = .loading }
+        if !friendsState.isLoaded { friendsState = .loading }
         async let score = fetchScore()
         async let friends = fetchFriends()
-        scoreState = await score
-        friendsState = await friends
+        scoreState = await score.keepingLoaded(from: scoreState)
+        friendsState = await friends.keepingLoaded(from: friendsState)
     }
 
     /// Optimistic edit. Persists in a task; reverts on failure, enqueues on a transient error.

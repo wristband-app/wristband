@@ -66,6 +66,9 @@ final class FeedViewModel {
         self.calendar = calendar
     }
 
+    /// True while any screen is pushed on top of the Feed. A true-to-false change is a pop.
+    var hasPushedScreen: Bool { pushedEvent != nil || pushedFriend != nil || isActivityPresented }
+
     /// Ignored while an event is already pushed (double taps, pill + band).
     func openEvent(_ event: Event, log: Bool = false) {
         guard pushedEvent == nil, pushedFriend == nil else { return }
@@ -88,9 +91,10 @@ final class FeedViewModel {
         pushedFriend = friend
     }
 
-    /// First load.
+    /// First load. Does nothing once content is showing: `.task` re-runs on every reappear,
+    /// and `refresh()` keeps content on failure.
     func load() async {
-        guard !isLoading else { return }
+        guard state != .loaded, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         state = await fetch() ? .loaded : .failed
