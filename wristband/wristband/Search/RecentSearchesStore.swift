@@ -26,7 +26,7 @@ final class RecentSearchesStore {
 
     // MARK: - Constants
 
-    private static let defaultsKey = "wb.recentSearches.v1"
+    static let defaultsKey = "wb.recentSearches.v1"
     private static let maxCount = 10
 
     // MARK: - Observed state

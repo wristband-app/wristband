@@ -1,0 +1,27 @@
+//
+//  AccountDataReset.swift
+//  wristband
+//
+//  Clears per-account local data after a successful account deletion (F10-05a):
+//  the offline wristband queue, recent searches, the Activity banner flag and
+//  the shell's tab state.
+//
+
+import Foundation
+
+@MainActor
+struct AccountDataReset {
+
+    var defaults: UserDefaults = .standard
+    var pendingQueue: (any PendingWristbandQueueClearing)?
+    var shell: AppShell?
+
+    func run(for userID: UUID) {
+        defaults.removeObject(forKey: RecentSearchesStore.defaultsKey)
+        defaults.removeObject(forKey: ActivityViewModel.bannerDismissedKey)
+        pendingQueue?.discardAll(for: userID)
+        shell?.selectedTab = .feed
+        shell?.isSearchPresented = false
+        shell?.isTabBarHidden = false
+    }
+}

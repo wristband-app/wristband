@@ -1,0 +1,178 @@
+//
+//  DeleteAccountSheet.swift
+//  wristband
+//
+//  B20 Delete account (F10-05a), V4Delete. The user types their exact username to turn on
+//  the danger Delete button. On success: clear local per-account data, then sign out.
+//  The "Download my wristbands" callout is omitted (no export exists).
+//
+
+import Auth
+import SwiftUI
+
+// MARK: - DeleteAccountSheet
+
+struct DeleteAccountSheet: View {
+
+    @Environment(AuthStore.self) private var auth
+    @Environment(AppRouter.self) private var router
+    @Environment(AppShell.self) private var shell: AppShell?
+    @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    @State private var viewModel: DeleteAccountViewModel
+    @FocusState private var isFieldFocused: Bool
+
+    private static let fieldHint = "Type your username exactly to turn on Delete account."
+
+    init(wristbandCount: Int?, deleter: any AccountDeleter = SupabaseAccountDeleter(client: SupabaseClientProvider.shared)) {
+        // The username is filled in on appear; `auth` is not readable in init.
+        _viewModel = State(initialValue: DeleteAccountViewModel(username: nil, wristbandCount: wristbandCount, deleter: deleter))
+    }
+
+    /// Previews only: starts with a known username, typed text and phase.
+    init(viewModel: DeleteAccountViewModel) {
+        _viewModel = State(initialValue: viewModel)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Delete your account?")
+                    .wbType(.profileName)
+                    .foregroundStyle(Color.wbInk)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, Spacing.lg)
+
+                Text(viewModel.bodyText)
+                    .wbType(.introBody)
+                    .foregroundStyle(Color.wbInkMuted)
+                    .padding(.top, Spacing.sm)
+
+                if viewModel.username != nil {
+                    Text(confirmPrompt)
+                        .wbType(.body)
+                        .foregroundStyle(Color.wbInkMuted)
+                        .padding(.top, Spacing.md)
+                        .padding(.bottom, Spacing.sm)
+
+                    UsernameField(
+                        text: $viewModel.input,
+                        isError: false,
+                        isFocused: $isFieldFocused,
+                        hint: Self.fieldHint
+                    )
+                    .disabled(viewModel.isBusy)
+                }
+
+                if let message = viewModel.errorText {
+                    Label(message, systemImage: "exclamationmark.circle")
+                        .wbType(.caption)
+                        .foregroundStyle(Color.wbInputError)
+                        .padding(.top, Spacing.sm)
+                }
+
+                Button {
+                    Task { await performDelete() }
+                } label: {
+                    if viewModel.isBusy {
+                        HStack(spacing: Spacing.sm) {
+                            ProgressView().tint(.wbSecondary)
+                            Text("Deleting…")
+                        }
+                    } else {
+                        Text("Delete account")
+                    }
+                }
+                .buttonStyle(.wbDanger)
+                .disabled(!viewModel.canDelete)
+                .accessibilityLabel(viewModel.isBusy ? "Deleting account" : "Delete account")
+                .padding(.top, Spacing.lg)
+
+                Button("Keep my account") { dismiss() }
+                    .buttonStyle(.wbTextInk)
+                    .frame(minHeight: 50)
+                    .disabled(viewModel.isBusy)
+                    .padding(.top, Spacing.xxs)
+            }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.bottom, Spacing.lg)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(Color.wbPaper)
+        .accessibilityAddTraits(.isModal)
+        .interactiveDismissDisabled(viewModel.isBusy)
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
+        .sensoryFeedback(Haptics.sheetOpen(), trigger: true)
+        .task {
+            if auth.currentUsername == nil { await auth.ensureProfileLoaded() }
+            if let username = auth.currentUsername { viewModel.username = username }
+        }
+        .onChange(of: viewModel.phase) { _, phase in
+            if case .failed(let message) = phase {
+                AccessibilityNotification.Announcement(message).post()
+            }
+        }
+    }
+
+    private var confirmPrompt: AttributedString {
+        var prompt = AttributedString("To confirm, type ")
+        var handle = AttributedString("@\(viewModel.username ?? "")")
+        handle.foregroundColor = .wbInk
+        handle.inlinePresentationIntent = .stronglyEmphasized
+        prompt.append(handle)
+        return prompt
+    }
+
+    private func performDelete() async {
+        // Captured first: the auth listener may clear currentUser once the refresh token is gone.
+        let userID = auth.currentUser?.id
+        guard await viewModel.delete() else { return }
+        if let userID {
+            AccountDataReset(pendingQueue: pendingStore, shell: shell).run(for: userID)
+        }
+        await auth.signOut(router: router)
+    }
+}
+
+// MARK: - Previews
+
+private struct StubDeleter: AccountDeleter {
+    var fails = false
+    func deleteMyAccount() async throws {
+        if fails { throw AccountDeleterError.notConfigured }
+        try await Task.sleep(for: .seconds(60))
+    }
+}
+
+@MainActor
+private func previewSheet(input: String, count: Int? = 24, failed: Bool = false, deleting: Bool = false) -> some View {
+    let viewModel = DeleteAccountViewModel(username: "jordan", wristbandCount: count, deleter: StubDeleter(fails: failed))
+    viewModel.input = input
+    if failed || deleting {
+        Task { _ = await viewModel.delete() }
+    }
+    return Color.wbPaper
+        .ignoresSafeArea()
+        .sheet(isPresented: .constant(true)) {
+            DeleteAccountSheet(viewModel: viewModel)
+                .environment(AuthStore(client: nil))
+                .environment(AppRouter())
+        }
+}
+
+#Preview("Idle") { previewSheet(input: "") }
+#Preview("Typed mismatch") { previewSheet(input: "Jordan") }
+#Preview("Ready") { previewSheet(input: "jordan") }
+#Preview("Deleting") { previewSheet(input: "jordan", deleting: true) }
+#Preview("Error") { previewSheet(input: "jordan", failed: true) }
+#Preview("AX5") {
+    previewSheet(input: "jordan", failed: true)
+        .environment(\.dynamicTypeSize, .accessibility5)
+}
+#Preview("Reduce Motion") {
+    previewSheet(input: "jordan")
+        .environment(\.wbReduceMotion, true)
+}

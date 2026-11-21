@@ -29,6 +29,8 @@ struct UsernameField: View {
     let isError: Bool
     /// Focus state binding owned by the parent view; enables auto-focus on appear.
     var isFocused: FocusState<Bool>.Binding
+    /// VoiceOver hint. Defaults to the username-rules hint used by F1-04.
+    var hint: String = "3 to 20 lowercase letters, digits, dots or underscores."
 
     var body: some View {
         HStack(spacing: 2) { // gap: 2px — V4Username line 29
@@ -46,7 +48,7 @@ struct UsernameField: View {
                 .submitLabel(.continue)
                 .focused(isFocused)
                 .accessibilityLabel("Username")
-                .accessibilityHint("3 to 20 lowercase letters, digits, dots or underscores.")
+                .accessibilityHint(hint)
         }
         .padding(.horizontal, 14) // V4Username line 29: padding: 0 14px
         // Full width, fixed 52pt height (V4Username line 29); only grows at accessibility text sizes.

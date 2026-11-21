@@ -2,7 +2,7 @@
 //  SettingsSheet.swift
 //  wristband
 //
-//  Interim Settings sheet (A10 — F1-05). One row: "Sign out".
+//  Interim Settings sheet (A10 — F1-05). Rows: "Sign out", "Delete account" (F10-05a).
 //  F10 will expand this into the full Settings screen (or replace it with
 //  a NavigationStack push).
 //
@@ -23,10 +23,18 @@ struct SettingsSheet: View {
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
 
+    /// Passed through to the Delete account sheet for its body copy; nil when unknown.
+    let wristbandCount: Int?
+    @State private var showDelete = false
+
+    init(wristbandCount: Int? = nil) {
+        self.wristbandCount = wristbandCount
+    }
+
     // Scale the detent with Dynamic Type so the row is never clipped at AX5.
-    // At AX5 (body scale ≈ 1.76×), 180pt grows to ≈ 317pt — safely above the
+    // At AX5 (body scale ≈ 1.76×), 232pt grows to ≈ 408pt — safely above the
     // scaled content height.
-    @ScaledMetric(relativeTo: .body) private var sheetHeight: CGFloat = 180
+    @ScaledMetric(relativeTo: .body) private var sheetHeight: CGFloat = 232
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -50,24 +58,37 @@ struct SettingsSheet: View {
             }
             .disabled(auth.isLoading)
 
+            Color.wbHairline
+                .frame(height: 1)
+
+            Button {
+                showDelete = true
+            } label: {
+                SignOutRowLabel(title: "Delete account")
+            }
+            .disabled(auth.isLoading)
+
             Spacer(minLength: 0)
         }
         .background(Color.wbPaper)
         .presentationDetents([.height(sheetHeight)])
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showDelete) { DeleteAccountSheet(wristbandCount: wristbandCount) }
     }
 }
 
 // MARK: - SignOutRowLabel
 
-/// Label for the Sign out button. Reads `.isEnabled` to apply the design-system
+/// Label for a danger row (Sign out, Delete account). Reads `.isEnabled` to apply the design-system
 /// disabled rule (fill background + secondary text; never opacity).
 private struct SignOutRowLabel: View {
 
     @Environment(\.isEnabled) private var isEnabled
 
+    var title = "Sign out"
+
     var body: some View {
-        Text("Sign out")
+        Text(title)
             .wbType(.body)
             .foregroundStyle(isEnabled ? Color.wbDanger : Color.wbSecondary)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

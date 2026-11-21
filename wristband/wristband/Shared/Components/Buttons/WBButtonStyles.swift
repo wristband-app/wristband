@@ -14,6 +14,7 @@
 //    .wbFill       — Fill bg (#F4F4F7), Ink label. Secondary primary.
 //    .wbTextInk    — No bg, Ink label. Text CTA.
 //    .wbTextOrange — No bg, OrangeText label (#C43507). Links and secondary CTAs.
+//    .wbDanger     — Danger bg, Paper label, 54pt capsule. Destructive confirm only (Delete account).
 //    .wbPill       — Fill bg, Ink label, 36pt capsule. Row actions: Log, Follow.
 //
 //  Disabled rule: Fill background + Secondary text. Never opacity.
@@ -112,6 +113,34 @@ struct WBOrangeButtonStyle: ButtonStyle {
     static let disabledBackground: Color = .wbFill
     static let disabledForeground: Color = .wbSecondary
     /// Minimum height in points. V4System.dc.html line 143 (`height: 54px`).
+    static let height: CGFloat = 54
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let bg: Color = isEnabled ? Self.enabledBackground : Self.disabledBackground
+        let fg: Color = isEnabled ? Self.enabledForeground : Self.disabledForeground
+
+        configuration.label
+            .wbType(.buttonLabel)
+            .foregroundStyle(fg)
+            .frame(maxWidth: .infinity, minHeight: Self.height)
+            .background(Capsule().fill(bg))
+            .modifier(WBPressModifier(isPressed: configuration.isPressed))
+    }
+}
+
+// MARK: - WBDangerButtonStyle
+
+/// Danger-filled capsule button. Destructive confirmation only (B20 Delete account).
+///
+/// Background: `wbDanger` · Label: `wbPaper` · Height: 54pt.
+/// Source: V4Delete (`#C4320A`, mapped to `wbDanger` per the 2026-11-16 decision).
+struct WBDangerButtonStyle: ButtonStyle {
+    static let enabledBackground: Color = .wbDanger
+    static let enabledForeground: Color = .wbPaper
+    static let disabledBackground: Color = .wbFill
+    static let disabledForeground: Color = .wbSecondary
     static let height: CGFloat = 54
 
     @Environment(\.isEnabled) private var isEnabled
@@ -300,6 +329,10 @@ extension ButtonStyle where Self == WBInkButtonStyle {
 
 extension ButtonStyle where Self == WBOrangeButtonStyle {
     static var wbOrange: WBOrangeButtonStyle { .init() }
+}
+
+extension ButtonStyle where Self == WBDangerButtonStyle {
+    static var wbDanger: WBDangerButtonStyle { .init() }
 }
 
 extension ButtonStyle where Self == WBFillButtonStyle {

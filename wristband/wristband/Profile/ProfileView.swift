@@ -93,7 +93,7 @@ struct ProfileView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { commitPendingRemoval() }
         }
-        .sheet(isPresented: $showSettings) { SettingsSheet() }
+        .sheet(isPresented: $showSettings) { SettingsSheet(wristbandCount: viewModel.state == .loaded ? viewModel.wristbands.count : nil) }
         // Fire haptic only on false → true (sheet opening). Dismiss produces no haptic.
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showSettings) { _, new in new }
         // On the screen, not the row: the row (or the whole section) leaves the tree in the same update.

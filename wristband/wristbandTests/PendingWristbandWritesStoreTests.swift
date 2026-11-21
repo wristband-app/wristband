@@ -102,6 +102,23 @@ struct PendingWristbandWritesStoreTests {
         #expect(pendingWriteCount(in: container.mainContext) == 1)
     }
 
+    // MARK: - discardAll
+
+    @Test("discardAll removes every row for that user and keeps other users' rows")
+    func discardAllRemovesOnlyThatUser() throws {
+        let container = try makeInMemoryContainer()
+        let store = makeStore(container: container)
+        try store.enqueue(makeDraft(), for: testUserID)
+        try store.enqueue(makeDraft(eventID: UUID()), for: testUserID)
+        try store.enqueue(makeDraft(), for: otherUserID)
+
+        store.discardAll(for: testUserID)
+
+        let remaining = try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>())
+        #expect(remaining.count == 1)
+        #expect(remaining.first?.userID == otherUserID)
+    }
+
     // MARK: - enqueue
 
     @Test("enqueue persists one row for a draft")
