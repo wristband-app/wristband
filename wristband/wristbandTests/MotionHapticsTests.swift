@@ -23,7 +23,7 @@ struct MotionTokensTests {
 
     // MARK: - AC-2: numeric constants
 
-    static let numericCases: [(name: String, got: Double, expected: Double)] = [
+    nonisolated static let numericCases: [(name: String, got: Double, expected: Double)] = [
         ("standardResponse", Motion.standardResponse, 0.35),
         ("standardDamping",  Motion.standardDamping,  1.0),
         ("flickResponse",    Motion.flickResponse,    0.30),
@@ -63,7 +63,7 @@ struct MotionTokensTests {
 
     // MARK: - AC-4: Reduce Motion resolver
 
-    static let springCases: [(name: String, animation: Animation)] = [
+    nonisolated static let springCases: [(name: String, animation: Animation)] = [
         ("standard", Motion.standard),
         ("flick",    Motion.flick),
         ("arrival",  Motion.arrival),

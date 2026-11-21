@@ -57,7 +57,7 @@ private final class StubSavedClient: SavedEventsClient, @unchecked Sendable {
 // MARK: - Helpers
 
 private let sampleEventID = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!
-private let sampleUserID  = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+nonisolated private let sampleUserID  = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
 
 private let sampleEvent = Event(
     id: sampleEventID,

@@ -25,7 +25,7 @@ struct DesignTokensTests {
     // MARK: - Token data
 
     /// (asset-catalog name, light sRGB hex)
-    static let colourLightHex: [(name: String, hex: UInt32)] = [
+    nonisolated static let colourLightHex: [(name: String, hex: UInt32)] = [
         ("wbOrange",     0xE4410A),
         ("wbInk",        0x141418),
         ("wbPaper",      0xFFFFFF),
@@ -62,7 +62,7 @@ struct DesignTokensTests {
     ]
 
     /// (asset-catalog name, dark-override sRGB hex)
-    static let colourDarkHex: [(name: String, hex: UInt32)] = [
+    nonisolated static let colourDarkHex: [(name: String, hex: UInt32)] = [
         ("wbPaper",    0x0E0E11),
         ("wbFill",     0x1C1C22),
         ("wbHairline", 0x2A2A30),

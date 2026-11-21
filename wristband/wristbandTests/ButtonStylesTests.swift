@@ -49,7 +49,7 @@ struct ButtonStylesTests {
 
     // MARK: - AC-3: wbPressTransform truth table
 
-    struct TransformCase: CustomTestStringConvertible {
+    nonisolated struct TransformCase: CustomTestStringConvertible, Sendable {
         let isPressed: Bool
         let reduceMotion: Bool
         let expectedScale: CGFloat
@@ -60,7 +60,7 @@ struct ButtonStylesTests {
         }
     }
 
-    static let transformCases: [TransformCase] = [
+    nonisolated static let transformCases: [TransformCase] = [
         // idle — no transform regardless of Reduce Motion
         TransformCase(isPressed: false, reduceMotion: false, expectedScale: 1.0,                       expectedOpacity: 1.0),
         TransformCase(isPressed: false, reduceMotion: true,  expectedScale: 1.0,                       expectedOpacity: 1.0),

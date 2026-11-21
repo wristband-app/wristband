@@ -28,12 +28,14 @@ struct ShareViewModelTests {
     private struct OtherError: Error {}
 
     private func makeModel(
-        renders: RenderLog = RenderLog(),
+        renders: RenderLog? = nil,
         image: Bool = true,
-        saver: FakeSaver = FakeSaver(),
+        saver: FakeSaver? = nil,
         pasted: @escaping (Data) -> Void = { _ in }
     ) -> ShareViewModel {
-        ShareViewModel(
+        let renders = renders ?? RenderLog()
+        let saver = saver ?? FakeSaver()
+        return ShareViewModel(
             wristband: band,
             renderer: { layout, band in
                 renders.layouts.append(layout)
