@@ -975,3 +975,160 @@ exception when others then
   raise;
 end
 $$ language plpgsql;
+
+-- F9-02: avatars bucket, storage.objects policies and the two profiles constraints.
+-- Unlike the other probes this one has NO cleanup deletes: Supabase's delete guard may reject
+-- DELETE on storage.objects. Everything runs in an inner block that ends by raising a sentinel
+-- (sqlstate WBPRB) and catches only that, so the subtransaction rollback undoes every insert
+-- (auth users, profiles, objects) and the set local role / claims. Any other error propagates
+-- and fails CI.
+do $$
+declare
+  v_a uuid := 'a9020000-0000-4000-8000-00000000000a';
+  v_b uuid := 'b9020000-0000-4000-8000-00000000000b';
+  v_count   int;
+  v_blocked bool;
+  v_text    text;
+  v_text2   text;
+  v_bad     text;
+begin
+  begin
+    -- 0. catalog.
+    if to_regclass('storage.objects') is null or to_regclass('storage.buckets') is null then
+      raise exception 'storage schema missing in the CI database; add [storage] enabled = true to config.toml (F9-02)';
+    end if;
+    select count(*) into v_count from storage.buckets
+      where id = 'avatars' and public and file_size_limit = 1048576
+        and allowed_mime_types = array['image/jpeg'];
+    if v_count <> 1 then
+      raise exception 'avatars bucket must be public, 1048576 bytes, image/jpeg only (F9-02)';
+    end if;
+    select string_agg(policyname || ':' || cmd, ',' order by policyname) into v_text
+      from pg_policies
+      where schemaname = 'storage' and tablename = 'objects' and policyname like 'avatars %';
+    if v_text is distinct from
+       'avatars delete own:DELETE,avatars insert own:INSERT,avatars select own:SELECT,avatars update own:UPDATE' then
+      raise exception 'avatars policies are not the 4 named ones: % (F9-02)', v_text;
+    end if;
+    -- Delete can't be behavior-tested (delete guard), so pin it to the tested update rule.
+    select qual into v_text from pg_policies
+      where schemaname = 'storage' and tablename = 'objects' and policyname = 'avatars delete own';
+    select qual into v_text2 from pg_policies
+      where schemaname = 'storage' and tablename = 'objects' and policyname = 'avatars update own';
+    if v_text is null or v_text is distinct from v_text2 then
+      raise exception 'avatars delete policy qual differs from the update policy qual (F9-02)';
+    end if;
+    select count(*) into v_count from pg_constraint
+      where conrelid = 'public.profiles'::regclass and contype = 'c'
+        and conname in ('profiles_avatar_url_own_object', 'profiles_display_name_shape');
+    if v_count <> 2 then
+      raise exception 'profiles avatar_url / display_name check constraints missing (F9-02)';
+    end if;
+    select string_agg(conname, ', ') into v_bad from pg_constraint
+      where conrelid = 'storage.objects'::regclass and contype = 'f'
+        and confrelid = 'auth.users'::regclass and confdeltype not in ('c', 'n');
+    if v_bad is not null then
+      raise exception 'storage.objects FK to auth.users would block account deletion: % (F9-02)', v_bad;
+    end if;
+
+    -- 1. seed.
+    insert into auth.users (id, aud, role, email)
+      values (v_a, 'authenticated', 'authenticated', 'rls-probe-f9-a@example.invalid'),
+             (v_b, 'authenticated', 'authenticated', 'rls-probe-f9-b@example.invalid');
+
+    -- 2. as a: own folder insert works; other folder, wrong extension, nested path are blocked.
+    set local role authenticated;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    insert into storage.objects (bucket_id, name) values ('avatars', v_a::text || '/1732000000000.jpg');
+    foreach v_text in array array[v_b::text || '/1.jpg', v_a::text || '/x.png', v_a::text || '/sub/1.jpg'] loop
+      v_blocked := false;
+      begin
+        insert into storage.objects (bucket_id, name) values ('avatars', v_text);
+      exception when insufficient_privilege then
+        v_blocked := true;
+      end;
+      if not v_blocked then
+        reset role;
+        raise exception 'avatars: insert of % was not blocked for a (F9-02)', v_text;
+      end if;
+    end loop;
+
+    -- 3. as b: a's object is invisible and not updatable. As a: visible and updatable.
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_b), true);
+    select count(*) into v_count from storage.objects
+      where bucket_id = 'avatars' and name = v_a::text || '/1732000000000.jpg';
+    if v_count <> 0 then
+      reset role;
+      raise exception 'avatars: b can see a''s object (F9-02)';
+    end if;
+    update storage.objects set metadata = '{}'::jsonb
+      where bucket_id = 'avatars' and name = v_a::text || '/1732000000000.jpg';
+    get diagnostics v_count = row_count;
+    if v_count <> 0 then
+      reset role;
+      raise exception 'avatars: b updated % of a''s object(s) (F9-02)', v_count;
+    end if;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    select count(*) into v_count from storage.objects
+      where bucket_id = 'avatars' and name = v_a::text || '/1732000000000.jpg';
+    if v_count <> 1 then
+      reset role;
+      raise exception 'avatars: a cannot see their own object (F9-02)';
+    end if;
+    update storage.objects set metadata = '{}'::jsonb
+      where bucket_id = 'avatars' and name = v_a::text || '/1732000000000.jpg';
+    get diagnostics v_count = row_count;
+    if v_count <> 1 then
+      reset role;
+      raise exception 'avatars: a updated % of their own object(s) (expected 1) (F9-02)', v_count;
+    end if;
+
+    -- 4. profiles constraints, as a.
+    update public.profiles set avatar_url = v_a::text || '/1732000000000.jpg' where id = v_a;
+    get diagnostics v_count = row_count;
+    if v_count <> 1 then
+      reset role;
+      raise exception 'profiles: a could not set their own avatar_url (F9-02)';
+    end if;
+    foreach v_text in array array[v_b::text || '/1.jpg', 'https://evil.example/a.jpg', upper(v_a::text) || '/1.jpg'] loop
+      v_blocked := false;
+      begin
+        update public.profiles set avatar_url = v_text where id = v_a;
+      exception when check_violation then
+        v_blocked := true;
+      end;
+      if not v_blocked then
+        reset role;
+        raise exception 'profiles: avatar_url % was accepted (F9-02)', v_text;
+      end if;
+    end loop;
+    foreach v_text in array array['  ', ' Jo', repeat('x', 41)] loop
+      v_blocked := false;
+      begin
+        update public.profiles set display_name = v_text where id = v_a;
+      exception when check_violation then
+        v_blocked := true;
+      end;
+      if not v_blocked then
+        reset role;
+        raise exception 'profiles: display_name "%" was accepted (F9-02)', v_text;
+      end if;
+    end loop;
+    update public.profiles set display_name = 'Jordan Antonio' where id = v_a;
+    get diagnostics v_count = row_count;
+    if v_count <> 1 then
+      reset role;
+      raise exception 'profiles: a valid display_name was rejected (F9-02)';
+    end if;
+
+    -- 5. roll everything back.
+    reset role;
+    raise exception 'f9-02 probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;
