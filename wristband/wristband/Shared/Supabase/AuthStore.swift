@@ -54,13 +54,32 @@ final class AuthStore {
     /// `true` when there is an active session. Used by `AppRouter.advanceFromSplash`.
     var isSignedIn: Bool { currentUser != nil }
 
+    /// The signed-in user's id, so views need not import the Auth module.
+    var currentUserID: UUID? { currentUser?.id }
+
     /// `true` when signed in, the profile has been loaded, and `username` is still NULL.
     /// Used by `AppRouter` to route first-time Apple sign-in users to the username screen.
     var needsUsername: Bool { isSignedIn && isProfileLoaded && currentUsername == nil }
 
+    /// `true` when signed in with a username and an onboarding step is still pending.
+    /// The flag is only written when a username is saved in this app, so existing
+    /// accounts (no flag) never see onboarding.
+    var needsOnboarding: Bool {
+        guard isSignedIn, currentUsername != nil, let id = currentUser?.id else { return false }
+        return onboardingProgress.pendingStep(for: id) != nil
+    }
+
+    /// Marks the current user as needing onboarding. No-op when signed out.
+    func beginOnboarding() {
+        guard let id = currentUser?.id else { return }
+        onboardingProgress.begin(for: id)
+    }
+
     // MARK: - Private
 
     private let client: SupabaseClient?
+    /// Per-user pending onboarding step (F9). Handed to `OnboardingView`.
+    let onboardingProgress: OnboardingProgressStore
     // nonisolated(unsafe): Task<Void,Never> is Sendable; cancel() is safe from deinit.
     // `unsafe` is required because this is a stored var; nonisolated alone only applies to
     // immutable stored properties or non-stored declarations.
@@ -71,8 +90,10 @@ final class AuthStore {
 
     // MARK: - Init / deinit
 
-    init(client: SupabaseClient? = SupabaseClientProvider.shared) {
+    init(client: SupabaseClient? = SupabaseClientProvider.shared,
+         onboardingProgress: OnboardingProgressStore = OnboardingProgressStore()) {
         self.client = client
+        self.onboardingProgress = onboardingProgress
         if let client {
             currentUser = client.auth.currentUser
             authTask = Task { [weak self] in
@@ -191,7 +212,7 @@ final class AuthStore {
             // If the profile fetch failed, lastError is already set with friendly copy;
             // leave the user on Welcome so they see the error and can retry.
             if lastError == nil {
-                router.advanceAfterSignIn(needsUsername: needsUsername)
+                router.advanceAfterSignIn(needsUsername: needsUsername, needsOnboarding: needsOnboarding)
             }
         } catch let signInError as AppleSignInSupport.SignInError {
             switch signInError {

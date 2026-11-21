@@ -9,6 +9,7 @@
 //
 
 import Testing
+import Foundation
 @testable import wristband
 
 // MARK: - Suite
@@ -16,6 +17,23 @@ import Testing
 @MainActor
 @Suite("AuthStore profile loading")
 struct AuthStoreProfileTests {
+
+    // MARK: - F9-01 onboarding
+
+    @Test("AuthStore(client: nil).needsOnboarding is false")
+    func needsOnboardingIsFalseWithNoClient() {
+        #expect(AuthStore(client: nil).needsOnboarding == false)
+    }
+
+    @Test("beginOnboarding with no user writes nothing")
+    func beginOnboardingWithoutUserWritesNothing() {
+        let name = "AuthStoreProfileTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let store = AuthStore(client: nil, onboardingProgress: OnboardingProgressStore(defaults: defaults))
+        store.beginOnboarding()
+        #expect(defaults.dictionaryRepresentation().keys.contains { $0.hasPrefix(OnboardingProgressStore.keyPrefix) } == false)
+    }
 
     // MARK: - needsUsername when no client
 

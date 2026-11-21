@@ -32,18 +32,20 @@ struct AccountDataResetTests {
         defaults.set(["a"], forKey: RecentSearchesStore.defaultsKey)
         defaults.set(true, forKey: ActivityViewModel.bannerDismissedKey)
         defaults.set("keep", forKey: "other")
+        let userID = UUID()
+        OnboardingProgressStore(defaults: defaults).begin(for: userID)
         let queue = StubQueue()
         let shell = AppShell()
         shell.selectedTab = .profile
         shell.isSearchPresented = true
         shell.isTabBarHidden = true
-        let userID = UUID()
 
         AccountDataReset(defaults: defaults, pendingQueue: queue, shell: shell).run(for: userID)
 
         #expect(defaults.object(forKey: RecentSearchesStore.defaultsKey) == nil)
         #expect(defaults.object(forKey: ActivityViewModel.bannerDismissedKey) == nil)
         #expect(defaults.string(forKey: "other") == "keep")
+        #expect(OnboardingProgressStore(defaults: defaults).pendingStep(for: userID) == nil)
         #expect(queue.discarded == [userID])
         #expect(shell.selectedTab == .feed)
         #expect(!shell.isSearchPresented)
