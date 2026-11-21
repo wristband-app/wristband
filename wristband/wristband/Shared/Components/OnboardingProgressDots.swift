@@ -20,20 +20,32 @@ import SwiftUI
 /// a multi-step onboarding flow.
 ///
 /// The active step (index 0..<`current`) is filled Ink; inactive steps are
-/// Hairline. The entire strip is hidden from VoiceOver as a visual decoration;
-/// the wrapper announces "Step N of M" as a single combined element.
-struct OnboardingProgressDots: View {
+/// Hairline. The capsule strip announces "Step N of M" as a single combined element.
+struct OnboardingProgressDots<Leading: View, Trailing: View>: View {
 
     /// The 1-based index of the current step (1 = first dot is Ink).
     let current: Int
     /// Total number of steps (dots).
     let total: Int
+    private let leading: Leading
+    private let trailing: Trailing
+
+    /// Strip with 44pt clear placeholders on each side (Username).
+    init(current: Int, total: Int) where Leading == OnboardingDotsPlaceholder, Trailing == OnboardingDotsPlaceholder {
+        self.init(current: current, total: total, leading: { OnboardingDotsPlaceholder() }, trailing: { OnboardingDotsPlaceholder() })
+    }
+
+    /// Strip with a Back control and a Skip control (V4Photo).
+    init(current: Int, total: Int, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
+        self.current = current
+        self.total = total
+        self.leading = leading()
+        self.trailing = trailing()
+    }
 
     var body: some View {
         HStack(spacing: 0) {
-            // Left placeholder matching the HTML's 44px spacer div.
-            Color.clear
-                .frame(width: 44)
+            leading
 
             // Dot strip: flex:1, gap:4px, padding:0 8px (V4Username line 24).
             HStack(spacing: Spacing.xxs) {
@@ -43,22 +55,24 @@ struct OnboardingProgressDots: View {
                         .frame(height: 4)
                         // Equal widths: each dot gets (available width – gaps) / total.
                         .frame(maxWidth: .infinity)
-                        .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, Spacing.xs)
             .frame(maxWidth: .infinity)
+            // Announce the progress as one element; the controls on either side stay reachable.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Step \(current) of \(total)")
 
-            // Right placeholder matching the HTML's 44px spacer div.
-            Color.clear
-                .frame(width: 44)
+            trailing
         }
         .padding(.horizontal, Spacing.sm) // 12pt — V4Username outer container padding
-        .frame(height: 44)
-        // Announce the progress as one element; individual dots are decorative.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Step \(current) of \(total)")
+        .frame(minHeight: 44)
     }
+}
+
+/// The HTML's 44px spacer div on either side of the dots.
+struct OnboardingDotsPlaceholder: View {
+    var body: some View { Color.clear.frame(width: 44) }
 }
 
 // MARK: - Previews
@@ -77,4 +91,23 @@ struct OnboardingProgressDots: View {
     OnboardingProgressDots(current: 1, total: 6)
         .background(Color.wbPaper)
         .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("OnboardingProgressDots — Back and Skip") {
+    OnboardingProgressDots(current: 2, total: 6, leading: {
+        Image(systemName: "chevron.left").frame(width: 44, height: 44)
+    }, trailing: {
+        OnboardingSkipButton(hint: "Skips this step") {}
+    })
+    .background(Color.wbPaper)
+}
+
+#Preview("OnboardingProgressDots — Back and Skip, AX5") {
+    OnboardingProgressDots(current: 2, total: 6, leading: {
+        Image(systemName: "chevron.left").frame(width: 44, height: 44)
+    }, trailing: {
+        OnboardingSkipButton(hint: "Skips this step") {}
+    })
+    .background(Color.wbPaper)
+    .environment(\.dynamicTypeSize, .accessibility5)
 }
