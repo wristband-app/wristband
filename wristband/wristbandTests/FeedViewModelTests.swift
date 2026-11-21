@@ -408,3 +408,17 @@ struct FeedViewModelTests {
         #expect(!model.isActivityPresented)
     }
 }
+
+extension FeedViewModelTests {
+    @Test("a second load after success keeps the content when the reader now fails (#82)")
+    func reappearWhileOfflineKeepsContent() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        await model.load()
+        reader.feed = .failure(StubFeedReader.StubError())
+        await model.load()
+        #expect(model.state == .loaded)
+        #expect(model.items.count == 3)
+        #expect(model.toast == nil)
+    }
+}

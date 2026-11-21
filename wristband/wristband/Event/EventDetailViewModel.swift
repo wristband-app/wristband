@@ -28,6 +28,14 @@ enum SectionState<T> {
     case loading
     case loaded(T)
     case unavailable
+
+    var isLoaded: Bool { if case .loaded = self { true } else { false } }
+
+    /// A failed refetch keeps what is already showing.
+    func keepingLoaded(from previous: SectionState<T>) -> SectionState<T> {
+        if case .unavailable = self, previous.isLoaded { return previous }
+        return self
+    }
 }
 
 // MARK: - EventDetailViewModel
@@ -147,8 +155,8 @@ final class EventDetailViewModel {
     ///
     /// Each section fails independently. Called from the view's `.task` modifier.
     func load() async {
-        scoreState = .loading
-        friendsState = .loading
+        if !scoreState.isLoaded { scoreState = .loading }
+        if !friendsState.isLoaded { friendsState = .loading }
         prefill = nil
         prefillLookupFailed = false
         isLookupSettled = false
@@ -158,8 +166,8 @@ final class EventDetailViewModel {
         async let savedTask = fetchSavedState()
         async let prefillTask = fetchPrefillState()
 
-        scoreState = await scoreTask
-        friendsState = await friendsTask
+        scoreState = await scoreTask.keepingLoaded(from: scoreState)
+        friendsState = await friendsTask.keepingLoaded(from: friendsState)
         isSaved = await savedTask
         prefill = await prefillTask
         isLookupSettled = true

@@ -170,3 +170,16 @@ struct ProfileViewModelTests {
         #expect(reader.wristbandsCallCount == 1)
     }
 }
+
+extension ProfileViewModelTests {
+    @Test("a second load after success keeps the content when the reader now fails (#82)")
+    func reappearWhileOfflineKeepsContent() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        await model.load()
+        reader.wristbands = .failure(StubProfileReader.StubError())
+        await model.load()
+        #expect(model.state == .loaded)
+        #expect(!model.wristbands.isEmpty)
+    }
+}

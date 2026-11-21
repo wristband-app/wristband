@@ -194,3 +194,29 @@ struct WristbandDetailViewModelTests {
         #expect(rig.vm.item == rig.item)
     }
 }
+
+@MainActor
+@Suite("WristbandDetailViewModel reappear (#82)")
+struct WristbandDetailReappearTests {
+    @Test("a second load keeps loaded sections when the readers now fail")
+    func reappearWhileOfflineKeepsContent() async {
+        let rig = Rig()
+        await rig.vm.load()
+        rig.score.fails = true
+        rig.friends.fails = true
+        await rig.vm.load()
+        #expect(rig.vm.scoreState.isLoaded)
+        #expect(rig.vm.friendsState.isLoaded)
+    }
+
+    @Test("first load failure is unavailable and a later load recovers")
+    func failureThenRecovery() async {
+        let rig = Rig()
+        rig.score.fails = true
+        await rig.vm.load()
+        #expect(!rig.vm.scoreState.isLoaded)
+        rig.score.fails = false
+        await rig.vm.load()
+        #expect(rig.vm.scoreState.isLoaded)
+    }
+}

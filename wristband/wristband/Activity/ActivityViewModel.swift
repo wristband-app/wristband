@@ -54,9 +54,10 @@ final class ActivityViewModel {
         ActivitySection.group(items, now: now(), calendar: calendar)
     }
 
-    /// First load.
+    /// First load. Does nothing once content is showing: `.task` re-runs on every reappear, and
+    /// `refresh()` is the path that keeps content on failure.
     func load() async {
-        guard !isLoading else { return }
+        guard state == .loading || state == .failed, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         if await fetch() {

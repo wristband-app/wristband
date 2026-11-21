@@ -275,3 +275,17 @@ struct SearchStartViewModelTests {
         #expect(vm.isLogged(event) == false)
     }
 }
+
+extension SearchStartViewModelTests {
+    @Test("a second load keeps the loaded shows when the reader now fails (#82)")
+    func reappearWhileOfflineKeepsContent() async {
+        let eventStub = StubEventsReader()
+        eventStub.stubbedRecent = [makeSampleEvent()]
+        let vm = SearchStartViewModel(eventsReader: eventStub, wristbandsReader: StubWristbandsReader())
+        await vm.load()
+        eventStub.stubbedRecentError = URLError(.notConnectedToInternet)
+        await vm.load()
+        #expect(vm.events.count == 1)
+        #expect(vm.lastError == nil)
+    }
+}

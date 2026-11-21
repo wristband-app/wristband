@@ -241,3 +241,17 @@ struct ActivityViewModelTests {
         #expect(!next.showsPermissionBanner)
     }
 }
+
+extension ActivityViewModelTests {
+    @Test("a second load after success keeps the content when the reader now fails (#82)")
+    func reappearWhileOfflineKeepsContent() async {
+        let reader = StubActivityReader()
+        reader.recentResult = .success(Self.items)
+        let model = makeModel(reader)
+        await model.load()
+        reader.recentResult = .failure(StubActivityReader.StubError())
+        await model.load()
+        #expect(model.state == .loaded)
+        #expect(model.items == Self.items)
+    }
+}
