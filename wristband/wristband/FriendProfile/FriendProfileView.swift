@@ -16,10 +16,6 @@ import SwiftUI
 struct FriendProfileView: View {
 
     let friend: FriendRef
-    /// False when hosted under Activity, which has no tab bar.
-    let reservesTabBarSpace: Bool
-    /// Reports whether Event detail is pushed above this screen, so Feed can hide its tab bar.
-    let onEventShownChange: (Bool) -> Void
 
     @State private var viewModel: FriendProfileViewModel
     @State private var pushedEvent: Event?
@@ -34,13 +30,9 @@ struct FriendProfileView: View {
 
     init(
         friend: FriendRef,
-        reservesTabBarSpace: Bool = true,
-        onEventShownChange: @escaping (Bool) -> Void = { _ in },
         viewModel: FriendProfileViewModel? = nil
     ) {
         self.friend = friend
-        self.reservesTabBarSpace = reservesTabBarSpace
-        self.onEventShownChange = onEventShownChange
         _viewModel = State(initialValue: viewModel ?? FriendProfileViewModel(friend: friend))
     }
 
@@ -62,7 +54,6 @@ struct FriendProfileView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $pushedEvent) { EventDetailView(event: $0) }
         .onChange(of: pushedEvent != nil) { _, isShown in
-            onEventShownChange(isShown)
             if !isShown { Task { await viewModel.refresh() } }
         }
         // Reveal Done can switch tabs while an event is pushed: pop only the event.
@@ -70,14 +61,8 @@ struct FriendProfileView: View {
         .onChange(of: friends.inFlightIDs.contains(friend.id)) { wasInFlight, isInFlight in
             if wasInFlight && !isInFlight { Task { await viewModel.refresh() } }
         }
-        // Before the safe-area inset, so toasts sit above the floating tab bar.
         .wbToast(Bindable(viewModel).toast)
         .wbToast($friends.toast)
-        .safeAreaInset(edge: .bottom) {
-            if reservesTabBarSpace {
-                Color.clear.frame(height: FloatingTabBar.height + FloatingTabBar.bottomInset)
-            }
-        }
         .task { await viewModel.load() }
     }
 

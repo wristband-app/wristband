@@ -51,7 +51,7 @@ enum IntroSlide: Int, CaseIterable, Identifiable {
     var body: String {
         switch self {
         case .wristband: "Log a concert you were at and it turns into a wristband you keep. One for every night."
-        case .rank: "Give each show a score out of ten. Your Lineup keeps them in order, best night first."
+        case .rank: "Give each show a score out of ten. My Shows keeps them in order, best night first."
         case .friends: "Follow friends to see the shows they went to and what they thought. Tap \"I was there too\" to add yours."
         }
     }

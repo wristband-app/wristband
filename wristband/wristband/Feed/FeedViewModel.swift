@@ -33,14 +33,6 @@ final class FeedViewModel {
     var isActivityPresented = false
     /// Pushes Friend profile onto Feed's NavigationStack. Cleared by NavigationStack on pop.
     var pushedFriend: FriendRef?
-    /// True while Event detail sits above the pushed Friend profile (reported by that screen).
-    var isFriendShowingEvent = false
-
-    /// The floating tab bar steps aside under Event detail, Activity and an event above Friend profile.
-    var hidesTabBar: Bool {
-        pushedEvent != nil || isActivityPresented || (pushedFriend != nil && isFriendShowingEvent)
-    }
-
     /// Nothing from friends and nothing of your own: the V4States "nothing collected" layout.
     var isNewAccount: Bool { state == .loaded && items.isEmpty && ownWristbandCount == 0 }
 
@@ -87,7 +79,6 @@ final class FeedViewModel {
     /// Ignored while an event, Activity or friend is already pushed.
     func openFriend(_ friend: FriendRef) {
         guard pushedEvent == nil, pushedFriend == nil, !isActivityPresented else { return }
-        isFriendShowingEvent = false
         pushedFriend = friend
     }
 
@@ -108,7 +99,7 @@ final class FeedViewModel {
         if await fetch() {
             state = .loaded
         } else if state == .loaded {
-            toast = WBToastContent(message: "We couldn't refresh your feed.", variant: .error)
+            toast = WBToastContent(message: "We couldn't refresh Discover.", variant: .error)
         } else {
             state = .failed
         }

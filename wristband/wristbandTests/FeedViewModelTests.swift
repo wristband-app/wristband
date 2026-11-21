@@ -144,7 +144,7 @@ struct FeedViewModelTests {
         await model.refresh()
         #expect(model.state == .loaded)
         #expect(model.items.count == 3)
-        #expect(model.toast?.message == "We couldn't refresh your feed.")
+        #expect(model.toast?.message == "We couldn't refresh Discover.")
     }
 
     @Test("retry after a failure loads")
@@ -298,13 +298,11 @@ struct FeedViewModelTests {
         #expect(!model.hasPushedScreen)
     }
 
-    @Test("openFriend pushes the friend and resets the showing-event flag")
+    @Test("openFriend pushes the friend")
     func openFriendPushes() {
         let model = makeModel(StubFeedReader())
-        model.isFriendShowingEvent = true
         model.openFriend(Self.friend)
         #expect(model.pushedFriend == Self.friend)
-        #expect(!model.isFriendShowingEvent)
     }
 
     @Test("openFriend is ignored while an event, Activity or friend is pushed")
@@ -333,30 +331,6 @@ struct FeedViewModelTests {
         model.openActivity()
         #expect(model.pushedEvent == nil)
         #expect(!model.isActivityPresented)
-    }
-
-    @Test("hidesTabBar truth table")
-    func hidesTabBarTable() {
-        let model = makeModel(StubFeedReader())
-        #expect(!model.hidesTabBar)
-
-        model.isFriendShowingEvent = true
-        #expect(!model.hidesTabBar) // flag without a friend
-
-        model.isFriendShowingEvent = false
-        model.openFriend(Self.friend)
-        #expect(!model.hidesTabBar) // friend only: bar stays
-
-        model.isFriendShowingEvent = true
-        #expect(model.hidesTabBar) // friend + event above it
-
-        let withEvent = makeModel(StubFeedReader())
-        withEvent.openEvent(Self.eventA)
-        #expect(withEvent.hidesTabBar)
-
-        let withActivity = makeModel(StubFeedReader())
-        withActivity.openActivity()
-        #expect(withActivity.hidesTabBar)
     }
 
     // MARK: - F7-04: Activity bell

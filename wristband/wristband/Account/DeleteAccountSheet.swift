@@ -17,7 +17,6 @@ struct DeleteAccountSheet: View {
 
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
-    @Environment(AppShell.self) private var shell: AppShell?
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -155,7 +154,7 @@ struct DeleteAccountSheet: View {
         let userID = auth.currentUser?.id
         guard await viewModel.delete() else { return }
         if let userID {
-            AccountDataReset(pendingQueue: pendingStore, shell: shell).run(for: userID)
+            AccountDataReset(pendingQueue: pendingStore).run(for: userID)
         }
         await auth.signOut(router: router)
     }

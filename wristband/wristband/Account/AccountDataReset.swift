@@ -14,7 +14,6 @@ struct AccountDataReset {
 
     var defaults: UserDefaults = .standard
     var pendingQueue: (any PendingWristbandQueueClearing)?
-    var shell: AppShell?
     var urlCache: URLCache = .shared
 
     func run(for userID: UUID) {
@@ -23,8 +22,5 @@ struct AccountDataReset {
         OnboardingProgressStore(defaults: defaults).finish(for: userID)
         urlCache.removeAllCachedResponses()
         pendingQueue?.discardAll(for: userID)
-        shell?.selectedTab = .feed
-        shell?.isSearchPresented = false
-        shell?.isTabBarHidden = false
     }
 }

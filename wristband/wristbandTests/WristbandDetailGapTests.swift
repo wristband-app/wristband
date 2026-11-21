@@ -166,13 +166,4 @@ struct WristbandDetailGapTests {
         #expect(model.groups.flatMap(\.items).first { $0.id == target.id }?.score == 1)
         _ = cards
     }
-
-    @Test("AppShell.isTabBarHidden toggles")
-    func tabBarToggle() {
-        let shell = AppShell()
-        shell.isTabBarHidden = true
-        #expect(shell.isTabBarHidden)
-        shell.isTabBarHidden = false
-        #expect(!shell.isTabBarHidden)
-    }
 }

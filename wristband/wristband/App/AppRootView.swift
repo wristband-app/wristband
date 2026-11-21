@@ -8,7 +8,7 @@
 //    .welcome  → WelcomeView (native SignInWithAppleButton; auth logic in AuthStore)
 //    .username → UsernameView (F1-04 username picker)
 //    .onboarding → OnboardingView (F9 intro slides and later steps)
-//    .shell    → RootView (floating-pill tab bar)
+//    .shell    → RootView (native tab bar)
 //
 //  The route switch is wrapped in a cross-fade via .wbAnimation(Motion.standard, value:),
 //  which automatically falls back to the 0.2s Motion.reduced easing when
@@ -31,6 +31,7 @@ struct AppRootView: View {
 
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
+    @Environment(AppShell.self) private var shell: AppShell?
     // F4-02: optional so previews that omit the store compile without crashing.
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
     @Environment(\.scenePhase) private var scenePhase
@@ -45,6 +46,10 @@ struct AppRootView: View {
         .wbAnimation(Motion.standard, value: router.route)
         .onAppear {
             Task { await pendingStore?.flush() }
+        }
+        // Sign-out and account deletion both route away from the shell; the next session starts on Discover.
+        .onChange(of: router.route) { _, route in
+            if route != .shell { shell?.resetForNewSession() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
