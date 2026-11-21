@@ -11,6 +11,8 @@ import SwiftUI
 struct OnboardingView: View {
 
     @Environment(AppRouter.self) private var router
+    // Optional: onboarding sits outside the shell, previews don't inject it.
+    @Environment(AppShell.self) private var shell: AppShell?
     @State private var viewModel: OnboardingViewModel
 
     init(userID: UUID?, progress: OnboardingProgressStore) {
@@ -32,6 +34,8 @@ struct OnboardingView: View {
                 FriendsStepView(userID: viewModel.userID, onBack: viewModel.goBack, onDone: advance)
             case .notify:
                 NotifyStepView(onBack: viewModel.goBack, onDone: advance)
+            case .ready:
+                ReadyStepView(onDone: advance, onSearch: finishToSearch)
             }
         }
         .id(viewModel.step)
@@ -44,6 +48,12 @@ struct OnboardingView: View {
         if viewModel.advance() == nil {
             router.finishOnboarding()
         }
+    }
+
+    /// Finishes onboarding, then asks the shell to open Search over Discover.
+    private func finishToSearch() {
+        advance()
+        shell?.isSearchPresented = true
     }
 }
 

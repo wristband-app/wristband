@@ -9,16 +9,16 @@
 import Foundation
 
 /// Onboarding steps in flow order. `CaseIterable` order IS the flow order.
-/// F9-01 ships `.intro`, F9-02 adds `.photo`, F9-03 adds `.artists`, F9-04 adds `.city`, F9-05 adds `.friends`, F9-06 adds `.notify`. Later tickets insert their case in this order:
+/// F9-01 ships `.intro`, F9-02 adds `.photo`, F9-03 adds `.artists`, F9-04 adds `.city`, F9-05 adds `.friends`, F9-06 adds `.notify`, F9-07 adds `.ready`. Later tickets insert their case in this order:
 /// intro (F9-01), photo (F9-02, bar 2), artists (F9-03, bar 3), city (F9-04, bar 4),
 /// friends (F9-05, bar 5), notify (F9-06, bar 6), ready (F9-07, no bar).
 enum OnboardingStep: String, CaseIterable, Sendable {
-    case intro, photo, artists, city, friends, notify
+    case intro, photo, artists, city, friends, notify, ready
 
     /// Position on the 6-step progress bar, or nil when the step shows no bar.
     var progressPosition: Int? {
         switch self {
-        case .intro: nil
+        case .intro, .ready: nil
         case .photo: 2
         case .artists: 3
         case .city: 4

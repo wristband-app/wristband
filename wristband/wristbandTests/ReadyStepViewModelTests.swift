@@ -1,0 +1,104 @@
+//
+//  ReadyStepViewModelTests.swift
+//  wristbandTests
+//
+//  F9-07: query composition (city, fill from anywhere, logged exclusion) and failure paths.
+//
+
+import Testing
+import Foundation
+@testable import wristband
+
+private actor StubReadyReader: ReadyEventsReader {
+    struct Failure: Error {}
+    struct Query: Equatable { let start: Date; let end: Date; let city: String? }
+
+    var profileResult: Result<ReadyProfile, Failure>
+    var localEvents: [Event] = []
+    var anywhereEvents: [Event] = []
+    var loggedResult: Result<Set<UUID>, Failure> = .success([])
+    var eventsFail = false
+    private(set) var queries: [Query] = []
+
+    init(profile: Result<ReadyProfile, Failure>) { profileResult = profile }
+
+    func configure(local: [Event] = [], anywhere: [Event] = [], logged: Result<Set<UUID>, Failure> = .success([]), eventsFail: Bool = false) {
+        localEvents = local; anywhereEvents = anywhere; loggedResult = logged; self.eventsFail = eventsFail
+    }
+
+    func profile() async throws -> ReadyProfile { try profileResult.get() }
+
+    func pastEvents(from start: Date, to end: Date, city: String?, limit: Int) async throws -> [Event] {
+        queries.append(Query(start: start, end: end, city: city))
+        if eventsFail { throw Failure() }
+        return city == nil ? anywhereEvents : localEvents
+    }
+
+    func myLoggedEventIDs() async throws -> Set<UUID> { try loggedResult.get() }
+}
+
+@MainActor
+@Suite("ReadyStepViewModel")
+struct ReadyStepViewModelTests {
+
+    private func event(_ name: String) -> Event {
+        Event(id: UUID(), name: name, venueName: "V", venueCity: nil, startsAt: .now,
+              year: 2026, source: "seed", sourceId: name)
+    }
+
+    private func loadedEvents(_ viewModel: ReadyStepViewModel) -> [Event]? {
+        if case .loaded(let events) = viewModel.phase { return events }
+        return nil
+    }
+
+    @Test("with a city: local first, filled from anywhere, logged removed")
+    func cityFill() async {
+        let (a, b, c, d) = (event("a"), event("b"), event("c"), event("d"))
+        let reader = StubReadyReader(profile: .success(ReadyProfile(displayName: "Maya Chen", username: nil, city: "Edmonton")))
+        await reader.configure(local: [a], anywhere: [a, b, c, d], logged: .success([b.id]))
+        let viewModel = ReadyStepViewModel(reader: reader)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        await viewModel.load(now: now)
+
+        #expect(loadedEvents(viewModel)?.map(\.name) == ["a", "c", "d"])
+        #expect(viewModel.greetingName == "Maya")
+        let queries = await reader.queries
+        #expect(Set(queries.compactMap(\.city)) == ["Edmonton"])
+        #expect(queries.count == 2 && queries.contains { $0.city == nil })
+        #expect(queries.allSatisfy { $0.end == now && $0.start == now.addingTimeInterval(-90 * 86_400) })
+    }
+
+    @Test("no or empty city makes only the anywhere query")
+    func noCity() async {
+        for city in [nil, "  "] as [String?] {
+            let reader = StubReadyReader(profile: .success(ReadyProfile(displayName: nil, username: "mayac", city: city)))
+            await reader.configure(anywhere: [event("a")])
+            let viewModel = ReadyStepViewModel(reader: reader)
+            await viewModel.load()
+            #expect(await reader.queries.map(\.city) == [nil])
+            #expect(viewModel.greetingName == "mayac")
+        }
+    }
+
+    @Test("failed logged read still loads; failed events read gives empty; failed profile runs anywhere")
+    func failures() async {
+        let a = event("a")
+        let reader = StubReadyReader(profile: .success(ReadyProfile()))
+        await reader.configure(anywhere: [a], logged: .failure(.init()))
+        let viewModel = ReadyStepViewModel(reader: reader)
+        await viewModel.load()
+        #expect(loadedEvents(viewModel) == [a])
+
+        await reader.configure(eventsFail: true)
+        await viewModel.load()
+        #expect(loadedEvents(viewModel) == [])
+
+        let noProfile = StubReadyReader(profile: .failure(.init()))
+        await noProfile.configure(anywhere: [a])
+        let other = ReadyStepViewModel(reader: noProfile)
+        await other.load()
+        #expect(other.greetingName == nil)
+        #expect(loadedEvents(other) == [a])
+        #expect(await noProfile.queries.map(\.city) == [nil])
+    }
+}
