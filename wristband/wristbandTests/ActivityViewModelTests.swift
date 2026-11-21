@@ -103,9 +103,9 @@ struct ActivityViewModelTests {
         #expect(model.showsPermissionBanner)
     }
 
-    private func loadedReader(_ items: [ActivityItem] = ActivityViewModelTests.items) -> StubActivityReader {
+    private func loadedReader(_ items: [ActivityItem]? = nil) -> StubActivityReader {
         let reader = StubActivityReader()
-        reader.recentResult = .success(items)
+        reader.recentResult = .success(items ?? Self.items)
         return reader
     }
 

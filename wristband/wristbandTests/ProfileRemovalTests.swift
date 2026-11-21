@@ -56,10 +56,11 @@ struct ProfileRemovalTests {
     }
 
     private func makeRig(
-        items: [ProfileWristband] = ProfileFixtures.wristbands(),
+        items: [ProfileWristband]? = nil,
         undoWindow: Duration = .seconds(3600),
         voiceOverUndoWindow: Duration = .seconds(7200)
     ) async -> Rig {
+        let items = items ?? ProfileFixtures.wristbands()
         let reader = StubProfileReader()
         reader.wristbands = .success(items)
         let deleter = StubWristbandDeleter()

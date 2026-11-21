@@ -29,7 +29,7 @@ private func makeInMemoryContainer() throws -> ModelContainer {
     return try ModelContainer(for: PendingWristbandWrite.self, configurations: config)
 }
 
-private let testUserID = UUID(uuidString: "AAAAAAAA-0000-0000-0000-000000000001")!
+nonisolated private let testUserID = UUID(uuidString: "AAAAAAAA-0000-0000-0000-000000000001")!
 private let otherUserID = UUID(uuidString: "BBBBBBBB-0000-0000-0000-000000000002")!
 private let testEventID = UUID(uuidString: "CCCCCCCC-0000-0000-0000-000000000003")!
 

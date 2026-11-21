@@ -22,8 +22,9 @@ struct ProfileRemovalGapTests {
     }()
 
     private func makeModel(
-        items: [ProfileWristband] = ProfileFixtures.wristbands()
+        items: [ProfileWristband]? = nil
     ) async -> (ProfileViewModel, StubWristbandDeleter, StubPendingDiscarder, [ProfileWristband]) {
+        let items = items ?? ProfileFixtures.wristbands()
         let reader = StubProfileReader()
         reader.wristbands = .success(items)
         let deleter = StubWristbandDeleter()

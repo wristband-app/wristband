@@ -27,7 +27,7 @@ import CoreGraphics
 ///
 /// Source of truth: `.claude/skills/wristband-ui/motion.md` Springs table
 /// and `design/v4/screens/V4Motion.dc.html` (top-right spring table).
-enum Motion {
+nonisolated enum Motion {
 
     // MARK: - Numeric constants
 

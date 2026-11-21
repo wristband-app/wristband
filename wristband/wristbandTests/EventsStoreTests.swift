@@ -54,7 +54,7 @@ final class StubEventsReader: EventsReader, @unchecked Sendable {
 // MARK: - Helpers
 
 /// Minimal Event factory for tests; avoids repeating all fields.
-private func makeSampleEvent(
+nonisolated private func makeSampleEvent(
     id: UUID = UUID(),
     name: String = "Test Event",
     venueName: String = "Test Venue",

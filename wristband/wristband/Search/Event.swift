@@ -11,7 +11,7 @@
 import Foundation
 
 /// A live-event row from `public.events`. Value type; pure data; no view logic.
-struct Event: Decodable, Identifiable, Hashable, Sendable {
+nonisolated struct Event: Decodable, Identifiable, Hashable, Sendable {
     let id: UUID
     let name: String
     let venueName: String
