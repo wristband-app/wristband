@@ -124,10 +124,8 @@ struct ActivityNotificationRow: Decodable, Sendable {
     }
 
     /// Nil for an unknown kind, or a wristband kind whose wristband or event isn't visible.
-    var item: ActivityItem? { resolved(withAvatar: false) }
-
-    /// `withAvatar: false` leaves the avatar unresolved (initials), for tests with no project URL.
-    func resolved(withAvatar: Bool = true) -> ActivityItem? {
+    /// `avatarBase` is the Supabase project URL; nil leaves the avatar unresolved (initials).
+    func item(avatarBase: URL?) -> ActivityItem? {
         guard let kind = ActivityKind(rawValue: kind) else { return nil }
         if kind != .follow, wristband?.event == nil { return nil }
         return ActivityItem(
@@ -135,7 +133,7 @@ struct ActivityNotificationRow: Decodable, Sendable {
             actorDisplayName: actor?.displayName, actorUsername: actor?.username,
             createdAt: createdAt, isUnread: readAt == nil,
             event: wristband?.event, score: wristband?.score,
-            actorAvatarURL: withAvatar ? AvatarStorage.publicURL(path: actor?.avatarPath) : nil
+            actorAvatarURL: avatarBase.flatMap { AvatarStorage.publicURL(path: actor?.avatarPath, base: $0) }
         )
     }
 }

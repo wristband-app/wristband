@@ -15,12 +15,13 @@ struct AccountDataReset {
     var defaults: UserDefaults = .standard
     var pendingQueue: (any PendingWristbandQueueClearing)?
     var shell: AppShell?
+    var urlCache: URLCache = .shared
 
     func run(for userID: UUID) {
         defaults.removeObject(forKey: RecentSearchesStore.defaultsKey)
         defaults.removeObject(forKey: ActivityViewModel.bannerDismissedKey)
         OnboardingProgressStore(defaults: defaults).finish(for: userID)
-        URLCache.shared.removeAllCachedResponses()
+        urlCache.removeAllCachedResponses()
         pendingQueue?.discardAll(for: userID)
         shell?.selectedTab = .feed
         shell?.isSearchPresented = false

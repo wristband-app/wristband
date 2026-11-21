@@ -26,6 +26,21 @@ struct AccountDataResetTests {
         return defaults
     }
 
+    private func privateCache() -> URLCache { URLCache(memoryCapacity: 1_000_000, diskCapacity: 0) }
+
+    @Test("clears cached avatar responses")
+    func clearsURLCache() {
+        let cache = privateCache()
+        let request = URLRequest(url: URL(string: "https://proj.supabase.co/storage/v1/object/public/avatars/a/1.jpg")!)
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        cache.storeCachedResponse(CachedURLResponse(response: response, data: Data([1, 2, 3])), for: request)
+        #expect(cache.cachedResponse(for: request) != nil)
+
+        AccountDataReset(defaults: isolatedDefaults(), urlCache: cache).run(for: UUID())
+
+        #expect(cache.cachedResponse(for: request) == nil)
+    }
+
     @Test("removes both keys, leaves others, clears the queue and resets the shell")
     func resetsEverything() {
         let defaults = isolatedDefaults()
@@ -40,7 +55,7 @@ struct AccountDataResetTests {
         shell.isSearchPresented = true
         shell.isTabBarHidden = true
 
-        AccountDataReset(defaults: defaults, pendingQueue: queue, shell: shell).run(for: userID)
+        AccountDataReset(defaults: defaults, pendingQueue: queue, shell: shell, urlCache: privateCache()).run(for: userID)
 
         #expect(defaults.object(forKey: RecentSearchesStore.defaultsKey) == nil)
         #expect(defaults.object(forKey: ActivityViewModel.bannerDismissedKey) == nil)
@@ -54,6 +69,6 @@ struct AccountDataResetTests {
 
     @Test("nil queue and shell are fine")
     func nilCollaborators() {
-        AccountDataReset(defaults: isolatedDefaults()).run(for: UUID())
+        AccountDataReset(defaults: isolatedDefaults(), urlCache: privateCache()).run(for: UUID())
     }
 }

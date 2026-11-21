@@ -60,7 +60,7 @@ struct SupabaseActivityReader: ActivityReader {
             .limit(limit)
             .execute()
             .value
-        return rows.compactMap { $0.resolved() }
+        return rows.compactMap { $0.item(avatarBase: SupabaseClientProvider.projectURL) }
     }
 
     func unreadCount() async throws -> Int {

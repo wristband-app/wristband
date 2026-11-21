@@ -63,6 +63,13 @@ struct FriendProfileModelTests {
         #expect(seeded.city == nil)
     }
 
+    @Test("init(ref:) keeps the reference's avatar URL")
+    func seededAvatar() {
+        let url = URL(string: "https://example.com/a.jpg")
+        let ref = FriendRef(id: UUID(), displayName: "Dev Patel", username: "dev", avatarURL: url)
+        #expect(FriendHeader(ref: ref).avatarURL == url)
+    }
+
     // MARK: Common
 
     @Test("common matches by event id only, not by name")

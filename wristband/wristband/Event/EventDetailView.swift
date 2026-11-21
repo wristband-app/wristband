@@ -500,18 +500,8 @@ private struct FriendWristbandRow: View {
 
     var body: some View {
         layout {
-            // Initials avatar — V4Event line 54: 36 × 36pt on wbFill disc.
-            Circle()
-                .fill(Color.wbFill)
-                .frame(width: 36, height: 36) // V4Event line 54: 36px circle
-                .overlay(
-                    Text(initials)
-                        .wbType(.serial)
-                        .foregroundStyle(Color.wbSecondary)
-                        // Decorative, in a fixed 36pt disc; the row label carries the name.
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                )
-                .accessibilityHidden(true)
+            // Avatar — V4Event line 54: 36 × 36pt; decorative, the row label carries the name.
+            AvatarView(url: entry.avatarURL, initial: initials, seed: entry.ownerID, diameter: 36, type: .serial)
                 .flexibleFrame(isAX: dynamicTypeSize.isAccessibilitySize)
 
             VStack(alignment: .leading, spacing: 2) {
