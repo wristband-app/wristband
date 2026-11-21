@@ -9,7 +9,7 @@
 
 import Foundation
 
-struct OnboardingProgressStore {
+nonisolated struct OnboardingProgressStore {
 
     static let keyPrefix = "wb.onboarding.pendingStep.v1."
 

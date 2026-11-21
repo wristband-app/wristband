@@ -122,9 +122,11 @@ struct PhotoStepView: View {
     }
 
     private func photoBlock(selection: Binding<PhotosPickerItem?>) -> some View {
-        VStack(spacing: 0) {
+        let image = viewModel.previewImage
+        let isProcessing = viewModel.phase == .processingPhoto
+        return VStack(spacing: 0) {
             PhotosPicker(selection: selection, matching: .images, preferredItemEncoding: .compatible) {
-                AvatarPickerCircle(image: viewModel.previewImage, isProcessing: viewModel.phase == .processingPhoto)
+                AvatarPickerCircle(image: image, isProcessing: isProcessing)
             }
             .buttonStyle(.plain)
             .disabled(!viewModel.canContinue)

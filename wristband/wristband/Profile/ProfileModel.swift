@@ -242,7 +242,7 @@ enum ProfileInsights {
     }
 
     /// 81 -> "8.1"
-    static func formatTenths(_ tenths: Int) -> String {
+    nonisolated static func formatTenths(_ tenths: Int) -> String {
         "\(tenths / 10).\(tenths % 10)"
     }
 

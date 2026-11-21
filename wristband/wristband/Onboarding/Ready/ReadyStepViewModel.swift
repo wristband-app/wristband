@@ -10,7 +10,7 @@ import Foundation
 import Observation
 import OSLog
 
-private let logger = Logger(subsystem: "com.wristband.wristband", category: "ReadyStep")
+nonisolated private let logger = Logger(subsystem: "com.wristband.wristband", category: "ReadyStep")
 
 @MainActor
 @Observable

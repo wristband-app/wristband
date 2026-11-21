@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 @Observable
 final class ShareViewModel {
 
-    typealias Renderer = (ShareLayout, Wristband) -> SharedStoryImage?
+    typealias Renderer = @MainActor (ShareLayout, Wristband) -> SharedStoryImage?
 
     let wristband: Wristband
     private(set) var selected: ShareLayout = .wristband
@@ -26,7 +26,7 @@ final class ShareViewModel {
 
     init(
         wristband: Wristband,
-        renderer: @escaping Renderer = ShareRenderer.render,
+        renderer: @escaping Renderer = { ShareRenderer.render(layout: $0, wristband: $1) },
         copyToPasteboard: @escaping (Data) -> Void = {
             UIPasteboard.general.setData($0, forPasteboardType: UTType.png.identifier)
         },

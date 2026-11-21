@@ -15,6 +15,8 @@ protocol NotificationPermissionChecking: Sendable {
 }
 
 struct SystemNotificationPermission: NotificationPermissionChecking {
+    nonisolated init() {}
+
     func isDenied() async -> Bool {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
     }

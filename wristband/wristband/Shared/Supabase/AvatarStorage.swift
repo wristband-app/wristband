@@ -21,7 +21,7 @@ protocol AvatarStoring: Sendable {
 // MARK: - AvatarStorage
 
 enum AvatarStorage {
-    static let bucket = "avatars"
+    nonisolated static let bucket = "avatars"
 
     /// Lowercased: `auth.uid()::text` is lowercase, Swift's `uuidString` is not.
     nonisolated static func objectPath(userID: UUID, now: Date) -> String {

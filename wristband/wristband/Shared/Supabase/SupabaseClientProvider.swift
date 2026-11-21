@@ -19,7 +19,14 @@ enum SupabaseClientProvider {
     nonisolated static let shared: SupabaseClient? = {
         do {
             let resolved = try SupabaseConfig.resolveFromBundle()
-            return SupabaseClient(supabaseURL: resolved.url, supabaseKey: resolved.key)
+            // Emit the stored session at launch even if expired (the SDK refreshes it and then emits
+            // tokenRefreshed, or signedOut if the refresh token is dead). Matches AuthStore.init, which
+            // already reads currentUser synchronously, and silences the SDK's v3 migration warning.
+            return SupabaseClient(
+                supabaseURL: resolved.url,
+                supabaseKey: resolved.key,
+                options: SupabaseClientOptions(auth: .init(emitLocalSessionAsInitialSession: true))
+            )
         } catch let error as SupabaseConfig.SupabaseConfigError {
             logger.error("Supabase client not configured: \(error)")
             return nil
