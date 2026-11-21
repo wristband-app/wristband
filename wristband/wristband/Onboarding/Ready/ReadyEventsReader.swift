@@ -1,0 +1,111 @@
+//
+//  ReadyEventsReader.swift
+//  wristband
+//
+//  Protocol seam for the Ready step (F9-07). No migration: every read is a select the existing
+//  RLS already allows (own profile, events, wristbands). Only this file imports Supabase here.
+//
+
+import Foundation
+import Supabase
+
+protocol ReadyEventsReader: Sendable {
+    func profile() async throws -> ReadyProfile
+    /// Events with `starts_at` in `[start, end)`, newest first. `city` filters `venue_city` case-insensitively.
+    func pastEvents(from start: Date, to end: Date, city: String?, limit: Int) async throws -> [Event]
+    /// Events the viewer already has a wristband for.
+    func myLoggedEventIDs() async throws -> Set<UUID>
+}
+
+enum ReadyEventsReaderError: Error, Equatable {
+    case notConfigured
+}
+
+private let iso8601: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime]
+    return formatter
+}()
+
+struct SupabaseReadyEventsReader: ReadyEventsReader {
+
+    private let client: SupabaseClient?
+
+    init(client: SupabaseClient?) {
+        self.client = client
+    }
+
+    static var live: SupabaseReadyEventsReader {
+        SupabaseReadyEventsReader(client: SupabaseClientProvider.shared)
+    }
+
+    func profile() async throws -> ReadyProfile {
+        let (client, userID) = try session()
+        struct Row: Decodable { let display_name: String?; let username: String?; let city: String? }
+        let rows: [Row] = try await client
+            .from("profiles")
+            .select("display_name,username,city")
+            .eq("id", value: userID.uuidString)
+            .execute()
+            .value
+        return ReadyProfile(displayName: rows.first?.display_name, username: rows.first?.username, city: rows.first?.city)
+    }
+
+    func pastEvents(from start: Date, to end: Date, city: String?, limit: Int) async throws -> [Event] {
+        let (client, _) = try session()
+        var query = client
+            .from("events")
+            .select("id,name,venue_name,venue_city,starts_at,year,source,source_id")
+            .gte("starts_at", value: iso8601.string(from: start))
+            .lt("starts_at", value: iso8601.string(from: end))
+        if let city {
+            query = query.ilike("venue_city", pattern: city.escapedForLike)
+        }
+        return try await query
+            .order("starts_at", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+    }
+
+    func myLoggedEventIDs() async throws -> Set<UUID> {
+        let (client, userID) = try session()
+        struct Row: Decodable { let event_id: UUID }
+        // The user_id filter is required: RLS also returns other people's visible wristbands.
+        let rows: [Row] = try await client
+            .from("wristbands")
+            .select("event_id")
+            .eq("user_id", value: userID.uuidString)
+            .execute()
+            .value
+        return Set(rows.map(\.event_id))
+    }
+
+    private func session() throws -> (SupabaseClient, UUID) {
+        guard let client, let userID = client.auth.currentUser?.id else {
+            throw ReadyEventsReaderError.notConfigured
+        }
+        return (client, userID)
+    }
+}
+
+#if DEBUG
+/// Previews: fixed data, no network.
+struct PreviewReadyEventsReader: ReadyEventsReader {
+    var profile = ReadyProfile(displayName: "Maya Chen", username: "mayac", city: nil)
+    var events: [Event] = []
+    var fails = false
+    var isLoading = false
+
+    func profile() async throws -> ReadyProfile {
+        if isLoading { try await Task.sleep(for: .seconds(3600)) }
+        return profile
+    }
+    func pastEvents(from start: Date, to end: Date, city: String?, limit: Int) async throws -> [Event] {
+        if isLoading { try await Task.sleep(for: .seconds(3600)) }
+        if fails { throw ReadyEventsReaderError.notConfigured }
+        return events
+    }
+    func myLoggedEventIDs() async throws -> Set<UUID> { [] }
+}
+#endif

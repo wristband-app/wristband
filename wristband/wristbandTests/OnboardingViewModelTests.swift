@@ -85,13 +85,23 @@ struct OnboardingViewModelTests {
         #expect(store.pendingStep(for: id) == .notify)
     }
 
-    @Test("advance on notify finishes and clears the flag")
-    func advanceFromNotifyFinishes() {
+    @Test("advance on notify moves to ready and persists it")
+    func advanceFromNotifyToReady() {
         let store = isolatedStore()
         let id = UUID()
         store.save(.notify, for: id)
         let viewModel = OnboardingViewModel(userID: id, progress: store)
-        #expect(viewModel.step == .notify)
+        #expect(viewModel.advance() == .ready)
+        #expect(store.pendingStep(for: id) == .ready)
+    }
+
+    @Test("advance on ready finishes and clears the flag")
+    func advanceFromReadyFinishes() {
+        let store = isolatedStore()
+        let id = UUID()
+        store.save(.ready, for: id)
+        let viewModel = OnboardingViewModel(userID: id, progress: store)
+        #expect(viewModel.step == .ready)
         #expect(viewModel.advance() == nil)
         #expect(store.pendingStep(for: id) == nil)
     }
