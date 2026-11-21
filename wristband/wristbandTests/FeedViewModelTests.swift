@@ -116,6 +116,17 @@ struct FeedViewModelTests {
         #expect(reader.weekCities == ["Edmonton", nil])
     }
 
+    @Test("a failed city-filtered request falls back to the unfiltered carousel")
+    func cityRequestFailureFallsBack() async {
+        let reader = loadedReader()
+        reader.city = .success("Edmonton")
+        reader.cityWeek = .failure(StubFeedReader.StubError())
+        let model = makeModel(reader)
+        await model.load()
+        #expect(model.thisWeek == FeedFixtures.thisWeek())
+        #expect(model.thisWeekTitle == "This week")
+    }
+
     @Test("no city makes one unfiltered call")
     func noCity() async {
         let reader = loadedReader()

@@ -21,6 +21,9 @@ struct ArtistDiscButton: View {
     private static let labelGap: CGFloat = 8        // V4Artists: gap 8px
     private static let glowCentreX: [CGFloat] = [0.72, 0.28, 0.55] // V4Artists: [72, 28, 55][i % 3]
 
+    // V4Artists: radial-gradient(120% 90%); a circle takes one fraction, so use the midpoint.
+    private static let glowRadiusFraction: CGFloat = 1.05
+
     var body: some View {
         Button(action: action) {
             VStack(spacing: Self.labelGap) {
@@ -49,13 +52,14 @@ struct ArtistDiscButton: View {
                         .init(color: .wbPosterMid, location: 0.6),
                         .init(color: .wbInk, location: 1),
                     ],
-                    center: UnitPoint(x: Self.glowCentreX[index % Self.glowCentreX.count], y: 0.18)
+                    center: UnitPoint(x: Self.glowCentreX[index % Self.glowCentreX.count], y: 0.18),
+                    endRadiusFraction: Self.glowRadiusFraction
                 )
             )
             Text(ArtistCatalog.monogram(for: name))
                 .wbType(.artistMonogram)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.wbPaper)
                 .accessibilityHidden(true)
         }
         .frame(width: Self.discDiameter, height: Self.discDiameter)
@@ -70,7 +74,7 @@ struct ArtistDiscButton: View {
                 Image(systemName: "checkmark")
                     .wbType(.caption)
                     .fontWeight(.heavy)
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Color.wbPaper)
                     .frame(width: Self.badgeDiameter, height: Self.badgeDiameter)
                     .background {
                         Circle().fill(Color.wbOrange)
