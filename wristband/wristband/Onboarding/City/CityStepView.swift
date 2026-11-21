@@ -17,11 +17,11 @@ struct CityStepView: View {
     private static let focusStroke: CGFloat = 1.5
     private static let listTopGap: CGFloat = 8
     private static let rowMinHeight: CGFloat = 56
-    private static let checkDisc: CGFloat = 26
     private static let contentTopPadding: CGFloat = 12
     private static let contentBottomPadding: CGFloat = 34
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .caption) private var checkDisc: CGFloat = 26
     @State private var viewModel: CityStepViewModel
     @FocusState private var isSearchFocused: Bool
     private let onBack: () -> Void
@@ -175,8 +175,8 @@ struct CityStepView: View {
                     Image(systemName: "checkmark")
                         .wbType(.caption)
                         .fontWeight(.bold)
-                        .foregroundStyle(Color.white)
-                        .frame(width: Self.checkDisc, height: Self.checkDisc)
+                        .foregroundStyle(Color.wbPaper)
+                        .frame(width: checkDisc, height: checkDisc)
                         .background(Circle().fill(Color.wbInk))
                         .accessibilityHidden(true)
                 }

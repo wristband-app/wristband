@@ -182,6 +182,21 @@ struct ArtistsStepViewModelTests {
         #expect(!viewModel.showsNoResults)
     }
 
+    @Test("a query typed while the first load is running is searched once the load finishes")
+    func queryDuringLoad() async {
+        let store = FakeStore()
+        await store.configure(searchable: ["Afterglow"])
+        let viewModel = makeViewModel(store)
+        async let loading: Void = viewModel.load()
+        await Task.yield()
+        viewModel.query = "after"
+        await viewModel.queryChanged()
+        await loading
+        #expect(await store.searchedQueries == ["after"])
+        #expect(viewModel.gridNames.contains("Afterglow"))
+        #expect(viewModel.phase == .idle)
+    }
+
     @Test("search failure keeps catalog matches and sets searchFailed")
     func searchFailure() async {
         let store = FakeStore()

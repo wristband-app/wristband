@@ -139,9 +139,10 @@ final class FeedViewModel {
     private func fetchThisWeek(from start: Date) async -> (events: [Event], city: String?) {
         do {
             let city = try? await reader.myCity()
-            if let city, !city.isEmpty {
-                let local = try await reader.thisWeek(from: start, days: 7, limit: 10, city: city)
-                if !local.isEmpty { return (local, city) }
+            if let city, !city.isEmpty,
+               let local = try? await reader.thisWeek(from: start, days: 7, limit: 10, city: city),
+               !local.isEmpty {
+                return (local, city)
             }
             return (try await reader.thisWeek(from: start, days: 7, limit: 10, city: nil), nil)
         } catch {

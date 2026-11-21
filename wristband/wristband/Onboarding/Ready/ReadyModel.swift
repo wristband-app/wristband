@@ -53,13 +53,20 @@ enum ReadyModel {
         return nil
     }
 
+    private static var formatterCache: [String: DateFormatter] = [:]
+
     private static func dateText(_ date: Date, now: Date, calendar: Calendar, month: String) -> String {
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
+        let format = sameYear ? "\(month) d" : "\(month) d, yyyy"
+        let formatter: DateFormatter
+        if let cached = formatterCache[format] { formatter = cached } else {
+            formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = format
+            formatterCache[format] = formatter
+        }
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = sameYear ? "\(month) d" : "\(month) d, yyyy"
         return formatter.string(from: date)
     }
 }

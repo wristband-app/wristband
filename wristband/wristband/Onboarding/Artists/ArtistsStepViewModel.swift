@@ -91,7 +91,6 @@ final class ArtistsStepViewModel {
     func load() async {
         guard let userID else { return }
         phase = .loading
-        defer { phase = .idle }
         do {
             let names = try await store.load(userID: userID)
             loaded = Set(names)
@@ -101,6 +100,9 @@ final class ArtistsStepViewModel {
         } catch {
             logger.error("Artists load failed: \(error)")
         }
+        phase = .idle
+        // A query typed while loading was skipped by queryChanged; run it now.
+        if isSearchActive { await queryChanged() }
     }
 
     /// Driven by `.task(id: query)`; cancellation on the next keystroke is the debounce.
