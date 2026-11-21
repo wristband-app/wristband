@@ -1,6 +1,6 @@
 ---
 name: implement-design
-description: Translate a design reference (screenshot, PNG, HTML mockup, or React prototype) into production SwiftUI for Wristband. Usage: /implement-design <path to reference>
+description: "Translate a design reference (screenshot, PNG, HTML mockup, or React prototype) into production SwiftUI for Wristband. Usage: /implement-design <path to reference>"
 argument-hint: <path to design reference>
 allowed-tools:
   - Read

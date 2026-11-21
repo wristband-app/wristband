@@ -1,6 +1,6 @@
 ---
 name: dev
-description: Full development pipeline for Wristband. Coordinates planning, implementation, testing, and code review using specialized agents. Usage: /dev <feature description>
+description: "Full development pipeline for Wristband. Coordinates planning, implementation, testing, and code review using specialized agents. Usage: /dev <feature description>"
 argument-hint: <feature description>
 allowed-tools:
   - Read

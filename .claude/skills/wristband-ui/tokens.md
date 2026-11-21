@@ -61,6 +61,8 @@ Line height = leading; apply with `.lineSpacing(lineHeight - size)` or a text st
 | `.wbRowVenue` | 11 / 14 | SemiBold | 0 | `.caption2` | Row wristband venue · year subtitle. Added F0-04 correction to match V4System lines 71/82/93 (11px weight 600; .wbMeta was 13px). |
 | `.wbTabLabelSelected` | 11 / 14 | ExtraBold | 0 | `.caption2` | Selected tab label. Added F0-06 to match V4Home line 124 (font-weight: 800). |
 | `.wbTabLabel` | 11 / 14 | SemiBold | 0 | `.caption2` | Unselected tab label. Added F0-06 to match V4Home line 124 (font-weight: 600). |
+| `.wbArtistMonogram` | 26 / 26 | ExtraBold | -0.5 | `.title2` | Artist disc monogram (white). Added F9-03 to match V4Artists. |
+| `.wbArtistLabel` | 13 / 16 | Bold | 0 | `.footnote` | Artist disc label. Added F9-03 to match V4Artists (13px weight 700). |
 
 The spec also uses SemiBold (600); bundle it. Check exact sizes/tracking against the
 spec file the ticket names: the spec wins.

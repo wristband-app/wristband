@@ -124,41 +124,13 @@ Do not redesign approved screens. Reproduce design references accurately.
 
 ## AI Development Workflow
 
-**Skills (invoke with `/`):**
-
-| Skill | Usage |
-|-------|-------|
-| `/dev <feature>` | Full pipeline: plan → implement → test → review |
-| `/build-verify` | Build the app and run tests |
-| `/implement-design <path>` | Translate a design reference to SwiftUI |
-| `/design-review <ViewName>` | Review implementation against design reference |
-
-**Agents** (`.claude/agents/`):
-
-| Agent | Model | Role |
-|-------|-------|------|
-| `planner` | Opus | Produces implementation specs in `.pipeline/<feature>/spec.md` |
-| `developer` | Sonnet | Implements features from spec; writes to `.pipeline/<feature>/implementation.md` |
-| `tester` | Sonnet | Writes tests, runs builds; writes to `.pipeline/<feature>/test-report.md` |
-| `reviewer` | Opus | Read-only review; returns APPROVED or CHANGES REQUESTED |
-| `debugger` | Sonnet | Ad hoc: root-causes a failing build/test or bug, then makes the smallest fix |
-
 Pipeline artifacts are stored in `.pipeline/<feature-slug>/`. They are gitignored.
 
 **Architecture graph:** read `graphify-out/GRAPH_REPORT.md` (or `graphify query "<question>"`) before planning a ticket, and pass the relevant findings to the planner and reviewer. After a ticket merges, refresh it with `/graphify . --update`. `graphify-out/` is gitignored and local to each machine. Reuse existing patterns. Don't rewrite working features unless it clearly cleans something up.
 
 ### Skills and agents
 
-Skills are preloaded per agent via the `skills:` list in each agent's frontmatter.
-
-| Agent | Does | Skills |
-|-------|------|--------|
-| *you, main session* | Shape work into GitHub Issues | `/grill-me`, `/to-spec`, `/to-tickets`, `/wayfinder` (user-only; not preloadable) |
-| `planner` | One ticket → `spec.md`, sized for one developer pass | none preloaded |
-| `developer` | All implementation (SwiftUI + Supabase) | `wristband-ui`, `swiftui-expert-skill`, `ponytail:ponytail`, `mattpocock-skills:tdd` |
-| `tester` | Tests, builds, test report | none |
-| `reviewer` | One pass: spec + standards, over-engineering, UI compliance | `mattpocock-skills:code-review`, `ponytail:ponytail-review`; invokes `wristband-ui` for UI diffs |
-| `debugger` | Ad-hoc root-cause + smallest fix | `mattpocock-skills:diagnosing-bugs`, `ponytail:ponytail` |
+Skills are preloaded per agent via the `skills:` list in each agent's frontmatter (`.claude/agents/*.md`). The main session shapes work into GitHub Issues with `/grill-me`, `/to-spec`, `/to-tickets` and `/wayfinder` (user-only; not preloadable).
 
 Rules:
 - **All UI goes through `WristbandView` and the `Shared/Design/` tokens** defined by the `wristband-ui` skill. No hand-built wristbands, no raw hex/sizes/springs in views.
