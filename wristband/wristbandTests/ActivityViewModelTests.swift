@@ -50,6 +50,14 @@ struct StubPermission: NotificationPermissionChecking {
     func isDenied() async -> Bool { denied }
 }
 
+private final class MutablePermission: NotificationPermissionChecking, @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Bool
+    init(denied: Bool) { value = denied }
+    func set(denied: Bool) { lock.withLock { value = denied } }
+    func isDenied() async -> Bool { lock.withLock { value } }
+}
+
 @MainActor
 @Suite("ActivityViewModel")
 struct ActivityViewModelTests {
@@ -76,6 +84,23 @@ struct ActivityViewModelTests {
             reader: reader, permission: StubPermission(denied: denied), defaults: defaults ?? makeDefaults(),
             now: { Self.now }, calendar: Self.utc
         )
+    }
+
+    @Test("loadPermission re-evaluates after the status changes (foreground re-check)")
+    func loadPermissionReevaluates() async {
+        let permission = MutablePermission(denied: true)
+        let model = ActivityViewModel(
+            reader: loadedReader(), permission: permission, defaults: makeDefaults(),
+            now: { Self.now }, calendar: Self.utc
+        )
+        await model.loadPermission()
+        #expect(model.showsPermissionBanner)
+        permission.set(denied: false)
+        await model.loadPermission()
+        #expect(!model.showsPermissionBanner)
+        permission.set(denied: true)
+        await model.loadPermission()
+        #expect(model.showsPermissionBanner)
     }
 
     private func loadedReader(_ items: [ActivityItem] = ActivityViewModelTests.items) -> StubActivityReader {

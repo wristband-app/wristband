@@ -75,15 +75,36 @@ struct OnboardingViewModelTests {
         #expect(store.pendingStep(for: id) == .artists)
     }
 
-    @Test("advance on friends finishes and clears the flag")
-    func advanceFromFriendsFinishes() {
+    @Test("advance on friends moves to notify and persists it")
+    func advanceFromFriendsToNotify() {
         let store = isolatedStore()
         let id = UUID()
         store.save(.friends, for: id)
         let viewModel = OnboardingViewModel(userID: id, progress: store)
-        #expect(viewModel.step == .friends)
+        #expect(viewModel.advance() == .notify)
+        #expect(store.pendingStep(for: id) == .notify)
+    }
+
+    @Test("advance on notify finishes and clears the flag")
+    func advanceFromNotifyFinishes() {
+        let store = isolatedStore()
+        let id = UUID()
+        store.save(.notify, for: id)
+        let viewModel = OnboardingViewModel(userID: id, progress: store)
+        #expect(viewModel.step == .notify)
         #expect(viewModel.advance() == nil)
         #expect(store.pendingStep(for: id) == nil)
+    }
+
+    @Test("goBack from notify returns to friends")
+    func goBackFromNotify() {
+        let store = isolatedStore()
+        let id = UUID()
+        store.save(.notify, for: id)
+        let viewModel = OnboardingViewModel(userID: id, progress: store)
+        viewModel.goBack()
+        #expect(viewModel.step == .friends)
+        #expect(store.pendingStep(for: id) == .friends)
     }
 
     @Test("goBack moves photo to intro and persists it")

@@ -16,6 +16,7 @@ struct ActivityView: View {
 
     @Environment(FriendsStore.self) private var friends
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     init(viewModel: ActivityViewModel? = nil) {
         _viewModel = State(initialValue: viewModel ?? ActivityViewModel())
@@ -45,6 +46,9 @@ struct ActivityView: View {
         .wbToast(Bindable(viewModel).toast)
         .wbToast($friends.toast)
         .task { await viewModel.start() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await viewModel.loadPermission() } }
+        }
     }
 
     // MARK: States
