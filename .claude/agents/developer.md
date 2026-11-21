@@ -1,7 +1,7 @@
 ---
 name: developer
 description: Senior SwiftUI engineer for Wristband. Use when implementing a planned feature from a spec file. Requires a completed spec at .pipeline/<feature-slug>/spec.md before proceeding.
-model: claude-sonnet-4-6
+model: sonnet
 tools:
   - Read
   - Edit

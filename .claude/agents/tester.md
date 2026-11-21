@@ -1,7 +1,7 @@
 ---
 name: tester
 description: iOS QA and testing engineer for Wristband. Use after implementation to write tests, run builds, and produce a verified test report. Never claims tests passed without executing them.
-model: claude-sonnet-4-6
+model: sonnet
 tools:
   - Read
   - Edit

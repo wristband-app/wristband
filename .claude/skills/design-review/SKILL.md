@@ -1,6 +1,6 @@
 ---
 name: design-review
-description: Review a completed SwiftUI implementation against its original design reference. Compares layout, spacing, typography, colors, and visual hierarchy. Usage: /design-review <ViewName>
+description: "Review a completed SwiftUI implementation against its original design reference. Compares layout, spacing, typography, colors, and visual hierarchy. Usage: /design-review <ViewName>"
 argument-hint: <ViewName or path to Swift file>
 allowed-tools:
   - Read

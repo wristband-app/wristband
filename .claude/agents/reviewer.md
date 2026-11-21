@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: Independent senior iOS code reviewer for Wristband. Use after testing to review implementation quality, verify acceptance criteria, and return a final verdict of APPROVED or CHANGES REQUESTED. Strictly read-only.
-model: claude-opus-4-7
+model: opus
 tools:
   - Read
   - Bash

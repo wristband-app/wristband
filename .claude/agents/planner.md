@@ -1,7 +1,7 @@
 ---
 name: planner
 description: Senior iOS architect and technical planner for Wristband. Use when planning a new feature or producing an implementation specification before coding begins. Do not use for implementation tasks.
-model: claude-opus-4-7
+model: opus
 tools:
   - Read
   - Write

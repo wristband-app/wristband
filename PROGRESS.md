@@ -3,13 +3,37 @@
 This file is the resume point for a fresh session. Read it, then `ROADMAP.md`, then
 start the next ticket under "Current ticket".
 
+## Loop queue (set by the user 2026-11-21, while away): DONE 2026-11-21, #103–#117 merged. Next is the user's call: #98 (Apple secrets), the v0.F9 tag (all hosted pushes done, confirmed 2026-11-21), and the open items at the bottom of REVISIT.md.
+
+NL-1 native tab bar merged (#103). Build in this order, one PR each, `[skip ci]` head commit, merge on local wristbandTests + reviewer APPROVED (user said: build every apparent issue and keep looping). Tick each item when merged.
+- [x] Q1 Fix sweep (one PR): Release build (DEBUG-only fixtures in #Previews), disable "I was there" while the wristband check loads/fails, double-push guard on Search `openEvent`.
+- [x] Q2 `WristbandView` AX5 date stub fix (once, in the shared component).
+- [x] Q3 NL-2 native `.searchable` in the search/log sheet (spec: `.pipeline/native-liquid-glass-navigation/spec.md`).
+- [x] Q4 NL-3 native toolbars / back buttons + swipe-back (may split 3a/3b).
+- [x] Q5 F9-03 favourite-artists (#91; migration PR first, hosted push is the user's).
+- [ ] Q6 F9-04 city (#92) [x merged]. Q7 F9-05 find-friends (#93) [x merged]. Q8 F9-06 notifications-opt-in (#94) [x merged]. Q9 F9-07 ready-first-wristband (#95) [x merged].
+- [x] Q10 Polish batch (one PR): artist disc glow `endRadiusFraction`; City check disc `@ScaledMetric`; `Color.white` → token in City/Artists; Ready `whenLabel` cached formatter; failed city-filtered carousel falls back to unfiltered; Artists search typed during load re-runs.
+- [x] Q11 Share from Event detail (wire the disabled Share) and Friend profile, reusing F8 Share.
+- [x] Q12 (already fixed in #86; tests exist) Offline reload guard: coming back to Feed/Profile/Friend while offline must not swap loaded content for the error screen (`.task` re-runs `load()`; guard so a failed refresh keeps loaded content), plus any other screen with the same pattern.
+- [x] Q13 (trimmed) Cleanup batch: status bar dark-on-Night on Share and Reveal; stale "no shadow" comment in `ShareCanvasView`; raw 56/6 sizes in `ShareView`; `WBSegmentedControl` and `WBPillButtonStyle` at AX5.
+- Skip: #98 (needs the user's Apple secrets). Then follow-ups from REVISIT.md (F7-06 people search, Share from Event/Friend, offline reload guard).
+
 ## Current feature
 
-F4 Log and collect (in progress).
+F5 Profile and wristbands — done. Next: F6 Lineup.
 
 ## Current ticket
 
-**PAUSED 2026-11-17 by the user.** Resume in a new chat: read this file, then `REVISIT.md` (untracked), then `ROADMAP.md`.
+**F7-01 follows merged (#74), F7-02 feed merged (#75), F7-03 merged (#76), F7-04a notifications migration merged (#77; hosted push done). F7-04b Activity merged (#78), F7-05 friend profile merged (#79). **F7 done.** F8-01 share-to-story merged (#80). **F8 done: all MVP tickets (F0–F8) closed.** Fixes #81–#84 merged (#85, #86, #87). F10-05a delete account merged (#96 SQL, #97 app; closes #88; hosted push + M1–M6 checks are the user's). F9-01 intro slides merged (#99, closes #89). F9-02 photo and name merged (#100 SQL, #101 step, closes #90 via the 02c PR). Next: F9-03 favourite-artists (#91); F10-05b Apple revoke needs the user's Apple secrets. Loop stopped: F9–F12 are post-MVP and have no GitHub issues yet (user's call). Tags `v0.F5`–`v0.F8` are the user's call. User said keep going (pushes/merges OK). `v0.F5`/`v0.F6` tags still the user's call.** The user said keep developing while away (2026-11-20); F5 demo/preview checks and the `v0.F5` tag (at c8fc130) still wait on them. If usage runs out, wait for the reset and continue without prompting.
+
+Merged since the F4 checkpoint (all CI green, reviewer APPROVED):
+- #66 Log pills open the Log sheet; search bar lower. #67 search-as-you-type (`search_events`, pushed). #68 score hidden below 3 ratings (pushed). #70 search "logged" = only your wristbands.
+- F5-01 Profile #69 (closes #26). F4-04 swipe-to-remove + undo #71 (closes #25). F5-02 wristband detail #72 (closes #27).
+- Tags pushed: v0.F2, v0.F3, v0.F4.
+
+**Next (after the user's go):** F6-01 lineup (#28). Follow-ups queued in REVISIT.md: sticky bar hairline / Edit contrast, WristbandView hero at AX5, segmented-control tokens.
+
+**Disk:** ~4 GB free (needs clearing; see REVISIT). Runs stayed above a 2 GB floor; nothing deleted.
 
 **Done (all merged to main, CI green):**
 - F0 (`v0.F0`)
@@ -26,6 +50,8 @@ F4 Log and collect (in progress).
 **Waiting on the user:** `v0.F2` and `v0.F3` tags plus demos, the default-decision reviews in REVISIT.md, and Terms/Privacy URLs.
 
 **Autonomy mode (confirmed 2026-11-17 on resume):** merge on reviewer APPROVED + green CI without waiting for the screenshot check; screenshots and defaults go to REVISIT.md. Stop at the F4 checkpoint.
+
+**CI budget (decided 2026-11-20 by the user):** Actions minutes are at 90% (macOS runners bill 10x on this private repo). Until the monthly reset: batch fixes into fewer PRs and skip iOS CI by putting `[skip ci]` in the PR head commit message; merge on local `wristbandTests` + reviewer APPROVED. The Linux `supabase` job is cheap and may still run when `supabase/` changes. Remove this note after the reset. **Repo moved 2026-11-20 to the `wristband-app` org (`wristband-app/wristband`); Actions minutes now bill to the org — check its plan before relying on CI again.**
 
 **Working notes (proven this session):**
 - **Screenshots:** a temporary Swift Testing test hosts the view in `UIWindow(windowScene:)` via `UIHostingController`, sleeps ~1s, then captures with `UIGraphicsImageRenderer` + `window.drawHierarchy(afterScreenUpdates: true)`. Use a window of 402×874 (1400–1600 tall for AX5) and write PNGs to `.pipeline/<feature>/screenshots/`. Delete the test afterwards. `ImageRenderer` drops ScrollViews and NavigationStacks.
@@ -283,7 +309,7 @@ For each ticket, one at a time, first unblocked ticket in roadmap order:
    moved, rebase and re-run checks first.
 6. Update this file and close the issue.
 7. Last ticket of a feature: run its demo script and tag `v0.F<n>`. Stop for the user
-   after F0, F4 and F8.
+   after F0, F4 and F8. Before tagging, run `xcodebuild build -configuration Release` locally (CI builds Debug only).
 
 Stop and ask the user when a check fails 3 times on one ticket, the spec is ambiguous, a
 secret is missing, a destructive DB change or new dependency is needed, or a decision is
