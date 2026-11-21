@@ -67,9 +67,6 @@ struct WristbandView: View {
     /// Score ring diameters scaled with their score type style (same bases as default: 34 / 44).
     @ScaledMetric(relativeTo: .body) private var scaledRowDiameter: CGFloat = 34
     @ScaledMetric(relativeTo: .title3) private var scaledHeroDiameter: CGFloat = 44
-    /// Measured width of the stub at accessibility sizes, where it sizes to its text
-    /// and the notches must follow the perforation.
-    @State private var measuredStubWidth: CGFloat = 0
 
     // MARK: - Derived geometry constants
 
@@ -93,9 +90,6 @@ struct WristbandView: View {
     /// X position of the left edge of the perforation notch circles.
     private var notchX: CGFloat {
         // V4System.dc.html lines 68–69 (row): left: 46px; lines 55–56 (hero): left: 62px
-        if dynamicTypeSize.isAccessibilitySize, measuredStubWidth > 0 {
-            return measuredStubWidth - 6 // same offset as default: stub 52 -> notch 46
-        }
         return size == .row ? 46 : 62
     }
 
@@ -146,9 +140,12 @@ struct WristbandView: View {
         .frame(minHeight: minHeight)
         // Layer 3: notch circles — GeometryReader sits inside an overlay so the
         // band's intrinsic content drives layout, not the GeometryReader.
+        // At accessibility sizes the notches ride on the horizontal perforation instead.
         .overlay(alignment: .topLeading) {
-            GeometryReader { proxy in
-                notchesLayer(height: proxy.size.height)
+            if !dynamicTypeSize.isAccessibilitySize {
+                GeometryReader { proxy in
+                    notchesLayer(height: proxy.size.height)
+                }
             }
         }
         return Group {
@@ -170,10 +167,22 @@ struct WristbandView: View {
     // MARK: - Layer 2: Content
 
     private var contentLayer: some View {
-        HStack(spacing: 0) {
-            stubView
-            perforationView
-            bodyView
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Accessibility sizes: the stub stacks above the body as one "NOV 07" line
+                // so the text column gets the band's full width.
+                VStack(spacing: 0) {
+                    axStubLine
+                    axPerforation
+                    bodyView
+                }
+            } else {
+                HStack(spacing: 0) {
+                    stubView
+                    perforationView
+                    bodyView
+                }
+            }
         }
         .foregroundStyle(foregroundColor)
     }
@@ -190,12 +199,24 @@ struct WristbandView: View {
                 .wbType(size == .row ? .stubDay : .heroDay)
                 .accessibilityHidden(true)
         }
-        .modifier(StubWidthModifier(
-            isAccessibilitySize: dynamicTypeSize.isAccessibilitySize,
-            width: stubWidth,
-            measuredWidth: $measuredStubWidth
-        ))
+        .frame(width: stubWidth)
         .frame(maxHeight: .infinity)
+    }
+
+    /// Accessibility sizes: month and day on one line, aligned with the body's leading edge.
+    private var axStubLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
+            Text(WristbandView.stubMonth(from: wristband.date))
+                .wbType(size == .row ? .stubMonth : .overline)
+                .textCase(.uppercase)
+            Text(WristbandView.stubDay(from: wristband.date))
+                .wbType(size == .row ? .stubDay : .heroDay)
+        }
+        .padding(.leading, size == .hero ? 18 : 15) // same as bodyView
+        .padding(.trailing, size == .hero ? 14 : 11)
+        .padding(.vertical, Spacing.xs)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityHidden(true)
     }
 
     // MARK: - Perforation
@@ -215,6 +236,31 @@ struct WristbandView: View {
         .foregroundStyle(foregroundColor.opacity(0.4))
         .frame(width: 1.5)
         .frame(maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+
+    /// Accessibility sizes: the perforation turned horizontal. Its overlay draws the two side
+    /// notches centred on the band's edges; the band's clip shape cuts them to half-bites.
+    private var axPerforation: some View {
+        Canvas { context, size in
+            var path = Path()
+            path.move(to: CGPoint(x: 9, y: 0.75))
+            path.addLine(to: CGPoint(x: size.width - 9, y: 0.75))
+            context.stroke(
+                path,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])
+            )
+        }
+        .foregroundStyle(foregroundColor.opacity(0.4))
+        .frame(height: 1.5)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .leading) {
+            notchCircle.frame(width: 14, height: 14).offset(x: -7) // V4System: 14px notch
+        }
+        .overlay(alignment: .trailing) {
+            notchCircle.frame(width: 14, height: 14).offset(x: 7)
+        }
         .accessibilityHidden(true)
     }
 
@@ -428,29 +474,6 @@ struct WristbandView: View {
     }
 }
 
-// MARK: - StubWidthModifier
-
-/// Default sizes: the stub is a fixed-width column. Accessibility sizes: the column
-/// sizes to its text (never wrapping by character) and reports its width so the
-/// notches can follow the perforation.
-private struct StubWidthModifier: ViewModifier {
-    let isAccessibilitySize: Bool
-    let width: CGFloat
-    @Binding var measuredWidth: CGFloat
-
-    func body(content: Content) -> some View {
-        if isAccessibilitySize {
-            content
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, Spacing.xxs)
-                .layoutPriority(2)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measuredWidth = $0 }
-        } else {
-            content.frame(width: width)
-        }
-    }
-}
-
 // MARK: - WristbandAccessibilityLabel
 
 /// Builds the combined VoiceOver sentence for a wristband.
@@ -561,10 +584,12 @@ enum WristbandAccessibilityLabel {
     let folkFest   = Wristband(eventName: "Folk Fest · Day 2", venueName: "Gallagher Park", date: aug8, score: 9, serial: nil)
     let lowSat     = Wristband(eventName: "Low Satellites", venueName: "The Starlite Room", date: oct31, score: 7, serial: nil)
     let paperLanterns = Wristband(eventName: "Paper Lanterns", venueName: "Midway", date: nov13, score: nil, serial: nil)
+    let commonwealth = Wristband(eventName: "Night Fever", venueName: "Commonwealth Stadium", date: nov7, score: 9, serial: 24)
 
     return ScrollView {
         VStack(spacing: Spacing.sm) {
             WristbandView(wristband: nightFever, size: .hero, variant: .yours)
+            WristbandView(wristband: commonwealth, size: .hero, variant: .yours)
             WristbandView(wristband: nightFever, size: .hero, variant: .friend(ownerFirstName: "Sam"))
             WristbandView(wristband: paperLanterns, size: .hero, variant: .notLogged)
             WristbandView(wristband: folkFest, size: .row, variant: .yours)
