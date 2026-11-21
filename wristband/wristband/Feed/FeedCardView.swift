@@ -68,6 +68,8 @@ struct FeedCardView: View {
     }
 }
 
+#if DEBUG
+// Previews use DEBUG-only fixtures, so they compile out of Release.
 #Preview("FeedCardView") {
     let now = Date()
     VStack(spacing: 0) {
@@ -78,3 +80,4 @@ struct FeedCardView: View {
     .padding(.horizontal, Spacing.lg)
     .background(Color.wbPaper)
 }
+#endif

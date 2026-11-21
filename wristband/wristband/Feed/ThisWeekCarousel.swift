@@ -138,6 +138,8 @@ private struct ThisWeekCard: View {
     }
 }
 
+#if DEBUG
+// Previews use DEBUG-only fixtures, so they compile out of Release.
 #Preview("ThisWeekCarousel") {
     ThisWeekCarousel(events: FeedFixtures.thisWeek(), onSelect: { _ in }, onSeeAll: {})
         .padding(.vertical, Spacing.lg)
@@ -150,3 +152,4 @@ private struct ThisWeekCard: View {
         .background(Color.wbPaper)
         .environment(\.dynamicTypeSize, .accessibility5)
 }
+#endif

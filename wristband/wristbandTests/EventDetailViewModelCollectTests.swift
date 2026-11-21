@@ -519,6 +519,37 @@ struct EventDetailViewModelCollectTests {
         #expect(await first)
         #expect(reader.queriedEventIDs.count == 2)
     }
+
+    @Test("isRetryingLookup is true while a retry is in flight and false after")
+    func isRetryingLookupDuringRetry() async {
+        struct NetworkError: Error {}
+        let reader = GatedUserWristbandReader()
+        reader.stubbedError = NetworkError()
+        let vm = makeVM(wristbandReader: reader)
+        await vm.load()
+        #expect(!vm.isRetryingLookup)
+        reader.stubbedError = nil
+        reader.shouldSuspend = true
+
+        async let retry = vm.prepareLogSheet()
+        while reader.queriedEventIDs.count < 2 { await Task.yield() }
+        #expect(vm.isRetryingLookup)
+        reader.release()
+        #expect(await retry)
+        #expect(!vm.isRetryingLookup)
+    }
+
+    @Test("isRetryingLookup resets after a retry that fails again")
+    func isRetryingLookupResetsAfterFailure() async {
+        struct NetworkError: Error {}
+        let reader = StubUserWristbandReader()
+        reader.stubbedError = NetworkError()
+        let vm = makeVM(wristbandReader: reader)
+        await vm.load()
+        #expect(!(await vm.prepareLogSheet()))
+        #expect(!vm.isRetryingLookup)
+        #expect(vm.prefillLookupFailed)
+    }
 }
 
 /// Suspends `myWristband` until `release()` so a test can tap again mid-retry.
