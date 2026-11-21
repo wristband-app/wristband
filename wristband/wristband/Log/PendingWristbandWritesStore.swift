@@ -34,7 +34,7 @@ private let logger = Logger(subsystem: "com.wristband.wristband", category: "Pen
 /// `EventDetailViewModel` calls `enqueue(_:for:)` when a live write fails.
 @MainActor
 @Observable
-final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristbandDiscarding {
+final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristbandDiscarding, PendingWristbandQueueClearing {
 
     // MARK: - Private state
 
@@ -156,6 +156,22 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
         }
     }
 
+    // MARK: - PendingWristbandQueueClearing
+
+    /// Drops every queued write for `userID` (account deletion, F10-05).
+    func discardAll(for userID: UUID) {
+        let userIDValue = userID
+        let descriptor = FetchDescriptor<PendingWristbandWrite>(
+            predicate: #Predicate { write in write.userID == userIDValue }
+        )
+        do {
+            for write in try modelContext.fetch(descriptor) { modelContext.delete(write) }
+            try modelContext.save()
+        } catch {
+            logger.error("PendingWristbandWritesStore discardAll: failed for userID \(userID): \(error)")
+        }
+    }
+
     // MARK: - Flush
 
     /// Attempts to post all pending writes for the current user.
@@ -181,6 +197,8 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
         }
 
         for write in pendingWrites {
+            // A saved delete resets isDeleted but detaches the row (modelContext == nil).
+            guard !write.isDeleted, write.modelContext != nil else { continue }
             let draft = LogDraft(
                 eventID: write.eventID,
                 score: write.score,
@@ -195,12 +213,12 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
                 if isWristbandWriteErrorPermanent(error) {
                     // Permanent error (constraint / RLS / data exception) — this row
                     // can never succeed; drop it and log so it is visible in Console.
-                    logger.error("PendingWristbandWritesStore flush: permanent error for eventID \(write.eventID) — dropping row: \(error)")
+                    logger.error("PendingWristbandWritesStore flush: permanent error for eventID \(draft.eventID) — dropping row: \(error)")
                     modelContext.delete(write)
                     try? modelContext.save()
                 } else {
                     // Transient error (network / 5xx / JWT) — retain for the next trigger.
-                    logger.error("PendingWristbandWritesStore flush: transient error for eventID \(write.eventID) — retaining row: \(error)")
+                    logger.error("PendingWristbandWritesStore flush: transient error for eventID \(draft.eventID) — retaining row: \(error)")
                 }
             }
         }

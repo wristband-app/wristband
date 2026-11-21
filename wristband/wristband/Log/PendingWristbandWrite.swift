@@ -46,6 +46,13 @@ protocol PendingWristbandDiscarding: AnyObject {
     func discard(eventID: UUID)
 }
 
+/// The subset of the store that account deletion (F10-05) needs.
+@MainActor
+protocol PendingWristbandQueueClearing: AnyObject {
+    /// Drops every queued write for `userID`. Best-effort; logs and swallows errors.
+    func discardAll(for userID: UUID)
+}
+
 // MARK: - PendingWristbandWrite
 
 /// A single queued wristband write waiting for a network connection.

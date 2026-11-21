@@ -127,6 +127,15 @@ struct ButtonStylesTests {
         #expect(WBInkButtonStyle.enabledForeground == Color.wbPaper)
     }
 
+    @Test("WBDangerButtonStyle colours and height (F10-05a)")
+    func dangerStyle() {
+        #expect(WBDangerButtonStyle.enabledBackground == Color.wbDanger)
+        #expect(WBDangerButtonStyle.enabledForeground == Color.wbPaper)
+        #expect(WBDangerButtonStyle.disabledBackground == Color.wbFill)
+        #expect(WBDangerButtonStyle.disabledForeground == Color.wbSecondary)
+        #expect(WBDangerButtonStyle.height == 54)
+    }
+
     /// Orange: wbOrange bg, wbPaper fg (accepted 4.15:1 exception). V4System line 143.
     @Test("WBOrangeButtonStyle enabled bg == wbOrange, fg == wbPaper")
     func orangeEnabledColors() {
