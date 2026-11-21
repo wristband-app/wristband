@@ -119,6 +119,19 @@ struct PendingWristbandWritesStoreTests {
         #expect(remaining.first?.userID == otherUserID)
     }
 
+    @Test("after discardAll, fetched rows fail the flush guard (saved delete detaches them)")
+    func discardAllRowsFailFlushGuard() throws {
+        let container = try makeInMemoryContainer()
+        let store = makeStore(container: container)
+        try store.enqueue(makeDraft(), for: testUserID)
+        let fetched = try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>())
+
+        store.discardAll(for: testUserID)
+
+        let first = try #require(fetched.first)
+        #expect(first.isDeleted || first.modelContext == nil)
+    }
+
     // MARK: - enqueue
 
     @Test("enqueue persists one row for a draft")

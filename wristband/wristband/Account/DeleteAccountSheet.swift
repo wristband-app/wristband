@@ -96,10 +96,16 @@ struct DeleteAccountSheet: View {
                 .accessibilityHint(!viewModel.canDelete && !viewModel.isBusy ? "Type your username above to turn this on." : "")
                 .padding(.top, Spacing.lg)
 
-                Button("Keep my account") { dismiss() }
-                    .buttonStyle(.wbTextInk)
-                    .frame(maxWidth: .infinity, minHeight: Self.keepButtonMinHeight)
-                    .disabled(viewModel.isBusy)
+                Button {
+                    dismiss()
+                } label: {
+                    Text("Keep my account")
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: Self.keepButtonMinHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.wbTextInk)
+                .disabled(viewModel.isBusy)
                     .padding(.top, Spacing.xxs)
             }
             .padding(.horizontal, Spacing.lg)

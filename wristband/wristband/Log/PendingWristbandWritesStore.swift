@@ -197,7 +197,8 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
         }
 
         for write in pendingWrites {
-            guard !write.isDeleted else { continue }
+            // A saved delete resets isDeleted but detaches the row (modelContext == nil).
+            guard !write.isDeleted, write.modelContext != nil else { continue }
             let draft = LogDraft(
                 eventID: write.eventID,
                 score: write.score,
@@ -212,12 +213,12 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
                 if isWristbandWriteErrorPermanent(error) {
                     // Permanent error (constraint / RLS / data exception) — this row
                     // can never succeed; drop it and log so it is visible in Console.
-                    logger.error("PendingWristbandWritesStore flush: permanent error for eventID \(write.eventID) — dropping row: \(error)")
+                    logger.error("PendingWristbandWritesStore flush: permanent error for eventID \(draft.eventID) — dropping row: \(error)")
                     modelContext.delete(write)
                     try? modelContext.save()
                 } else {
                     // Transient error (network / 5xx / JWT) — retain for the next trigger.
-                    logger.error("PendingWristbandWritesStore flush: transient error for eventID \(write.eventID) — retaining row: \(error)")
+                    logger.error("PendingWristbandWritesStore flush: transient error for eventID \(draft.eventID) — retaining row: \(error)")
                 }
             }
         }
