@@ -197,6 +197,7 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
         }
 
         for write in pendingWrites {
+            guard !write.isDeleted else { continue }
             let draft = LogDraft(
                 eventID: write.eventID,
                 score: write.score,

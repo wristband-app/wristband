@@ -152,6 +152,7 @@ struct WBDangerButtonStyle: ButtonStyle {
         configuration.label
             .wbType(.buttonLabel)
             .foregroundStyle(fg)
+            .padding(.horizontal, Spacing.lg)
             .frame(maxWidth: .infinity, minHeight: Self.height)
             .background(Capsule().fill(bg))
             .modifier(WBPressModifier(isPressed: configuration.isPressed))

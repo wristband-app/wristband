@@ -24,11 +24,11 @@ struct DeleteAccountSheet: View {
     @State private var viewModel: DeleteAccountViewModel
     @FocusState private var isFieldFocused: Bool
 
+    private static let keepButtonMinHeight: CGFloat = 50
     private static let fieldHint = "Type your username exactly to turn on Delete account."
 
-    init(wristbandCount: Int?, deleter: any AccountDeleter = SupabaseAccountDeleter(client: SupabaseClientProvider.shared)) {
-        // The username is filled in on appear; `auth` is not readable in init.
-        _viewModel = State(initialValue: DeleteAccountViewModel(username: nil, wristbandCount: wristbandCount, deleter: deleter))
+    init(username: String?, wristbandCount: Int?, deleter: any AccountDeleter = SupabaseAccountDeleter(client: SupabaseClientProvider.shared)) {
+        _viewModel = State(initialValue: DeleteAccountViewModel(username: username, wristbandCount: wristbandCount, deleter: deleter))
     }
 
     /// Previews only: starts with a known username, typed text and phase.
@@ -50,7 +50,12 @@ struct DeleteAccountSheet: View {
                     .foregroundStyle(Color.wbInkMuted)
                     .padding(.top, Spacing.sm)
 
-                if viewModel.username != nil {
+                if !viewModel.didAttemptLoad {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, Spacing.md)
+                        .accessibilityLabel("Loading your account")
+                } else if viewModel.username != nil {
                     Text(confirmPrompt)
                         .wbType(.body)
                         .foregroundStyle(Color.wbInkMuted)
@@ -88,11 +93,12 @@ struct DeleteAccountSheet: View {
                 .buttonStyle(.wbDanger)
                 .disabled(!viewModel.canDelete)
                 .accessibilityLabel(viewModel.isBusy ? "Deleting account" : "Delete account")
+                .accessibilityHint(!viewModel.canDelete && !viewModel.isBusy ? "Type your username above to turn this on." : "")
                 .padding(.top, Spacing.lg)
 
                 Button("Keep my account") { dismiss() }
                     .buttonStyle(.wbTextInk)
-                    .frame(minHeight: 50)
+                    .frame(maxWidth: .infinity, minHeight: Self.keepButtonMinHeight)
                     .disabled(viewModel.isBusy)
                     .padding(.top, Spacing.xxs)
             }
@@ -105,10 +111,12 @@ struct DeleteAccountSheet: View {
         .interactiveDismissDisabled(viewModel.isBusy)
         .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
-        .sensoryFeedback(Haptics.sheetOpen(), trigger: true)
         .task {
-            if auth.currentUsername == nil { await auth.ensureProfileLoaded() }
-            if let username = auth.currentUsername { viewModel.username = username }
+            if viewModel.username == nil {
+                await auth.ensureProfileLoaded()
+                viewModel.username = auth.currentUsername
+            }
+            viewModel.didAttemptLoad = true
         }
         .onChange(of: viewModel.phase) { _, phase in
             if case .failed(let message) = phase {
@@ -163,6 +171,16 @@ private func previewSheet(input: String, count: Int? = 24, failed: Bool = false,
         }
 }
 
+#Preview("Loading username") {
+    let viewModel = DeleteAccountViewModel(username: nil, wristbandCount: 24, deleter: StubDeleter(), didAttemptLoad: false)
+    return Color.wbPaper
+        .ignoresSafeArea()
+        .sheet(isPresented: .constant(true)) {
+            DeleteAccountSheet(viewModel: viewModel)
+                .environment(AuthStore(client: nil))
+                .environment(AppRouter())
+        }
+}
 #Preview("Idle") { previewSheet(input: "") }
 #Preview("Typed mismatch") { previewSheet(input: "Jordan") }
 #Preview("Ready") { previewSheet(input: "jordan") }

@@ -73,7 +73,9 @@ struct SettingsSheet: View {
         .background(Color.wbPaper)
         .presentationDetents([.height(sheetHeight)])
         .presentationDragIndicator(.visible)
-        .sheet(isPresented: $showDelete) { DeleteAccountSheet(wristbandCount: wristbandCount) }
+        .sheet(isPresented: $showDelete) { DeleteAccountSheet(username: auth.currentUsername, wristbandCount: wristbandCount) }
+        // Fire only on false -> true (sheet opening), as ProfileView does for Settings.
+        .sensoryFeedback(Haptics.sheetOpen(), trigger: showDelete) { _, new in new }
     }
 }
 

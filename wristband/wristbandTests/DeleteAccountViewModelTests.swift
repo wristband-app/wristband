@@ -45,10 +45,26 @@ struct DeleteAccountViewModelTests {
 
     @Test("canDelete is false without a username")
     func nilUsername() {
-        let viewModel = makeViewModel(username: nil)
+        let viewModel = DeleteAccountViewModel(username: nil, wristbandCount: 3, deleter: StubAccountDeleter(), didAttemptLoad: true)
         viewModel.input = ""
         #expect(!viewModel.canDelete)
         #expect(viewModel.errorText == DeleteAccountViewModel.usernameUnavailableMessage)
+    }
+
+    @Test("nil username while the reload is running shows no error; after it, the error")
+    func loadingThenUnavailable() {
+        let viewModel = DeleteAccountViewModel(username: nil, wristbandCount: nil, deleter: StubAccountDeleter(), didAttemptLoad: false)
+        #expect(viewModel.errorText == nil)
+        viewModel.didAttemptLoad = true
+        #expect(viewModel.errorText == DeleteAccountViewModel.usernameUnavailableMessage)
+    }
+
+    @Test("controls stay locked after a successful delete")
+    func busyAfterDeleted() async {
+        let viewModel = makeViewModel()
+        viewModel.input = "jordan"
+        _ = await viewModel.delete()
+        #expect(viewModel.isBusy)
     }
 
     @Test("delete success calls the deleter once and ends deleted")

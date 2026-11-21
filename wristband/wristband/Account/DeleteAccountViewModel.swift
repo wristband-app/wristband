@@ -28,31 +28,32 @@ final class DeleteAccountViewModel {
 
     var username: String?
     var wristbandCount: Int?
+    /// False while the profile reload for a missing username is still running.
+    var didAttemptLoad: Bool
     var input = ""
     private(set) var phase: Phase = .idle
 
     private let deleter: any AccountDeleter
 
-    init(username: String?, wristbandCount: Int?, deleter: any AccountDeleter) {
+    init(username: String?, wristbandCount: Int?, deleter: any AccountDeleter, didAttemptLoad: Bool? = nil) {
         self.username = username
+        self.didAttemptLoad = didAttemptLoad ?? (username != nil)
         self.wristbandCount = wristbandCount
         self.deleter = deleter
     }
 
-    var isBusy: Bool { phase == .deleting }
+    var isBusy: Bool { phase == .deleting || phase == .deleted }
 
     var canDelete: Bool {
-        guard phase != .deleting, phase != .deleted, let username else { return false }
+        guard !isBusy, let username else { return false }
         return input.trimmingCharacters(in: .whitespacesAndNewlines) == username
     }
 
     var bodyText: String { Self.bodyText(wristbandCount: wristbandCount) }
 
-    var confirmPrompt: String { "To confirm, type @\(username ?? "")" }
-
     var errorText: String? {
         if case .failed(let message) = phase { return message }
-        return username == nil ? Self.usernameUnavailableMessage : nil
+        return username == nil && didAttemptLoad ? Self.usernameUnavailableMessage : nil
     }
 
     /// Returns true when the server deleted the account. Ignored unless `canDelete`.
