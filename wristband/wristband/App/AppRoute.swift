@@ -28,6 +28,6 @@ enum AppRoute: Equatable, Hashable {
     case username
     /// Onboarding flow (F9): intro slides, then later steps. Shown once per new account.
     case onboarding
-    /// App shell — the floating-pill tab bar (RootView). Shown when signed in with a username.
+    /// App shell — the native tab bar (RootView). Shown when signed in with a username.
     case shell
 }

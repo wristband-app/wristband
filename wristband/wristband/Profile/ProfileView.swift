@@ -4,14 +4,14 @@
 //
 //  B13 Profile screen (F5-01). Design: design/v4/screens/V4Profile.dc.html.
 //  Replaces the Profile tab placeholder. The root navigation bar is hidden; the settings
-//  glyph lives in the scroll content, as in the design.
+//  glyph lives in the scroll content (native toolbar comes in NL-3).
 //
-//  F5-02: tapping a wristband pushes WristbandDetailView (zoom from the band) and hides the
-//  floating tab bar while it is on screen.
+//  F5-02: tapping a wristband pushes WristbandDetailView (zoom from the band); the detail
+//  hides the native tab bar while it is on screen.
 //
 //  Refresh triggers: first appearance, the Profile tab becoming selected, the Search
-//  sheet closing while Profile is selected, and pull-to-refresh. Tabs stay mounted, so
-//  `.task` alone would never pick up a wristband collected through Search.
+//  sheet closing while Profile is selected, and pull-to-refresh. The tab view keeps
+//  tabs alive, so `.task` alone would never pick up a wristband collected through Search.
 //
 
 import SwiftUI
@@ -55,18 +55,11 @@ struct ProfileView: View {
                     .navigationTransition(.zoom(sourceID: item.id, in: wristbandZoom))
             }
         }
-        // initial: a fresh Profile (e.g. after signing in again) resets a flag left true by a previous session.
-        .onChange(of: selectedWristband != nil, initial: true) { _, isShown in
-            shell?.isTabBarHidden = isShown
+        .onChange(of: selectedWristband != nil) { _, isShown in
             if isShown { commitPendingRemoval() }
         }
         .background(Color.wbPaper)
-        // Before the safe-area inset, so the toast sits above the floating tab bar.
         .wbToast($viewModel.toast)
-        .safeAreaInset(edge: .bottom) {
-            Color.clear
-                .frame(height: FloatingTabBar.height + FloatingTabBar.bottomInset)
-        }
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await viewModel.refresh() }
         .task {
@@ -79,7 +72,6 @@ struct ProfileView: View {
         }
         .onChange(of: shell?.selectedTab) { _, newTab in
             if newTab == .profile { Task { await viewModel.refresh() } }
-            else { commitPendingRemoval() }
         }
         .onChange(of: shell?.isSearchPresented) { oldValue, newValue in
             if oldValue == true, newValue == false, shell?.selectedTab == .profile {
@@ -87,6 +79,7 @@ struct ProfileView: View {
             }
             if newValue == true { commitPendingRemoval() }
         }
+        .onDisappear { commitPendingRemoval() }
         .onChange(of: showSettings) { _, isShowing in
             if isShowing { commitPendingRemoval() }
         }

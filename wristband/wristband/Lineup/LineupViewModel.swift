@@ -28,7 +28,7 @@ final class LineupViewModel {
     init(source: ProfileViewModel? = nil, now: @escaping () -> Date = Date.init, calendar: Calendar = .current) {
         self.source = source ?? ProfileViewModel(
             calendar: calendar,
-            refreshFailureMessage: "We couldn't refresh your lineup."
+            refreshFailureMessage: "We couldn't refresh your shows."
         )
         self.now = now
         self.calendar = calendar

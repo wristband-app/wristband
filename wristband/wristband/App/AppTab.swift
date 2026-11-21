@@ -2,51 +2,36 @@
 //  AppTab.swift
 //  wristband
 //
-//  Tab identifier for the app shell. Pure value type — no SwiftUI import.
-//  Labels and SF Symbol names from V4Home.dc.html line 124.
+//  Tab identifier for the native TabView shell. Pure value type, no SwiftUI import.
 //
 
 // MARK: - AppTab
 
-/// The three permanent tabs in the floating pill tab bar.
-///
-/// Source: V4Home.dc.html line 124 (anchor labels and SVG icon paths).
-enum AppTab: String, CaseIterable, Identifiable {
+/// Discover (formerly Feed), My Shows (formerly Lineup) and Profile, plus `.log`: the
+/// system search-role slot. `.log` is an action, never a selected tab.
+enum AppTab: String, CaseIterable {
 
-    case feed
-    case lineup
+    case discover
+    case myShows
     case profile
+    case log
 
-    var id: String { rawValue }
-
-    /// Localised display label for the tab. Exact strings per V4Home.dc.html line 124.
     var title: String {
         switch self {
-        case .feed:    return "Feed"
-        case .lineup:  return "Lineup"
-        case .profile: return "Profile"
+        case .discover: return "Discover"
+        case .myShows:  return "My Shows"
+        case .profile:  return "Profile"
+        case .log:      return "Log a show"
         }
     }
 
-    /// SF Symbol name to show when this tab is selected.
-    ///
-    /// For tabs that have a `.fill` variant, the filled symbol is used in the selected state.
-    /// `list.number` has no fill variant; weight is swapped by the renderer instead.
-    /// Source: V4Home.dc.html line 124 SVG icons.
-    var symbolSelected: String {
+    /// The system fills the symbol itself in the selected state.
+    var systemImage: String {
         switch self {
-        case .feed:    return "house.fill"
-        case .lineup:  return "list.number"
-        case .profile: return "person.fill"
-        }
-    }
-
-    /// SF Symbol name to show when this tab is unselected.
-    var symbolUnselected: String {
-        switch self {
-        case .feed:    return "house"
-        case .lineup:  return "list.number"
-        case .profile: return "person"
+        case .discover: return "safari"
+        case .myShows:  return "music.note.list"
+        case .profile:  return "person"
+        case .log:      return "plus"
         }
     }
 }

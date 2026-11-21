@@ -82,6 +82,7 @@ struct EventDetailView: View {
         .ignoresSafeArea(edges: .top)
         .background(Color.wbPaper)
         .toolbar(.hidden, for: .navigationBar)
+        .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
                 Button("I was there") {

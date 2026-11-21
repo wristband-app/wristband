@@ -27,7 +27,7 @@ struct LineupViewModelTests {
         let source = ProfileViewModel(
             reader: reader, deleter: deleter,
             undoWindow: .seconds(3600), voiceOverUndoWindow: .seconds(7200),
-            calendar: Self.utc, refreshFailureMessage: "We couldn't refresh your lineup."
+            calendar: Self.utc, refreshFailureMessage: "We couldn't refresh your shows."
         )
         return LineupViewModel(source: source, now: { Self.now }, calendar: Self.utc)
     }
@@ -79,7 +79,7 @@ struct LineupViewModelTests {
         await model.refresh()
         #expect(model.state == .loaded)
         #expect(model.rows.count == 11)
-        #expect(model.source.toast?.message == "We couldn't refresh your lineup.")
+        #expect(model.source.toast?.message == "We couldn't refresh your shows.")
         #expect(model.source.toast?.variant == .error)
     }
 

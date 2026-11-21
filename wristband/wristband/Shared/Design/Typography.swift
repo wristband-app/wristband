@@ -22,10 +22,6 @@
 //  `buttonLabel` (17/22 Bold 0, primary button label, lines 143–145),
 //  `pillLabel` (14/18 Bold 0, pill/row-action label, line 146).
 //
-//  F0-06 adds two tab-bar label tokens matching V4Home.dc.html line 124:
-//  `tabLabelSelected` (11/14 ExtraBold 0, selected tab label, font-weight: 800),
-//  `tabLabel` (11/14 SemiBold 0, unselected tab label, font-weight: 600).
-//
 //  F1-02 adds two Welcome / intro-screen tokens matching V4Welcome.dc.html:
 //  `introBody` (16/24 Medium 0, subtitle/marketing body copy, line 39),
 //  `finePrint` (12/17 Medium 0, Terms/Privacy fine-print, line 46).
@@ -75,8 +71,6 @@ enum WBType: CaseIterable {
     case serial, heroVenue, rowVenue
     // F0-05: button-specific tokens (V4System.dc.html Controls panel, lines 143–146)
     case buttonLabel, pillLabel
-    // F0-06: tab bar label tokens (V4Home.dc.html line 124)
-    case tabLabelSelected, tabLabel
     // F1-02: Welcome screen tokens (V4Welcome.dc.html)
     case introBody, finePrint
     // F1-04: Username text-field input token (V4Username.dc.html line 29)
@@ -132,9 +126,6 @@ enum WBType: CaseIterable {
         // F0-05: V4System lines 143–145 (17px primary button), line 146 (14px pill)
         case .buttonLabel: return 17
         case .pillLabel:   return 14
-        // F0-06: V4Home line 124 (11px tab label, both selected and unselected)
-        case .tabLabelSelected: return 11
-        case .tabLabel:         return 11
         // F1-02: V4Welcome.dc.html line 39 (16px subtitle), line 46 (12px fine-print)
         case .introBody:  return 16
         case .finePrint:  return 12
@@ -212,9 +203,6 @@ enum WBType: CaseIterable {
         // F0-05: V4System lines 143–145 (22px line-height), line 146 (18px)
         case .buttonLabel: return 22
         case .pillLabel:   return 18
-        // F0-06: V4Home line 124 — no explicit line-height; matches .overline (11/14)
-        case .tabLabelSelected: return 14
-        case .tabLabel:         return 14
         // F1-02: V4Welcome line 39 (24px), line 46 (17px)
         case .introBody:  return 24
         case .finePrint:  return 17
@@ -285,8 +273,6 @@ enum WBType: CaseIterable {
         case .rowVenue:   return 0    // V4System lines 71, 82, 93: no explicit tracking
         case .buttonLabel: return 0   // V4System lines 143–145: no letter-spacing
         case .pillLabel:   return 0   // V4System line 146: no letter-spacing
-        case .tabLabelSelected: return 0  // V4Home line 124: no letter-spacing
-        case .tabLabel:         return 0  // V4Home line 124: no letter-spacing
         case .introBody:  return 0  // V4Welcome line 39: no letter-spacing
         case .finePrint:  return 0  // V4Welcome line 46: no letter-spacing
         case .fieldInput: return 0  // V4Username line 29: no letter-spacing
@@ -342,9 +328,6 @@ enum WBType: CaseIterable {
         // F0-05: headline pairing for primary buttons; subheadline for pills
         case .buttonLabel: return .headline
         case .pillLabel:   return .subheadline
-        // F0-06: 11pt tab labels — same Dynamic Type style as .overline (also 11pt)
-        case .tabLabelSelected: return .caption2
-        case .tabLabel:         return .caption2
         // F1-02: 16pt intro body scales with .body; 12pt fine-print scales with .caption
         case .introBody:  return .body
         case .finePrint:  return .caption
@@ -398,7 +381,6 @@ enum WBType: CaseIterable {
              .stubMonth, .stubDay, .tileDay, .heroName,
              .tileMonth, .rowScore, .heroScore,
              .serial,
-             .tabLabelSelected,  // F0-06: ExtraBold (800) per V4Home line 124 font-weight: 800
              .displayBig,        // F3-01: 56pt score display (V4Event line 42 font-weight: 800)
              .logScore,          // F4-01: 64pt log-sheet score (V4Log line 46 font-weight: 800)
              .profileName, .profileCount, .statValue, .tasteValue, .groupTitle,  // F5-01
@@ -417,7 +399,6 @@ enum WBType: CaseIterable {
              .wideButtonLabel:  // F7-05: Bold (700) per V4Friend Following
             return "PlusJakartaSans-Bold"
         case .meta, .heroVenue, .rowVenue,
-             .tabLabel,   // F0-06: SemiBold (600) per V4Home line 124 font-weight: 600
              .fieldInput, // F1-04: SemiBold (600) per V4Username line 29 font-weight: 600
              .statLabel, .tasteLabel,  // F5-01
              .detailNames, .linkRow,  // F5-02: SemiBold (600) per V4Ticket
@@ -470,9 +451,6 @@ enum WBType: CaseIterable {
         case .rowVenue:    return ".wbRowVenue"
         case .buttonLabel: return ".wbButtonLabel"
         case .pillLabel:   return ".wbPillLabel"
-        // F0-06
-        case .tabLabelSelected: return ".wbTabLabelSelected"
-        case .tabLabel:         return ".wbTabLabel"
         // F1-02
         case .introBody:   return ".wbIntroBody"
         case .finePrint:   return ".wbFinePrint"
@@ -530,7 +508,7 @@ enum WBType: CaseIterable {
         case .display, .largeTitle, .title, .overline, .rowTitle, .heroDay,
              .stubMonth, .stubDay, .tileDay, .heroName,
              .tileMonth, .rowScore, .heroScore,
-             .serial, .tabLabelSelected,
+             .serial,
              .displayBig,  // F3-01
              .logScore,    // F4-01
              .profileName, .profileCount, .statValue, .tasteValue, .groupTitle,  // F5-01
@@ -548,7 +526,7 @@ enum WBType: CaseIterable {
              .activityName,  // F7-04
              .wideButtonLabel:  // F7-05
             return "Bold"
-        case .meta, .heroVenue, .rowVenue, .tabLabel, .fieldInput,
+        case .meta, .heroVenue, .rowVenue, .fieldInput,
              .statLabel, .tasteLabel,  // F5-01
              .detailNames, .linkRow,  // F5-02
              .shareMeta, .shareAction:  // F8-01
@@ -594,9 +572,6 @@ extension Font {
     // F0-05: button-specific tokens (V4System.dc.html lines 143–146)
     static let wbButtonLabel = WBType.buttonLabel.font
     static let wbPillLabel   = WBType.pillLabel.font
-    // F0-06: tab bar label tokens (V4Home.dc.html line 124)
-    static let wbTabLabelSelected = WBType.tabLabelSelected.font
-    static let wbTabLabel         = WBType.tabLabel.font
     // F1-02: Welcome screen tokens (V4Welcome.dc.html)
     static let wbIntroBody = WBType.introBody.font
     static let wbFinePrint = WBType.finePrint.font

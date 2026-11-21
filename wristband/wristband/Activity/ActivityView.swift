@@ -45,7 +45,7 @@ struct ActivityView: View {
         }
         .background(Color.wbPaper)
         .toolbar(.hidden, for: .navigationBar)
-        .navigationDestination(item: $pushedFriend) { FriendProfileView(friend: $0, reservesTabBarSpace: false) }
+        .navigationDestination(item: $pushedFriend) { FriendProfileView(friend: $0) }
         .wbToast(Bindable(viewModel).toast)
         .wbToast($friends.toast)
         .task { await viewModel.start() }

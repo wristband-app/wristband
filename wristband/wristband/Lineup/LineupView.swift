@@ -2,10 +2,10 @@
 //  LineupView.swift
 //  wristband
 //
-//  B12 Lineup screen (F6-01). Design: design/v4/screens/V4Lineup.dc.html.
+//  B12 My Shows tab, formerly Lineup (F6-01). Design: design/v4/screens/V4Lineup.dc.html.
 //  A flat ranked list of your wristbands, best night first. Detail opens with the same
 //  zoom + hidden tab bar as Profile. Refresh triggers mirror Profile: first appearance,
-//  Lineup becoming the selected tab, Search closing while selected, pull-to-refresh.
+//  My Shows becoming the selected tab, Search closing while selected, pull-to-refresh.
 //
 
 import SwiftUI
@@ -47,14 +47,10 @@ struct LineupView: View {
             }
         }
         .onChange(of: selected != nil, initial: true) { _, isShown in
-            shell?.isTabBarHidden = isShown
             if isShown { commitPendingRemoval() }
         }
         .background(Color.wbPaper)
         .wbToast(Bindable(viewModel.source).toast)
-        .safeAreaInset(edge: .bottom) {
-            Color.clear.frame(height: FloatingTabBar.height + FloatingTabBar.bottomInset)
-        }
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await viewModel.refresh() }
         .task {
@@ -66,15 +62,15 @@ struct LineupView: View {
             viewModel.source.isVoiceOverRunning = enabled
         }
         .onChange(of: shell?.selectedTab) { _, newTab in
-            if newTab == .lineup { Task { await viewModel.refresh() } }
-            else { commitPendingRemoval() }
+            if newTab == .myShows { Task { await viewModel.refresh() } }
         }
         .onChange(of: shell?.isSearchPresented) { oldValue, newValue in
-            if oldValue == true, newValue == false, shell?.selectedTab == .lineup {
+            if oldValue == true, newValue == false, shell?.selectedTab == .myShows {
                 Task { await viewModel.refresh() }
             }
             if newValue == true { commitPendingRemoval() }
         }
+        .onDisappear { commitPendingRemoval() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { commitPendingRemoval() }
         }
@@ -115,7 +111,7 @@ struct LineupView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 44) // V4Lineup: 44px top spacer
-            Text("Lineup")
+            Text("My Shows")
                 .wbType(.largeTitle)
                 .foregroundStyle(Color.wbInk)
                 .accessibilityAddTraits(.isHeader)
@@ -201,12 +197,12 @@ struct LineupView: View {
         .padding(.top, Spacing.md)
         .redacted(reason: .placeholder)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading your lineup")
+        .accessibilityLabel("Loading your shows")
     }
 
     private var errorState: some View {
         VStack(spacing: Spacing.md) {
-            Text("We couldn't load your lineup.")
+            Text("We couldn't load your shows.")
                 .wbType(.body)
                 .foregroundStyle(Color.wbSecondary)
                 .multilineTextAlignment(.center)
@@ -223,7 +219,7 @@ struct LineupView: View {
                 .wbType(.headline)
                 .foregroundStyle(Color.wbInk)
                 .accessibilityAddTraits(.isHeader)
-            Text("Rank every show you've been to. Log one to start your lineup.")
+            Text("Rank every show you've been to. Log one to get started.")
                 .wbType(.body)
                 .foregroundStyle(Color.wbSecondary)
             // Ink, not orange: it opens Search; it doesn't make a wristband.
@@ -264,7 +260,7 @@ private struct LineupPreview: View {
             reader: PreviewProfileReader(mode: mode),
             deleter: PreviewWristbandDeleter(),
             calendar: Calendar(identifier: .gregorian),
-            refreshFailureMessage: "We couldn't refresh your lineup."
+            refreshFailureMessage: "We couldn't refresh your shows."
         )
         let model = LineupViewModel(source: source, calendar: Calendar(identifier: .gregorian))
         NavigationStack { LineupView(viewModel: model) }

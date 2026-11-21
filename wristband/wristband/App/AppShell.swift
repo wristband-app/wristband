@@ -23,13 +23,20 @@ import Observation
 @Observable
 final class AppShell {
 
-    /// The currently visible tab in the floating pill bar.
-    var selectedTab: AppTab = .feed
+    /// The currently visible tab. Never `.log`.
+    var selectedTab: AppTab = .discover
 
-    /// Whether the Search sheet (the full-screen SearchStartView) is currently presented.
+    /// Whether the Search / log sheet (SearchStartView) is currently presented.
     var isSearchPresented: Bool = false
 
-    /// True while a full-width bottom bar owns the screen (Wristband detail, F5-02), so the
-    /// floating tab bar and search button step aside.
-    var isTabBarHidden: Bool = false
+    /// A new shell session starts on Discover with the sheet closed. AppRootView calls this when the route leaves the shell.
+    func resetForNewSession() {
+        selectedTab = .discover
+        isSearchPresented = false
+    }
+
+    /// The `+` is an action, not a destination: it opens the sheet and leaves the tab alone.
+    func select(_ tab: AppTab) {
+        if tab == .log { isSearchPresented = true } else { selectedTab = tab }
+    }
 }

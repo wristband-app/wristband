@@ -2,10 +2,10 @@
 //  FeedView.swift
 //  wristband
 //
-//  B01 Feed (F7-02). Design: design/v4/screens/V4Home.dc.html and V4States.dc.html.
+//  B01 Discover tab, formerly Feed (F7-02). Design: design/v4/screens/V4Home.dc.html and V4States.dc.html.
 //  Header, search entry, "This week" carousel, Friends / Everyone control and the feed.
-//  Refresh triggers mirror Lineup: first appearance, pull-to-refresh, Feed becoming the
-//  selected tab, Search closing while Feed is selected, returning from a pushed screen.
+//  Refresh triggers mirror Lineup: first appearance, pull-to-refresh, Discover becoming the
+//  selected tab, Search closing while Discover is selected, returning from a pushed screen.
 //
 
 import SwiftUI
@@ -42,34 +42,27 @@ struct FeedView: View {
             ActivityView()
         }
         .navigationDestination(item: Bindable(viewModel).pushedFriend) { friend in
-            FriendProfileView(friend: friend, onEventShownChange: { viewModel.isFriendShowingEvent = $0 })
-        }
-        .onChange(of: viewModel.hidesTabBar, initial: true) { _, isShown in
-            shell?.isTabBarHidden = isShown
+            FriendProfileView(friend: friend)
         }
         .background(Color.wbPaper)
         .wbToast(Bindable(viewModel).toast)
-        .safeAreaInset(edge: .bottom) {
-            Color.clear.frame(height: FloatingTabBar.height + FloatingTabBar.bottomInset)
-        }
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await viewModel.refresh() }
         .task { await viewModel.load() }
         .onChange(of: shell?.selectedTab) { _, newTab in
-            if newTab == .feed {
+            if newTab == .discover {
                 Task { await viewModel.refresh() }
             } else {
-                // The event can stay pushed when Done switches to Profile; don't leave the tab bar hidden.
+                // The event can stay pushed when Done switches to Profile; pop it so Discover is clean on return.
                 viewModel.pushedEvent = nil
-                viewModel.isActivityPresented = false
             }
         }
         .onChange(of: viewModel.hasPushedScreen) { wasPushed, isPushed in
             // `.task` no longer reloads on a pop, so refresh (keeps content, toasts on failure).
-            if wasPushed, !isPushed, shell?.selectedTab == .feed { Task { await viewModel.refresh() } }
+            if wasPushed, !isPushed, shell?.selectedTab == .discover { Task { await viewModel.refresh() } }
         }
         .onChange(of: shell?.isSearchPresented) { oldValue, newValue in
-            if oldValue == true, newValue == false, shell?.selectedTab == .feed {
+            if oldValue == true, newValue == false, shell?.selectedTab == .discover {
                 Task { await viewModel.refresh() }
             }
         }
@@ -156,7 +149,7 @@ struct FeedView: View {
                 selection: scopeBinding,
                 options: FeedScope.allCases,
                 title: \.title,
-                accessibilityLabel: "Feed"
+                accessibilityLabel: "Discover"
             )
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.xl)    // V4Home line 54: margin 24px 0 14px
@@ -168,7 +161,7 @@ struct FeedView: View {
     @ViewBuilder
     private var scopeContent: some View {
         if viewModel.scope == .everyone {
-            Text("Everyone's wristbands are coming later. For now, the feed shows people you follow.")
+            Text("Everyone's wristbands are coming later. For now, Discover shows people you follow.")
                 .wbType(.body)
                 .foregroundStyle(Color.wbSecondary)
                 .multilineTextAlignment(.center)
@@ -205,7 +198,7 @@ struct FeedView: View {
 
     private var errorState: some View {
         VStack(spacing: Spacing.md) {
-            Text("We couldn't load your feed.")
+            Text("We couldn't load Discover.")
                 .wbType(.body)
                 .foregroundStyle(Color.wbSecondary)
                 .multilineTextAlignment(.center)
@@ -213,6 +206,7 @@ struct FeedView: View {
                 .buttonStyle(.wbFill)
         }
         .frame(maxWidth: .infinity)
+        .padding(.horizontal, Spacing.lg)
         .padding(.top, Spacing.xxl)
     }
 
@@ -288,7 +282,7 @@ private struct FeedSkeletonView: View {
         }
         .redacted(reason: .placeholder)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading your feed")
+        .accessibilityLabel("Loading Discover")
     }
 
     private var cardSkeleton: some View {

@@ -41,7 +41,7 @@ struct AccountDataResetTests {
         #expect(cache.cachedResponse(for: request) == nil)
     }
 
-    @Test("removes both keys, leaves others, clears the queue and resets the shell")
+    @Test("removes both keys, leaves others, clears the queue")
     func resetsEverything() {
         let defaults = isolatedDefaults()
         defaults.set(["a"], forKey: RecentSearchesStore.defaultsKey)
@@ -50,24 +50,17 @@ struct AccountDataResetTests {
         let userID = UUID()
         OnboardingProgressStore(defaults: defaults).begin(for: userID)
         let queue = StubQueue()
-        let shell = AppShell()
-        shell.selectedTab = .profile
-        shell.isSearchPresented = true
-        shell.isTabBarHidden = true
 
-        AccountDataReset(defaults: defaults, pendingQueue: queue, shell: shell, urlCache: privateCache()).run(for: userID)
+        AccountDataReset(defaults: defaults, pendingQueue: queue, urlCache: privateCache()).run(for: userID)
 
         #expect(defaults.object(forKey: RecentSearchesStore.defaultsKey) == nil)
         #expect(defaults.object(forKey: ActivityViewModel.bannerDismissedKey) == nil)
         #expect(defaults.string(forKey: "other") == "keep")
         #expect(OnboardingProgressStore(defaults: defaults).pendingStep(for: userID) == nil)
         #expect(queue.discarded == [userID])
-        #expect(shell.selectedTab == .feed)
-        #expect(!shell.isSearchPresented)
-        #expect(!shell.isTabBarHidden)
     }
 
-    @Test("nil queue and shell are fine")
+    @Test("nil queue is fine")
     func nilCollaborators() {
         AccountDataReset(defaults: isolatedDefaults(), urlCache: privateCache()).run(for: UUID())
     }
