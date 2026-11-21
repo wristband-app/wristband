@@ -203,8 +203,8 @@ struct DetailWithSection: View {
                 layout {
                     HStack(spacing: 10) {
                         ForEach(friends.prefix(3)) { friend in
-                            InitialsAvatar(
-                                initial: WithNames.initials(friend.displayName),
+                            AvatarView(
+                                url: friend.avatarURL, initial: WithNames.initials(friend.displayName),
                                 seed: friend.ownerID, diameter: 40, type: .profileCount
                             )
                         }

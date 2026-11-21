@@ -38,6 +38,11 @@ enum AvatarStorage {
         return base.appendingPathComponent("storage/v1/object/public/\(bucket)/\(path)")
     }
 
+    /// `publicURL(path:base:)` against the app's Supabase project.
+    nonisolated static func publicURL(path: String?) -> URL? {
+        SupabaseClientProvider.projectURL.flatMap { publicURL(path: path, base: $0) }
+    }
+
     /// Hosted project before the migration: the bucket does not exist yet.
     nonisolated static func isMissingBucket(_ error: any Error) -> Bool {
         guard let storageError = error as? StorageError else { return false }

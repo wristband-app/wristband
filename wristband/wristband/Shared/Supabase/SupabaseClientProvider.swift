@@ -7,6 +7,7 @@
 //  Callers must handle the optional; AuthStore is inert when given nil.
 //
 
+import Foundation
 import OSLog
 import Supabase
 
@@ -27,4 +28,7 @@ enum SupabaseClientProvider {
             return nil
         }
     }()
+
+    /// The project URL the client was built with (the client does not expose it).
+    nonisolated static let projectURL: URL? = try? SupabaseConfig.resolveFromBundle().url
 }

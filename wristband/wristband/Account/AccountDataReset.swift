@@ -20,6 +20,7 @@ struct AccountDataReset {
         defaults.removeObject(forKey: RecentSearchesStore.defaultsKey)
         defaults.removeObject(forKey: ActivityViewModel.bannerDismissedKey)
         OnboardingProgressStore(defaults: defaults).finish(for: userID)
+        URLCache.shared.removeAllCachedResponses()
         pendingQueue?.discardAll(for: userID)
         shell?.selectedTab = .feed
         shell?.isSearchPresented = false

@@ -21,7 +21,7 @@ struct FriendHeaderView: View {
             : AnyLayout(HStackLayout(spacing: 14)) // V4Friend line 17: gap 14px
         let subtitle = header.subtitle(followsYou: followsYou)
         layout {
-            InitialsAvatar(initial: header.initials, seed: header.userID, diameter: 68) // V4Friend: 68px
+            AvatarView(url: header.avatarURL, initial: header.initials, seed: header.userID, diameter: 68) // V4Friend: 68px
             VStack(alignment: .leading, spacing: 0) {
                 Text(header.name)
                     .wbType(.profileName)

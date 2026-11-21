@@ -194,7 +194,7 @@ struct FeedView: View {
                         item: item,
                         now: now,
                         onOpenEvent: { viewModel.openEvent(item.event) },
-                        onOpenFriend: { viewModel.openFriend(FriendRef(id: item.ownerID, displayName: item.ownerDisplayName, username: item.ownerUsername)) },
+                        onOpenFriend: { viewModel.openFriend(FriendRef(id: item.ownerID, displayName: item.ownerDisplayName, username: item.ownerUsername, avatarURL: item.ownerAvatarURL)) },
                         onIWasThere: { viewModel.openEvent(item.event, log: true) }
                     )
                 }

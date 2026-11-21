@@ -16,6 +16,7 @@ struct FriendRef: Hashable, Identifiable, Sendable {
     let id: UUID
     let displayName: String?
     let username: String?
+    var avatarURL: URL? = nil
 }
 
 // MARK: - Header
@@ -25,17 +26,19 @@ struct FriendHeader: Equatable, Sendable {
     let username: String?
     let displayName: String?
     let city: String?
+    let avatarURL: URL?
 
-    init(userID: UUID, username: String?, displayName: String?, city: String?) {
+    init(userID: UUID, username: String?, displayName: String?, city: String?, avatarURL: URL? = nil) {
         self.userID = userID
         self.username = username
         self.displayName = displayName
         self.city = city
+        self.avatarURL = avatarURL
     }
 
     /// Seeds the header from what the previous screen knew. The city arrives with the load.
     init(ref: FriendRef) {
-        self.init(userID: ref.id, username: ref.username, displayName: ref.displayName, city: nil)
+        self.init(userID: ref.id, username: ref.username, displayName: ref.displayName, city: nil, avatarURL: ref.avatarURL)
     }
 
     /// Trimmed display name, else username, else "Someone".

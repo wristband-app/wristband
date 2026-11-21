@@ -33,6 +33,7 @@ struct ActivityItem: Identifiable, Hashable, Sendable {
     let event: Event?
     /// The actor's live score, for `sameShow`.
     let score: Int?
+    var actorAvatarURL: URL? = nil
 
     /// Trimmed display name, else username, else "Someone" (same rule as `FeedItem.ownerName`).
     var actorName: String {
@@ -99,7 +100,8 @@ struct ActivityNotificationRow: Decodable, Sendable {
     struct Actor: Decodable, Sendable {
         let username: String?
         let displayName: String?
-        enum CodingKeys: String, CodingKey { case username, displayName = "display_name" }
+        let avatarPath: String?
+        enum CodingKeys: String, CodingKey { case username, displayName = "display_name", avatarPath = "avatar_url" }
     }
     struct Wristband: Decodable, Sendable {
         let score: Int
@@ -122,14 +124,18 @@ struct ActivityNotificationRow: Decodable, Sendable {
     }
 
     /// Nil for an unknown kind, or a wristband kind whose wristband or event isn't visible.
-    var item: ActivityItem? {
+    var item: ActivityItem? { resolved(withAvatar: false) }
+
+    /// `withAvatar: false` leaves the avatar unresolved (initials), for tests with no project URL.
+    func resolved(withAvatar: Bool = true) -> ActivityItem? {
         guard let kind = ActivityKind(rawValue: kind) else { return nil }
         if kind != .follow, wristband?.event == nil { return nil }
         return ActivityItem(
             id: id, kind: kind, actorID: actorID,
             actorDisplayName: actor?.displayName, actorUsername: actor?.username,
             createdAt: createdAt, isUnread: readAt == nil,
-            event: wristband?.event, score: wristband?.score
+            event: wristband?.event, score: wristband?.score,
+            actorAvatarURL: withAvatar ? AvatarStorage.publicURL(path: actor?.avatarPath) : nil
         )
     }
 }

@@ -20,7 +20,7 @@ struct ProfileHeaderView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
             : AnyLayout(HStackLayout(spacing: 14)) // V4Profile line 25: gap 14px
         layout {
-            InitialsAvatar(initial: header.initial, seed: header.userID, diameter: 68) // V4Profile: 68px
+            AvatarView(url: header.avatarURL, initial: header.initial, seed: header.userID, diameter: 68) // V4Profile: 68px
             VStack(alignment: .leading, spacing: 0) {
                 Text(header.name)
                     .wbType(.profileName)
