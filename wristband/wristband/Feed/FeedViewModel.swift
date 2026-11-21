@@ -20,6 +20,9 @@ final class FeedViewModel {
     private(set) var state: LoadState = .loading
     private(set) var items: [FeedItem] = []
     private(set) var thisWeek: [Event] = []
+    /// Set only when the carousel shows that city's events.
+    private(set) var thisWeekCity: String?
+    var thisWeekTitle: String { thisWeekCity.map { "This week in \($0)" } ?? "This week" }
     private(set) var ownWristbandCount = 0
     var scope: FeedScope = .friends
     var toast: WBToastContent?
@@ -122,7 +125,7 @@ final class FeedViewModel {
             let (newItems, newCount) = try await (feed, count)
             items = newItems
             ownWristbandCount = newCount
-            thisWeek = await week
+            (thisWeek, thisWeekCity) = await week
             applyUnread(await unread, generation: generation)
             return true
         } catch {
@@ -132,12 +135,18 @@ final class FeedViewModel {
         }
     }
 
-    private func fetchThisWeek(from start: Date) async -> [Event] {
+    /// The viewer's city when it has events this week, else everything. A failed city read means no city.
+    private func fetchThisWeek(from start: Date) async -> (events: [Event], city: String?) {
         do {
-            return try await reader.thisWeek(from: start, days: 7, limit: 10)
+            let city = try? await reader.myCity()
+            if let city, !city.isEmpty {
+                let local = try await reader.thisWeek(from: start, days: 7, limit: 10, city: city)
+                if !local.isEmpty { return (local, city) }
+            }
+            return (try await reader.thisWeek(from: start, days: 7, limit: 10, city: nil), nil)
         } catch {
             Self.logger.error("This week failed: \(error.localizedDescription)")
-            return []
+            return ([], nil)
         }
     }
 

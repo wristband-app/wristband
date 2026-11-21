@@ -124,6 +124,7 @@ struct FeedView: View {
         VStack(alignment: .leading, spacing: 0) {
             if !viewModel.thisWeek.isEmpty {
                 ThisWeekCarousel(
+                    title: viewModel.thisWeekTitle,
                     events: viewModel.thisWeek,
                     onSelect: { viewModel.openEvent($0) },
                     onSeeAll: { shell?.isSearchPresented = true }

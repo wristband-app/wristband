@@ -18,7 +18,11 @@ final class StubFeedReader: FeedReader, @unchecked Sendable {
     var week: Result<[Event], Error> = .success([])
     private(set) var feedCalls = 0
     private(set) var feedLimits: [Int] = []
+    var city: Result<String?, Error> = .success(nil)
+    /// Result for city-filtered calls; the unfiltered `week` is used when nil.
+    var cityWeek: Result<[Event], Error>?
     private(set) var weekCalls: [(start: Date, days: Int, limit: Int)] = []
+    private(set) var weekCities: [String?] = []
     /// When set, `friendsFeed` waits for `release()` before returning.
     var gated = false
     private var continuation: CheckedContinuation<Void, Never>?
@@ -32,10 +36,14 @@ final class StubFeedReader: FeedReader, @unchecked Sendable {
 
     func myWristbandCount() async throws -> Int { try count.get() }
 
-    func thisWeek(from start: Date, days: Int, limit: Int) async throws -> [Event] {
+    func thisWeek(from start: Date, days: Int, limit: Int, city: String?) async throws -> [Event] {
         weekCalls.append((start, days, limit))
+        weekCities.append(city)
+        if city != nil, let cityWeek { return try cityWeek.get() }
         return try week.get()
     }
+
+    func myCity() async throws -> String? { try city.get() }
 
     func release() {
         continuation?.resume()
@@ -81,6 +89,51 @@ struct FeedViewModelTests {
         #expect(model.state == .loaded)
         #expect(model.items == Self.items)
         #expect(model.thisWeek == FeedFixtures.thisWeek())
+    }
+
+    @Test("city with events this week filters the carousel and titles it")
+    func cityFilter() async {
+        let reader = loadedReader()
+        let local = [FeedFixtures.thisWeek()[0]]
+        reader.city = .success("Edmonton")
+        reader.cityWeek = .success(local)
+        let model = makeModel(reader)
+        await model.load()
+        #expect(model.thisWeek == local)
+        #expect(model.thisWeekTitle == "This week in Edmonton")
+        #expect(reader.weekCities == ["Edmonton"])
+    }
+
+    @Test("city with no events falls back to the unfiltered carousel")
+    func cityFallback() async {
+        let reader = loadedReader()
+        reader.city = .success("Edmonton")
+        reader.cityWeek = .success([])
+        let model = makeModel(reader)
+        await model.load()
+        #expect(model.thisWeek == FeedFixtures.thisWeek())
+        #expect(model.thisWeekTitle == "This week")
+        #expect(reader.weekCities == ["Edmonton", nil])
+    }
+
+    @Test("no city makes one unfiltered call")
+    func noCity() async {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        await model.load()
+        #expect(model.thisWeekTitle == "This week")
+        #expect(reader.weekCities == [nil])
+    }
+
+    @Test("a failed city read counts as no city and the feed still loads")
+    func cityReadFails() async {
+        let reader = loadedReader()
+        reader.city = .failure(StubFeedReader.StubError())
+        let model = makeModel(reader)
+        await model.load()
+        #expect(model.state == .loaded)
+        #expect(model.thisWeek == FeedFixtures.thisWeek())
+        #expect(reader.weekCities == [nil])
     }
 
     @Test("empty feed with no own wristbands is a new account; with wristbands it is not")

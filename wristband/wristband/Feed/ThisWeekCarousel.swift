@@ -10,6 +10,7 @@ import SwiftUI
 
 struct ThisWeekCarousel: View {
 
+    let title: String
     let events: [Event]
     let onSelect: (Event) -> Void
     let onSeeAll: () -> Void
@@ -41,8 +42,9 @@ struct ThisWeekCarousel: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.sm))
         return layout {
-            Text("This week")
+            Text(title)
                 .wbType(.title)
+                .lineLimit(2)
                 .foregroundStyle(Color.wbInk)
                 .accessibilityAddTraits(.isHeader)
             if !stacked { Spacer(minLength: 0) }
@@ -141,13 +143,13 @@ private struct ThisWeekCard: View {
 #if DEBUG
 // Previews use DEBUG-only fixtures, so they compile out of Release.
 #Preview("ThisWeekCarousel") {
-    ThisWeekCarousel(events: FeedFixtures.thisWeek(), onSelect: { _ in }, onSeeAll: {})
+    ThisWeekCarousel(title: "This week in Edmonton", events: FeedFixtures.thisWeek(), onSelect: { _ in }, onSeeAll: {})
         .padding(.vertical, Spacing.lg)
         .background(Color.wbPaper)
 }
 
 #Preview("ThisWeekCarousel · AX5") {
-    ThisWeekCarousel(events: FeedFixtures.thisWeek(), onSelect: { _ in }, onSeeAll: {})
+    ThisWeekCarousel(title: "This week in Edmonton", events: FeedFixtures.thisWeek(), onSelect: { _ in }, onSeeAll: {})
         .padding(.vertical, Spacing.lg)
         .background(Color.wbPaper)
         .environment(\.dynamicTypeSize, .accessibility5)
