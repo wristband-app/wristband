@@ -78,7 +78,7 @@ final class UsernameViewModel {
     /// Debounce task for the availability check. Cancelled on each new keystroke.
     // nonisolated(unsafe): safe because only MainActor code writes this;
     // nonisolated access is needed so deinit can cancel any in-flight task.
-    nonisolated(unsafe) private var debounceTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var debounceTask: Task<Void, Never>?
 
     // MARK: - Init
 

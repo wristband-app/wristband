@@ -56,8 +56,7 @@ struct FeedCardView: View {
     private var headerContent: some View {
         HStack(alignment: .top, spacing: Self.rowGap) {
             AvatarView(url: item.ownerAvatarURL, initial: item.initials, seed: item.ownerID, diameter: 36, type: .avatarSmall)
-            (Text(item.ownerName).font(.wbFeedName).foregroundStyle(Color.wbInk)
-                + Text(" was there").font(.wbFeedAction).foregroundStyle(Color.wbSecondary))
+            Text("\(Text(item.ownerName).font(.wbFeedName).foregroundStyle(Color.wbInk))\(Text(" was there").font(.wbFeedAction).foregroundStyle(Color.wbSecondary))")
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
             Text(FeedTime.label(for: item.createdAt, now: now, calendar: .current))
                 .wbType(.statLabel)

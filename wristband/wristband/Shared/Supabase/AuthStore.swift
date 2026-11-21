@@ -83,7 +83,7 @@ final class AuthStore {
     // nonisolated(unsafe): Task<Void,Never> is Sendable; cancel() is safe from deinit.
     // `unsafe` is required because this is a stored var; nonisolated alone only applies to
     // immutable stored properties or non-stored declarations.
-    nonisolated(unsafe) private var authTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var authTask: Task<Void, Never>?
     // Raw nonce stored only for the duration of a sign-in request. Never logged.
     // Internal (not private) so wristbandTests can verify it is cleared via @testable import.
     var pendingRawNonce: String?

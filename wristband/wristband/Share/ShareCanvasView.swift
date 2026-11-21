@@ -123,7 +123,7 @@ private struct ShareMiniPanel: View {
                 DashedDivider()
                     .stroke(Color.white.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
                     .frame(height: 1.5)
-                Text("\(score)").font(.wbShareMiniScore) + Text(" /10").font(.wbShareMiniSuffix)
+                Text("\(Text("\(score)").font(.wbShareMiniScore))\(Text(" /10").font(.wbShareMiniSuffix))")
             }
         }
         .foregroundStyle(Color.white)

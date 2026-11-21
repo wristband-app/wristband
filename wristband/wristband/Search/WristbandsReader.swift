@@ -45,7 +45,7 @@ struct SupabaseWristbandsReader: WristbandsReader {
 
     private let client: SupabaseClient?
 
-    init(client: SupabaseClient?) {
+    nonisolated init(client: SupabaseClient?) {
         self.client = client
     }
 

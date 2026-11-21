@@ -56,7 +56,7 @@ struct FriendHeader: Equatable, Sendable {
     }
 
     /// "@maya", or nil when there is no username.
-    var handle: String? {
+    nonisolated var handle: String? {
         Self.nonEmpty(username).map { "@\($0)" }
     }
 
@@ -69,7 +69,7 @@ struct FriendHeader: Equatable, Sendable {
     /// "Maya's wristbands".
     var wristbandsTitle: String { "\(firstName)'s wristbands" }
 
-    private static func nonEmpty(_ value: String?) -> String? {
+    nonisolated private static func nonEmpty(_ value: String?) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
         return trimmed
     }

@@ -35,7 +35,7 @@ final class EventsStore {
 
     /// The in-flight search task. Cancelled and replaced on each new non-empty query.
     // nonisolated(unsafe): Task<Void,Never> is Sendable; cancel() is safe from deinit.
-    nonisolated(unsafe) private var activeTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var activeTask: Task<Void, Never>?
 
     // MARK: - Init / deinit
 
