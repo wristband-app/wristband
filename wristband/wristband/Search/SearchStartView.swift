@@ -104,6 +104,9 @@ struct SearchStartContent: View {
                         .navigationTransition(.zoom(sourceID: event.id, in: heroNamespace))
                 }
             }
+            .navigationDestination(item: $resultsVM.pushedFriend) { friend in
+                FriendProfileView(friend: friend)
+            }
         }
         // F2-04: toast overlays the full NavigationStack (B02 and B03 share one resultsVM).
         .wbToast($resultsVM.toast)

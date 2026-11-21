@@ -45,10 +45,13 @@ private func makeVM(
     events: [Event] = [],
     loggedIDs: Set<UUID> = [],
     wristbandsError: Error? = nil,
-    defaults: UserDefaults? = nil
+    defaults: UserDefaults? = nil,
+    people: [PersonResult] = []
 ) -> (SearchResultsViewModel, StubEventsReader, StubWristbandsReader) {
     let stub = StubEventsReader()
     stub.stubbedResults = events
+    let peopleStub = StubPeopleSearch()
+    peopleStub.searchResult = people
     let wbReader = StubWristbandsReader()
     wbReader.stubbedResult = loggedIDs
     wbReader.stubbedError = wristbandsError
@@ -64,7 +67,8 @@ private func makeVM(
     let vm = SearchResultsViewModel(
         eventsStore: store,
         recentSearches: recents,
-        wristbandsReader: wbReader
+        wristbandsReader: wbReader,
+        people: PeopleSearchStore(searcher: peopleStub, debounce: .zero, currentUserID: { UUID() })
     )
     return (vm, stub, wbReader)
 }
@@ -190,28 +194,25 @@ struct SearchResultsViewModelTests {
         #expect(stub.receivedQueries.last == "Night Fever")
     }
 
-    // MARK: - people filter
+    // MARK: - people
 
-    @Test("people(for:) matches name case-insensitively")
-    func peopleForQueryMatchesName() async {
-        let (vm, _, _) = makeVM()
-        #expect(vm.people(for: "nin").count == 1)
-        #expect(vm.people(for: "KAUR").count == 1)
-        #expect(vm.people(for: "Nina Kaur").count == 1)
+    @Test("onQueryChange drives the people store")
+    func queryChangeSearchesPeople() async {
+        let (vm, _, _) = makeVM(people: [makePerson("maya")])
+        await vm.onQueryChange("ma")
+        #expect(vm.people.results.map(\.username) == ["maya"])
     }
 
-    @Test("people(for:) matches handle case-insensitively")
-    func peopleForQueryMatchesHandle() async {
+    @Test("openPerson pushes the friend, records the query and ignores a second push")
+    func openPersonPushesOnce() async {
         let (vm, _, _) = makeVM()
-        #expect(vm.people(for: "@NINAK").count == 1)
-        #expect(vm.people(for: "ninak").count == 1)
-    }
-
-    @Test("people(for:) returns empty for non-matching query")
-    func peopleForQueryNonMatch() async {
-        let (vm, _, _) = makeVM()
-        #expect(vm.people(for: "foo").count == 0)
-        #expect(vm.people(for: "xyz").count == 0)
+        vm.query = "maya"
+        let maya = makePerson("maya", name: "Maya Rao")
+        vm.openPerson(maya)
+        #expect(vm.pushedFriend?.id == maya.id)
+        #expect(vm.recentSearches.recent.first == "maya")
+        vm.openPerson(makePerson("dev"))
+        #expect(vm.pushedFriend?.id == maya.id)
     }
 
     // MARK: - onResultOpened
@@ -305,7 +306,7 @@ struct SearchResultsViewModelTests {
         await vm.eventsStore.awaitSearch()
 
         #expect(vm.filteredEmptyState(for: .shows) == true)
-        // All-tab is also empty (no people match either)
+        // All-tab is also empty (no people either)
         #expect(vm.filteredEmptyState(for: .all) == true)
     }
 
@@ -333,7 +334,7 @@ struct SearchResultsViewModelTests {
                 "festivals always has the stub row — empty state must never fire")
     }
 
-    @Test("filteredEmptyState people-tab returns true when query does not match Nina Kaur")
+    @Test("filteredEmptyState people-tab returns true once loaded with no people")
     func filteredEmptyStatePeopleTabTrueForNonMatch() async {
         let (vm, _, _) = makeVM(events: [])
         vm.query = "foo"
@@ -343,9 +344,9 @@ struct SearchResultsViewModelTests {
         #expect(vm.filteredEmptyState(for: .people) == true)
     }
 
-    @Test("filteredEmptyState people-tab returns false when query matches Nina Kaur")
+    @Test("filteredEmptyState people-tab returns false when people are found")
     func filteredEmptyStatePeopleTabFalseForMatch() async {
-        let (vm, _, _) = makeVM(events: [])
+        let (vm, _, _) = makeVM(events: [], people: [makePerson("nina")])
         vm.query = "nina"
         await vm.onQueryChange("nina")
         await vm.eventsStore.awaitSearch()

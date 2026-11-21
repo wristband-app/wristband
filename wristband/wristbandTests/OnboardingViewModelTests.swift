@@ -75,13 +75,13 @@ struct OnboardingViewModelTests {
         #expect(store.pendingStep(for: id) == .artists)
     }
 
-    @Test("advance on city finishes and clears the flag")
-    func advanceFromCityFinishes() {
+    @Test("advance on friends finishes and clears the flag")
+    func advanceFromFriendsFinishes() {
         let store = isolatedStore()
         let id = UUID()
-        store.save(.city, for: id)
+        store.save(.friends, for: id)
         let viewModel = OnboardingViewModel(userID: id, progress: store)
-        #expect(viewModel.step == .city)
+        #expect(viewModel.step == .friends)
         #expect(viewModel.advance() == nil)
         #expect(store.pendingStep(for: id) == nil)
     }

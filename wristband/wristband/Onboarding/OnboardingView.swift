@@ -28,6 +28,8 @@ struct OnboardingView: View {
                 ArtistsStepView(userID: viewModel.userID, onBack: viewModel.goBack, onDone: advance)
             case .city:
                 CityStepView(userID: viewModel.userID, onBack: viewModel.goBack, onDone: advance)
+            case .friends:
+                FriendsStepView(userID: viewModel.userID, onBack: viewModel.goBack, onDone: advance)
             }
         }
         .id(viewModel.step)

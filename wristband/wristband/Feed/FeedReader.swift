@@ -121,11 +121,7 @@ struct SupabaseFeedReader: FeedReader {
             .gte("starts_at", value: iso8601.string(from: start))
             .lt("starts_at", value: iso8601.string(from: end))
         if let city {
-            // Escape LIKE wildcards so the city is matched literally.
-            let escaped = city.replacingOccurrences(of: "\\", with: "\\\\")
-                .replacingOccurrences(of: "%", with: "\\%")
-                .replacingOccurrences(of: "_", with: "\\_")
-            query = query.ilike("venue_city", pattern: escaped)
+            query = query.ilike("venue_city", pattern: city.escapedForLike)
         }
         return try await query
             .order("starts_at", ascending: true)
