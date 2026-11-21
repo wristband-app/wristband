@@ -98,7 +98,7 @@ final class ProfileViewModel {
     /// First load. `.loading` becomes `.loaded` or `.failed`. Does nothing once content is showing:
     /// `.task` re-runs on every reappear, and `refresh()` keeps content on failure.
     func load() async {
-        guard state == .loading || state == .failed, !isLoading else { return }
+        guard state != .loaded, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         state = await fetch() ? .loaded : .failed

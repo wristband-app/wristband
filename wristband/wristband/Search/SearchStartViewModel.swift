@@ -77,8 +77,6 @@ final class SearchStartViewModel {
     /// remains empty — every row renders with a Fill DateTile (the honest fallback).
     /// If events load fails, `lastError` is set and the section shows an error message.
     func load() async {
-        // `.task` re-runs on reappear; keep the shows already loaded.
-        guard events.isEmpty else { return }
         isLoading = true
         lastError = nil
 

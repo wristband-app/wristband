@@ -5,7 +5,7 @@
 //  B01 Feed (F7-02). Design: design/v4/screens/V4Home.dc.html and V4States.dc.html.
 //  Header, search entry, "This week" carousel, Friends / Everyone control and the feed.
 //  Refresh triggers mirror Lineup: first appearance, pull-to-refresh, Feed becoming the
-//  selected tab, Search closing while Feed is selected.
+//  selected tab, Search closing while Feed is selected, returning from a pushed screen.
 //
 
 import SwiftUI
@@ -63,6 +63,10 @@ struct FeedView: View {
                 viewModel.pushedEvent = nil
                 viewModel.isActivityPresented = false
             }
+        }
+        .onChange(of: viewModel.hasPushedScreen) { wasPushed, isPushed in
+            // `.task` no longer reloads on a pop, so refresh (keeps content, toasts on failure).
+            if wasPushed, !isPushed, shell?.selectedTab == .feed { Task { await viewModel.refresh() } }
         }
         .onChange(of: shell?.isSearchPresented) { oldValue, newValue in
             if oldValue == true, newValue == false, shell?.selectedTab == .feed {

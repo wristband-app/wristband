@@ -57,7 +57,7 @@ final class ActivityViewModel {
     /// First load. Does nothing once content is showing: `.task` re-runs on every reappear, and
     /// `refresh()` is the path that keeps content on failure.
     func load() async {
-        guard state == .loading || state == .failed, !isLoading else { return }
+        guard state != .loaded, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         if await fetch() {

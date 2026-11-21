@@ -281,6 +281,23 @@ struct FeedViewModelTests {
 
     private static let friend = FriendRef(id: UUID(), displayName: "Maya Chen", username: "maya")
 
+    @Test("hasPushedScreen is true for each pushed screen and false after the pop (#82)")
+    func hasPushedScreenTracksPushes() {
+        let model = makeModel(StubFeedReader())
+        #expect(!model.hasPushedScreen)
+        model.openFriend(Self.friend)
+        #expect(model.hasPushedScreen)
+        model.pushedFriend = nil
+        #expect(!model.hasPushedScreen)
+        model.openActivity()
+        #expect(model.hasPushedScreen)
+        model.isActivityPresented = false
+        model.openEvent(Self.eventA)
+        #expect(model.hasPushedScreen)
+        model.pushedEvent = nil
+        #expect(!model.hasPushedScreen)
+    }
+
     @Test("openFriend pushes the friend and resets the showing-event flag")
     func openFriendPushes() {
         let model = makeModel(StubFeedReader())
