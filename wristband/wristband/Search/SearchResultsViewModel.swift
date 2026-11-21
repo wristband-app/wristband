@@ -38,42 +38,6 @@ enum SearchResultTab: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - SearchPersonStub
-
-/// A placeholder person row used in the People section.
-/// Real user profiles arrive in F7; this type is a dev-only stand-in.
-struct SearchPersonStub: Identifiable {
-    let id: UUID
-    let name: String
-    let handle: String       // without the @ prefix
-    let wristbandCount: Int
-    let mutualCount: Int
-
-    /// Returns `true` when `query` (trimmed) appears anywhere in `name` or handle
-    /// using a case-insensitive comparison. A leading `@` in the query is stripped
-    /// before matching the handle so users can type `"ninak"` or `"@ninak"`.
-    func matches(_ query: String) -> Bool {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return false }
-        let handleQuery = q.hasPrefix("@") ? String(q.dropFirst()) : q
-        return name.lowercased().contains(q) || handle.lowercased().contains(handleQuery)
-    }
-}
-
-extension [SearchPersonStub] {
-    /// Single placeholder entry matching V4Search HTML line 51 (Nina Kaur / @ninak).
-    /// F7 replaces this with real Supabase user queries.
-    static let defaultPlaceholder: [SearchPersonStub] = [
-        SearchPersonStub(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
-            name: "Nina Kaur",
-            handle: "ninak",
-            wristbandCount: 47,
-            mutualCount: 3
-        )
-    ]
-}
-
 // MARK: - SearchResultsViewModel
 
 /// State and logic for the B03 search-results layout.
@@ -106,6 +70,9 @@ final class SearchResultsViewModel {
     /// Cleared by NavigationStack when the destination view is dismissed.
     var pushedEvent: Event?
 
+    /// Set to push a person's Friend profile. Cleared by NavigationStack on dismiss.
+    var pushedFriend: FriendRef?
+
     /// When true, the pushed event opens with its Log sheet up (the row's Log pill).
     private(set) var logOnOpen = false
 
@@ -114,7 +81,7 @@ final class SearchResultsViewModel {
     let eventsStore: EventsStore
     let recentSearches: RecentSearchesStore
     private let wristbandsReader: any WristbandsReader
-    private let placeholderPeople: [SearchPersonStub]
+    let people: PeopleSearchStore
     private let eventRequestWriter: any EventRequestWriter
 
     // MARK: - Init
@@ -127,15 +94,14 @@ final class SearchResultsViewModel {
     ///     new `RecentSearchesStore` created in the init body.
     ///   - wristbandsReader: Inject a stub in tests. Defaults to `SupabaseWristbandsReader`
     ///     created in the init body (same nonisolated-expression reason as the others).
-    ///   - placeholderPeople: Defaults to `SearchPersonStub.defaultPlaceholder` assigned in the
-    ///     init body (MainActor context).
+    ///   - people: Inject a stub-backed store in tests. Defaults to the live `PeopleSearchStore`.
     ///   - eventRequestWriter: Inject a stub in tests. Defaults to
     ///     `SupabaseEventRequestWriter` created in the init body (F2-04).
     init(
         eventsStore: EventsStore? = nil,
         recentSearches: RecentSearchesStore? = nil,
         wristbandsReader: (any WristbandsReader)? = nil,
-        placeholderPeople: [SearchPersonStub]? = nil,
+        people: PeopleSearchStore? = nil,
         eventRequestWriter: (any EventRequestWriter)? = nil
     ) {
         // All five dependencies are @MainActor-isolated (or call @MainActor-isolated code)
@@ -146,7 +112,7 @@ final class SearchResultsViewModel {
         self.wristbandsReader = wristbandsReader ?? SupabaseWristbandsReader(
             client: SupabaseClientProvider.shared
         )
-        self.placeholderPeople = placeholderPeople ?? [SearchPersonStub].defaultPlaceholder
+        self.people = people ?? PeopleSearchStore()
         self.eventRequestWriter = eventRequestWriter ?? SupabaseEventRequestWriter(
             client: SupabaseClientProvider.shared
         )
@@ -172,8 +138,10 @@ final class SearchResultsViewModel {
         // Await its completion so `eventsStore.results` is populated before we
         // look up logged IDs. If a newer call cancels the store task, awaitSearch()
         // returns quickly via the cancellation path.
+        async let peopleSearch: Void = people.search(newValue)
         await eventsStore.search(query: newValue)
         await eventsStore.awaitSearch()
+        await peopleSearch
         guard !eventsStore.results.isEmpty else { return }
         let ids = eventsStore.results.map(\.id)
         do {
@@ -222,16 +190,19 @@ final class SearchResultsViewModel {
 
     /// Pushes event detail without recording a search query. Called from Were-you-there rows.
     func openEvent(_ event: Event, log: Bool = false) {
-        guard pushedEvent == nil else { return }
+        guard pushedEvent == nil, pushedFriend == nil else { return }
         logOnOpen = log
         pushedEvent = event
     }
 
-    // MARK: - People filter
+    // MARK: - Open person
 
-    /// Returns placeholder people whose name or handle matches `query`.
-    func people(for query: String) -> [SearchPersonStub] {
-        placeholderPeople.filter { $0.matches(query) }
+    /// Pushes the Friend profile and records the query in Recent searches.
+    func openPerson(_ person: PersonResult) {
+        guard pushedEvent == nil, pushedFriend == nil else { return }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { recentSearches.add(trimmed) }
+        pushedFriend = person.friendRef
     }
 
     // MARK: - Request this show (F2-04)
@@ -267,6 +238,11 @@ final class SearchResultsViewModel {
 
     // MARK: - Empty-state predicate
 
+    /// No people to show and nothing still loading or failed (the error line covers failure).
+    private var peopleSettledEmpty: Bool {
+        !people.isLoading && people.phase != .failed && people.results.isEmpty
+    }
+
     /// Returns `true` when the given tab has zero result rows and loading/error are clear.
     ///
     /// Tours and Festivals always show a stub row and never reach the empty state.
@@ -276,11 +252,11 @@ final class SearchResultsViewModel {
         case .shows:
             return eventsStore.results.isEmpty
         case .people:
-            return people(for: query).isEmpty
+            return peopleSettledEmpty
         case .tours, .festivals:
             return false  // Always has the "No tours/festivals yet" stub row.
         case .all:
-            return eventsStore.results.isEmpty && people(for: query).isEmpty
+            return eventsStore.results.isEmpty && peopleSettledEmpty
         }
     }
 }

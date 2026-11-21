@@ -13,11 +13,12 @@ struct OnboardingModelTests {
 
     @Test("F9-02 flow is intro then photo; photo is bar step 2")
     func steps() {
-        #expect(OnboardingStep.allCases == [.intro, .photo, .artists, .city])
+        #expect(OnboardingStep.allCases == [.intro, .photo, .artists, .city, .friends])
         #expect(OnboardingStep.intro.progressPosition == nil)
         #expect(OnboardingStep.photo.progressPosition == 2)
         #expect(OnboardingStep.artists.progressPosition == 3)
         #expect(OnboardingStep.city.progressPosition == 4)
+        #expect(OnboardingStep.friends.progressPosition == 5)
     }
 
     @Test("progress numbering")

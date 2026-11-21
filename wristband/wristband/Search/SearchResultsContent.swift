@@ -9,11 +9,10 @@
 //    Shows    — real data via EventsStore / events.search tsvector (F2-01)
 //    Tours    — empty-state stub ("No tours yet. Coming in F11.") // F11:
 //    Festivals — empty-state stub ("No festivals yet. Coming in F11.") // F11:
-//    People   — one placeholder row (Nina Kaur) filtered by query match
+//    People   — real profiles via PeopleSearchStore (F9-05)
 //
 //  Row taps to event detail are inert; F3-01 owns the drill-in.
 //  Log pill is inert; F4 owns that flow.
-//  Follow pill is inert; F7 owns that flow.
 //  Request pill is inert; F2-04 owns the insert.
 //
 
@@ -161,15 +160,22 @@ struct SearchResultsContent: View {
     @ViewBuilder
     private var peopleSection: some View {
         if vm.selectedTab == .all || vm.selectedTab == .people {
-            let persons = vm.people(for: vm.query)
-            if !persons.isEmpty {
+            let persons = vm.people.results
+            if !persons.isEmpty || vm.people.errorMessage != nil {
                 VStack(alignment: .leading, spacing: 0) {
                     sectionHeader("PEOPLE")
+                    if let message = vm.people.errorMessage {
+                        Text(message)
+                            .wbType(.meta)
+                            .foregroundStyle(Color.wbSecondary)
+                            .padding(.top, Spacing.xxs)
+                            .accessibilityAddTraits(.updatesFrequently)
+                    }
                     VStack(spacing: 0) {
-                        ForEach(Array(persons.enumerated()), id: \.element.id) { index, person in
-                            SearchPeopleRow(person: person)
+                        ForEach(persons) { person in
+                            PersonRow(person: person) { vm.openPerson(person) }
 
-                            if index < persons.count - 1 {
+                            if person.id != persons.last?.id {
                                 Color.wbHairline.frame(height: 1)
                             }
                         }
@@ -312,74 +318,6 @@ private struct SearchShowsRow: View {
         .accessibilityAction(named: "Log") {
             onLog()
         }
-    }
-}
-
-// MARK: - SearchPeopleRow
-
-private struct SearchPeopleRow: View {
-
-    let person: SearchPersonStub
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var layout: AnyLayout {
-        dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.sm))
-    }
-
-    var body: some View {
-        layout {
-            // Avatar: wbFill placeholder circle. F7 adds real avatar images and pastel tokens.
-            // Later F7: use a design token for the avatar background colour.
-            Circle()
-                .fill(Color.wbFill)
-                .frame(width: 44, height: 44)
-                .overlay(
-                    Text(initials)
-                        .wbType(.meta)
-                        .foregroundStyle(Color.wbSecondary)
-                )
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(person.name)
-                    .wbType(.headline)
-                    .foregroundStyle(Color.wbInk)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-
-                Text("@\(person.handle) · \(person.wristbandCount) wristbands · \(person.mutualCount) mutual")
-                    .wbType(.meta)
-                    .foregroundStyle(Color.wbSecondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
-
-            Button {
-                // F7: push profile / follow flow.
-            } label: {
-                Text("Follow")
-            }
-            .buttonStyle(WBPillButtonStyle(.ink))
-            .fixedSize()
-        }
-        .padding(.vertical, Spacing.xs)
-        // Row is inert in F2-03; F7 owns the profile push.
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            "\(person.name). @\(person.handle). \(person.wristbandCount) wristbands." +
-            " \(person.mutualCount) mutual followers."
-        )
-        .accessibilityAction(named: "Follow") {
-            // F7: follow action.
-        }
-    }
-
-    private var initials: String {
-        let words = person.name.split(separator: " ").prefix(2)
-        return words.compactMap { $0.first.map(String.init) }.joined().uppercased()
     }
 }
 
@@ -535,6 +473,7 @@ private func makeResultsVM(
     let vm = SearchResultsViewModel(
         eventsStore: store,
         wristbandsReader: wbReader,
+        people: PeopleSearchStore(searcher: PreviewPeopleSearch(mode: .empty), currentUserID: { PreviewFollowsClient.me }),
         eventRequestWriter: writer
     )
     vm.query = query
