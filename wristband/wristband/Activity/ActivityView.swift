@@ -48,10 +48,7 @@ struct ActivityView: View {
         .navigationDestination(item: $pushedFriend) { FriendProfileView(friend: $0, reservesTabBarSpace: false) }
         .wbToast(Bindable(viewModel).toast)
         .wbToast($friends.toast)
-        .task {
-            await viewModel.load()
-            await viewModel.loadPermission()
-        }
+        .task { await viewModel.start() }
     }
 
     // MARK: Back bar

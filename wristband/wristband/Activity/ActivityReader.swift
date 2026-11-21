@@ -55,6 +55,7 @@ struct SupabaseActivityReader: ActivityReader {
             .from("notifications")
             .select("id,kind,read_at,created_at,actor_id,actor:profiles!notifications_actor_id_fkey(id,username,display_name),wristband:wristbands(id,score,event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id))")
             .eq("user_id", value: userID.uuidString)
+            .in("kind", values: ActivityKind.knownRawValues)
             .order("created_at", ascending: false)
             .limit(limit)
             .execute()
@@ -68,6 +69,7 @@ struct SupabaseActivityReader: ActivityReader {
             .from("notifications")
             .select("*", head: true, count: .exact)
             .eq("user_id", value: userID.uuidString)
+            .in("kind", values: ActivityKind.knownRawValues)
             .is("read_at", value: nil)
             .execute()
             .count
