@@ -238,6 +238,23 @@ struct WBTextButtonStyle: ButtonStyle {
     }
 }
 
+// MARK: - ShrinkAtAccessibilitySizes
+
+/// One line that shrinks at AX sizes; leaves the label (and any parent lineLimit) untouched otherwise.
+private struct ShrinkAtAccessibilitySizes: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let factor: CGFloat
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            content.lineLimit(1).minimumScaleFactor(factor)
+        } else {
+            content
+        }
+    }
+}
+
 // MARK: - WBPillButtonStyle
 
 /// Compact capsule button. Row actions: Log, Follow, Request this show, etc.
@@ -282,6 +299,8 @@ struct WBPillButtonStyle: ButtonStyle {
     init(_ tint: Tint = .fill) { self.tint = tint }
 
     @Environment(\.isEnabled) private var isEnabled
+    /// At AX sizes the label shrinks to fit on one line instead of breaking mid-word.
+    private static let accessibilityMinimumScaleFactor: CGFloat = 0.5
 
     func makeBody(configuration: Configuration) -> some View {
         let bg: Color
@@ -303,6 +322,7 @@ struct WBPillButtonStyle: ButtonStyle {
         // implicit-return expression (Swift 5.9 "if expressions").
         return configuration.label
             .wbType(.pillLabel)
+            .modifier(ShrinkAtAccessibilitySizes(factor: Self.accessibilityMinimumScaleFactor))
             .foregroundStyle(fg)
             .padding(.horizontal, Self.horizontalPadding)
             .frame(minHeight: Self.visualHeight)

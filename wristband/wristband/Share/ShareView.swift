@@ -53,6 +53,9 @@ struct ShareView: View {
         .onAppear {
             AccessibilityNotification.Announcement("Share. Wristband layout selected.").post()
         }
+        // Dark preference lights the status bar; content stays on the light tokens (Night is fixed).
+        .environment(\.colorScheme, .light)
+        .preferredColorScheme(.dark)
     }
 
     // MARK: - Header

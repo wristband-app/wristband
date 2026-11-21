@@ -112,6 +112,9 @@ struct RevealView: View {
         .sensoryFeedback(Haptics.land(), trigger: landHaptic)
         .fullScreenCover(isPresented: $showShare) { ShareView(wristband: wristband) }
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showShare) { _, new in new }
+        // Dark preference lights the status bar; content stays on the light tokens (Night is fixed).
+        .environment(\.colorScheme, .light)
+        .preferredColorScheme(.dark)
     }
 
     // MARK: - Orange glow

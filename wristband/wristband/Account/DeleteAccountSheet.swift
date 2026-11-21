@@ -112,6 +112,15 @@ struct DeleteAccountSheet: View {
                 .accessibilityHint(!viewModel.canDelete && !viewModel.isBusy ? "Type your username above to turn this on." : "")
                 .padding(.top, Spacing.lg)
 
+                if isAppleAccount {
+                    Text("You'll confirm with Apple to finish.")
+                        .wbType(.caption)
+                        .foregroundStyle(Color.wbInkMuted)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, Spacing.sm)
+                }
+
                 Button {
                     dismiss()
                 } label: {
@@ -145,6 +154,11 @@ struct DeleteAccountSheet: View {
                 AccessibilityNotification.Announcement(message).post()
             }
         }
+    }
+
+    /// Apple accounts get a re-auth prompt on Delete; the hint tells them first.
+    private var isAppleAccount: Bool {
+        AppleReauthAccountDeleter.appleUserID(from: auth.currentUser) != nil
     }
 
     private var confirmPrompt: AttributedString {
