@@ -61,6 +61,8 @@ struct ProfileHeaderView: View {
     }
 }
 
+#if DEBUG
+// Previews use DEBUG-only fixtures, so they compile out of Release.
 #Preview("ProfileHeaderView") {
     ProfileHeaderView(header: ProfileFixtures.header, followCounts: FollowCounts(followers: 86, following: 64))
         .padding(Spacing.lg)
@@ -82,3 +84,4 @@ struct ProfileHeaderView: View {
         .background(Color.wbPaper)
         .environment(\.dynamicTypeSize, .accessibility5)
 }
+#endif

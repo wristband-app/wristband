@@ -75,7 +75,7 @@ final class EventDetailViewModel {
     private(set) var isLookupSettled = false
 
     /// `true` while `prepareLogSheet()` is retrying the lookup; extra taps are ignored.
-    private var isRetryingLookup = false
+    private(set) var isRetryingLookup = false
 
     /// The Log sheet can open without risking a blank draft over an existing wristband.
     var canOpenLog: Bool { isLookupSettled && !prefillLookupFailed }

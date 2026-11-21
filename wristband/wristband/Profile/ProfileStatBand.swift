@@ -91,6 +91,14 @@ struct ProfileStatBand: View {
     }
 }
 
+private extension Array {
+    func chunked(into size: Int) -> [[Element]] {
+        stride(from: 0, to: count, by: size).map { Array(self[$0 ..< Swift.min($0 + size, count)]) }
+    }
+}
+
+#if DEBUG
+// Previews use DEBUG-only fixtures, so they compile out of Release.
 #Preview("ProfileStatBand") {
     ProfileStatBand(stats: ProfileInsights.stats(ProfileFixtures.wristbands()))
         .padding(Spacing.lg)
@@ -110,12 +118,6 @@ struct ProfileStatBand: View {
         .environment(\.dynamicTypeSize, .accessibility5)
 }
 
-private extension Array {
-    func chunked(into size: Int) -> [[Element]] {
-        stride(from: 0, to: count, by: size).map { Array(self[$0 ..< Swift.min($0 + size, count)]) }
-    }
-}
-
 #Preview("ProfileStatBand · Friend · 3 cells") {
     ProfileStatBand(cells: [
         .init(value: "41", label: "shows", spoken: "41 shows"),
@@ -125,3 +127,4 @@ private extension Array {
     .padding(Spacing.lg)
     .background(Color.wbPaper)
 }
+#endif

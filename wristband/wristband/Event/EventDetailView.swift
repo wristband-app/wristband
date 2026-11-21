@@ -90,7 +90,7 @@ struct EventDetailView: View {
                     Task { if await vm.prepareLogSheet() { showLogSheet = true } }
                 }
                 .buttonStyle(.wbOrange)
-                .disabled(!vm.isLookupSettled)
+                .disabled(!vm.isLookupSettled || vm.isRetryingLookup)
                 .accessibilityHint("Opens the show logging flow.")
             }
         }

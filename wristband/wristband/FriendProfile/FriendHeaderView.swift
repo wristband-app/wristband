@@ -42,6 +42,8 @@ struct FriendHeaderView: View {
     }
 }
 
+#if DEBUG
+// Previews use DEBUG-only fixtures, so they compile out of Release.
 #Preview("FriendHeaderView · city and follows you") {
     FriendHeaderView(header: FriendFixtures.header, followsYou: true)
         .padding(Spacing.lg)
@@ -60,3 +62,4 @@ struct FriendHeaderView: View {
         .background(Color.wbPaper)
         .environment(\.dynamicTypeSize, .accessibility5)
 }
+#endif
