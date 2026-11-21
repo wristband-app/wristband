@@ -4,8 +4,9 @@
 //
 //  The three export layouts (V4Share tiles) at 180×320pt. One plain view, used by both the
 //  tile previews and ShareRenderer, so the tile always matches the export.
-//  No ScrollView, NavigationStack, material, blur or shadow: ImageRenderer drops them and
-//  soft alpha edges make stickers look dirty. Dynamic Type, colour scheme and locale are locked.
+//  No ScrollView, NavigationStack, material or blur: ImageRenderer drops them and soft alpha
+//  edges make stickers look dirty. The one shadow is `wbStickerKeyline` (1pt, tight), which keeps
+//  white text legible on light backgrounds. Dynamic Type, colour scheme and locale are locked.
 //
 
 import SwiftUI

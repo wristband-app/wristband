@@ -17,9 +17,14 @@ struct WBSegmentedControl<Option: Hashable & Identifiable>: View {
     let accessibilityLabel: String
 
     @Namespace private var pillNamespace
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 2) { // V4Profile line 36: gap 2px
+        // V4Profile line 36: gap 2px. AX sizes stack the segments so titles wrap on whole words.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 2))
+        return layout {
             ForEach(options) { option in
                 segment(option)
             }
@@ -38,6 +43,8 @@ struct WBSegmentedControl<Option: Hashable & Identifiable>: View {
             Text(title(option))
                 .wbType(isSelected ? .controlLabel : .meta)
                 .foregroundStyle(isSelected ? Color.wbInk : Color.wbInkMuted)
+                .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .center : .leading)
+                .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
                 .frame(maxWidth: .infinity, minHeight: 32)
                 .background {
                     if isSelected {
@@ -78,6 +85,21 @@ struct WBSegmentedControl<Option: Hashable & Identifiable>: View {
         title: \.title,
         accessibilityLabel: "Group wristbands by"
     )
+    .frame(width: 362)
+    .padding(Spacing.lg)
+    .background(Color.wbPaper)
+    .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("WBSegmentedControl · AX5, long titles") {
+    @Previewable @State var scope: LineupScope = .allCases.last!
+    WBSegmentedControl(
+        selection: $scope,
+        options: LineupScope.allCases,
+        title: \.title,
+        accessibilityLabel: "Time range"
+    )
+    .frame(width: 362)
     .padding(Spacing.lg)
     .background(Color.wbPaper)
     .environment(\.dynamicTypeSize, .accessibility5)
