@@ -9,10 +9,13 @@
 import Foundation
 
 /// The notification kinds the app shows. Rows with any other `kind` are dropped at decode.
-enum ActivityKind: String, Sendable {
+enum ActivityKind: String, CaseIterable, Sendable {
     case follow
     case sameShow = "same_show"
     case firstWristband = "first_wristband"
+
+    /// Raw values sent to the server filter, so unknown kinds never count toward the bell dot.
+    static let knownRawValues = allCases.map(\.rawValue)
 }
 
 /// One notification for the viewer.

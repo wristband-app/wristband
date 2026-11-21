@@ -222,6 +222,7 @@ final class SearchResultsViewModel {
 
     /// Pushes event detail without recording a search query. Called from Were-you-there rows.
     func openEvent(_ event: Event, log: Bool = false) {
+        guard pushedEvent == nil else { return }
         logOnOpen = log
         pushedEvent = event
     }

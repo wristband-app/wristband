@@ -8,7 +8,10 @@
 
 import Foundation
 import Observation
+import OSLog
 import Supabase
+
+private let logger = Logger(subsystem: "com.wristband.wristband", category: "FriendsStore")
 
 // MARK: - FollowState
 
@@ -59,7 +62,12 @@ final class FriendsStore {
         self.currentUserIDProvider = currentUserID
     }
 
-    var currentUserID: UUID? { currentUserIDProvider() }
+    /// Read once from the provider (the store lives for one session), so FollowButton redraws don't hit auth.
+    @ObservationIgnored private var cachedUserID: UUID?
+    var currentUserID: UUID? {
+        if cachedUserID == nil { cachedUserID = currentUserIDProvider() }
+        return cachedUserID
+    }
 
     func state(for userID: UUID) -> FollowState {
         if following.contains(userID) { return .following }
@@ -81,6 +89,7 @@ final class FriendsStore {
             followers = graph.followers
             loadState = .loaded
         } catch {
+            logger.error("FollowsReader.myFollowGraph failed: \(error)")
             loadState = .failed
         }
         touchedDuringLoad.removeAll()
@@ -98,7 +107,10 @@ final class FriendsStore {
         do {
             try await writer.setFollowing(userID, !wasFollowing)
         } catch {
+            logger.error("FollowWriter.setFollowing failed: \(error)")
             if wasFollowing { following.insert(userID) } else { following.remove(userID) }
+            // Rolled back: a concurrent reload's server value should win, not this stale local one.
+            touchedDuringLoad.remove(userID)
             toast = WBToastContent(
                 message: wasFollowing ? "Couldn't unfollow. Try again." : "Couldn't follow. Try again.",
                 variant: .error

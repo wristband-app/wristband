@@ -254,4 +254,29 @@ extension ActivityViewModelTests {
         #expect(model.state == .loaded)
         #expect(model.items == Self.items)
     }
+
+    @Test("start: the permission banner is ready before the list finishes loading")
+    func bannerIsReadyBeforeListLoads() async {
+        final class Probe: ActivityReader, @unchecked Sendable {
+            var onRecent: (@Sendable () async -> Void)?
+            func recent(limit: Int) async throws -> [ActivityItem] {
+                try? await Task.sleep(for: .milliseconds(100))
+                await onRecent?()
+                return []
+            }
+            func unreadCount() async throws -> Int { 0 }
+            func markRead(ids: [UUID], olderThan: Date?) async throws {}
+        }
+        let probe = Probe()
+        let model = ActivityViewModel(
+            reader: probe, permission: StubPermission(denied: true), defaults: makeDefaults(),
+            now: { Self.now }, calendar: Self.utc
+        )
+        final class Seen: @unchecked Sendable { var banner: Bool? }
+        let seen = Seen()
+        probe.onRecent = { await MainActor.run { seen.banner = model.showsPermissionBanner } }
+        await model.start()
+        #expect(seen.banner == true)
+        #expect(model.state == .loaded)
+    }
 }

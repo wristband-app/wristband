@@ -13,6 +13,10 @@ import Foundation
 @Suite("ActivityModel")
 struct ActivityModelTests {
 
+    @Test func knownKindFilterMatchesTheEnum() {
+        #expect(Set(ActivityKind.knownRawValues) == ["follow", "same_show", "first_wristband"])
+    }
+
     private static let utc: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

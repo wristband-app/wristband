@@ -64,6 +64,12 @@ struct WristbandView: View {
     // MARK: - Environment
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Score ring diameters scaled with their score type style (same bases as default: 34 / 44).
+    @ScaledMetric(relativeTo: .body) private var scaledRowDiameter: CGFloat = 34
+    @ScaledMetric(relativeTo: .title3) private var scaledHeroDiameter: CGFloat = 44
+    /// Measured width of the stub at accessibility sizes, where it sizes to its text
+    /// and the notches must follow the perforation.
+    @State private var measuredStubWidth: CGFloat = 0
 
     // MARK: - Derived geometry constants
 
@@ -87,7 +93,10 @@ struct WristbandView: View {
     /// X position of the left edge of the perforation notch circles.
     private var notchX: CGFloat {
         // V4System.dc.html lines 68–69 (row): left: 46px; lines 55–56 (hero): left: 62px
-        size == .row ? 46 : 62
+        if dynamicTypeSize.isAccessibilitySize, measuredStubWidth > 0 {
+            return measuredStubWidth - 6 // same offset as default: stub 52 -> notch 46
+        }
+        return size == .row ? 46 : 62
     }
 
     // MARK: - Colour helpers
@@ -181,7 +190,11 @@ struct WristbandView: View {
                 .wbType(size == .row ? .stubDay : .heroDay)
                 .accessibilityHidden(true)
         }
-        .frame(width: stubWidth)
+        .modifier(StubWidthModifier(
+            isAccessibilitySize: dynamicTypeSize.isAccessibilitySize,
+            width: stubWidth,
+            measuredWidth: $measuredStubWidth
+        ))
         .frame(maxHeight: .infinity)
     }
 
@@ -212,19 +225,35 @@ struct WristbandView: View {
     // The padding and gap wrap the text column, score ring, and barcode together so the ring
     // has the same trailing clearance from the band's edge as the text has from the perforation.
     private var bodyView: some View {
-        HStack(spacing: size == .hero ? 12 : 10) { // V4System lines 57 (gap: 12px), 70 (gap: 10px)
-            textColumnView
-            if WristbandView.showsScoreRing(variant: variant, score: wristband.score) {
-                scoreView
+        bodyContent
+            .padding(.leading, size == .hero ? 18 : 15) // V4System lines 57, 70
+            .padding(.trailing, size == .hero ? 14 : 11) // V4System lines 57, 70
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+    }
+
+    @ViewBuilder
+    private var bodyContent: some View {
+        let showsScore = WristbandView.showsScoreRing(variant: variant, score: wristband.score)
+        if dynamicTypeSize.isAccessibilitySize {
+            // Accessibility sizes: the score ring drops under the text so the name column
+            // keeps the full width; the decorative barcode is omitted.
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                textColumnView
+                if showsScore { scoreView }
             }
-            if size == .hero && variant != .notLogged {
-                barcodeView
+            .padding(.vertical, Spacing.xs)
+        } else {
+            HStack(spacing: size == .hero ? 12 : 10) { // V4System lines 57 (gap: 12px), 70 (gap: 10px)
+                textColumnView
+                if showsScore {
+                    scoreView
+                }
+                if size == .hero && variant != .notLogged {
+                    barcodeView
+                }
             }
         }
-        .padding(.leading, size == .hero ? 18 : 15) // V4System lines 57, 70
-        .padding(.trailing, size == .hero ? 14 : 11) // V4System lines 57, 70
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .layoutPriority(1)
     }
 
     private var textColumnView: some View {
@@ -272,7 +301,9 @@ struct WristbandView: View {
     // MARK: - Score ring
 
     private var scoreView: some View {
-        let diameter: CGFloat = size == .hero ? 44 : 34 // V4System lines 59, 72
+        let defaultDiameter: CGFloat = size == .hero ? 44 : 34 // V4System lines 59, 72
+        let scaledDiameter = size == .hero ? scaledHeroDiameter : scaledRowDiameter
+        let diameter = dynamicTypeSize.isAccessibilitySize ? scaledDiameter : defaultDiameter
         return ZStack {
             Circle()
                 .strokeBorder(foregroundColor, lineWidth: 1.5) // V4System: 1.5px solid currentColor
@@ -394,6 +425,29 @@ struct WristbandView: View {
     ) -> String {
         let day = calendar.component(.day, from: date)
         return String(format: "%02d", day)
+    }
+}
+
+// MARK: - StubWidthModifier
+
+/// Default sizes: the stub is a fixed-width column. Accessibility sizes: the column
+/// sizes to its text (never wrapping by character) and reports its width so the
+/// notches can follow the perforation.
+private struct StubWidthModifier: ViewModifier {
+    let isAccessibilitySize: Bool
+    let width: CGFloat
+    @Binding var measuredWidth: CGFloat
+
+    func body(content: Content) -> some View {
+        if isAccessibilitySize {
+            content
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, Spacing.xxs)
+                .layoutPriority(2)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measuredWidth = $0 }
+        } else {
+            content.frame(width: width)
+        }
     }
 }
 

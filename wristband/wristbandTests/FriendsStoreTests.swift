@@ -193,6 +193,30 @@ struct FriendsStoreTests {
         await toggle.value
     }
 
+    @Test func failedToggleDuringLoadLetsServerValueWin() async {
+        let stub = StubFollowsClient()
+        stub.gatesReads = true
+        stub.graph = .success(FollowGraph(following: [x], followers: []))
+        stub.writeError = StubError()
+        let store = makeStore(stub)
+        let load = Task { await store.loadIfNeeded() }
+        await waitUntil { stub.graphCalls == 1 }
+        await store.toggle(x) // fails and rolls back while the load is running
+        stub.releaseRead()
+        await load.value
+        #expect(store.state(for: x) == .following)
+    }
+
+    @Test func currentUserIDIsReadOnce() {
+        final class Reads: @unchecked Sendable { var count = 0 }
+        let reads = Reads()
+        let id = UUID()
+        let store = FriendsStore(reader: StubFollowsClient(), writer: StubFollowsClient(), currentUserID: { reads.count += 1; return id })
+        #expect(store.currentUserID == id)
+        #expect(store.currentUserID == id)
+        #expect(reads.count == 1)
+    }
+
     @Test func selfToggleIsNoOp() async {
         let (store, stub) = await loaded()
         await store.toggle(me)

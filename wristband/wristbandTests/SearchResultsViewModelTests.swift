@@ -235,8 +235,19 @@ struct SearchResultsViewModelTests {
         #expect(vm.pushedEvent?.id == event.id)
         #expect(vm.logOnOpen)
 
+        vm.pushedEvent = nil
         vm.openEvent(event)
         #expect(!vm.logOnOpen)
+    }
+
+    @Test("A second open while an event is pushed is ignored")
+    func secondOpenWhilePushedIsIgnored() {
+        let (vm, _, _) = makeVM(events: [])
+        let first = makeSampleEvent()
+        vm.openEvent(first, log: true)
+        vm.openEvent(makeSampleEvent(), log: false)
+        #expect(vm.pushedEvent?.id == first.id)
+        #expect(vm.logOnOpen)
     }
 
     // MARK: - filteredEmptyState (AC §9)

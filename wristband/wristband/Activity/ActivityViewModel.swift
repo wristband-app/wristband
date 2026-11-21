@@ -88,6 +88,13 @@ final class ActivityViewModel {
         await load()
     }
 
+    /// First appearance: the permission check runs alongside the load so the banner doesn't pop in after the list.
+    func start() async {
+        async let permissionLoaded: Void = loadPermission()
+        await load()
+        await permissionLoaded
+    }
+
     func loadPermission() async {
         let denied = await permission.isDenied()
         showsPermissionBanner = denied && !defaults.bool(forKey: Self.bannerDismissedKey)
