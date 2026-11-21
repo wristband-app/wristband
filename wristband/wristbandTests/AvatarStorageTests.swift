@@ -40,10 +40,10 @@ struct AvatarStorageTests {
         #expect(AvatarStorage.publicURL(path: "https://evil.example/a.jpg", base: base) == nil)
     }
 
-    @Test("a missing bucket is recognised by message or 404")
+    @Test("a missing bucket is recognised by its error name only")
     func missingBucket() {
         #expect(AvatarStorage.isMissingBucket(StorageError(statusCode: "400", message: "x", error: "Bucket not found")))
-        #expect(AvatarStorage.isMissingBucket(StorageError(statusCode: "404", message: "x")))
+        #expect(!AvatarStorage.isMissingBucket(StorageError(statusCode: "404", message: "x", error: "not_found")))
         #expect(!AvatarStorage.isMissingBucket(StorageError(statusCode: "500", message: "x")))
         #expect(!AvatarStorage.isMissingBucket(URLError(.notConnectedToInternet)))
     }

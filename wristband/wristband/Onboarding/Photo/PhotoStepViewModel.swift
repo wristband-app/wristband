@@ -26,12 +26,20 @@ final class PhotoStepViewModel {
     /// Clamped to `nameLimit` Unicode scalars (Postgres counts code points), dropping trailing graphemes.
     var name = "" {
         didSet {
-            guard name.unicodeScalars.count > Self.nameLimit else { return }
-            var clamped = name
-            while clamped.unicodeScalars.count > Self.nameLimit { clamped.removeLast() }
-            name = clamped
+            // The database rejects control characters anywhere (glibc also counts U+2028/2029);
+            // generalCategory keeps emoji ZWJ sequences intact.
+            var cleaned = name
+            if cleaned.unicodeScalars.contains(where: Self.isRejectedScalar) {
+                cleaned = String(String.UnicodeScalarView(cleaned.unicodeScalars.filter { !Self.isRejectedScalar($0) }))
+            }
+            while cleaned.unicodeScalars.count > Self.nameLimit { cleaned.removeLast() }
+            if cleaned != name { name = cleaned }
         }
     }
+    private static func isRejectedScalar(_ scalar: Unicode.Scalar) -> Bool {
+        [.control, .lineSeparator, .paragraphSeparator].contains(scalar.properties.generalCategory)
+    }
+
     var pickerItem: PhotosPickerItem?
     private(set) var previewImage: UIImage?
     private(set) var phase: Phase = .idle
@@ -57,17 +65,22 @@ final class PhotoStepViewModel {
     var hasPhoto: Bool { previewImage != nil }
 
     func pick(_ item: PhotosPickerItem?) async {
-        guard let item else { return }
+        guard phase == .idle, let item else { return }
         phase = .processingPhoto
         guard let data = try? await item.loadTransferable(type: Data.self) else {
             photoError = Self.photoErrorMessage
             phase = .idle
             return
         }
-        await usePhoto(data: data)
+        await process(data)
     }
 
     func usePhoto(data: Data) async {
+        guard phase == .idle else { return }
+        await process(data)
+    }
+
+    private func process(_ data: Data) async {
         phase = .processingPhoto
         let processor = processor
         let jpeg = try? await Task.detached { try processor(data) }.value

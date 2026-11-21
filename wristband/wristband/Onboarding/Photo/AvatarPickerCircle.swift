@@ -88,15 +88,17 @@ struct AvatarPickerCircle: View {
         .background(Color.wbPaper)
 }
 
+#if DEBUG
 /// Preview-only stand-in for a picked photo.
 enum PreviewImage {
     static var sample: UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 264, height: 264)).image { context in
             UIColor(Color.wbInkMuted).setFill()
             context.fill(CGRect(x: 0, y: 0, width: 264, height: 264))
-            UIColor(Color.wbPaper).setFill()
+            UIColor(Color.wbDashedStroke).setFill()
             context.cgContext.fillEllipse(in: CGRect(x: 82, y: 50, width: 100, height: 100))
             context.cgContext.fillEllipse(in: CGRect(x: 32, y: 170, width: 200, height: 160))
         }
     }
 }
+#endif

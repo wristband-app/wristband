@@ -148,4 +148,36 @@ struct PhotoStepViewModelTests {
         #expect(await viewModel.save())
         #expect(await backend.updates.isEmpty)
     }
+
+    @Test("control characters are stripped without breaking emoji sequences")
+    func controlCharacters() {
+        let viewModel = makeViewModel(FakeBackend())
+        viewModel.name = "Jo\tdan"
+        #expect(viewModel.name == "Jodan")
+        viewModel.name = "A\u{2028}B 👨‍👩‍👧"
+        #expect(viewModel.name == "AB 👨‍👩‍👧")
+    }
+
+    @Test("usePhoto while saving is ignored and Continue stays disabled")
+    func ignoredWhileSaving() async {
+        let backend = StallingBackend()
+        let viewModel = PhotoStepViewModel(avatars: backend, profiles: backend, userID: userID, processor: { $0 })
+        await viewModel.usePhoto(data: pngData)
+        let saving = Task { await viewModel.save() }
+        for _ in 0..<100 where viewModel.phase != .saving { await Task.yield() }
+        #expect(viewModel.phase == .saving)
+        await viewModel.usePhoto(data: pngData)
+        #expect(viewModel.phase == .saving)
+        #expect(!viewModel.canContinue)
+        saving.cancel()
+    }
+}
+
+private struct StallingBackend: AvatarStoring, ProfileWriting {
+    func upload(_ jpeg: Data, for userID: UUID) async throws -> String {
+        try await Task.sleep(for: .seconds(60))
+        return "x"
+    }
+    func removeAll(for userID: UUID, keeping: String?) async throws {}
+    func update(userID: UUID, displayName: String?, avatarPath: String?) async throws {}
 }

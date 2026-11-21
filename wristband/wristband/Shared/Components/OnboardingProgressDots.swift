@@ -20,8 +20,7 @@ import SwiftUI
 /// a multi-step onboarding flow.
 ///
 /// The active step (index 0..<`current`) is filled Ink; inactive steps are
-/// Hairline. The entire strip is hidden from VoiceOver as a visual decoration;
-/// the wrapper announces "Step N of M" as a single combined element.
+/// Hairline. The capsule strip announces "Step N of M" as a single combined element.
 struct OnboardingProgressDots<Leading: View, Trailing: View>: View {
 
     /// The 1-based index of the current step (1 = first dot is Ink).

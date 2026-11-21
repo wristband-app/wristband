@@ -13,6 +13,8 @@ import SwiftUI
 
 struct PhotoStepView: View {
 
+    /// Height of the progress strip. V4Photo: 44px.
+    private static let progressStripHeight: CGFloat = 44
     private static let contentTopPadding: CGFloat = 12     // V4Photo: padding 12px 20px 34px
     private static let contentBottomPadding: CGFloat = 34
     private static let subtitleTopGap: CGFloat = 10        // V4Photo: margin-top 10px
@@ -54,7 +56,10 @@ struct PhotoStepView: View {
                         current: OnboardingStep.photo.progressPosition ?? 2,
                         total: OnboardingProgress.totalSteps,
                         leading: { backButton },
-                        trailing: { OnboardingSkipButton(hint: "Skips adding a photo and name", action: onDone) }
+                        trailing: {
+                            OnboardingSkipButton(hint: "Skips adding a photo and name", action: onDone)
+                                .disabled(viewModel.phase == .saving)
+                        }
                     )
 
                     VStack(alignment: .leading, spacing: 0) {
@@ -68,7 +73,7 @@ struct PhotoStepView: View {
                     .padding(.horizontal, Spacing.lg)
                     .padding(.top, Self.contentTopPadding)
                     .padding(.bottom, Self.contentBottomPadding)
-                    .frame(minHeight: geometry.size.height - 44)
+                    .frame(minHeight: geometry.size.height - Self.progressStripHeight)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -94,6 +99,7 @@ struct PhotoStepView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(viewModel.phase == .saving)
         .accessibilityLabel("Back")
         .accessibilityHint("Returns to the introduction")
     }
@@ -121,6 +127,7 @@ struct PhotoStepView: View {
                 AvatarPickerCircle(image: viewModel.previewImage, isProcessing: viewModel.phase == .processingPhoto)
             }
             .buttonStyle(.plain)
+            .disabled(!viewModel.canContinue)
             .accessibilityLabel(pickerLabel)
             .accessibilityValue(viewModel.hasPhoto ? "Photo selected" : "")
             .accessibilityHint("Opens the photo picker")

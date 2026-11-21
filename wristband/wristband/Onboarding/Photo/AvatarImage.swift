@@ -41,7 +41,7 @@ nonisolated enum AvatarImage {
             throw Failure.unreadable
         }
 
-        let side = min(thumbnail.width, thumbnail.height)
+        let side = min(thumbnail.width, thumbnail.height, maxPixel)
         let cropRect = CGRect(x: (thumbnail.width - side) / 2, y: (thumbnail.height - side) / 2, width: side, height: side)
         guard let square = thumbnail.cropping(to: cropRect) else { throw Failure.unreadable }
 

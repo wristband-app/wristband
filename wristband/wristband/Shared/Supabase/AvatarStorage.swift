@@ -41,7 +41,7 @@ enum AvatarStorage {
     /// Hosted project before the migration: the bucket does not exist yet.
     nonisolated static func isMissingBucket(_ error: any Error) -> Bool {
         guard let storageError = error as? StorageError else { return false }
-        return storageError.error == "Bucket not found" || storageError.statusCode == "404"
+        return storageError.error == "Bucket not found"
     }
 }
 
@@ -67,6 +67,7 @@ struct SupabaseAvatarStore: AvatarStoring {
         let folder = userID.uuidString.lowercased()
         let bucket = client.storage.from(AvatarStorage.bucket)
         do {
+            // shortcut: one list page (default limit 100); avatars are unique per upload and pruned, so far fewer exist.
             let objects = try await bucket.list(path: folder)
             var paths: [String] = []
             for object in objects {
