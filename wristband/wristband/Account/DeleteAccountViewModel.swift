@@ -3,7 +3,8 @@
 //  wristband
 //
 //  State for the B20 Delete account sheet (F10-05a). Delete is enabled only when the
-//  trimmed input equals the username exactly. The VM does no routing or local cleanup.
+//  trimmed input equals the username exactly. A cancelled Apple re-auth returns to idle
+//  quietly. The VM does no routing or local cleanup.
 //
 
 import Foundation
@@ -64,6 +65,9 @@ final class DeleteAccountViewModel {
             try await deleter.deleteMyAccount()
             phase = .deleted
             return true
+        } catch AccountDeleterError.canceled {
+            phase = .idle
+            return false
         } catch {
             logger.error("delete_my_account failed: \(error)")
             phase = .failed(Self.errorMessage)

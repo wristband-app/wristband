@@ -78,6 +78,8 @@ DerivedData/
 !*.example.xcconfig
 .env
 .env.*
+*.p8
+supabase/.temp/
 
 # graphify architecture graph (local, regenerate with /graphify . --update)
 graphify-out/

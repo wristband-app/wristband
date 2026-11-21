@@ -3,7 +3,8 @@
 //  wristband
 //
 //  B20 Delete account (F10-05a), V4Delete. The user types their exact username to turn on
-//  the danger Delete button. On success: clear local per-account data, then sign out.
+//  the danger Delete button. Apple accounts re-authorise first so the Apple link is revoked
+//  (F10-05b). On success: clear local per-account data, then sign out.
 //  The "Download my wristbands" callout is omitted (no export exists).
 //
 
@@ -31,12 +32,18 @@ struct DeleteAccountSheet: View {
         _viewModel = State(initialValue: DeleteAccountViewModel(username: username, wristbandCount: wristbandCount, deleter: deleter))
     }
 
-    /// Removes the user's avatar objects (not cascaded by the database), then deletes the account.
-    private static var liveDeleter: AvatarCleanupAccountDeleter {
-        AvatarCleanupAccountDeleter(
-            avatars: SupabaseAvatarStore(client: SupabaseClientProvider.shared),
-            currentUserID: { SupabaseClientProvider.shared?.auth.currentUser?.id },
-            inner: SupabaseAccountDeleter(client: SupabaseClientProvider.shared)
+    /// Apple re-auth first (a cancel deletes nothing), then avatars, then the edge function.
+    private static var liveDeleter: AppleReauthAccountDeleter {
+        AppleReauthAccountDeleter(
+            appleUserID: { AppleReauthAccountDeleter.appleUserID(from: SupabaseClientProvider.shared?.auth.currentUser) },
+            reauthorize: { try await AppleReauthorizer().reauthorize() },
+            makeInner: { code in
+                AvatarCleanupAccountDeleter(
+                    avatars: SupabaseAvatarStore(client: SupabaseClientProvider.shared),
+                    currentUserID: { SupabaseClientProvider.shared?.auth.currentUser?.id },
+                    inner: EdgeFunctionAccountDeleter(client: SupabaseClientProvider.shared, appleAuthorizationCode: code)
+                )
+            }
         )
     }
 
