@@ -99,8 +99,11 @@ final class AuthStore {
             authTask = Task { [weak self] in
                 for await (_, session) in client.auth.authStateChanges {
                     guard let self else { return }
+                    let reload = Self.needsProfileReload(from: self.currentUser?.id, to: session?.user.id,
+                                                         isProfileLoaded: self.isProfileLoaded)
                     self.currentUser = session?.user
-                    // Reset profile state on every session change and reload.
+                    guard reload else { continue }
+                    // Reset profile state when the user changes and reload.
                     self.isProfileLoaded = false
                     self.currentUsername = nil
                     await self.ensureProfileLoaded()
@@ -111,6 +114,12 @@ final class AuthStore {
 
     deinit {
         authTask?.cancel()
+    }
+
+    /// Token refreshes and repeat sign-in events for an already-loaded user keep the profile, so a
+    /// refresh landing mid-splash can't blank `currentUsername` and skip onboarding.
+    nonisolated static func needsProfileReload(from oldID: UUID?, to newID: UUID?, isProfileLoaded: Bool) -> Bool {
+        oldID != newID || !isProfileLoaded
     }
 
     // MARK: - Profile loading
