@@ -122,10 +122,23 @@ struct DeleteAccountViewModelTests {
         #expect(DeleteAccountViewModel.bodyText(wristbandCount: 24) == "Your 24 wristbands, ratings and notes will be permanently removed. This can't be undone.")
     }
 
-    @Test("SupabaseAccountDeleter with a nil client throws notConfigured")
+    @Test("a cancelled Apple re-auth returns to idle quietly")
+    func cancelReturnsToIdle() async {
+        let deleter = StubAccountDeleter()
+        deleter.error = AccountDeleterError.canceled
+        let viewModel = makeViewModel(deleter: deleter)
+        viewModel.input = "jordan"
+        #expect(await viewModel.delete() == false)
+        #expect(viewModel.phase == .idle)
+        #expect(viewModel.errorText == nil)
+        #expect(viewModel.input == "jordan")
+        #expect(viewModel.canDelete)
+    }
+
+    @Test("EdgeFunctionAccountDeleter with a nil client throws notConfigured")
     func nilClient() async {
         await #expect(throws: AccountDeleterError.notConfigured) {
-            try await SupabaseAccountDeleter(client: nil).deleteMyAccount()
+            try await EdgeFunctionAccountDeleter(client: nil, appleAuthorizationCode: nil).deleteMyAccount()
         }
     }
 }

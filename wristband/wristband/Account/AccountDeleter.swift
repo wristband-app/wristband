@@ -2,9 +2,10 @@
 //  AccountDeleter.swift
 //  wristband
 //
-//  Server seam for B20 Delete account (F10-05a). Calls the `delete_my_account`
-//  SECURITY DEFINER RPC, which deletes only the caller's auth.users row; every
-//  user-owned table cascades from it.
+//  Server seam for B20 Delete account (F10-05a/05b). Calls the `delete-account` edge
+//  function, which revokes the Apple link (best effort) and then calls the
+//  `delete_my_account` SECURITY DEFINER RPC as the caller; every user-owned table
+//  cascades from the deleted auth.users row.
 //
 
 import Foundation
@@ -21,16 +22,36 @@ protocol AccountDeleter: Sendable {
 
 enum AccountDeleterError: Error {
     case notConfigured
+    /// The user cancelled Apple re-auth; nothing was deleted.
+    case canceled
 }
 
-// MARK: - SupabaseAccountDeleter
+// MARK: - DeleteAccountRequest
 
-struct SupabaseAccountDeleter: AccountDeleter {
+/// Body of the `delete-account` edge function. A nil code is omitted from the JSON.
+struct DeleteAccountRequest: nonisolated Encodable, nonisolated Equatable {
+    let appleAuthorizationCode: String?
+}
+
+// MARK: - EdgeFunctionAccountDeleter
+
+struct EdgeFunctionAccountDeleter: AccountDeleter {
+
+    static let functionName = "delete-account"
 
     let client: SupabaseClient?
+    let appleAuthorizationCode: String?
 
     func deleteMyAccount() async throws {
         guard let client else { throw AccountDeleterError.notConfigured }
-        try await client.rpc("delete_my_account").execute()
+        // Read after the Apple prompt, which can take a while; refreshes the token if needed.
+        let session = try await client.auth.session
+        try await client.functions.invoke(
+            Self.functionName,
+            options: FunctionInvokeOptions(
+                headers: ["Authorization": "Bearer \(session.accessToken)"],
+                body: DeleteAccountRequest(appleAuthorizationCode: appleAuthorizationCode)
+            )
+        )
     }
 }

@@ -47,3 +47,21 @@ jobs:
       - name: Stop local Supabase
         if: always() && steps.start.outcome == 'success'
         run: supabase stop --no-backup
+
+  edge-functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check delete-account
+        run: deno check supabase/functions/delete-account/
+
+      - name: Test delete-account
+        run: deno test supabase/functions/delete-account/
