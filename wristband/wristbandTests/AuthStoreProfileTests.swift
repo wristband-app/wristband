@@ -18,6 +18,18 @@ import Foundation
 @Suite("AuthStore profile loading")
 struct AuthStoreProfileTests {
 
+    // MARK: - Auth events
+
+    @Test("Profile reload only when the user changes or the profile isn't loaded yet")
+    func needsProfileReload() {
+        let a = UUID(), b = UUID()
+        #expect(AuthStore.needsProfileReload(from: a, to: a, isProfileLoaded: true) == false) // token refresh
+        #expect(AuthStore.needsProfileReload(from: a, to: a, isProfileLoaded: false))         // first load
+        #expect(AuthStore.needsProfileReload(from: a, to: b, isProfileLoaded: true))          // user switch
+        #expect(AuthStore.needsProfileReload(from: a, to: nil, isProfileLoaded: true))        // signed out
+        #expect(AuthStore.needsProfileReload(from: nil, to: a, isProfileLoaded: true))        // signed in
+    }
+
     // MARK: - F9-01 onboarding
 
     @Test("AuthStore(client: nil).needsOnboarding is false")
