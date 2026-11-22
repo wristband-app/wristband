@@ -40,3 +40,41 @@ values
   ('Lunar Overhang',       'Vortex Arena',     'Minneapolis', '2025-09-04 02:30:00+00', 'seed', 'seed-029'),
   ('Carbon Shore',         'Beacon Yard',      'Victoria',    '2026-03-21 03:00:00+00', 'seed', 'seed-030')
 on conflict (source, source_id) do nothing;
+
+-- DF-1: artists and tours for the dev shows. Event names stay as they are (rls_guard probes
+-- "Crimson"). "Crimson Echo" has three shows so #130 can show several posts for one artist;
+-- seed-007 and seed-010 are festival-style shows with no single artist (nil path).
+-- Idempotent: re-running sets the same values, and it backfills dev databases seeded earlier.
+update public.events e
+set artist_name = v.artist_name, tour_name = v.tour_name
+from (values
+  ('seed-001', 'Crimson Echo', null::text),
+  ('seed-002', 'The Drift', null),
+  ('seed-003', 'Paper Wolves', null),
+  ('seed-004', 'Velvet Machine', 'Static Bloom Tour'),
+  ('seed-005', 'Harbour Bell', null),
+  ('seed-006', 'Neon Undertow', 'Undertow World Tour'),
+  ('seed-008', 'Cassette Futures', 'Side B Tour'),
+  ('seed-009', 'Hollow Choir', null),
+  ('seed-011', 'Crimson Echo', 'Echo Chamber Tour'),
+  ('seed-012', 'Velvet Shore', null),
+  ('seed-013', 'Midnight Bloom', null),
+  ('seed-014', 'Solar Wraith', null),
+  ('seed-015', 'Iron Pastoral', null),
+  ('seed-016', 'Phantom Reel', null),
+  ('seed-017', 'Glass Ladder', 'Higher Rungs Tour'),
+  ('seed-018', 'Ember Circuit', null),
+  ('seed-019', 'Stone Quill', 'Ink & Iron Tour'),
+  ('seed-020', 'Wire Pastoral', 'Fieldwire Tour'),
+  ('seed-021', 'Crescent Fault', 'Fault Lines Tour'),
+  ('seed-022', 'Briar Static', null),
+  ('seed-023', 'Tide Harrow', null),
+  ('seed-024', 'Crimson Echo', 'Echo Chamber Tour'),
+  ('seed-025', 'Null Drift', null),
+  ('seed-026', 'Dusk Ratchet', null),
+  ('seed-027', 'Hollow Passage', null),
+  ('seed-028', 'Crimson Tide', null),
+  ('seed-029', 'Lunar Overhang', null),
+  ('seed-030', 'Carbon Shore', null)
+) as v(source_id, artist_name, tour_name)
+where e.source = 'seed' and e.source_id = v.source_id;
