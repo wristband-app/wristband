@@ -2,7 +2,7 @@
 //  AgeGateSheet.swift
 //  wristband
 //
-//  "When's your birthday?" before Sign in with Apple. See AgeGate.swift for the rules.
+//  "When's your birthday?" right after sign-in (AgeCheckView). See AgeGate.swift for the rules.
 //
 
 import SwiftUI

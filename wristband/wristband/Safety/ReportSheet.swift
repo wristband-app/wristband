@@ -72,7 +72,7 @@ struct ReportSheet: View {
             .lineLimit(3...6)
             .wbType(.fieldInput)
             .foregroundStyle(Color.wbInk)
-            .padding(14)
+            .padding(Spacing.sm)
             .background(RoundedRectangle(cornerRadius: Radius.field, style: .continuous).fill(Color.wbFill))
             .accessibilityHint("Anything that helps us understand what happened. Up to \(ReportViewModel.detailsLimit) characters.")
             .padding(.top, Spacing.md)
@@ -87,7 +87,7 @@ struct ReportSheet: View {
                     .foregroundStyle(Color.wbSecondary)
             }
         }
-        .tint(Color.wbOrange)
+        .tint(Color.wbInk)
         .padding(.top, Spacing.md)
 
         if let message = viewModel.errorText {
@@ -118,7 +118,7 @@ struct ReportSheet: View {
             dismiss()
         } label: {
             Text("Cancel")
-                .frame(maxWidth: .infinity, minHeight: 50)
+                .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.wbTextInk)
@@ -137,10 +137,10 @@ struct ReportSheet: View {
                     .foregroundStyle(Color.wbInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isSelected ? Color.wbOrange : Color.wbSecondary)
+                    .foregroundStyle(isSelected ? Color.wbInk : Color.wbSecondary)
                     .imageScale(.large)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: Spacing.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -153,7 +153,7 @@ struct ReportSheet: View {
     private var sentState: some View {
         Image(systemName: "checkmark.seal.fill")
             .font(.largeTitle)
-            .foregroundStyle(Color.wbOrange)
+            .foregroundStyle(Color.wbInk)
             .accessibilityHidden(true)
             .padding(.top, Spacing.xl)
 

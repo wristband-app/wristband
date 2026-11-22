@@ -38,6 +38,8 @@ final class EventsStore {
     static let importThreshold = 5
     /// Searches already sent to the importer this session (lowercased), so each goes once.
     @ObservationIgnored private var importedQueries: Set<String> = []
+    /// The query the visible results belong to.
+    @ObservationIgnored private var currentQuery = ""
 
     /// The in-flight search task. Cancelled and replaced on each new non-empty query.
     // nonisolated(unsafe): Task<Void,Never> is Sendable; cancel() is safe from deinit.
@@ -81,6 +83,7 @@ final class EventsStore {
 
         activeTask?.cancel()
         activeTask = nil
+        currentQuery = trimmed
 
         guard !trimmed.isEmpty else {
             results = []
@@ -104,7 +107,6 @@ final class EventsStore {
                 results = rows
                 lastError = nil
                 isLoading = false
-                await importIfThin(trimmed, count: rows.count)
             } catch is CancellationError {
                 // Cancelled by a newer search call; leave all state unchanged.
             } catch {
@@ -117,18 +119,23 @@ final class EventsStore {
         activeTask = task
     }
 
-    /// Thin result: ask the importer once per query, then search again if it added shows.
+    /// Called when the user submits the search (Return key), never while typing: each import
+    /// spends a Ticketmaster / MusicBrainz call. Waits for the typed search, and if it came back
+    /// thin asks the importer once per query, then searches again if it added shows.
     /// Failures are silent: the results already on screen stay.
-    private func importIfThin(_ query: String, count: Int) async {
+    func importIfThin(query rawQuery: String) async {
+        await awaitSearch()
+        let query = rawQuery.trimmingCharacters(in: .whitespaces)
         let key = query.lowercased()
-        guard let importer, count < Self.importThreshold, query.count >= 3,
+        guard let importer, results.count < Self.importThreshold, query.count >= 3,
               !importedQueries.contains(key) else { return }
         importedQueries.insert(key)
         do {
             let imported = try await importer.importEvents(matching: query)
             guard imported > 0, !Task.isCancelled else { return }
             let rows = try await reader.search(query: query, limit: Self.defaultLimit)
-            guard !Task.isCancelled else { return }
+            // The user may have typed on while the import ran; don't replace newer results.
+            guard !Task.isCancelled, query == currentQuery else { return }
             results = rows
         } catch {
             if !(error is CancellationError) {

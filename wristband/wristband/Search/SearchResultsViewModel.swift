@@ -95,6 +95,8 @@ final class SearchResultsViewModel {
     ///   - wristbandsReader: Inject a stub in tests. Defaults to `SupabaseWristbandsReader`
     ///     created in the init body (same nonisolated-expression reason as the others).
     ///   - people: Inject a stub-backed store in tests. Defaults to the live `PeopleSearchStore`.
+    ///   - eventImporter: Fetches real shows on submit when results are thin; used only when
+    ///     `eventsStore` is nil. Defaults to the live importer.
     ///   - eventRequestWriter: Inject a stub in tests. Defaults to
     ///     `SupabaseEventRequestWriter` created in the init body (F2-04).
     init(
@@ -102,13 +104,14 @@ final class SearchResultsViewModel {
         recentSearches: RecentSearchesStore? = nil,
         wristbandsReader: (any WristbandsReader)? = nil,
         people: PeopleSearchStore? = nil,
-        eventRequestWriter: (any EventRequestWriter)? = nil
+        eventRequestWriter: (any EventRequestWriter)? = nil,
+        eventImporter: (any EventImporting)? = nil
     ) {
         // All five dependencies are @MainActor-isolated (or call @MainActor-isolated code)
         // so they cannot be default parameter-value expressions. Create them here — the
         // init body runs on the main actor because the class is @MainActor.
         // The live store fetches real shows when a search is thin (EventImporter.swift).
-        self.eventsStore = eventsStore ?? EventsStore(importer: SupabaseEventImporter.live)
+        self.eventsStore = eventsStore ?? EventsStore(importer: eventImporter ?? SupabaseEventImporter.live)
         self.recentSearches = recentSearches ?? RecentSearchesStore()
         self.wristbandsReader = wristbandsReader ?? SupabaseWristbandsReader(
             client: SupabaseClientProvider.shared
@@ -164,6 +167,7 @@ final class SearchResultsViewModel {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         recentSearches.add(trimmed)
+        await eventsStore.importIfThin(query: trimmed)
     }
 
     // MARK: - Select recent

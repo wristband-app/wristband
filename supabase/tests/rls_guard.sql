@@ -1435,25 +1435,41 @@ begin
   -- 7. filter: objectionable username and note rejected, innocent words allowed.
   v_blocked := false;
   begin
-    update public.profiles set username = 'f.u.c.k' where id = v_a;
+    update public.profiles set username = 'k.k.k' where id = v_a;
   exception when check_violation then v_blocked := true;
   end;
   if not v_blocked then reset role; raise exception 'filter: objectionable username accepted (launch)'; end if;
   v_blocked := false;
   begin
-    update public.profiles set display_name = 'Total Shit Show' where id = v_a;
+    update public.profiles set display_name = 'Total Cunt Show' where id = v_a;
   exception when check_violation then v_blocked := true;
   end;
   if not v_blocked then reset role; raise exception 'filter: objectionable display name accepted (launch)'; end if;
   update public.profiles set display_name = 'Scunthorpe Fan' where id = v_a;
   get diagnostics v_count = row_count;
   if v_count <> 1 then reset role; raise exception 'filter: innocent display name rejected (launch)'; end if;
+  -- mild words and a real surname are fine in a display name.
+  update public.profiles set display_name = 'Heil Shit' where id = v_a;
+  get diagnostics v_count = row_count;
+  if v_count <> 1 then reset role; raise exception 'filter: mild display name rejected (launch)'; end if;
+  -- notes are saved and flagged, never rejected; a clean note is not flagged.
+  insert into public.wristbands (user_id, event_id, score, note) values (v_a, v_e, 3, 'what a Nazi_party mess')
+    returning id into v_wb;
+  select count(*) into v_count from public.wristbands where id = v_wb and note_hidden;
+  if v_count <> 1 then reset role; raise exception 'filter: flagged note not hidden (launch)'; end if;
+  -- a client cannot clear the flag, directly or by rewriting the note to the same text.
   v_blocked := false;
   begin
-    insert into public.wristbands (user_id, event_id, score, note) values (v_a, v_e, 3, 'what a Fuck_ing mess');
-  exception when check_violation then v_blocked := true;
+    update public.wristbands set note_hidden = false where id = v_wb;
+  exception when insufficient_privilege then v_blocked := true;
   end;
-  if not v_blocked then reset role; raise exception 'filter: objectionable note accepted (launch)'; end if;
+  if not v_blocked then reset role; raise exception 'filter: client cleared note_hidden (launch)'; end if;
+  update public.wristbands set note = 'what a Nazi_party mess', score = 4 where id = v_wb;
+  select count(*) into v_count from public.wristbands where id = v_wb and note_hidden;
+  if v_count <> 1 then reset role; raise exception 'filter: note rewrite cleared the flag (launch)'; end if;
+  update public.wristbands set note = 'lovely night' where id = v_wb;
+  select count(*) into v_count from public.wristbands where id = v_wb and not note_hidden;
+  if v_count <> 1 then reset role; raise exception 'filter: clean note still hidden (launch)'; end if;
   reset role;
 
   -- 8. catalog: filter terms and helpers are not reachable through the API roles.

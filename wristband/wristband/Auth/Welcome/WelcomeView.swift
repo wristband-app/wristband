@@ -78,10 +78,6 @@ struct WelcomeView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
 
-    /// Minimum-age check before Sign in with Apple (AgeGate.swift).
-    @State private var ageGate = AgeGateStore()
-    @State private var showsAgeGate = false
-
     // MARK: - Body
 
     var body: some View {
@@ -118,9 +114,6 @@ struct WelcomeView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(Color.wbPaper)
-        .sheet(isPresented: $showsAgeGate) {
-            AgeGateSheet { birthday in ageGate.confirm(birthday: birthday) }
-        }
     }
 
     // MARK: - Subviews
@@ -163,25 +156,18 @@ struct WelcomeView: View {
             .padding(.top, subtitleTopGap)
     }
 
-    /// Until the age check passes, Continue opens it; under the minimum age there is no button.
+    /// On a device that already failed the age check there is no sign-in (the outcome is permanent).
     @ViewBuilder
     private var continueButton: some View {
-        switch ageGate.status {
-        case .passed:
-            appleButton
-        case .unknown:
-            Button("Continue") { showsAgeGate = true }
-                .buttonStyle(.wbInk)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .padding(.top, buttonTopGap)
-                .accessibilityHint("Asks for your birthday, then signs you in with Apple.")
-        case .tooYoung:
+        if auth.ageGate.status == .tooYoung {
             Text("Sorry, you need to be \(LegalLinks.minimumAge) or older to use Wristband.")
                 .wbType(.introBody)
                 .foregroundStyle(Color.wbInk)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .padding(.top, buttonTopGap)
+        } else {
+            appleButton
         }
     }
 

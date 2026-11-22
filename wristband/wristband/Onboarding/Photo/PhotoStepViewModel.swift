@@ -22,6 +22,7 @@ final class PhotoStepViewModel {
     static let nameLimit = 40
     static let photoErrorMessage = "We couldn't use that photo. Try another one."
     static let saveErrorMessage = "We couldn't save your photo and name. Check your connection and try again."
+    static let nameNotAllowedMessage = "That name isn't allowed."
 
     /// Clamped to `nameLimit` Unicode scalars (Postgres counts code points), dropping trailing graphemes.
     var name = "" {
@@ -112,7 +113,7 @@ final class PhotoStepViewModel {
             }
         } catch {
             logger.error("Photo step save failed: \(error)")
-            saveError = Self.saveErrorMessage
+            saveError = isObjectionableContentError(error) ? Self.nameNotAllowedMessage : Self.saveErrorMessage
             phase = .idle
             return false
         }

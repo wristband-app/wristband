@@ -4,7 +4,9 @@
 //   POST { "city": "Edmonton", "countryCode": "CA" } city: Ticketmaster upcoming shows (cron / admin)
 //
 // Called by the app when a search comes back thin, and optionally on a schedule for each city.
-// The gateway verifies the caller's JWT (config.toml). Writes use the service key, read from the
+// The gateway verifies the caller's JWT (config.toml), and the handler then requires a real
+// signed-in user (the anon key is rejected). {city} imports are service-role only, and each user
+// gets DAILY_SEARCH_CAP uncached searches a day. Writes use the service key, read from the
 // environment, because clients can't write events. Each search / city is fetched at most once a
 // day (event_import_runs), which keeps us inside Ticketmaster's 5,000 calls/day and
 // MusicBrainz's 1 call/second. Secrets: TICKETMASTER_API_KEY, MB_USER_AGENT.
@@ -31,6 +33,7 @@ export type HandlerDeps = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CALL_TIMEOUT_MS = 8000;
 const CITY_PAGES = 2;
+const DAILY_SEARCH_CAP = 30;
 /** MusicBrainz answers 503 when an IP goes over 1 call/sec — shared cloud IPs hit this. */
 const RETRY_DELAYS_MS = [1200, 2500];
 
@@ -59,6 +62,16 @@ function restHeaders(key: string, extra: Record<string, string> = {}): Record<st
   const headers: Record<string, string> = { apikey: key, "Content-Type": "application/json", ...extra };
   if (key.startsWith("eyJ")) headers.Authorization = `Bearer ${key}`;
   return headers;
+}
+
+/** Compares secrets by SHA-256 digest, so the check doesn't leak how much of the key matched. */
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const digest = async (value: string) =>
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+  const [x, y] = await Promise.all([digest(a), digest(b)]);
+  let difference = 0;
+  for (let i = 0; i < x.length; i++) difference |= x[i] ^ y[i];
+  return difference === 0;
 }
 
 export type ImportRequest =
@@ -127,6 +140,24 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
       deps.log({ fn: "import-events", ok: false, reason: "missing_supabase_env" });
       return json(500, { error: "not_configured" });
     }
+
+    // Who is calling: the service role (cron / admin), or a signed-in user. The anon key has no
+    // user, so it fails here.
+    const token = request.headers.get("Authorization")!.slice("Bearer ".length);
+    let userId: string | null = null;
+    if (!(await sameSecret(token, key))) {
+      try {
+        const response = await timed(`${baseURL}/auth/v1/user`, {
+          headers: { apikey: deps.env("SUPABASE_ANON_KEY") ?? "", Authorization: `Bearer ${token}` },
+        });
+        const user = response.ok ? await response.json() as { id?: unknown } : await response.body?.cancel();
+        if (typeof (user as { id?: unknown } | null)?.id === "string") userId = (user as { id: string }).id;
+      } catch (error) {
+        deps.log({ fn: "import-events", step: "auth", ok: false, error: String(error) });
+      }
+      if (!userId) return json(401, { error: "unauthorized" });
+      if (parsed.kind === "city") return json(403, { error: "forbidden" });
+    }
     const tmKey = deps.env("TICKETMASTER_API_KEY");
     const mbAgent = deps.env("MB_USER_AGENT");
     const keyName = runKey(parsed);
@@ -143,6 +174,35 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
       }
     } catch (error) {
       deps.log({ fn: "import-events", step: "runs", ok: false, error: String(error) });
+    }
+
+    // Per-user daily cap. Cached hits returned above and don't count. A read-then-write race can
+    // let a burst slip a few searches past the cap; fine for quota protection.
+    if (userId) {
+      const capKey = `user:${userId}:${new Date(deps.now()).toISOString().slice(0, 10)}`;
+      let used = 0;
+      let readFailed = false;
+      try {
+        const rows = await getJSON(
+          `${baseURL}/rest/v1/event_import_runs?select=imported&run_key=eq.${encodeURIComponent(capKey)}`,
+          restHeaders(key),
+        ) as { imported?: number }[];
+        used = rows?.[0]?.imported ?? 0;
+      } catch (error) {
+        deps.log({ fn: "import-events", step: "cap", ok: false, error: String(error) });
+        readFailed = true; // allow the search, but don't overwrite the real count with a guess
+      }
+      if (used >= DAILY_SEARCH_CAP) return json(429, { error: "daily_limit" });
+      if (!readFailed) try {
+        const response = await timed(`${baseURL}/rest/v1/event_import_runs?on_conflict=run_key`, {
+          method: "POST",
+          headers: restHeaders(key, { Prefer: "resolution=merge-duplicates,return=minimal" }),
+          body: JSON.stringify({ run_key: capKey, ran_at: new Date(deps.now()).toISOString(), imported: used + 1 }),
+        });
+        await response.body?.cancel();
+      } catch (error) {
+        deps.log({ fn: "import-events", step: "cap", ok: false, error: String(error) });
+      }
     }
 
     const counts = { ticketmaster: 0, musicbrainz: 0 };

@@ -64,7 +64,13 @@ type TMEvent = {
   };
 };
 
-export function mapTicketmaster(body: unknown): EventRow[] {
+/** Drops typo dates: only 1950 through next year are plausible concerts. */
+function plausibleYear(startsAt: string, now: Date): boolean {
+  const year = Number(startsAt.slice(0, 4));
+  return year >= 1950 && year <= now.getUTCFullYear() + 1;
+}
+
+export function mapTicketmaster(body: unknown, now = new Date()): EventRow[] {
   const events = (body as { _embedded?: { events?: TMEvent[] } } | null)?._embedded?.events;
   if (!Array.isArray(events)) return [];
   const rows: EventRow[] = [];
@@ -81,7 +87,7 @@ export function mapTicketmaster(body: unknown): EventRow[] {
     // multi-act bills keep the event's own name.
     const attractions = event._embedded?.attractions ?? [];
     const name = attractions.length === 1 ? clean(attractions[0]?.name) ?? clean(event.name) : clean(event.name);
-    if (!venueName || !startsAt || !name) continue;
+    if (!venueName || !startsAt || !name || !plausibleYear(startsAt, now)) continue;
     rows.push({
       name,
       venue_name: venueName,
@@ -127,7 +133,7 @@ type MBEvent = {
   relations?: MBRelation[];
 };
 
-export function mapMusicBrainz(body: unknown): EventRow[] {
+export function mapMusicBrainz(body: unknown, now = new Date()): EventRow[] {
   const events = (body as { events?: MBEvent[] } | null)?.events;
   if (!Array.isArray(events)) return [];
   const rows: EventRow[] = [];
@@ -142,7 +148,7 @@ export function mapMusicBrainz(body: unknown): EventRow[] {
     const name = headliners.length === 1
       ? clean(headliners[0].artist?.name) ?? clean(event.name)
       : clean(event.name);
-    if (!venueName || !startsAt || !name) continue;
+    if (!venueName || !startsAt || !name || !plausibleYear(startsAt, now)) continue;
     rows.push({
       name,
       venue_name: venueName,

@@ -87,7 +87,8 @@ struct SplashView: View {
             } catch { return }
             router.advanceFromSplash(isSignedIn: auth.isSignedIn,
                                      needsUsername: auth.needsUsername,
-                                     needsOnboarding: auth.needsOnboarding)
+                                     needsOnboarding: auth.needsOnboarding,
+                                     needsAgeCheck: auth.needsAgeCheck)
         }
     }
 }

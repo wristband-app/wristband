@@ -112,3 +112,16 @@ Deno.test("dedupe keeps one row per source id", () => {
   assertEquals(rows.length, 2);
   assertEquals(rows[0].name, "Newer");
 });
+
+Deno.test("implausible years are dropped", () => {
+  const event = (id: string, date: string) => ({
+    id,
+    name: "Show",
+    dates: { start: { dateTime: date } },
+    _embedded: { venues: [{ name: "Hall" }] },
+  });
+  const rows = mapTicketmaster({
+    _embedded: { events: [event("a", "1949-12-31T00:00:00Z"), event("b", "1950-01-01T12:00:00Z"), event("c", "2099-01-01T00:00:00Z")] },
+  }, new Date("2026-11-21T00:00:00Z"));
+  assertEquals(rows.map((r) => r.source_id), ["b"]);
+});

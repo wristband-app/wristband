@@ -12,6 +12,7 @@
 //         adds advanceAfterSignIn(needsUsername:) for post-Apple-sign-in routing.
 //  F1-04: adds advanceAfterUsernameSet() for the username → shell transition.
 //  F1-05: adds returnToSplash() so sign-out can return to the splash screen.
+//  Launch: adds the .ageCheck route between sign-in and the username.
 //  F9-01: adds the .onboarding route (needsOnboarding params default to false) and finishOnboarding().
 //
 
@@ -36,6 +37,7 @@ final class AppRouter {
     /// Decision table:
     /// | isSignedIn | needsUsername | needsOnboarding | route       |
     /// | false      | —             | —               | .welcome    |
+    /// | true       | —             | —               | .ageCheck when needsAgeCheck |
     /// | true       | true          | —               | .username   |
     /// | true       | false         | true            | .onboarding |
     /// | true       | false         | false           | .shell      |
@@ -46,10 +48,14 @@ final class AppRouter {
     ///   - needsUsername: Pass `auth.needsUsername`. Defaults to `false` so callers
     ///     compiled before F1-03 (and existing tests) continue to work.
     ///   - needsOnboarding: Pass `auth.needsOnboarding`. Defaults to `false`.
-    func advanceFromSplash(isSignedIn: Bool, needsUsername: Bool = false, needsOnboarding: Bool = false) {
+    func advanceFromSplash(
+        isSignedIn: Bool, needsUsername: Bool = false, needsOnboarding: Bool = false, needsAgeCheck: Bool = false
+    ) {
         guard route == .splash else { return }
         if !isSignedIn {
             route = .welcome
+        } else if needsAgeCheck {
+            route = .ageCheck
         } else if needsUsername {
             route = .username
         } else if needsOnboarding {
@@ -68,8 +74,21 @@ final class AppRouter {
     /// - Parameters:
     ///   - needsUsername: When `true`, routes to `.username` (beats `needsOnboarding`).
     ///   - needsOnboarding: When `true` and a username exists, routes to `.onboarding`; otherwise `.shell`.
-    func advanceAfterSignIn(needsUsername: Bool, needsOnboarding: Bool = false) {
+    func advanceAfterSignIn(needsUsername: Bool, needsOnboarding: Bool = false, needsAgeCheck: Bool = false) {
         guard route == .welcome else { return }
+        if needsAgeCheck {
+            route = .ageCheck
+        } else if needsUsername {
+            route = .username
+        } else {
+            route = needsOnboarding ? .onboarding : .shell
+        }
+    }
+
+    /// Advances from the age check once the user is confirmed old enough, to the same place a
+    /// sign-in without the check would have gone. No-op unless the route is `.ageCheck`.
+    func advanceAfterAgeCheck(needsUsername: Bool, needsOnboarding: Bool = false) {
+        guard route == .ageCheck else { return }
         if needsUsername {
             route = .username
         } else {

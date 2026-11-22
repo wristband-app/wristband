@@ -86,15 +86,20 @@ struct EventsStoreImportTests {
         importer.onImport = { reader.stubbedResults = [event("one"), event("two"), event("three")] }
         let store = EventsStore(reader: reader, debounceDuration: .zero, importer: importer)
 
+        // Typing never imports.
         await store.search(query: "Arkells")
         await store.awaitSearch()
+        #expect(importer.queries.isEmpty)
+        #expect(store.results.count == 1)
+
+        await store.importIfThin(query: "Arkells")
         #expect(importer.queries == ["Arkells"])
         #expect(store.results.count == 3)
         #expect(reader.searchCallCount == 2)
 
-        // Same query again (any case): no second import.
+        // Submitting the same query again (any case): no second import.
         await store.search(query: "arkells")
-        await store.awaitSearch()
+        await store.importIfThin(query: "arkells")
         #expect(importer.queries.count == 1)
     }
 
@@ -105,15 +110,15 @@ struct EventsStoreImportTests {
         let importer = StubEventImporter()
         let store = EventsStore(reader: reader, debounceDuration: .zero, importer: importer)
         await store.search(query: "Arkells")
-        await store.awaitSearch()
+        await store.importIfThin(query: "Arkells")
         reader.stubbedResults = []
         await store.search(query: "ab")
-        await store.awaitSearch()
+        await store.importIfThin(query: "ab")
         #expect(importer.queries.isEmpty)
 
         let plain = EventsStore(reader: reader, debounceDuration: .zero)
         await plain.search(query: "nothing here")
-        await plain.awaitSearch()
+        await plain.importIfThin(query: "nothing here")
         #expect(plain.results.isEmpty)
     }
 
@@ -125,7 +130,7 @@ struct EventsStoreImportTests {
         importer.error = URLError(.notConnectedToInternet)
         let store = EventsStore(reader: reader, debounceDuration: .zero, importer: importer)
         await store.search(query: "Arkells")
-        await store.awaitSearch()
+        await store.importIfThin(query: "Arkells")
         #expect(store.results.count == 1)
         #expect(store.lastError == nil)
         #expect(reader.searchCallCount == 1)
@@ -133,7 +138,7 @@ struct EventsStoreImportTests {
         importer.error = nil
         importer.imported = 0
         await store.search(query: "Other band")
-        await store.awaitSearch()
+        await store.importIfThin(query: "Other band")
         #expect(reader.searchCallCount == 2)
     }
 }

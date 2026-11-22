@@ -31,10 +31,13 @@ function setup(options: {
   upsertStatus?: number;
   /** MusicBrainz statuses, one per call; 200 after the list runs out. */
   mbStatuses?: number[];
+  /** Searches this user already ran today (the cap counter). */
+  usedToday?: number;
 } = {}) {
   const values: Record<string, string | undefined> = {
     SUPABASE_URL: BASE,
     SUPABASE_SERVICE_ROLE_KEY: "eyJservice",
+    SUPABASE_ANON_KEY: "eyJanon",
     TICKETMASTER_API_KEY: "TMKEY",
     MB_USER_AGENT: "Wristband/0.1.0 ( test@example.com )",
     ...options.env,
@@ -46,6 +49,13 @@ function setup(options: {
     calls.push({ url, init });
     const respond = (status: number, body?: unknown) =>
       Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
+    if (url === `${BASE}/auth/v1/user`) {
+      const token = (init?.headers as Record<string, string>).Authorization;
+      return token === "Bearer user-jwt" ? respond(200, { id: "u1" }) : respond(403, { error: "no user" });
+    }
+    if (url.startsWith(`${BASE}/rest/v1/event_import_runs?select=imported`)) {
+      return respond(200, options.usedToday === undefined ? [] : [{ imported: options.usedToday }]);
+    }
     if (url.startsWith(`${BASE}/rest/v1/event_import_runs?select`)) {
       return respond(200, options.lastRun ? [{ ran_at: options.lastRun }] : []);
     }
@@ -74,10 +84,15 @@ function setup(options: {
   return { handler, calls, logs, sleeps };
 }
 
-function post(body: unknown, auth = true): Request {
+type Call = { url: string; init?: RequestInit };
+/** Writes of a search / city run record (not the per-user cap counter). */
+const isRunWrite = (c: Call) =>
+  c.url.includes("event_import_runs?on_conflict") && !JSON.parse(String(c.init?.body)).run_key.startsWith("user:");
+
+function post(body: unknown, auth: boolean | string = true): Request {
   return new Request("https://fn/import-events", {
     method: "POST",
-    headers: auth ? { Authorization: "Bearer user-jwt" } : {},
+    headers: auth ? { Authorization: `Bearer ${auth === true ? "user-jwt" : auth}` } : {},
     body: JSON.stringify(body),
   });
 }
@@ -98,7 +113,7 @@ Deno.test("search imports from both sources and records the run", async () => {
 
   const mb = calls.find((c) => c.url.startsWith("https://musicbrainz.org/"))!;
   assertEquals((mb.init?.headers as Record<string, string>)["User-Agent"], "Wristband/0.1.0 ( test@example.com )");
-  const run = calls.find((c) => c.url.includes("event_import_runs?on_conflict"))!;
+  const run = calls.find(isRunWrite)!;
   assertEquals(JSON.parse(String(run.init?.body)).run_key, "search:arkells");
 });
 
@@ -106,7 +121,7 @@ Deno.test("a search that ran in the last day is not repeated", async () => {
   const { handler, calls } = setup({ lastRun: "2026-11-21T02:00:00Z" });
   const response = await handler(post({ q: "Arkells" }));
   assertEquals(await response.json(), { imported: 0, cached: true });
-  assertEquals(calls.length, 1);
+  assertEquals(calls.length, 2); // user lookup, then the cached-run lookup
 });
 
 Deno.test("a stale run is repeated", async () => {
@@ -115,9 +130,40 @@ Deno.test("a stale run is repeated", async () => {
   assertEquals((await response.json()).cached, false);
 });
 
+Deno.test("the anon key is not a user: 401", async () => {
+  const { handler, calls } = setup();
+  assertEquals((await handler(post({ q: "Arkells" }, "eyJanon"))).status, 401);
+  assert(!calls.some((c) => c.url.startsWith("https://app.ticketmaster.com/")));
+});
+
+Deno.test("a user cannot run a city import: 403", async () => {
+  const { handler, calls } = setup();
+  assertEquals((await handler(post({ city: "Ottawa" }))).status, 403);
+  assert(!calls.some((c) => c.url.startsWith("https://app.ticketmaster.com/")));
+});
+
+Deno.test("a user at the daily cap gets 429; below it the count goes up", async () => {
+  const { handler: capped, calls: cappedCalls } = setup({ usedToday: 30 });
+  assertEquals((await capped(post({ q: "Arkells" }))).status, 429);
+  assert(!cappedCalls.some((c) => c.url.startsWith("https://app.ticketmaster.com/")));
+
+  const { handler, calls } = setup({ usedToday: 29 });
+  assertEquals((await handler(post({ q: "Arkells" }))).status, 200);
+  const counter = calls.filter((c) => c.url.includes("event_import_runs?on_conflict"))
+    .map((c) => JSON.parse(String(c.init?.body)))
+    .find((row) => row.run_key === "user:u1:2026-11-21");
+  assertEquals(counter.imported, 30);
+});
+
+Deno.test("a cached search doesn't count against the cap", async () => {
+  const { handler, calls } = setup({ usedToday: 30, lastRun: "2026-11-21T02:00:00Z" });
+  assertEquals((await handler(post({ q: "Arkells" }))).status, 200);
+  assert(!calls.some((c) => c.url.includes("event_import_runs?on_conflict")));
+});
+
 Deno.test("city import uses Ticketmaster only", async () => {
   const { handler, calls } = setup();
-  const response = await handler(post({ city: "Ottawa", countryCode: "ca" }));
+  const response = await handler(post({ city: "Ottawa", countryCode: "ca" }, "eyJservice"));
   assertEquals(response.status, 200);
   assert(!calls.some((c) => c.url.startsWith("https://musicbrainz.org/")));
   const tm = new URL(calls.find((c) => c.url.startsWith("https://app.ticketmaster.com/"))!.url);
@@ -130,7 +176,7 @@ Deno.test("a Ticketmaster outage still imports MusicBrainz, and the search isn't
   const response = await handler(post({ q: "Arkells" }));
   assertEquals(await response.json(), { imported: 1, cached: false, ticketmaster: 0, musicbrainz: 1 });
   assert(logs.some((l) => l.step === "ticketmaster" && l.ok === false));
-  assert(!calls.some((c) => c.url.includes("event_import_runs?on_conflict")));
+  assert(!calls.some(isRunWrite));
 });
 
 Deno.test("MusicBrainz 503s are retried with a pause", async () => {
@@ -139,7 +185,7 @@ Deno.test("MusicBrainz 503s are retried with a pause", async () => {
   assertEquals(await response.json(), { imported: 2, cached: false, ticketmaster: 1, musicbrainz: 1 });
   assertEquals(sleeps, [1200, 2500]);
   assertEquals(calls.filter((c) => c.url.startsWith("https://musicbrainz.org/")).length, 3);
-  assert(calls.some((c) => c.url.includes("event_import_runs?on_conflict")));
+  assert(calls.some(isRunWrite));
 });
 
 Deno.test("MusicBrainz still down after retries: Ticketmaster rows saved, search not cached", async () => {
@@ -147,7 +193,7 @@ Deno.test("MusicBrainz still down after retries: Ticketmaster rows saved, search
   const response = await handler(post({ q: "Arkells" }));
   assertEquals(await response.json(), { imported: 1, cached: false, ticketmaster: 1, musicbrainz: 0 });
   assert(calls.some((c) => c.url.startsWith(`${BASE}/rest/v1/events?on_conflict`)));
-  assert(!calls.some((c) => c.url.includes("event_import_runs?on_conflict")));
+  assert(!calls.some(isRunWrite));
 });
 
 Deno.test("missing secrets skip that source instead of failing", async () => {

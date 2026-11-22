@@ -3,9 +3,10 @@
 //  wristband
 //
 //  Top-level SwiftUI root hosted by wristbandApp. Reads AppRouter from the
-//  environment and switches between the five app-level routes:
+//  environment and switches between the six app-level routes:
 //    .splash   → SplashView
 //    .welcome  → WelcomeView (native SignInWithAppleButton; auth logic in AuthStore)
+//    .ageCheck → AgeCheckView (birthday check after sign-in)
 //    .username → UsernameView (F1-04 username picker)
 //    .onboarding → OnboardingView (F9 intro slides and later steps)
 //    .shell    → RootView (native tab bar)
@@ -72,6 +73,8 @@ struct AppRootView: View {
             SplashView()
         case .welcome:
             WelcomeView()
+        case .ageCheck:
+            AgeCheckView()
         case .username:
             UsernameView()
         case .onboarding:
