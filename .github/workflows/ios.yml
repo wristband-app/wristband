@@ -64,9 +64,6 @@ jobs:
           fi
           echo "DEST=$DEST" >> "$GITHUB_ENV"
           echo "Using destination: $DEST"
-          # Boot now so it overlaps the build; the test step reuses this booted device.
-          UDID="${DEST##*id=}"
-          nohup xcrun simctl boot "$UDID" > simboot.log 2>&1 &
 
       - name: Build (Debug, no signing)
         run: |
