@@ -32,16 +32,20 @@ struct DeleteAccountSheet: View {
         _viewModel = State(initialValue: DeleteAccountViewModel(username: username, wristbandCount: wristbandCount, deleter: deleter))
     }
 
-    /// Apple re-auth first (a cancel deletes nothing), then avatars, then the edge function.
+    /// Apple re-auth first (a cancel deletes nothing), then wristband photos, avatars, the edge function.
     private static var liveDeleter: AppleReauthAccountDeleter {
         AppleReauthAccountDeleter(
             appleUserID: { AppleReauthAccountDeleter.appleUserID(from: SupabaseClientProvider.shared?.auth.currentUser) },
             reauthorize: { try await AppleReauthorizer().reauthorize() },
             makeInner: { code in
-                AvatarCleanupAccountDeleter(
-                    avatars: SupabaseAvatarStore(client: SupabaseClientProvider.shared),
+                WristbandPhotoCleanupAccountDeleter(
+                    photos: SupabaseWristbandPhotoStore(client: SupabaseClientProvider.shared),
                     currentUserID: { SupabaseClientProvider.shared?.auth.currentUser?.id },
-                    inner: EdgeFunctionAccountDeleter(client: SupabaseClientProvider.shared, appleAuthorizationCode: code)
+                    inner: AvatarCleanupAccountDeleter(
+                        avatars: SupabaseAvatarStore(client: SupabaseClientProvider.shared),
+                        currentUserID: { SupabaseClientProvider.shared?.auth.currentUser?.id },
+                        inner: EdgeFunctionAccountDeleter(client: SupabaseClientProvider.shared, appleAuthorizationCode: code)
+                    )
                 )
             }
         )

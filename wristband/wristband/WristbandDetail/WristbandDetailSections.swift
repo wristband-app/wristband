@@ -123,16 +123,48 @@ struct DetailNoteSection: View {
 
 // MARK: - Photos
 
+/// Loading, empty, grid and unavailable. V4Ticket: 3 equal columns, gap 8, radius 12, square.
 struct DetailPhotosSection: View {
+    let state: SectionState<[WristbandPhoto]>
+    var loader: any WristbandPhotoLoading = WristbandPhotoLoader.shared
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: Spacing.xs), count: 3)
+
     var body: some View {
-        // F-photos: the 3-column grid (gap 8, radius `Radius.field`) arrives with `wristband_photos`.
         VStack(alignment: .leading, spacing: 10) { // V4Ticket: grid margin-top 10px
             DetailOverline(title: "Photos")
-            Text("No photos yet.")
-                .wbType(.body)
-                .foregroundStyle(Color.wbSecondary)
+            switch state {
+            case .loading:
+                LazyVGrid(columns: columns, spacing: Spacing.xs) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        Color.wbFill
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Loading photos")
+            case .loaded(let photos) where photos.isEmpty:
+                message("No photos yet.")
+            case .loaded(let photos):
+                LazyVGrid(columns: columns, spacing: Spacing.xs) {
+                    ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
+                        WristbandPhotoTile(path: photo.path, loader: loader)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Photo \(index + 1) of \(photos.count)")
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Photos, \(photos.count)")
+            case .unavailable:
+                message("Photos aren't available right now.")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func message(_ text: String) -> some View {
+        Text(text).wbType(.body).foregroundStyle(Color.wbSecondary)
     }
 }
 
@@ -255,6 +287,13 @@ private let previewFriends: [FriendWristbandEntry] = ["Maya Chen", "Dev Patel", 
 
 private let previewScore = EventScore(avg: 8.7, count: 24, buckets: Array(repeating: 1, count: 11))
 
+private let previewPhotos = (0..<4).map {
+    WristbandPhoto(
+        id: UUID(), wristbandID: UUID(),
+        path: "11111111-1111-1111-1111-111111111111/22222222-2222-2222-2222-222222222222_\($0).jpg", position: $0
+    )
+}
+
 private struct SectionsPreview: View {
     var body: some View {
         ScrollView {
@@ -267,7 +306,11 @@ private struct SectionsPreview: View {
                 DetailStatBand(rank: nil, scoreState: .loading, friendsState: .unavailable, onOpenEvent: {})
                 DetailNoteSection(note: ProfileFixtures.fixtureNote)
                 DetailNoteSection(note: nil)
-                DetailPhotosSection()
+                DetailPhotosSection(state: .loading)
+                DetailPhotosSection(state: .loaded([]))
+                DetailPhotosSection(state: .loaded(Array(previewPhotos.prefix(1))), loader: PreviewPhotoLoader())
+                DetailPhotosSection(state: .loaded(previewPhotos), loader: PreviewPhotoLoader())
+                DetailPhotosSection(state: .unavailable)
                 DetailWithSection(friendsState: .loaded(Array(previewFriends.prefix(2))))
                 DetailWithSection(friendsState: .loaded(previewFriends))
                 DetailEventLinkRow(onTap: {})

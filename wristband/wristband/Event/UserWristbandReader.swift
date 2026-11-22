@@ -53,11 +53,12 @@ struct SupabaseUserWristbandReader: UserWristbandReader {
             let note: String?
             let visibility: String
             let serial: Int?
+            let id: UUID
         }
 
         let rows: [Row] = try await client
             .from("wristbands")
-            .select("score,note,visibility,serial")
+            .select("id,score,note,visibility,serial")
             .eq("user_id", value: userID.uuidString)
             .eq("event_id", value: eventID.uuidString)
             .limit(1)
@@ -69,7 +70,8 @@ struct SupabaseUserWristbandReader: UserWristbandReader {
             score: row.score,
             note: row.note,
             visibility: row.visibility,
-            serial: row.serial
+            serial: row.serial,
+            id: row.id
         )
     }
 }

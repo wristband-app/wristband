@@ -22,6 +22,7 @@ final class WristbandDetailViewModel {
     private(set) var rank: WristbandRank?
     private(set) var scoreState: SectionState<EventScore> = .loading
     private(set) var friendsState: SectionState<[FriendWristbandEntry]> = .loading
+    private(set) var photosState: SectionState<[WristbandPhoto]> = .loading
     private(set) var isSaving = false
     /// The in-flight save, so callers (and tests) can await it.
     private(set) var saveTask: Task<Void, Never>?
@@ -32,6 +33,7 @@ final class WristbandDetailViewModel {
     private let scoreReader: any EventScoreReader
     private let friendsReader: any FriendsEventWristbandsReader
     private let userWristbandReader: any UserWristbandReader
+    private let photoRows: any WristbandPhotoRows
     private let writer: any WristbandWriter
     private let currentUserIDProvider: @MainActor @Sendable () -> UUID?
     private let onUpdate: (ProfileWristband) -> Void
@@ -46,6 +48,7 @@ final class WristbandDetailViewModel {
         scoreReader: (any EventScoreReader)? = nil,
         friendsReader: (any FriendsEventWristbandsReader)? = nil,
         userWristbandReader: (any UserWristbandReader)? = nil,
+        photoRows: (any WristbandPhotoRows)? = nil,
         writer: (any WristbandWriter)? = nil,
         currentUserIDProvider: (@MainActor @Sendable () -> UUID?)? = nil,
         onUpdate: @escaping (ProfileWristband) -> Void = { _ in }
@@ -56,6 +59,7 @@ final class WristbandDetailViewModel {
         self.scoreReader = scoreReader ?? SupabaseEventScoreReader(client: SupabaseClientProvider.shared)
         self.friendsReader = friendsReader ?? SupabaseFriendsEventWristbandsReader(client: SupabaseClientProvider.shared)
         self.userWristbandReader = userWristbandReader ?? SupabaseUserWristbandReader(client: SupabaseClientProvider.shared)
+        self.photoRows = photoRows ?? SupabaseWristbandPhotoRows(client: SupabaseClientProvider.shared)
         self.writer = writer ?? SupabaseWristbandWriter(client: SupabaseClientProvider.shared)
         self.currentUserIDProvider = currentUserIDProvider ?? { SupabaseClientProvider.shared?.auth.currentUser?.id }
         self.onUpdate = onUpdate
@@ -65,10 +69,13 @@ final class WristbandDetailViewModel {
     func load() async {
         if !scoreState.isLoaded { scoreState = .loading }
         if !friendsState.isLoaded { friendsState = .loading }
+        if !photosState.isLoaded { photosState = .loading }
         async let score = fetchScore()
         async let friends = fetchFriends()
+        async let photos = fetchPhotos()
         scoreState = await score.keepingLoaded(from: scoreState)
         friendsState = await friends.keepingLoaded(from: friendsState)
+        photosState = await photos.keepingLoaded(from: photosState)
     }
 
     /// Optimistic edit. Persists in a task; reverts on failure, enqueues on a transient error.
@@ -132,6 +139,13 @@ final class WristbandDetailViewModel {
     private func fetchScore() async -> SectionState<EventScore> {
         do { return .loaded(try await scoreReader.score(for: item.event.id)) } catch {
             logger.error("EventScoreReader.score failed: \(error)")
+            return .unavailable
+        }
+    }
+
+    private func fetchPhotos() async -> SectionState<[WristbandPhoto]> {
+        do { return .loaded(try await photoRows.photos(wristbandID: item.id)) } catch {
+            logger.error("WristbandPhotoRows.photos failed: \(error)")
             return .unavailable
         }
     }

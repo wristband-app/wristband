@@ -33,7 +33,7 @@ struct WristbandDetailGapTests {
         let vm = WristbandDetailViewModel(
             item: collection[0], collection: collection,
             scoreReader: GapScoreReader(), friendsReader: GapFriendsReader(),
-            userWristbandReader: StubUserWristbandReader(), writer: writer,
+            userWristbandReader: StubUserWristbandReader(), photoRows: StubPhotoRows(), writer: writer,
             currentUserIDProvider: { UUID() }
         )
         vm.pendingWritesStore = store
@@ -83,7 +83,7 @@ struct WristbandDetailGapTests {
         guard let noNote = collection.first(where: { $0.note == nil }) else { Issue.record("need a nil-note fixture"); return }
         let vm = WristbandDetailViewModel(item: noNote, collection: collection,
             scoreReader: GapScoreReader(), friendsReader: GapFriendsReader(),
-            userWristbandReader: StubUserWristbandReader(), writer: StubWristbandWriter())
+            userWristbandReader: StubUserWristbandReader(), photoRows: StubPhotoRows(), writer: StubWristbandWriter())
         #expect(vm.prefill.note == "")
     }
 
