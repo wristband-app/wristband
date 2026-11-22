@@ -19,6 +19,9 @@ private let wristbandAppLogger = Logger(subsystem: "com.wristband.wristband", ca
 @main
 struct wristbandApp: App {
 
+    /// APNs device token + foreground presentation of Activity pushes (PushRegistrar.swift).
+    @UIApplicationDelegateAdaptor(WristbandAppDelegate.self) private var appDelegate
+
     @State private var auth: AuthStore
     @State private var router: AppRouter
     @State private var appShell: AppShell

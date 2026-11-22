@@ -513,11 +513,20 @@ private struct DetailsSection: View {
                 )
                 Color.wbHairline.frame(height: 1)
 
-                DetailRow(
-                    systemName: "ticket",
-                    label: "Source",
-                    value: sourceDisplayName
-                )
+                // Imported shows link back to their source (Ticketmaster's API terms ask for it).
+                if let url = event.sourceURL {
+                    Link(destination: url) {
+                        DetailRow(systemName: "ticket", label: "Source", value: sourceDisplayName, isLink: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens this show on \(sourceDisplayName)")
+                } else {
+                    DetailRow(
+                        systemName: "ticket",
+                        label: "Source",
+                        value: sourceDisplayName
+                    )
+                }
             }
             .padding(.top, Spacing.xs)
         }
@@ -534,6 +543,7 @@ private struct DetailsSection: View {
         switch event.source.lowercased() {
         case "ticketmaster": return "Ticketmaster"
         case "jambase":      return "JamBase"
+        case "musicbrainz":  return "MusicBrainz"
         case "seed":         return "Seed"
         default:             return event.source.capitalized
         }
@@ -547,6 +557,7 @@ private struct DetailRow: View {
     let systemName: String
     let label: String
     let value: String
+    var isLink = false
 
     var body: some View {
         HStack(alignment: .center, spacing: Spacing.sm) {
@@ -564,10 +575,19 @@ private struct DetailRow: View {
                 .wbType(.headline)
                 .foregroundStyle(Color.wbInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+            if isLink {
+                Image(systemName: "arrow.up.right")
+                    .imageScale(.small)
+                    .foregroundStyle(Color.wbSecondary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.vertical, Spacing.sm)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label), \(value).")
+        .accessibilityAddTraits(isLink ? .isLink : [])
     }
 }
 

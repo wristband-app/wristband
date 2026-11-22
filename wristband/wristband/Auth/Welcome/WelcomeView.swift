@@ -40,7 +40,8 @@ struct WelcomeView: View {
     static let headline = "Start your\ncollection."
     /// Marketing subtitle below the headline.
     static let subtitle = "Create an account to keep your wristbands and find your friends."
-    /// Terms and Privacy fine-print line. Plain text; no tappable links in F1-02 (spec Q2).
+    /// Terms and Privacy fine-print line (plain-text form, for accessibility and tests). The view
+    /// shows `LegalLinks.agreementLine`, the same sentence with tappable links.
     static let termsLine = "By continuing you agree to the Terms and Privacy Policy."
 
     // MARK: - Layout constants
@@ -76,6 +77,10 @@ struct WelcomeView: View {
 
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
+
+    /// Minimum-age check before Sign in with Apple (AgeGate.swift).
+    @State private var ageGate = AgeGateStore()
+    @State private var showsAgeGate = false
 
     // MARK: - Body
 
@@ -113,6 +118,9 @@ struct WelcomeView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(Color.wbPaper)
+        .sheet(isPresented: $showsAgeGate) {
+            AgeGateSheet { birthday in ageGate.confirm(birthday: birthday) }
+        }
     }
 
     // MARK: - Subviews
@@ -155,7 +163,29 @@ struct WelcomeView: View {
             .padding(.top, subtitleTopGap)
     }
 
+    /// Until the age check passes, Continue opens it; under the minimum age there is no button.
+    @ViewBuilder
     private var continueButton: some View {
+        switch ageGate.status {
+        case .passed:
+            appleButton
+        case .unknown:
+            Button("Continue") { showsAgeGate = true }
+                .buttonStyle(.wbInk)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .padding(.top, buttonTopGap)
+                .accessibilityHint("Asks for your birthday, then signs you in with Apple.")
+        case .tooYoung:
+            Text("Sorry, you need to be \(LegalLinks.minimumAge) or older to use Wristband.")
+                .wbType(.introBody)
+                .foregroundStyle(Color.wbInk)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.top, buttonTopGap)
+        }
+    }
+
+    private var appleButton: some View {
         SignInWithAppleButton(.continue) { request in
             auth.configureAppleRequest(request)
         } onCompletion: { result in
@@ -196,7 +226,9 @@ struct WelcomeView: View {
     }
 
     private var termsText: some View {
-        Text(Self.termsLine)
+        Text(LegalLinks.agreementLine)
+            .tint(Color.wbInk)
+            .accessibilityHint("Links open the Terms and the Privacy Policy.")
             .wbType(.finePrint)
             .foregroundStyle(Color.wbSecondary)
             .multilineTextAlignment(.center)

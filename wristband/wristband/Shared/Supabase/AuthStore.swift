@@ -256,6 +256,9 @@ final class AuthStore {
         // supabase-swift clears the local session on its own, even if the
         // network leg fails. We still catch to prevent a thrown error from
         // bubbling out of the method.
+        // Stop pushes to this phone for the account leaving (needs the session, so first).
+        await PushRegistrar.shared.removeForSignOut()
+
         if let client {
             do {
                 try await client.auth.signOut()

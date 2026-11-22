@@ -20,6 +20,8 @@ struct FriendProfileView: View {
     @State private var viewModel: FriendProfileViewModel
     @State private var pushedEvent: Event?
     @State private var showsAllCommon = false
+    @State private var showsReport = false
+    @State private var confirmsBlock = false
 
     @Environment(FriendsStore.self) private var friends
     @Environment(AppShell.self) private var shell: AppShell?
@@ -55,6 +57,25 @@ struct FriendProfileView: View {
                     Text(handle).wbType(.navTitle).foregroundStyle(Color.wbInk).lineLimit(1)
                 }
             }
+            if friend.id != friends.currentUserID {
+                ToolbarItem(placement: .topBarTrailing) { safetyMenu }
+            }
+        }
+        .confirmationDialog("Block \(viewModel.label)?", isPresented: $confirmsBlock, titleVisibility: .visible) {
+            Button("Block", role: .destructive) {
+                Task { if await viewModel.block() { await friends.reload() } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They won't be able to see your profile or wristbands, or follow you, and you won't see theirs. They won't be told.")
+        }
+        .sheet(isPresented: $showsReport) {
+            ReportSheet(target: ReportTarget(userID: friend.id, label: viewModel.label)) { blocked in
+                if blocked {
+                    viewModel.markBlocked()
+                    Task { await friends.reload() }
+                }
+            }
         }
         .navigationDestination(item: $pushedEvent) { EventDetailView(event: $0) }
         .onChange(of: pushedEvent != nil) { _, isShown in
@@ -86,7 +107,11 @@ struct FriendProfileView: View {
         case .failed:
             messageState("We couldn't load this profile.", showsRetry: true)
         case .notFound:
-            messageState("This account isn't available.", showsRetry: false)
+            if viewModel.isBlocked {
+                blockedState
+            } else {
+                messageState("This account isn't available.", showsRetry: false)
+            }
         case .loaded:
             profileTop
             statBand(viewModel.stats)
@@ -196,6 +221,48 @@ struct FriendProfileView: View {
             .foregroundStyle(Color.wbInk)
             .padding(.top, 22) // V4Friend line 21: margin-top 22px
             .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: Report and block
+
+    private var safetyMenu: some View {
+        Menu {
+            Button("Report \(viewModel.label)", systemImage: "flag") { showsReport = true }
+            if viewModel.isBlocked {
+                Button("Unblock \(viewModel.label)", systemImage: "hand.raised.slash") {
+                    Task { await viewModel.unblock() }
+                }
+            } else {
+                Button("Block \(viewModel.label)", systemImage: "hand.raised", role: .destructive) {
+                    confirmsBlock = true
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(Color.wbInk)
+                .frame(minWidth: Self.touchTarget, minHeight: Self.touchTarget)
+                .contentShape(Rectangle())
+        }
+        .disabled(viewModel.isUpdatingBlock)
+        .accessibilityLabel("More options")
+        .accessibilityHint("Report or block \(viewModel.label)")
+    }
+
+    private var blockedState: some View {
+        VStack(spacing: Spacing.md) {
+            Text("You blocked \(viewModel.label).")
+                .wbType(.body)
+                .foregroundStyle(Color.wbInk)
+            Text("You won't see each other's profiles or wristbands.")
+                .wbType(.caption)
+                .foregroundStyle(Color.wbSecondary)
+                .multilineTextAlignment(.center)
+            Button("Unblock") { Task { await viewModel.unblock() } }
+                .buttonStyle(.wbFill)
+                .disabled(viewModel.isUpdatingBlock)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, Spacing.xxl)
     }
 
     // MARK: Loading and errors

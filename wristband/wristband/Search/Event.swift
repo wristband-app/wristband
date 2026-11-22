@@ -20,6 +20,9 @@ nonisolated struct Event: Decodable, Identifiable, Hashable, Sendable {
     let year: Int
     let source: String
     let sourceId: String
+    /// The show's page at its source (Ticketmaster / MusicBrainz). Nil for seed rows and for
+    /// queries that don't select it.
+    var sourceURL: URL? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -30,5 +33,6 @@ nonisolated struct Event: Decodable, Identifiable, Hashable, Sendable {
         case year
         case source
         case sourceId   = "source_id"
+        case sourceURL  = "source_url"
     }
 }

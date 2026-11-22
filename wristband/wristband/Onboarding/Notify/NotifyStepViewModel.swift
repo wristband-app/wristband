@@ -17,9 +17,15 @@ final class NotifyStepViewModel {
 
     private(set) var isRequesting = false
     private let requester: any NotificationAuthorizationRequesting
+    /// Runs after the user allows notifications: registers this phone for Activity pushes.
+    private let onGranted: @MainActor () async -> Void
 
-    init(requester: any NotificationAuthorizationRequesting = SystemNotificationPermission()) {
+    init(
+        requester: any NotificationAuthorizationRequesting = SystemNotificationPermission(),
+        onGranted: @escaping @MainActor () async -> Void = { await PushRegistrar.shared.registerIfAuthorized() }
+    ) {
         self.requester = requester
+        self.onGranted = onGranted
     }
 
     /// Returns true when the caller should advance. False means a request is already in flight.
@@ -28,7 +34,7 @@ final class NotifyStepViewModel {
         isRequesting = true
         defer { isRequesting = false }
         do {
-            _ = try await requester.requestAuthorization()
+            if try await requester.requestAuthorization() { await onGranted() }
         } catch {
             logger.error("Notification authorization failed: \(error.localizedDescription, privacy: .public)")
         }

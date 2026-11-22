@@ -107,7 +107,8 @@ final class SearchResultsViewModel {
         // All five dependencies are @MainActor-isolated (or call @MainActor-isolated code)
         // so they cannot be default parameter-value expressions. Create them here — the
         // init body runs on the main actor because the class is @MainActor.
-        self.eventsStore = eventsStore ?? EventsStore()
+        // The live store fetches real shows when a search is thin (EventImporter.swift).
+        self.eventsStore = eventsStore ?? EventsStore(importer: SupabaseEventImporter.live)
         self.recentSearches = recentSearches ?? RecentSearchesStore()
         self.wristbandsReader = wristbandsReader ?? SupabaseWristbandsReader(
             client: SupabaseClientProvider.shared
