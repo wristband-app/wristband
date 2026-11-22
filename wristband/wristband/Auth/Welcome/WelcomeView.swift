@@ -95,7 +95,7 @@ struct WelcomeView: View {
                         heroSection
                         headlineText
                         subtitleText
-                        continueButton
+                        appleButton
                         authErrorLine
                         termsText
                     }
@@ -154,21 +154,6 @@ struct WelcomeView: View {
             .foregroundStyle(Color.wbInkMuted)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, subtitleTopGap)
-    }
-
-    /// On a device that already failed the age check there is no sign-in (the outcome is permanent).
-    @ViewBuilder
-    private var continueButton: some View {
-        if auth.ageGate.status == .tooYoung {
-            Text("Sorry, you need to be \(LegalLinks.minimumAge) or older to use Wristband.")
-                .wbType(.introBody)
-                .foregroundStyle(Color.wbInk)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.top, buttonTopGap)
-        } else {
-            appleButton
-        }
     }
 
     private var appleButton: some View {

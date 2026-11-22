@@ -5,6 +5,7 @@
 //  The age check runs after sign-in, before the username (AppRoute.ageCheck).
 //
 
+import Foundation
 import Testing
 @testable import wristband
 
@@ -72,5 +73,24 @@ struct AppRouterAgeCheckTests {
         #expect(AuthStore.needsAgeCheck(isSignedIn: true, status: .passed) == false)
         #expect(AuthStore.needsAgeCheck(isSignedIn: true, status: .unknown))
         #expect(AuthStore.needsAgeCheck(isSignedIn: true, status: .tooYoung))
+    }
+
+    @Test("too young, then the next sign-in asks again; a pass doesn't")
+    func retryAfterTooYoung() {
+        let name = "AppRouterAgeCheckTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = AgeGateStore(defaults: defaults)
+        #expect(store.confirm(birthday: .now) == .tooYoung)
+        let needsCheck = AuthStore.needsAgeCheck(isSignedIn: true, status: store.status)
+        #expect(needsCheck)
+        let r = router(at: .welcome)
+        r.advanceAfterSignIn(needsUsername: true, needsAgeCheck: needsCheck)
+        #expect(r.route == .ageCheck)
+
+        let passed = AgeGateStore(defaults: defaults)
+        #expect(passed.confirm(birthday: .distantPast) == .passed)
+        #expect(AuthStore.needsAgeCheck(isSignedIn: true, status: passed.status) == false)
     }
 }
