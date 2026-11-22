@@ -122,6 +122,15 @@ Do not redesign approved screens. Reproduce design references accurately.
 
 ---
 
+## CI rules
+
+- The full suite must pass on the proposed merge result before anything reaches `main`. Use a merge queue where available. Test selection may shorten PR feedback only after the full-suite merge gate is verified.
+- Surface failures. Fix flaky checks at the source. No automatic retries, skipped tests, wider timeouts or `continue-on-error` to hide them.
+- Preserve or improve existing validation. Keep authorization, privacy, migration and concurrency tests.
+- To audit or speed up CI, run `/optimize-ci` (`.claude/skills/optimize-ci/SKILL.md`).
+
+---
+
 ## AI Development Workflow
 
 Pipeline artifacts are stored in `.pipeline/<feature-slug>/`. They are gitignored.
