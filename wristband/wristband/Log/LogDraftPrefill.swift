@@ -22,4 +22,6 @@ struct LogDraftPrefill: Sendable, Equatable {
     let visibility: LogVisibility
     /// The server-assigned serial, if any. Only shown in the hero preview.
     let serial: Int?
+    /// The wristband's `id`, used to load its photos. nil when unknown.
+    var wristbandID: UUID? = nil
 }

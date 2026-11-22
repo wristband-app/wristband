@@ -22,4 +22,6 @@ struct ExistingWristband: Sendable, Equatable {
     let visibility: String
     /// The server-assigned serial number, if any.
     let serial: Int?
+    /// `wristbands.id`; nil in stubs that predate photos.
+    var id: UUID? = nil
 }

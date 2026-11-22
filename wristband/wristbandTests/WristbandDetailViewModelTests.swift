@@ -58,7 +58,7 @@ private struct Rig {
         let recorder = recorder
         vm = WristbandDetailViewModel(
             item: item, collection: collection,
-            scoreReader: score, friendsReader: friends, userWristbandReader: reader, writer: writer,
+            scoreReader: score, friendsReader: friends, userWristbandReader: reader, photoRows: StubPhotoRows(), writer: writer,
             currentUserIDProvider: { userID }, onUpdate: { recorder.updates.append($0) }
         )
         vm.pendingWritesStore = store

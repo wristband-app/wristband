@@ -14,6 +14,7 @@
 
 import Foundation
 import Observation
+import Supabase
 
 @MainActor
 @Observable
@@ -86,7 +87,11 @@ final class ProfileViewModel {
     ) {
         self.refreshFailureMessage = refreshFailureMessage
         self.reader = reader ?? SupabaseProfileReader.live
-        self.deleter = deleter ?? SupabaseWristbandWriter(client: SupabaseClientProvider.shared)
+        self.deleter = deleter ?? PhotoCleanupWristbandDeleter(
+            inner: SupabaseWristbandWriter(client: SupabaseClientProvider.shared),
+            photos: SupabaseWristbandPhotoStore(client: SupabaseClientProvider.shared),
+            currentUserID: { SupabaseClientProvider.shared?.auth.currentUser?.id }
+        )
         self.undoWindow = undoWindow
         self.voiceOverUndoWindow = voiceOverUndoWindow
         self.calendar = calendar

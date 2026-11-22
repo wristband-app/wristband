@@ -49,7 +49,7 @@ struct WristbandDetailView: View {
                 .padding(.top, Spacing.lg) // V4Ticket: margin-top 20px
                 DetailNoteSection(note: vm.item.note)
                     .padding(.top, 22) // V4Ticket: margin-top 22px
-                DetailPhotosSection()
+                DetailPhotosSection(state: vm.photosState)
                     .padding(.top, Spacing.xl)
                 DetailWithSection(friendsState: vm.friendsState)
                     .padding(.top, Spacing.xl)
@@ -132,6 +132,10 @@ private struct PreviewFriendsReader: FriendsEventWristbandsReader {
     }
 }
 
+private struct PreviewPhotoRows: WristbandPhotoRows {
+    func photos(wristbandID: UUID) async throws -> [WristbandPhoto] { [] }
+}
+
 private struct PreviewUserWristbandReader: UserWristbandReader {
     func myWristband(for eventID: UUID) async throws -> ExistingWristband? { nil }
 }
@@ -189,6 +193,7 @@ private struct DetailPreview: View {
             scoreReader: PreviewScoreReader(mode: score),
             friendsReader: PreviewFriendsReader(mode: friends),
             userWristbandReader: PreviewUserWristbandReader(),
+            photoRows: PreviewPhotoRows(),
             writer: PreviewWriter(),
             currentUserIDProvider: { ProfileFixtures.userID }
         )
