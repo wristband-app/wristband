@@ -2,7 +2,7 @@
 //  RootView.swift
 //  wristband
 //
-//  App shell: the native iOS 26 TabView (Liquid Glass bar) with three tabs, each owning a
+//  App shell: the native iOS 26 TabView (Liquid Glass bar) with four tabs, each owning a
 //  NavigationStack so push paths survive tab switches. The `+` ("Log a show") is the system
 //  search-role slot; the selection binding intercepts it and opens the sheet instead.
 //
@@ -24,6 +24,9 @@ struct RootView: View {
         TabView(selection: Binding(get: { shell.selectedTab }, set: { shell.select($0) })) {
             Tab(AppTab.discover.title, systemImage: AppTab.discover.systemImage, value: AppTab.discover) {
                 NavigationStack { FeedView() }
+            }
+            Tab(AppTab.explore.title, systemImage: AppTab.explore.systemImage, value: AppTab.explore) {
+                NavigationStack { ExploreView() }
             }
             Tab(AppTab.myShows.title, systemImage: AppTab.myShows.systemImage, value: AppTab.myShows) {
                 NavigationStack { LineupView() }
