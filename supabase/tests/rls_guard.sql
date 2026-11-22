@@ -1731,6 +1731,11 @@ begin
     end;
     if not v_blocked then reset role; raise exception 'wristband_photos: row with a foreign-folder path accepted (DF-2a)'; end if;
 
+    if not public.wristband_photo_object_exists(v_pe || '1.jpg') then
+      reset role;
+      raise exception 'wristband_photos: helper missed a''s own object (DF-2a)';
+    end if;
+
     -- 3. as c: cannot add objects or rows to a's wristbands.
     perform set_config('request.jwt.claims',
       format('{"sub":"%s","role":"authenticated"}', v_c), true);
@@ -1745,18 +1750,24 @@ begin
         raise exception 'wristband_photos: c could insert object % (DF-2a)', v_text;
       end if;
     end loop;
+    -- Free slot (v_we position 1) and well-formed paths, so only the insert policy can refuse.
     foreach v_text in array array[v_c::text, v_a::text] loop
       v_blocked := false;
       begin
         insert into public.wristband_photos (wristband_id, owner_id, path, position)
-          values (v_wf, v_text::uuid, v_text || '/' || v_wf::text || '_1.jpg', 0);
-      exception when insufficient_privilege or unique_violation then v_blocked := true;
+          values (v_we, v_text::uuid, v_text || '/' || v_we::text || '_2.jpg', 1);
+      exception when insufficient_privilege then v_blocked := true;
       end;
       if not v_blocked then
         reset role;
         raise exception 'wristband_photos: c could insert a row with owner % (DF-2a)', v_text;
       end if;
     end loop;
+
+    if public.wristband_photo_object_exists(v_pe || '1.jpg') then
+      reset role;
+      raise exception 'wristband_photos: helper revealed another user''s object to c (DF-2a)';
+    end if;
 
     -- 4. friends-only wf: stranger c sees nothing (row and object), follower b sees all 4.
     -- Objects 5 and 6 are unregistered, so even the 4 registered ones are all b can see.
