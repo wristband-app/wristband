@@ -158,8 +158,8 @@ struct LaunchHelperTests {
 
     @Test("legal links point at the site and the Welcome line links both")
     func legal() {
-        #expect(LegalLinks.terms.absoluteString == "https://wristband-app.github.io/WristbandWeb/terms.html")
-        #expect(LegalLinks.privacy.absoluteString == "https://wristband-app.github.io/WristbandWeb/privacy.html")
+        #expect(LegalLinks.terms.absoluteString == "https://wristband-app.github.io/wristband-web/terms.html")
+        #expect(LegalLinks.privacy.absoluteString == "https://wristband-app.github.io/wristband-web/privacy.html")
         #expect(LegalLinks.minimumAge == 13)
         let line = LegalLinks.agreementLine
         #expect(String(line.characters) == WelcomeView.termsLine)

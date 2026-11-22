@@ -5,7 +5,7 @@
 //  Settings (A10 → launch). Opened from Profile.
 //    Account: Notifications (status; opens iOS Settings, or asks if never asked),
 //             Blocked accounts, Download my data.
-//    About:   Terms of Use, Privacy Policy, Contact & support (the WristbandWeb site).
+//    About:   Terms of Use, Privacy Policy, Contact & support (the wristband-web site).
 //    Then Sign out and Delete account (F10-05a), and the app version.
 //
 //  Reads AuthStore and AppRouter from the environment so the caller only presents the sheet.

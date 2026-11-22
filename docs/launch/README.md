@@ -5,7 +5,7 @@ Developer account). Branch `feat/launch-essentials`.
 
 | # | Item | Built | Still needs |
 |---|------|-------|-------------|
-| 1 | Terms + Privacy Policy, linked in the app | Welcome links, Settings → About, pages in `wristband-app/WristbandWeb` | GitHub Pages turned on for WristbandWeb |
+| 1 | Terms + Privacy Policy, linked in the app | Welcome links, Settings → About, pages in `wristband-app/wristband-web` | GitHub Pages turned on for wristband-web |
 | 2 | Report + block + content filter (Guideline 1.2) | `blocks`, `reports`, `moderation.blocked_terms`; Friend profile ••• menu; Settings → Blocked accounts | Someone checking reports daily ([moderation.md](moderation.md)) |
 | 3 | Real events | `import-events` (Ticketmaster upcoming + MusicBrainz past), called by Search when results are thin | Secrets + deploy (below) |
 | 5 | Privacy manifest | `wristband/wristband/PrivacyInfo.xcprivacy` | App Store privacy answers to match ([app-store.md](app-store.md)) |
@@ -75,4 +75,4 @@ Each city costs up to 2 Ticketmaster calls a day (limit 5,000/day).
 - Free Apple IDs can't use Sign in with Apple or Push, so builds installed with a free account
   (xtool) open to the Welcome screen but can't sign in. Use the publisher's team to test those.
 - The website's own tables (`waitlist`, `site_requests`, `page_events`) live in the same
-  Supabase project, created from `WristbandWeb/supabase/website.sql`, not from these migrations.
+  Supabase project, created from `wristband-web/supabase/website.sql`, not from these migrations.

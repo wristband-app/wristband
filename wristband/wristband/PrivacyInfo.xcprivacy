@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   Wristband privacy manifest. Keep in sync with the App Store Connect privacy answers
-  (docs/launch/app-store.md) and the Privacy Policy (WristbandWeb/privacy.html).
+  (docs/launch/app-store.md) and the Privacy Policy (wristband-web/privacy.html).
   No tracking, no third-party SDKs that collect data; everything is linked to the account
   and used only to run the app.
 -->

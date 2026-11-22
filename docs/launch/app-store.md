@@ -7,10 +7,10 @@ Privacy Policy.
 
 | Field | Value |
 |-------|-------|
-| Privacy Policy URL | https://wristband-app.github.io/WristbandWeb/privacy.html |
-| Support URL | https://wristband-app.github.io/WristbandWeb/#contact |
-| Marketing URL | https://wristband-app.github.io/WristbandWeb/ |
-| License agreement | Apple's standard EULA, plus our Terms (https://wristband-app.github.io/WristbandWeb/terms.html), which users accept on the Welcome screen |
+| Privacy Policy URL | https://wristband-app.github.io/wristband-web/privacy.html |
+| Support URL | https://wristband-app.github.io/wristband-web/#contact |
+| Marketing URL | https://wristband-app.github.io/wristband-web/ |
+| License agreement | Apple's standard EULA, plus our Terms (https://wristband-app.github.io/wristband-web/terms.html), which users accept on the Welcome screen |
 
 ## App Privacy ("nutrition label")
 
@@ -50,5 +50,5 @@ Privacy Policy.
 
 - [ ] Migrations pushed and functions deployed ([README.md](README.md))
 - [ ] Apple secrets set (delete-account revoke, APNs)
-- [ ] GitHub Pages on for WristbandWeb (the Terms / Privacy links resolve)
+- [ ] GitHub Pages on for wristband-web (the Terms / Privacy links resolve)
 - [ ] Someone assigned to check reports daily ([moderation.md](moderation.md))
