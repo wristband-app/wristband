@@ -83,7 +83,7 @@ struct SupabaseProfileReader: ProfileReader {
 
         let rows: [Row] = try await client
             .from("wristbands")
-            .select("id,score,serial,created_at,note,note_hidden,visibility,event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id)")
+            .select("id,score,serial,created_at,note,note_hidden,visibility,event:events(\(Event.selectColumns))")
             .eq("user_id", value: ownerID.uuidString)
             .execute()
             .value

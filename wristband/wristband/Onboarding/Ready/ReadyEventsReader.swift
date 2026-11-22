@@ -55,7 +55,7 @@ struct SupabaseReadyEventsReader: ReadyEventsReader {
         let (client, _) = try session()
         var query = client
             .from("events")
-            .select("id,name,venue_name,venue_city,starts_at,year,source,source_id")
+            .select(Event.selectColumns)
             .gte("starts_at", value: iso8601.string(from: start))
             .lt("starts_at", value: iso8601.string(from: end))
         if let city {

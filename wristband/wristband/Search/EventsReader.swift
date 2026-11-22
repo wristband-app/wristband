@@ -72,7 +72,7 @@ struct SupabaseEventsReader: EventsReader {
         // Ranking (prefix, then word, then contains, then typo similarity) lives in SQL.
         return try await client
             .rpc("search_events", params: Params(q: query, max_results: limit))
-            .select("id,name,venue_name,venue_city,starts_at,year,source,source_id")
+            .select(Event.selectColumns)
             .execute()
             .value
     }
@@ -82,7 +82,7 @@ struct SupabaseEventsReader: EventsReader {
         let from = now.addingTimeInterval(-Double(within.components.seconds))
         return try await client
             .from("events")
-            .select("id,name,venue_name,venue_city,starts_at,year,source,source_id")
+            .select(Event.selectColumns)
             .gte("starts_at", value: iso8601.string(from: from))
             .lte("starts_at", value: iso8601.string(from: now))
             .order("starts_at", ascending: false)
