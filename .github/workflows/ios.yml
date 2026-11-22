@@ -15,6 +15,12 @@ concurrency:
 permissions:
   contents: read
 
+# `shell: bash` runs steps with -eo pipefail, so `xcodebuild ... | tee` fails the step when
+# xcodebuild fails. GitHub's implicit default is `bash -e` (no pipefail), which reports tee's status.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build-and-test:
     runs-on: macos-26
