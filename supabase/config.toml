@@ -11,3 +11,12 @@ schemas = ["public", "graphql_public"]
 
 [functions.delete-account]
 verify_jwt = true
+
+# Signed-in users only: the app calls it when a search comes back thin.
+[functions.import-events]
+verify_jwt = true
+
+# Called by the notifications Database Webhook, which sends the x-webhook-secret header instead
+# of a user JWT (docs/launch/push.md).
+[functions.send-push]
+verify_jwt = false
