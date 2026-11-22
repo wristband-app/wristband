@@ -38,6 +38,14 @@ struct AppShellSelectionTests {
         #expect(!shell.isSearchPresented)
     }
 
+    @Test("select(.explore) switches tab without opening the sheet")
+    func selectExploreSwitches() {
+        let shell = AppShell()
+        shell.select(.explore)
+        #expect(shell.selectedTab == .explore)
+        #expect(!shell.isSearchPresented)
+    }
+
     @Test("select(.log) from the default tab never stores .log")
     func selectLogNeverStored() {
         let shell = AppShell()
