@@ -2,7 +2,7 @@
 //  FavouriteArtistsStore.swift
 //  wristband
 //
-//  F9-03b: reads and writes the caller's favourite_artists rows, and searches event names.
+//  F9-03b: reads and writes the caller's favourite_artists rows, and suggests artists from events (artist_name, falling back to name).
 //
 
 import Foundation
@@ -26,7 +26,11 @@ struct SupabaseFavouriteArtistsStore: FavouriteArtistsStoring {
     let client: SupabaseClient?
 
     private struct NameRow: Decodable { let artist_name: String }
-    private struct EventNameRow: Decodable { let name: String }
+    /// `artist_name` is null for festivals and imports without one; the show name stands in then (DF-1).
+    struct EventArtistRow: Decodable {
+        let artist_name: String?
+        let name: String
+    }
     private struct NewRow: Encodable { let user_id: String; let artist_name: String }
 
     func load(userID: UUID) async throws -> [String] {
@@ -58,13 +62,21 @@ struct SupabaseFavouriteArtistsStore: FavouriteArtistsStoring {
 
     func searchNames(_ query: String, limit: Int) async throws -> [String] {
         let client = try requireClient()
-        let rows: [EventNameRow] = try await client.from("events")
-            .select("name")
-            .ilike("name", pattern: "%\(query)%")
+        let pattern = "%\(query)%"
+        // `query` is already stripped of PostgREST filter syntax (ArtistCatalog.sanitisedQuery).
+        let rows: [EventArtistRow] = try await client.from("events")
+            .select("artist_name,name")
+            .or("artist_name.ilike.\(pattern),and(artist_name.is.null,name.ilike.\(pattern))")
             .order("starts_at", ascending: false)
             .limit(limit)
             .execute().value
-        return rows.map(\.name)
+        return Self.distinctSuggestions(rows)
+    }
+
+    /// Artist name, or the show name when there is none. Duplicates dropped, order kept.
+    static func distinctSuggestions(_ rows: [EventArtistRow]) -> [String] {
+        var seen = Set<String>()
+        return rows.map { $0.artist_name ?? $0.name }.filter { seen.insert($0).inserted }
     }
 
     private func requireClient() throws -> SupabaseClient {

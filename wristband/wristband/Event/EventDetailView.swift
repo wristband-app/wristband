@@ -207,13 +207,14 @@ private struct HeroHeader: View {
 
                 // Title block — V4Event lines 33–37.
                 VStack(alignment: .leading, spacing: 0) {
-                    // Tour overline — V4Event line 34: 11px 800 weight, letter-spacing 1.2px.
-                    // Static placeholder until F11 provides tour data.
-                    Text("NIGHT FEVER TOUR · STOP 16 OF 24") // F11: replace with real tour data
-                        .wbType(.overline)
-                        .textCase(.uppercase)
-                        .foregroundStyle(Color.white.opacity(0.9))
-                        .accessibilityHidden(true) // F11: add accessibility when real data exists
+                    // Tour overline — V4Event line 34: 11px 800 weight, letter-spacing 1.2px. Absent without a tour.
+                    if let tour = event.tourName {
+                        Text(tour)
+                            .wbType(.overline)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Color.white.opacity(0.9))
+                            .accessibilityLabel(tour) // spoken in normal case, not as shouted caps
+                    }
 
                     // Event name — V4Event line 35: 44px 800 weight, letter-spacing -1.6px = .display token.
                     Text(event.name)
@@ -625,8 +626,16 @@ private let previewEvent = Event(
     startsAt: previewNow,
     year: 2026,
     source: "ticketmaster",
-    sourceId: "preview-1"
+    sourceId: "preview-1",
+    artistName: "Night Fever",
+    tourName: "Night Fever Tour"
 )
+
+private var previewEventWithoutTour: Event {
+    var event = previewEvent
+    event.tourName = nil
+    return event
+}
 
 private struct StubScoreReader: EventScoreReader {
     let result: EventScore
@@ -744,6 +753,12 @@ private func makePreviewVM(
                 score: EventScore(avg: 0, count: 2, buckets: Array(repeating: 0, count: 11))
             )
         )
+    }
+}
+
+#Preview("EventDetailView · no tour") {
+    NavigationStack {
+        EventDetailView(event: previewEventWithoutTour, viewModel: makePreviewVM())
     }
 }
 

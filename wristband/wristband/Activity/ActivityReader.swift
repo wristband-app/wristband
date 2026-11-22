@@ -53,7 +53,7 @@ struct SupabaseActivityReader: ActivityReader {
         // The FK hint is required: notifications has two foreign keys to profiles.
         let rows: [ActivityNotificationRow] = try await client
             .from("notifications")
-            .select("id,kind,read_at,created_at,actor_id,actor:profiles!notifications_actor_id_fkey(id,username,display_name,avatar_url),wristband:wristbands(id,score,event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id))")
+            .select("id,kind,read_at,created_at,actor_id,actor:profiles!notifications_actor_id_fkey(id,username,display_name,avatar_url),wristband:wristbands(id,score,event:events(\(Event.selectColumns)))")
             .eq("user_id", value: userID.uuidString)
             .in("kind", values: ActivityKind.knownRawValues)
             .order("created_at", ascending: false)

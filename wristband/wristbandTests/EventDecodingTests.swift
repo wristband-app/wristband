@@ -142,4 +142,46 @@ struct EventDecodingTests {
             _ = try Self.decoder.decode(Event.self, from: Data(json.utf8))
         }
     }
+
+    // MARK: - DF-1 artist_name / tour_name
+
+    @Test("artist_name and tour_name present decode to values")
+    func artistAndTourPresent() throws {
+        let json = fullJSON.replacingOccurrences(
+            of: "\"source_id\": \"seed-001\"",
+            with: "\"source_id\": \"seed-001\", \"artist_name\": \"Crimson Echo\", \"tour_name\": \"Echo Chamber Tour\"")
+        let event = try decode(json)
+        #expect(event.artistName == "Crimson Echo")
+        #expect(event.tourName == "Echo Chamber Tour")
+    }
+
+    @Test("artist_name and tour_name null decode to nil")
+    func artistAndTourNull() throws {
+        let json = fullJSON.replacingOccurrences(
+            of: "\"source_id\": \"seed-001\"",
+            with: "\"source_id\": \"seed-001\", \"artist_name\": null, \"tour_name\": null")
+        let event = try decode(json)
+        #expect(event.artistName == nil)
+        #expect(event.tourName == nil)
+    }
+
+    @Test("artist_name and tour_name absent decode to nil, other fields intact")
+    func artistAndTourAbsent() throws {
+        let event = try decode(fullJSON)
+        #expect(event.artistName == nil)
+        #expect(event.tourName == nil)
+        #expect(event.name == "Crimson Echo")
+    }
+
+    @Test("selectColumns is the exact PostgREST column list")
+    func selectColumns() {
+        #expect(Event.selectColumns == "id,name,venue_name,venue_city,starts_at,year,source,source_id,source_url,artist_name,tour_name")
+    }
+
+    @Test("memberwise init without artist/tour yields nil")
+    func memberwiseDefaults() {
+        let event = Event(id: UUID(), name: "n", venueName: "v", venueCity: nil,
+                          startsAt: .now, year: 2026, source: "seed", sourceId: "s")
+        #expect(event.artistName == nil && event.tourName == nil)
+    }
 }
