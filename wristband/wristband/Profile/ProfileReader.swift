@@ -69,19 +69,21 @@ struct SupabaseProfileReader: ProfileReader {
     /// One owner's wristbands, newest first. Shared with Friend profile (F7-05).
     /// The user_id filter is required: the wristbands SELECT policy also returns other
     /// people's rows this user is allowed to see (everyone / followees' friends).
-    static func wristbands(client: SupabaseClient, ownerID: UUID) async throws -> [ProfileWristband] {
+    /// `ownerIsViewer` false (Friend profile) hides notes the server flagged `note_hidden`.
+    static func wristbands(client: SupabaseClient, ownerID: UUID, ownerIsViewer: Bool = true) async throws -> [ProfileWristband] {
         struct Row: Decodable {
             let id: UUID
             let score: Int
             let serial: Int
             let note: String?
+            let note_hidden: Bool
             let visibility: String
             let event: Event
         }
 
         let rows: [Row] = try await client
             .from("wristbands")
-            .select("id,score,serial,created_at,note,visibility,event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id)")
+            .select("id,score,serial,created_at,note,note_hidden,visibility,event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id)")
             .eq("user_id", value: ownerID.uuidString)
             .execute()
             .value
@@ -89,7 +91,8 @@ struct SupabaseProfileReader: ProfileReader {
         return rows
             .map { ProfileWristband(
                 id: $0.id, score: $0.score, serial: $0.serial, event: $0.event,
-                note: $0.note, visibility: LogVisibility(rawValue: $0.visibility) ?? .friends
+                note: ownerIsViewer ? $0.note : NoteVisibility.shown($0.note, hidden: $0.note_hidden),
+                visibility: LogVisibility(rawValue: $0.visibility) ?? .friends
             ) }
             .sorted {
                 $0.event.startsAt != $1.event.startsAt ? $0.event.startsAt > $1.event.startsAt : $0.serial > $1.serial

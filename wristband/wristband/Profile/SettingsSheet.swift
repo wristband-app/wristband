@@ -2,92 +2,264 @@
 //  SettingsSheet.swift
 //  wristband
 //
-//  Interim Settings sheet (A10 — F1-05). Rows: "Sign out", "Delete account" (F10-05a).
-//  F10 will expand this into the full Settings screen (or replace it with
-//  a NavigationStack push).
+//  Settings (A10 → launch). Opened from Profile.
+//    Account: Notifications (status; opens iOS Settings, or asks if never asked),
+//             Blocked accounts, Download my data.
+//    About:   Terms of Use, Privacy Policy, Contact & support (the wristband-web site).
+//    Then Sign out and Delete account (F10-05a), and the app version.
 //
-//  Reads AuthStore and AppRouter from the SwiftUI environment so the caller
-//  only needs to present the sheet; no callback plumbing required.
+//  Reads AuthStore and AppRouter from the environment so the caller only presents the sheet.
+//  Solid `.wbPaper` sheet over the system-dimmed background — no material.
 //
 
 import SwiftUI
+import UserNotifications
 
 // MARK: - SettingsSheet
 
-/// Interim Settings sheet with a single Sign out row.
-///
-/// This is a temporary surface; F10 will expand it into the real Settings.
-/// Sheet is solid `.wbPaper` over the system-dimmed background — no material.
 struct SettingsSheet: View {
 
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
+    @Environment(\.openURL) private var openURL
 
     /// Passed through to the Delete account sheet for its body copy; nil when unknown.
     let wristbandCount: Int?
-    @State private var showDelete = false
+    private let exporter: any DataExporting
 
-    init(wristbandCount: Int? = nil) {
-        self.wristbandCount = wristbandCount
+    @State private var showDelete = false
+    @State private var notificationStatus: UNAuthorizationStatus?
+    @State private var export: ExportState = .idle
+
+    enum ExportState: Equatable {
+        case idle, working, ready(URL), failed
     }
 
-    // Scale the detent with Dynamic Type so the row is never clipped at AX5.
-    // At AX5 (body scale ≈ 1.76×), 232pt grows to ≈ 408pt — safely above the
-    // scaled content height.
-    @ScaledMetric(relativeTo: .body) private var sheetHeight: CGFloat = 232
+    init(wristbandCount: Int? = nil, exporter: (any DataExporting)? = nil) {
+        self.wristbandCount = wristbandCount
+        self.exporter = exporter ?? SupabaseDataExporter.live
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    sectionHeader("Account")
+                    notificationsRow
+                    divider
+                    NavigationLink {
+                        BlockedAccountsView()
+                    } label: {
+                        SettingsRowLabel(title: "Blocked accounts", systemImage: "hand.raised", showsChevron: true)
+                    }
+                    .buttonStyle(.plain)
+                    divider
+                    exportRow
 
-            Text("Settings")
-                .wbType(.title)
-                .foregroundStyle(Color.wbInk)
-                .padding(.horizontal, Spacing.lg)
-                .padding(.top, Spacing.lg)
-                .padding(.bottom, Spacing.md)
+                    sectionHeader("About")
+                    linkRow("Terms of Use", systemImage: "doc.text", url: LegalLinks.terms)
+                    divider
+                    linkRow("Privacy Policy", systemImage: "lock.shield", url: LegalLinks.privacy)
+                    divider
+                    linkRow("Contact & support", systemImage: "envelope", url: LegalLinks.support)
 
-            // 1pt hairline divider between title and the first row.
-            Color.wbHairline
-                .frame(height: 1)
+                    sectionHeader("")
+                    Button {
+                        Task { await auth.signOut(router: router) }
+                    } label: {
+                        DangerRowLabel(title: "Sign out")
+                    }
+                    .disabled(auth.isLoading)
+                    divider
+                    Button {
+                        showDelete = true
+                    } label: {
+                        DangerRowLabel(title: "Delete account")
+                    }
+                    .disabled(auth.isLoading)
 
-            // Sign out row — 44pt minimum hit area, left-aligned.
-            Button {
-                Task { await auth.signOut(router: router) }
-            } label: {
-                SignOutRowLabel()
+                    Text(Self.versionLine)
+                        .wbType(.caption)
+                        .foregroundStyle(Color.wbSecondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, Spacing.xl)
+                        .padding(.bottom, Spacing.lg)
+                }
             }
-            .disabled(auth.isLoading)
-
-            Color.wbHairline
-                .frame(height: 1)
-
-            Button {
-                showDelete = true
-            } label: {
-                SignOutRowLabel(title: "Delete account")
-            }
-            .disabled(auth.isLoading)
-
-            Spacer(minLength: 0)
+            .background(Color.wbPaper)
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .background(Color.wbPaper)
-        .presentationDetents([.height(sheetHeight)])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showDelete) { DeleteAccountSheet(username: auth.currentUsername, wristbandCount: wristbandCount) }
         // Fire only on false -> true (sheet opening), as ProfileView does for Settings.
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showDelete) { _, new in new }
+        .task { await refreshNotificationStatus() }
+    }
+
+    // MARK: Rows
+
+    private var notificationsRow: some View {
+        Button {
+            Task { await notificationsTapped() }
+        } label: {
+            SettingsRowLabel(title: "Notifications", systemImage: "bell", value: notificationValue)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(notificationStatus == .notDetermined
+                           ? "Asks to send you notifications."
+                           : "Opens Wristband's notification settings.")
+    }
+
+    private var notificationValue: String? {
+        switch notificationStatus {
+        case .authorized, .provisional, .ephemeral: "On"
+        case .denied: "Off"
+        case .notDetermined: "Not set"
+        default: nil
+        }
+    }
+
+    @ViewBuilder
+    private var exportRow: some View {
+        switch export {
+        case .idle, .failed:
+            Button {
+                Task { await runExport() }
+            } label: {
+                SettingsRowLabel(
+                    title: "Download my data",
+                    systemImage: "arrow.down.doc",
+                    value: export == .failed ? "Couldn't export. Try again" : nil
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Creates a file with everything Wristband stores about you.")
+        case .working:
+            HStack(spacing: Spacing.sm) {
+                ProgressView().tint(.wbSecondary)
+                Text("Preparing your data…")
+                    .wbType(.body)
+                    .foregroundStyle(Color.wbSecondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, Spacing.lg)
+        case .ready(let url):
+            ShareLink(item: url) {
+                SettingsRowLabel(title: "Save or share your data file", systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func linkRow(_ title: String, systemImage: String, url: URL) -> some View {
+        Button {
+            openURL(url)
+        } label: {
+            SettingsRowLabel(title: title, systemImage: systemImage, showsExternal: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isLink)
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title.uppercased())
+            .wbType(.overline)
+            .foregroundStyle(Color.wbSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.xl)
+            .padding(.bottom, Spacing.xs)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHidden(title.isEmpty)
+    }
+
+    private var divider: some View {
+        Color.wbHairline.frame(height: 1).padding(.leading, Spacing.lg)
+    }
+
+    // MARK: Actions
+
+    private func refreshNotificationStatus() async {
+        notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    private func notificationsTapped() async {
+        if notificationStatus == .notDetermined {
+            if (try? await SystemNotificationPermission().requestAuthorization()) == true {
+                await PushRegistrar.shared.registerIfAuthorized()
+            }
+            await refreshNotificationStatus()
+        } else if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+            openURL(url)
+        }
+    }
+
+    private func runExport() async {
+        export = .working
+        do {
+            let data = try await exporter.exportMyData()
+            export = .ready(try DataExportFile.write(data))
+        } catch {
+            export = .failed
+        }
+    }
+
+    private static var versionLine: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "Wristband \(version) (\(build))"
     }
 }
 
-// MARK: - SignOutRowLabel
+// MARK: - Row labels
+
+/// A regular Settings row: icon, title, optional trailing value / chevron / external-link mark.
+private struct SettingsRowLabel: View {
+    let title: String
+    let systemImage: String
+    var value: String? = nil
+    var showsChevron = false
+    var showsExternal = false
+
+    var body: some View {
+        HStack(spacing: Spacing.sm) {
+            Image(systemName: systemImage)
+                .foregroundStyle(Color.wbInk)
+                .frame(minWidth: 24)
+                .accessibilityHidden(true)
+            Text(title)
+                .wbType(.body)
+                .foregroundStyle(Color.wbInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let value {
+                Text(value)
+                    .wbType(.body)
+                    .foregroundStyle(Color.wbSecondary)
+                    .multilineTextAlignment(.trailing)
+            }
+            if showsChevron || showsExternal {
+                Image(systemName: showsExternal ? "arrow.up.right" : "chevron.right")
+                    .imageScale(.small)
+                    .foregroundStyle(Color.wbSecondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.horizontal, Spacing.lg)
+        .contentShape(Rectangle())
+    }
+}
 
 /// Label for a danger row (Sign out, Delete account). Reads `.isEnabled` to apply the design-system
 /// disabled rule (fill background + secondary text; never opacity).
-private struct SignOutRowLabel: View {
+private struct DangerRowLabel: View {
 
     @Environment(\.isEnabled) private var isEnabled
 
-    var title = "Sign out"
+    var title: String
 
     var body: some View {
         Text(title)
@@ -101,11 +273,22 @@ private struct SignOutRowLabel: View {
 
 // MARK: - Previews
 
+#if DEBUG
 #Preview("SettingsSheet — Default") {
     Color.wbPaper
         .ignoresSafeArea()
         .sheet(isPresented: .constant(true)) {
-            SettingsSheet()
+            SettingsSheet(exporter: PreviewDataExporter())
+                .environment(AuthStore(client: nil))
+                .environment(AppRouter())
+        }
+}
+
+#Preview("SettingsSheet — export fails") {
+    Color.wbPaper
+        .ignoresSafeArea()
+        .sheet(isPresented: .constant(true)) {
+            SettingsSheet(exporter: PreviewDataExporter(fails: true))
                 .environment(AuthStore(client: nil))
                 .environment(AppRouter())
         }
@@ -115,20 +298,10 @@ private struct SignOutRowLabel: View {
     Color.wbPaper
         .ignoresSafeArea()
         .sheet(isPresented: .constant(true)) {
-            SettingsSheet()
+            SettingsSheet(exporter: PreviewDataExporter())
                 .environment(AuthStore(client: nil))
                 .environment(AppRouter())
                 .environment(\.dynamicTypeSize, .accessibility5)
         }
 }
-
-#Preview("SettingsSheet — Reduce Motion") {
-    Color.wbPaper
-        .ignoresSafeArea()
-        .sheet(isPresented: .constant(true)) {
-            SettingsSheet()
-                .environment(AuthStore(client: nil))
-                .environment(AppRouter())
-                .environment(\.wbReduceMotion, true)
-        }
-}
+#endif

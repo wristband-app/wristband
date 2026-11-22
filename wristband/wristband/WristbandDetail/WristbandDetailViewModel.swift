@@ -82,7 +82,7 @@ final class WristbandDetailViewModel {
             guard let self else { return }
             defer { self.isSaving = false }
             do {
-                try await self.writer.save(draft)
+                try await self.writer.saveKeepingWristband(draft)
             } catch WristbandWriterError.notConfigured {
                 self.revert(to: original, message: "Please sign in to save a wristband.")
             } catch {

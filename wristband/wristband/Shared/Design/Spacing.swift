@@ -27,4 +27,6 @@ enum Spacing {
     static let xxl: CGFloat = 32
     /// 28pt — standard gap between major sheet sections (V4SearchStart.dc.html inter-section margin).
     static let section: CGFloat = 28
+    /// 44pt — minimum touch target height.
+    static let touchTarget: CGFloat = 44
 }

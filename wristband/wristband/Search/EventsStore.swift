@@ -32,6 +32,14 @@ final class EventsStore {
     private let reader: any EventsReader
     private let debounceDuration: Duration
     private static let defaultLimit = 50
+    /// Fetches real shows when a search is thin (nil in tests and previews).
+    private let importer: (any EventImporting)?
+    /// A search with fewer results than this asks the importer for more.
+    static let importThreshold = 5
+    /// Searches already sent to the importer this session (lowercased), so each goes once.
+    @ObservationIgnored private var importedQueries: Set<String> = []
+    /// The query the visible results belong to.
+    @ObservationIgnored private var currentQuery = ""
 
     /// The in-flight search task. Cancelled and replaced on each new non-empty query.
     // nonisolated(unsafe): Task<Void,Never> is Sendable; cancel() is safe from deinit.
@@ -43,12 +51,16 @@ final class EventsStore {
     ///   - reader: Data source. Inject a stub in unit tests.
     ///   - debounceDuration: Delay before calling `reader.search`. Default 250 ms.
     ///     Pass `.zero` in unit tests to skip the sleep.
+    ///   - importer: Asked for more shows when a search returns fewer than `importThreshold`.
+    ///     Defaults to nil; the app's Search passes `SupabaseEventImporter.live`.
     init(
         reader: any EventsReader = SupabaseEventsReader(client: SupabaseClientProvider.shared),
-        debounceDuration: Duration = .milliseconds(250)
+        debounceDuration: Duration = .milliseconds(250),
+        importer: (any EventImporting)? = nil
     ) {
         self.reader = reader
         self.debounceDuration = debounceDuration
+        self.importer = importer
     }
 
     deinit {
@@ -71,6 +83,7 @@ final class EventsStore {
 
         activeTask?.cancel()
         activeTask = nil
+        currentQuery = trimmed
 
         guard !trimmed.isEmpty else {
             results = []
@@ -104,6 +117,31 @@ final class EventsStore {
             }
         }
         activeTask = task
+    }
+
+    /// Called when the user submits the search (Return key), never while typing: each import
+    /// spends a Ticketmaster / MusicBrainz call. Waits for the typed search, and if it came back
+    /// thin asks the importer once per query, then searches again if it added shows.
+    /// Failures are silent: the results already on screen stay.
+    func importIfThin(query rawQuery: String) async {
+        await awaitSearch()
+        let query = rawQuery.trimmingCharacters(in: .whitespaces)
+        let key = query.lowercased()
+        guard let importer, results.count < Self.importThreshold, query.count >= 3,
+              !importedQueries.contains(key) else { return }
+        importedQueries.insert(key)
+        do {
+            let imported = try await importer.importEvents(matching: query)
+            guard imported > 0, !Task.isCancelled else { return }
+            let rows = try await reader.search(query: query, limit: Self.defaultLimit)
+            // The user may have typed on while the import ran; don't replace newer results.
+            guard !Task.isCancelled, query == currentQuery else { return }
+            results = rows
+        } catch {
+            if !(error is CancellationError) {
+                logger.error("Event import failed: \(error)")
+            }
+        }
     }
 
     /// Waits for the in-flight search task to finish. Use in unit tests after `search(query:)`.

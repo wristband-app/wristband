@@ -41,7 +41,13 @@ private struct FolloweeRow: Decodable {
 private struct WristbandWithProfile: Decodable {
     let score: Int
     let note: String?
+    let noteHidden: Bool
     let user: EmbeddedProfile
+
+    enum CodingKeys: String, CodingKey {
+        case score, note, user
+        case noteHidden = "note_hidden"
+    }
 
     struct EmbeddedProfile: Decodable {
         let id: UUID
@@ -97,7 +103,7 @@ struct SupabaseFriendsEventWristbandsReader: FriendsEventWristbandsReader {
         // Step 2: fetch wristbands for those followees at this event.
         let wristbandRows: [WristbandWithProfile] = try await client
             .from("wristbands")
-            .select("score,note,user:profiles!inner(id,username,display_name,avatar_url)")
+            .select("score,note,note_hidden,user:profiles!inner(id,username,display_name,avatar_url)")
             .eq("event_id", value: eventID.uuidString)
             .in("user_id", values: followeeIDs)
             .order("score", ascending: false)
@@ -111,7 +117,7 @@ struct SupabaseFriendsEventWristbandsReader: FriendsEventWristbandsReader {
                 username: row.user.username ?? "",
                 avatarURL: AvatarStorage.publicURL(path: row.user.avatarPath),
                 score: row.score,
-                note: row.note
+                note: NoteVisibility.shown(row.note, hidden: row.noteHidden)
             )
         }
     }

@@ -12,7 +12,10 @@
 //
 
 import Foundation
+import OSLog
 import Supabase
+
+private let logger = Logger(subsystem: "com.wristband.wristband", category: "WristbandWriter")
 
 // MARK: - Protocol
 
@@ -27,6 +30,28 @@ protocol WristbandWriter: Sendable {
 protocol WristbandDeleter: Sendable {
     /// Idempotent: deleting a row that no longer exists succeeds.
     func delete(wristbandID: UUID) async throws
+}
+
+// MARK: - Objectionable-content safety net
+
+/// True for the content filter's rejection (SQLSTATE 23514, message `objectionable_content`).
+func isObjectionableContentError(_ error: Error) -> Bool {
+    guard let pgError = error as? PostgrestError else { return false }
+    return pgError.code == "23514" && pgError.message.contains("objectionable_content")
+}
+
+extension WristbandWriter {
+    /// Saves the draft; if the server rejects the note as objectionable, saves it once more
+    /// without the note. A rejected note must never cost the user their wristband. The server now
+    /// flags notes instead of rejecting them, so this is a safety net.
+    func saveKeepingWristband(_ draft: LogDraft) async throws {
+        do {
+            try await save(draft)
+        } catch where isObjectionableContentError(error) {
+            logger.error("wristband save: note rejected as objectionable for eventID \(draft.eventID), saving without it")
+            try await save(LogDraft(eventID: draft.eventID, score: draft.score, note: "", visibility: draft.visibility))
+        }
+    }
 }
 
 // MARK: - Errors

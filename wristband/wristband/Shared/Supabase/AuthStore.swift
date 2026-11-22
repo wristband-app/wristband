@@ -49,7 +49,18 @@ final class AuthStore {
     /// not dead-lock on a network issue).
     var isProfileLoaded = false
 
+    /// Device-level minimum-age outcome (AgeGate.swift), checked right after sign-in.
+    let ageGate = AgeGateStore()
+
     // MARK: - Computed
+
+    /// `true` when signed in but the age check has not passed on this device. Read only at sign-in
+    /// and at launch, so an existing session is never interrupted mid-use.
+    var needsAgeCheck: Bool { Self.needsAgeCheck(isSignedIn: isSignedIn, status: ageGate.status) }
+
+    nonisolated static func needsAgeCheck(isSignedIn: Bool, status: AgeGateStatus) -> Bool {
+        isSignedIn && status != .passed
+    }
 
     /// `true` when there is an active session. Used by `AppRouter.advanceFromSplash`.
     var isSignedIn: Bool { currentUser != nil }
@@ -221,7 +232,8 @@ final class AuthStore {
             // If the profile fetch failed, lastError is already set with friendly copy;
             // leave the user on Welcome so they see the error and can retry.
             if lastError == nil {
-                router.advanceAfterSignIn(needsUsername: needsUsername, needsOnboarding: needsOnboarding)
+                router.advanceAfterSignIn(
+                    needsUsername: needsUsername, needsOnboarding: needsOnboarding, needsAgeCheck: needsAgeCheck)
             }
         } catch let signInError as AppleSignInSupport.SignInError {
             switch signInError {
@@ -256,6 +268,9 @@ final class AuthStore {
         // supabase-swift clears the local session on its own, even if the
         // network leg fails. We still catch to prevent a thrown error from
         // bubbling out of the method.
+        // Stop pushes to this phone for the account leaving (needs the session, so first).
+        await PushRegistrar.shared.removeForSignOut()
+
         if let client {
             do {
                 try await client.auth.signOut()

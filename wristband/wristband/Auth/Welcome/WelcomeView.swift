@@ -40,7 +40,8 @@ struct WelcomeView: View {
     static let headline = "Start your\ncollection."
     /// Marketing subtitle below the headline.
     static let subtitle = "Create an account to keep your wristbands and find your friends."
-    /// Terms and Privacy fine-print line. Plain text; no tappable links in F1-02 (spec Q2).
+    /// Terms and Privacy fine-print line (plain-text form, for accessibility and tests). The view
+    /// shows `LegalLinks.agreementLine`, the same sentence with tappable links.
     static let termsLine = "By continuing you agree to the Terms and Privacy Policy."
 
     // MARK: - Layout constants
@@ -155,7 +156,22 @@ struct WelcomeView: View {
             .padding(.top, subtitleTopGap)
     }
 
+    /// On a device that already failed the age check there is no sign-in (the outcome is permanent).
+    @ViewBuilder
     private var continueButton: some View {
+        if auth.ageGate.status == .tooYoung {
+            Text("Sorry, you need to be \(LegalLinks.minimumAge) or older to use Wristband.")
+                .wbType(.introBody)
+                .foregroundStyle(Color.wbInk)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.top, buttonTopGap)
+        } else {
+            appleButton
+        }
+    }
+
+    private var appleButton: some View {
         SignInWithAppleButton(.continue) { request in
             auth.configureAppleRequest(request)
         } onCompletion: { result in
@@ -196,7 +212,9 @@ struct WelcomeView: View {
     }
 
     private var termsText: some View {
-        Text(Self.termsLine)
+        Text(LegalLinks.agreementLine)
+            .tint(Color.wbInk)
+            .accessibilityHint("Links open the Terms and the Privacy Policy.")
             .wbType(.finePrint)
             .foregroundStyle(Color.wbSecondary)
             .multilineTextAlignment(.center)

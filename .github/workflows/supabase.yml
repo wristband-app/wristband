@@ -60,8 +60,8 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Type-check delete-account
-        run: deno check supabase/functions/delete-account/
+      - name: Type-check edge functions
+        run: deno check supabase/functions/delete-account/ supabase/functions/import-events/ supabase/functions/send-push/
 
-      - name: Test delete-account
-        run: deno test supabase/functions/delete-account/
+      - name: Test edge functions
+        run: deno test supabase/functions/delete-account/ supabase/functions/import-events/ supabase/functions/send-push/

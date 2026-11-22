@@ -206,7 +206,7 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
                 visibility: LogVisibility(rawValue: write.visibility) ?? .friends
             )
             do {
-                try await writer.save(draft)
+                try await writer.saveKeepingWristband(draft)
                 modelContext.delete(write)
                 try? modelContext.save()
             } catch {

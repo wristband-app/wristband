@@ -245,7 +245,7 @@ final class EventDetailViewModel {
             guard let self else { return }
             defer { self.collectInFlight = false }
             do {
-                try await self.wristbandWriter.save(draft)
+                try await self.wristbandWriter.saveKeepingWristband(draft)
                 self.collectedWristband = self.makeCollectedWristband(from: draft)
                 self.lastOutcome = .posted
                 // No success toast — RevealView surfaces the outcome instead.

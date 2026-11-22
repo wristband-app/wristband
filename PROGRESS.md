@@ -3,6 +3,18 @@
 This file is the resume point for a fresh session. Read it, then `ROADMAP.md`, then
 start the next ticket under "Current ticket".
 
+## Launch essentials (2026-11-21, branch `feat/launch-essentials`, built on Windows)
+
+Built without a Mac: Swift compile-checked with xtool (iOS 27.2 SDK) in WSL, SQL replayed on
+Postgres 16 with a Supabase shim + `rls_guard.sql`, edge functions type-checked and tested with
+Deno. **Not yet run:** `xcodebuild test` / simulator previews — do that on the Mac before merging.
+- Report / block / content filter (Guideline 1.2), Settings (notifications, blocked accounts,
+  Download my data, Terms / Privacy / Contact), Welcome legal links + 13+ birthday check,
+  push (APNs registration, `push_tokens`, `send-push`), real events (`import-events`:
+  Ticketmaster + MusicBrainz, called when Search is thin), `PrivacyInfo.xcprivacy`.
+- Hosted steps (db push, function deploys, secrets, webhook, Apple keys, App Store answers):
+  `docs/launch/README.md`. Moderation runbook: `docs/launch/moderation.md`.
+
 ## Loop queue (set by the user 2026-11-21, while away): DONE 2026-11-21, #103–#117 merged. Next is the user's call: #98 (Apple secrets), the v0.F9 tag (all hosted pushes done, confirmed 2026-11-21), and the open items at the bottom of REVISIT.md.
 
 NL-1 native tab bar merged (#103). Build in this order, one PR each, `[skip ci]` head commit, merge on local wristbandTests + reviewer APPROVED (user said: build every apparent issue and keep looping). Tick each item when merged.

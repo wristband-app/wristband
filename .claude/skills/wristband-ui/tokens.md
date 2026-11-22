@@ -103,7 +103,7 @@ Use `.continuous` corner style.
 
 | Token | Value |
 |---|---|
-| Min touch target | 44 |
+| Min touch target | 44 (`Spacing.touchTarget`) |
 | Primary button height | 54 (bottom-anchored) |
 | Row action pill height | 36 (hit area padded to 44) |
 | Wristband row height | 56 (stub 52) |

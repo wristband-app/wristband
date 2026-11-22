@@ -66,6 +66,7 @@ struct SupabaseFeedReader: FeedReader {
             let id: UUID
             let score: Int
             let note: String?
+            let note_hidden: Bool
             let created_at: Date
             let user_id: UUID
             let owner: Owner
@@ -84,7 +85,7 @@ struct SupabaseFeedReader: FeedReader {
         // RLS limits the rows to friends/everyone wristbands of followees; the filter narrows to them.
         let rows: [Row] = try await client
             .from("wristbands")
-            .select("id,score,note,created_at,user_id,owner:profiles!inner(id,username,display_name,avatar_url),event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id)")
+            .select("id,score,note,note_hidden,created_at,user_id,owner:profiles!inner(id,username,display_name,avatar_url),event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id)")
             .in("user_id", values: followees.map { $0.followee_id.uuidString })
             .order("created_at", ascending: false)
             .limit(limit)
@@ -93,7 +94,8 @@ struct SupabaseFeedReader: FeedReader {
         return rows.map {
             FeedItem(
                 id: $0.id, ownerID: $0.user_id, ownerDisplayName: $0.owner.display_name,
-                ownerUsername: $0.owner.username, score: $0.score, note: $0.note,
+                ownerUsername: $0.owner.username, score: $0.score,
+                note: NoteVisibility.shown($0.note, hidden: $0.note_hidden),
                 createdAt: $0.created_at, event: $0.event,
                 ownerAvatarURL: AvatarStorage.publicURL(path: $0.owner.avatar_url)
             )

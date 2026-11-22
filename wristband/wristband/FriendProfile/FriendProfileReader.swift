@@ -65,7 +65,7 @@ struct SupabaseFriendProfileReader: FriendProfileReader {
     }
 
     func wristbands(of userID: UUID) async throws -> [ProfileWristband] {
-        try await SupabaseProfileReader.wristbands(client: try signedInClient(), ownerID: userID)
+        try await SupabaseProfileReader.wristbands(client: try signedInClient(), ownerID: userID, ownerIsViewer: false)
     }
 
     func myWristbands() async throws -> [ProfileWristband] {

@@ -1312,3 +1312,284 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- Launch: blocks, reports and the objectionable-content filter (20261121130000_blocks_reports).
+-- A and B follow each other and B has an everyone-visible wristband. A blocks B: the follows go,
+-- neither sees the other's profile / wristbands / notifications or can follow back, and A's block
+-- list shows B while B can't read A's block row. Unblocking restores visibility. Reports are
+-- insert-only for your own reporter_id, rate-limited, and status is not client-writable. The
+-- filter rejects objectionable usernames / notes but not innocent words that contain one.
+do $$
+declare
+  v_a  uuid := gen_random_uuid();
+  v_b  uuid := gen_random_uuid();
+  v_e  uuid;
+  v_wb uuid;
+  v_count   int;
+  v_blocked bool;
+  v_i       int;
+begin
+  insert into auth.users (id, aud, role, email)
+    values (v_a, 'authenticated', 'authenticated', 'rls-probe-blk-a@example.invalid'),
+           (v_b, 'authenticated', 'authenticated', 'rls-probe-blk-b@example.invalid');
+  update public.profiles set username = 'probe_blk_a' where id = v_a;
+  update public.profiles set username = 'probe_blk_b' where id = v_b;
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe Blocks', 'Probe Venue', '2026-01-01 00:00:00+00', 'probe-blk', 'probe-event-blk')
+    returning id into v_e;
+  insert into public.follows (follower_id, followee_id) values (v_a, v_b), (v_b, v_a);
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_b, v_e, 9, 'everyone') returning id into v_wb;
+
+  -- 1. as a: block b. Follows in both directions are removed.
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  insert into public.blocks (blocker_id, blocked_id) values (v_a, v_b);
+  reset role;
+  select count(*) into v_count from public.follows
+    where (follower_id = v_a and followee_id = v_b) or (follower_id = v_b and followee_id = v_a);
+  if v_count <> 0 then raise exception 'blocks: % follows survived the block (launch)', v_count; end if;
+
+  -- 2. as a: b's profile and wristband are hidden; following b is rejected; b is in my list.
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  select count(*) into v_count from public.profiles where id = v_b;
+  if v_count <> 0 then reset role; raise exception 'blocks: blocker can still see the profile (launch)'; end if;
+  select count(*) into v_count from public.wristbands where id = v_wb;
+  if v_count <> 0 then reset role; raise exception 'blocks: blocker can still see the wristband (launch)'; end if;
+  v_blocked := false;
+  begin
+    insert into public.follows (follower_id, followee_id) values (v_a, v_b);
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'blocks: blocker could follow (launch)'; end if;
+  select count(*) into v_count from public.my_blocked_accounts() where id = v_b and username = 'probe_blk_b';
+  if v_count <> 1 then reset role; raise exception 'blocks: my_blocked_accounts missing b (launch)'; end if;
+  select count(*) into v_count from public.profiles where id = v_a;
+  if v_count <> 1 then reset role; raise exception 'blocks: blocker lost their own profile (launch)'; end if;
+  reset role;
+
+  -- 3. as b: a is hidden too, b can't follow a, and can't read a's block row.
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_b), true);
+  select count(*) into v_count from public.profiles where id = v_a;
+  if v_count <> 0 then reset role; raise exception 'blocks: blocked user can see the blocker (launch)'; end if;
+  select count(*) into v_count from public.blocks;
+  if v_count <> 0 then reset role; raise exception 'blocks: blocked user can read the block row (launch)'; end if;
+  v_blocked := false;
+  begin
+    insert into public.follows (follower_id, followee_id) values (v_b, v_a);
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'blocks: blocked user could follow back (launch)'; end if;
+  select count(*) into v_count from public.wristbands where id = v_wb;
+  if v_count <> 1 then reset role; raise exception 'blocks: owner lost their own wristband (launch)'; end if;
+  reset role;
+
+  -- 4. notifications from b are hidden from a. b's wristband (logged while a followed b) already
+  -- gave a a first_wristband notification via the trigger.
+  select count(*) into v_count from public.notifications where user_id = v_a and actor_id = v_b;
+  if v_count = 0 then raise exception 'blocks: probe setup expected a notification for a (launch)'; end if;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  select count(*) into v_count from public.notifications where actor_id = v_b;
+  if v_count <> 0 then reset role; raise exception 'blocks: notification from blocked user visible (launch)'; end if;
+
+  -- 5. reports: own reporter_id only, status not writable, nothing readable.
+  insert into public.reports (reporter_id, reported_user_id, wristband_id, reason, details)
+    values (v_a, v_b, v_wb, 'harassment', 'probe');
+  v_blocked := false;
+  begin
+    insert into public.reports (reporter_id, reported_user_id, reason) values (v_b, v_a, 'spam');
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'reports: forged reporter_id accepted (launch)'; end if;
+  v_blocked := false;
+  begin
+    insert into public.reports (reporter_id, reported_user_id, reason, status) values (v_a, v_b, 'spam', 'dismissed');
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'reports: client set status (launch)'; end if;
+  v_blocked := false;
+  begin
+    select count(*) into v_count from public.reports;
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'reports: client could read reports (launch)'; end if;
+  -- 19 more succeed (20 a day), the 21st is refused.
+  for v_i in 1..19 loop
+    insert into public.reports (reporter_id, reported_user_id, reason) values (v_a, v_b, 'spam');
+  end loop;
+  v_blocked := false;
+  begin
+    insert into public.reports (reporter_id, reported_user_id, reason) values (v_a, v_b, 'spam');
+  exception when sqlstate '53400' then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'reports: daily limit not enforced (launch)'; end if;
+
+  -- 6. unblock: b is visible again.
+  delete from public.blocks where blocker_id = v_a and blocked_id = v_b;
+  select count(*) into v_count from public.profiles where id = v_b;
+  if v_count <> 1 then reset role; raise exception 'blocks: unblocked profile still hidden (launch)'; end if;
+
+  -- 7. filter: objectionable username and note rejected, innocent words allowed.
+  v_blocked := false;
+  begin
+    update public.profiles set username = 'k.k.k' where id = v_a;
+  exception when check_violation then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'filter: objectionable username accepted (launch)'; end if;
+  v_blocked := false;
+  begin
+    update public.profiles set display_name = 'Total Cunt Show' where id = v_a;
+  exception when check_violation then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'filter: objectionable display name accepted (launch)'; end if;
+  update public.profiles set display_name = 'Scunthorpe Fan' where id = v_a;
+  get diagnostics v_count = row_count;
+  if v_count <> 1 then reset role; raise exception 'filter: innocent display name rejected (launch)'; end if;
+  -- mild words and a real surname are fine in a display name.
+  update public.profiles set display_name = 'Heil Shit' where id = v_a;
+  get diagnostics v_count = row_count;
+  if v_count <> 1 then reset role; raise exception 'filter: mild display name rejected (launch)'; end if;
+  -- notes are saved and flagged, never rejected; a clean note is not flagged.
+  insert into public.wristbands (user_id, event_id, score, note) values (v_a, v_e, 3, 'what a Nazi_party mess')
+    returning id into v_wb;
+  select count(*) into v_count from public.wristbands where id = v_wb and note_hidden;
+  if v_count <> 1 then reset role; raise exception 'filter: flagged note not hidden (launch)'; end if;
+  -- a client cannot clear the flag, directly or by rewriting the note to the same text.
+  v_blocked := false;
+  begin
+    update public.wristbands set note_hidden = false where id = v_wb;
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'filter: client cleared note_hidden (launch)'; end if;
+  update public.wristbands set note = 'what a Nazi_party mess', score = 4 where id = v_wb;
+  select count(*) into v_count from public.wristbands where id = v_wb and note_hidden;
+  if v_count <> 1 then reset role; raise exception 'filter: note rewrite cleared the flag (launch)'; end if;
+  update public.wristbands set note = 'lovely night' where id = v_wb;
+  select count(*) into v_count from public.wristbands where id = v_wb and not note_hidden;
+  if v_count <> 1 then reset role; raise exception 'filter: clean note still hidden (launch)'; end if;
+  reset role;
+
+  -- 8. catalog: filter terms and helpers are not reachable through the API roles.
+  if has_schema_privilege('authenticated', 'moderation', 'usage')
+     or has_schema_privilege('anon', 'moderation', 'usage') then
+    raise exception 'filter: moderation schema is reachable by API roles (launch)';
+  end if;
+  if has_function_privilege('anon', 'public.my_blocked_accounts()', 'execute') then
+    raise exception 'blocks: anon can call my_blocked_accounts (launch)';
+  end if;
+
+  delete from auth.users where id in (v_a, v_b);
+  delete from public.events where id = v_e;
+exception when others then
+  reset role;
+  delete from auth.users where id in (v_a, v_b);
+  delete from public.events where source = 'probe-blk';
+  raise;
+end
+$$ language plpgsql;
+
+-- Launch: push tokens, data export and the import bookkeeping table.
+-- A registers a token; B registering the same phone moves it to B (A then sees nothing); A can't
+-- unregister B's token; malformed tokens are rejected. export_my_data returns only the caller's
+-- data (email, profile, wristbands) and is not callable by anon. event_import_runs is invisible.
+do $$
+declare
+  v_a  uuid := gen_random_uuid();
+  v_b  uuid := gen_random_uuid();
+  v_e  uuid;
+  v_token text := repeat('ab', 32);
+  v_count   int;
+  v_blocked bool;
+  v_export  jsonb;
+begin
+  insert into auth.users (id, aud, role, email)
+    values (v_a, 'authenticated', 'authenticated', 'rls-probe-exp-a@example.invalid'),
+           (v_b, 'authenticated', 'authenticated', 'rls-probe-exp-b@example.invalid');
+  update public.profiles set username = 'probe_exp_a', display_name = 'Probe A' where id = v_a;
+  update public.profiles set username = 'probe_exp_b' where id = v_b;
+  insert into public.events (name, venue_name, starts_at, source, source_id, source_url)
+    values ('RLS Probe Export', 'Probe Venue', '2026-01-01 00:00:00+00', 'probe-exp', 'probe-event-exp',
+            'https://example.com/e')
+    returning id into v_e;
+  insert into public.wristbands (user_id, event_id, score, note) values (v_a, v_e, 8, 'great night');
+  insert into public.wristbands (user_id, event_id, score, note) values (v_b, v_e, 2, 'b private note');
+
+  -- 1. a registers the token (uppercase is normalised).
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  perform public.register_push_token(upper(v_token), 'sandbox');
+  select count(*) into v_count from public.push_tokens where token = v_token and user_id = v_a;
+  if v_count <> 1 then reset role; raise exception 'push: register failed (launch)'; end if;
+  v_blocked := false;
+  begin
+    perform public.register_push_token('not-a-token', 'sandbox');
+  exception when check_violation then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'push: malformed token accepted (launch)'; end if;
+  v_blocked := false;
+  begin
+    insert into public.push_tokens (token, user_id, environment) values (repeat('cd', 32), v_a, 'sandbox');
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'push: direct insert allowed (launch)'; end if;
+
+  -- 2. export as a: own data only.
+  v_export := public.export_my_data();
+  if v_export #>> '{account,email}' <> 'rls-probe-exp-a@example.invalid'
+     or v_export #>> '{profile,username}' <> 'probe_exp_a'
+     or jsonb_array_length(v_export -> 'wristbands') <> 1
+     or v_export #>> '{wristbands,0,note}' <> 'great night'
+     or (v_export ->> 'push_devices')::int <> 1 then
+    reset role; raise exception 'export: unexpected content % (launch)', v_export;
+  end if;
+  if v_export::text like '%b private note%' then
+    reset role; raise exception 'export: leaked another user''s note (launch)';
+  end if;
+  reset role;
+
+  -- 3. b registers the same phone: the token moves to b; a sees nothing and can't remove it.
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_b), true);
+  perform public.register_push_token(v_token, 'production');
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+  select count(*) into v_count from public.push_tokens;
+  if v_count <> 0 then reset role; raise exception 'push: previous owner still sees the token (launch)'; end if;
+  perform public.unregister_push_token(v_token);
+  v_blocked := false;
+  begin
+    select count(*) into v_count from public.event_import_runs;
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  if not v_blocked then reset role; raise exception 'imports: client can read import runs (launch)'; end if;
+  reset role;
+  select count(*) into v_count from public.push_tokens where token = v_token and user_id = v_b;
+  if v_count <> 1 then raise exception 'push: a removed b''s token (launch)'; end if;
+
+  -- 4. b signs out: token gone.
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_b), true);
+  perform public.unregister_push_token(v_token);
+  reset role;
+  select count(*) into v_count from public.push_tokens where token = v_token;
+  if v_count <> 0 then raise exception 'push: unregister did not remove the token (launch)'; end if;
+
+  -- 5. catalog.
+  if has_function_privilege('anon', 'public.export_my_data()', 'execute')
+     or has_function_privilege('anon', 'public.register_push_token(text, text)', 'execute') then
+    raise exception 'launch: anon can call export / push functions (launch)';
+  end if;
+
+  delete from auth.users where id in (v_a, v_b);
+  delete from public.events where id = v_e;
+exception when others then
+  reset role;
+  delete from auth.users where id in (v_a, v_b);
+  delete from public.events where source = 'probe-exp';
+  raise;
+end
+$$ language plpgsql;
