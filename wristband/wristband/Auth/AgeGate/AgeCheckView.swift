@@ -4,44 +4,51 @@
 //
 //  The minimum-age step right after sign-in, before the username (AppRoute.ageCheck). Shows the
 //  birthday sheet over the Paper page. Old enough: on to the username / onboarding / shell. Too
-//  young: sign out, and Welcome then shows the too-young message (the outcome is kept on this
-//  device, see AgeGate.swift). Already confirmed users never get here.
+//  young: once the sheet has closed, an alert says so, and OK signs out to Welcome. The outcome
+//  isn't kept (see AgeGate.swift), so the next sign-in asks again. Confirmed users never get here.
 //
 
 import SwiftUI
 
 struct AgeCheckView: View {
 
+    static let tooYoungMessage = "Sorry, you need to be \(LegalLinks.minimumAge) or older to use Wristband."
+
     @Environment(AppRouter.self) private var router
     @Environment(AuthStore.self) private var auth
 
     @State private var showsSheet = false
+    @State private var isTooYoung = false
+    @State private var showsTooYoungAlert = false
 
     var body: some View {
         Color.wbPaper
             .ignoresSafeArea()
-            .sheet(isPresented: $showsSheet) {
+            .sheet(isPresented: $showsSheet, onDismiss: sheetDismissed) {
                 AgeGateSheet { birthday in
-                    // Dismissal is handled by the sheet; advance once the outcome is stored.
-                    resolve(auth.ageGate.confirm(birthday: birthday))
+                    // Dismissal is handled by the sheet.
+                    switch auth.ageGate.confirm(birthday: birthday) {
+                    case .passed:
+                        router.advanceAfterAgeCheck(needsUsername: auth.needsUsername, needsOnboarding: auth.needsOnboarding)
+                    case .tooYoung:
+                        isTooYoung = true
+                    case .unknown:
+                        break
+                    }
                 }
                 .interactiveDismissDisabled()
             }
-            .task {
-                // A "too young" from an earlier attempt on this device signs out straight away.
-                if auth.ageGate.status == .tooYoung { resolve(.tooYoung) } else { showsSheet = true }
+            // Presented from onDismiss: an alert raised while the sheet is still closing can be dropped.
+            .alert(Self.tooYoungMessage, isPresented: $showsTooYoungAlert) {
+                Button("OK") { Task { await auth.signOut(router: router) } }
             }
+            .task { showsSheet = true }
     }
 
-    private func resolve(_ status: AgeGateStatus) {
-        switch status {
-        case .passed:
-            router.advanceAfterAgeCheck(needsUsername: auth.needsUsername, needsOnboarding: auth.needsOnboarding)
-        case .tooYoung:
-            Task { await auth.signOut(router: router) }
-        case .unknown:
-            break
-        }
+    private func sheetDismissed() {
+        guard isTooYoung else { return }
+        isTooYoung = false
+        showsTooYoungAlert = true
     }
 }
 

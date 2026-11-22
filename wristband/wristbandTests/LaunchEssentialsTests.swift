@@ -39,16 +39,24 @@ struct AgeGateTests {
         #expect(young.confirm(birthday: date(2013, 11, 22), now: now, calendar: calendar) == .tooYoung)
     }
 
-    @Test("the outcome persists, and too young can't be changed")
-    func sticky() {
+    @Test("only a pass is remembered")
+    func onlyPassRemembered() {
         let defaults = freshDefaults()
         let now = date(2026, 11, 21)
         let store = AgeGateStore(defaults: defaults)
+        #expect(store.confirm(birthday: date(2020, 1, 1), now: now, calendar: calendar) == .tooYoung)
         #expect(store.status == .unknown)
-        store.confirm(birthday: date(2020, 1, 1), now: now, calendar: calendar)
-        #expect(store.status == .tooYoung)
-        #expect(store.confirm(birthday: date(1990, 1, 1), now: now, calendar: calendar) == .tooYoung)
-        #expect(AgeGateStore(defaults: defaults).status == .tooYoung)
+        #expect(AgeGateStore(defaults: defaults).status == .unknown)
+        #expect(store.confirm(birthday: date(1990, 1, 1), now: now, calendar: calendar) == .passed)
+        #expect(AgeGateStore(defaults: defaults).status == .passed)
+    }
+
+    @Test("a legacy stored too-young value is cleared")
+    func legacyCleared() {
+        let defaults = freshDefaults()
+        defaults.set("tooYoung", forKey: AgeGateStore.defaultsKey)
+        #expect(AgeGateStore(defaults: defaults).status == .unknown)
+        #expect(defaults.string(forKey: AgeGateStore.defaultsKey) == nil)
     }
 }
 
