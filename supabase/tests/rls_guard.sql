@@ -1687,3 +1687,319 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- DF-2a: wristband photos (20261122120000_wristband_photos): private bucket, table RLS, storage
+-- policies, caps, blocks, cascades and export. Same sentinel pattern as F9-02: the inner block
+-- ends by raising WBPRB and catches only that, so the subtransaction rollback undoes every insert
+-- (users, events, wristbands, rows, storage objects). No storage deletes. Any other error fails CI.
+-- a owns wf (friends) and we (everyone); b follows a; c is a stranger; d follows a, then a blocks d.
+do $$
+declare
+  v_a  uuid := 'a2000000-0000-4000-8000-00000000000a';
+  v_b  uuid := 'b2000000-0000-4000-8000-00000000000b';
+  v_c  uuid := 'c2000000-0000-4000-8000-00000000000c';
+  v_d  uuid := 'd2000000-0000-4000-8000-00000000000d';
+  v_e1 uuid;
+  v_e2 uuid;
+  v_wf uuid;
+  v_we uuid;
+  v_count   int;
+  v_count2  int;
+  v_blocked bool;
+  v_text    text;
+  v_export  jsonb;
+  v_pf      text;
+  v_pe      text;
+begin
+  begin
+    -- 0. catalog.
+    if to_regclass('storage.objects') is null or to_regclass('storage.buckets') is null then
+      raise exception 'storage schema missing in the CI database (DF-2a)';
+    end if;
+    select count(*) into v_count from storage.buckets
+      where id = 'wristband-photos' and not public and file_size_limit = 1572864
+        and allowed_mime_types = array['image/jpeg'];
+    if v_count <> 1 then
+      raise exception 'wristband-photos bucket must be private, 1572864 bytes, image/jpeg only (DF-2a)';
+    end if;
+    select string_agg(policyname || ':' || cmd, ',' order by policyname) into v_text
+      from pg_policies
+      where schemaname = 'storage' and tablename = 'objects' and policyname like 'wristband photos %';
+    if v_text is distinct from
+       'wristband photos delete own:DELETE,wristband photos insert own:INSERT,wristband photos select visible:SELECT' then
+      raise exception 'wristband photos storage policies are not the 3 named ones: % (DF-2a)', v_text;
+    end if;
+    select string_agg(policyname || ':' || cmd, ',' order by policyname) into v_text
+      from pg_policies where schemaname = 'public' and tablename = 'wristband_photos';
+    if v_text is distinct from
+       'wristband_photos delete own:DELETE,wristband_photos insert own:INSERT,wristband_photos select visible:SELECT' then
+      raise exception 'wristband_photos policies are not the 3 named ones: % (DF-2a)', v_text;
+    end if;
+    select count(*) into v_count from pg_class
+      where oid = 'public.wristband_photos'::regclass and relrowsecurity;
+    if v_count <> 1 then raise exception 'wristband_photos has no RLS (DF-2a)'; end if;
+    if has_table_privilege('authenticated', 'public.wristband_photos', 'update')
+       or has_table_privilege('anon', 'public.wristband_photos', 'update') then
+      raise exception 'wristband_photos is updatable by an API role (DF-2a)';
+    end if;
+    select count(*) into v_count from pg_constraint
+      where conrelid = 'public.wristband_photos'::regclass and contype = 'f' and confdeltype = 'c'
+        and confrelid in ('public.wristbands'::regclass, 'public.profiles'::regclass);
+    if v_count <> 2 then
+      raise exception 'wristband_photos FKs to wristbands and profiles must both cascade (DF-2a)';
+    end if;
+    -- The delete policy can't be behavior-tested (delete guard): pin its shape instead.
+    select qual into v_text from pg_policies
+      where schemaname = 'storage' and tablename = 'objects' and policyname = 'wristband photos delete own';
+    if v_text is null or v_text not like '%foldername%' or v_text not like '%auth.uid()%' then
+      raise exception 'wristband photos delete policy is not folder-scoped: % (DF-2a)', v_text;
+    end if;
+    if has_function_privilege('anon', 'public.wristband_photo_object_exists(text)', 'execute') then
+      raise exception 'anon can call wristband_photo_object_exists (DF-2a)';
+    end if;
+
+    -- 1. seed: users, two events, two wristbands, follows.
+    insert into auth.users (id, aud, role, email)
+      values (v_a, 'authenticated', 'authenticated', 'rls-probe-df2-a@example.invalid'),
+             (v_b, 'authenticated', 'authenticated', 'rls-probe-df2-b@example.invalid'),
+             (v_c, 'authenticated', 'authenticated', 'rls-probe-df2-c@example.invalid'),
+             (v_d, 'authenticated', 'authenticated', 'rls-probe-df2-d@example.invalid');
+    insert into public.events (name, venue_name, starts_at, source, source_id)
+      values ('RLS Probe DF-2 one', 'Probe Venue', '2026-01-01 00:00:00+00', 'probe-df2', 'probe-event-df2-1')
+      returning id into v_e1;
+    insert into public.events (name, venue_name, starts_at, source, source_id)
+      values ('RLS Probe DF-2 two', 'Probe Venue', '2026-01-02 00:00:00+00', 'probe-df2', 'probe-event-df2-2')
+      returning id into v_e2;
+    insert into public.wristbands (user_id, event_id, score, visibility)
+      values (v_a, v_e1, 7, 'friends') returning id into v_wf;
+    insert into public.wristbands (user_id, event_id, score, visibility)
+      values (v_a, v_e2, 8, 'everyone') returning id into v_we;
+    insert into public.follows (follower_id, followee_id) values (v_b, v_a), (v_d, v_a);
+    v_pf := v_a::text || '/' || v_wf::text || '_';
+    v_pe := v_a::text || '/' || v_we::text || '_';
+
+    -- 2. as a: objects 1..4 + extras 5, 6 on wf and 1 on we; rows at positions 0..3 and we 0.
+    set local role authenticated;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    insert into storage.objects (bucket_id, name)
+      select 'wristband-photos', v_pf || i || '.jpg' from generate_series(1, 6) i;
+    insert into storage.objects (bucket_id, name) values ('wristband-photos', v_pe || '1.jpg');
+    insert into public.wristband_photos (wristband_id, owner_id, path, position)
+      select v_wf, v_a, v_pf || (i + 1) || '.jpg', i from generate_series(0, 3) i;
+    insert into public.wristband_photos (wristband_id, owner_id, path, position)
+      values (v_we, v_a, v_pe || '1.jpg', 0);
+    select count(*) into v_count from public.wristband_photos where owner_id = v_a;
+    if v_count <> 5 then
+      reset role;
+      raise exception 'wristband_photos: a sees % of their 5 rows (DF-2a)', v_count;
+    end if;
+
+    -- 2b. cap: position 4, a reused slot, a missing object and a foreign folder are all refused.
+    v_blocked := false;
+    begin
+      insert into public.wristband_photos (wristband_id, owner_id, path, position)
+        values (v_wf, v_a, v_pf || '5.jpg', 4);
+    exception when check_violation then v_blocked := true;
+    end;
+    if not v_blocked then reset role; raise exception 'wristband_photos: position 4 accepted (DF-2a)'; end if;
+    v_blocked := false;
+    begin
+      insert into public.wristband_photos (wristband_id, owner_id, path, position)
+        values (v_wf, v_a, v_pf || '6.jpg', 0);
+    exception when unique_violation then v_blocked := true;
+    end;
+    if not v_blocked then reset role; raise exception 'wristband_photos: reused position accepted (DF-2a)'; end if;
+    v_blocked := false;
+    begin
+      insert into public.wristband_photos (wristband_id, owner_id, path, position)
+        values (v_we, v_a, v_pe || '99.jpg', 1);
+    exception when insufficient_privilege then v_blocked := true;
+    end;
+    if not v_blocked then reset role; raise exception 'wristband_photos: row without an object accepted (DF-2a)'; end if;
+    v_blocked := false;
+    begin
+      insert into public.wristband_photos (wristband_id, owner_id, path, position)
+        values (v_we, v_a, v_b::text || '/' || v_we::text || '_1.jpg', 1);
+    exception when insufficient_privilege or check_violation then v_blocked := true;
+    end;
+    if not v_blocked then reset role; raise exception 'wristband_photos: row with a foreign-folder path accepted (DF-2a)'; end if;
+
+    if not public.wristband_photo_object_exists(v_pe || '1.jpg') then
+      reset role;
+      raise exception 'wristband_photos: helper missed a''s own object (DF-2a)';
+    end if;
+
+    -- 3. as c: cannot add objects or rows to a's wristbands.
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_c), true);
+    foreach v_text in array array[v_pf || '7.jpg', v_c::text || '/' || v_wf::text || '_1.jpg'] loop
+      v_blocked := false;
+      begin
+        insert into storage.objects (bucket_id, name) values ('wristband-photos', v_text);
+      exception when insufficient_privilege then v_blocked := true;
+      end;
+      if not v_blocked then
+        reset role;
+        raise exception 'wristband_photos: c could insert object % (DF-2a)', v_text;
+      end if;
+    end loop;
+    -- Free slot (v_we position 1) and well-formed paths, so only the insert policy can refuse.
+    foreach v_text in array array[v_c::text, v_a::text] loop
+      v_blocked := false;
+      begin
+        insert into public.wristband_photos (wristband_id, owner_id, path, position)
+          values (v_we, v_text::uuid, v_text || '/' || v_we::text || '_2.jpg', 1);
+      exception when insufficient_privilege then v_blocked := true;
+      end;
+      if not v_blocked then
+        reset role;
+        raise exception 'wristband_photos: c could insert a row with owner % (DF-2a)', v_text;
+      end if;
+    end loop;
+
+    if public.wristband_photo_object_exists(v_pe || '1.jpg') then
+      reset role;
+      raise exception 'wristband_photos: helper revealed another user''s object to c (DF-2a)';
+    end if;
+
+    -- 4. friends-only wf: stranger c sees nothing (row and object), follower b sees all 4.
+    -- Objects 5 and 6 are unregistered, so even the 4 registered ones are all b can see.
+    select count(*) into v_count from public.wristband_photos where wristband_id = v_wf;
+    select count(*) into v_count2 from storage.objects
+      where bucket_id = 'wristband-photos' and starts_with(name, v_pf);
+    if v_count <> 0 or v_count2 <> 0 then
+      reset role;
+      raise exception 'wristband_photos: stranger sees friends-only photo (% rows, % objects) (DF-2a)', v_count, v_count2;
+    end if;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_b), true);
+    select count(*) into v_count from public.wristband_photos where wristband_id = v_wf;
+    select count(*) into v_count2 from storage.objects
+      where bucket_id = 'wristband-photos' and starts_with(name, v_pf);
+    if v_count <> 4 or v_count2 <> 4 then
+      reset role;
+      raise exception 'wristband_photos: follower sees % rows, % objects of friends-only photos (expected 4, 4) (DF-2a)', v_count, v_count2;
+    end if;
+    -- b can't delete a's rows.
+    delete from public.wristband_photos where wristband_id = v_wf;
+    get diagnostics v_count = row_count;
+    if v_count <> 0 then reset role; raise exception 'wristband_photos: b deleted % of a''s rows (DF-2a)', v_count; end if;
+
+    -- 5. everyone wristband we: c sees the row and the object.
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_c), true);
+    select count(*) into v_count from public.wristband_photos where wristband_id = v_we;
+    select count(*) into v_count2 from storage.objects
+      where bucket_id = 'wristband-photos' and starts_with(name, v_pe);
+    if v_count <> 1 or v_count2 <> 1 then
+      reset role;
+      raise exception 'wristband_photos: stranger sees % rows, % objects of an everyone photo (expected 1, 1) (DF-2a)', v_count, v_count2;
+    end if;
+
+    -- 6. blocks, a -> d. Before the block d (a follower) sees wf and we; after it, nothing.
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_d), true);
+    select count(*) into v_count from public.wristband_photos;
+    if v_count <> 5 then
+      reset role;
+      raise exception 'wristband_photos: d sees % rows before the block (expected 5) (DF-2a)', v_count;
+    end if;
+    reset role;
+    insert into public.blocks (blocker_id, blocked_id) values (v_a, v_d);
+    set local role authenticated;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_d), true);
+    select count(*) into v_count from public.wristband_photos;
+    select count(*) into v_count2 from storage.objects where bucket_id = 'wristband-photos';
+    if v_count <> 0 or v_count2 <> 0 then
+      reset role;
+      raise exception 'wristband_photos: blocked d sees % rows, % objects (DF-2a)', v_count, v_count2;
+    end if;
+    -- and the other direction: c blocks a, so c no longer sees the everyone photo.
+    reset role;
+    delete from public.blocks where blocker_id = v_a and blocked_id = v_d;
+    insert into public.blocks (blocker_id, blocked_id) values (v_c, v_a);
+    set local role authenticated;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_c), true);
+    select count(*) into v_count from public.wristband_photos;
+    select count(*) into v_count2 from storage.objects where bucket_id = 'wristband-photos';
+    if v_count <> 0 or v_count2 <> 0 then
+      reset role;
+      raise exception 'wristband_photos: a user who blocked the owner sees % rows, % objects (DF-2a)', v_count, v_count2;
+    end if;
+    reset role;
+    delete from public.blocks where blocker_id = v_c and blocked_id = v_a;
+
+    -- 7. anon sees nothing (no policy, or no privilege at all).
+    set local role anon;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    v_count := 0;
+    v_count2 := 0;
+    begin
+      select count(*) into v_count from public.wristband_photos;
+    exception when insufficient_privilege then null;
+    end;
+    begin
+      select count(*) into v_count2 from storage.objects where bucket_id = 'wristband-photos';
+    exception when insufficient_privilege then null;
+    end;
+    if v_count <> 0 or v_count2 <> 0 then
+      reset role;
+      raise exception 'wristband_photos: anon sees % rows, % objects (DF-2a)', v_count, v_count2;
+    end if;
+
+    -- 8. as a: no UPDATE; delete one row.
+    set local role authenticated;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    v_blocked := false;
+    begin
+      update public.wristband_photos set position = 2 where wristband_id = v_wf;
+    exception when insufficient_privilege then v_blocked := true;
+    end;
+    if not v_blocked then reset role; raise exception 'wristband_photos: client UPDATE allowed (DF-2a)'; end if;
+    delete from public.wristband_photos where wristband_id = v_wf and position = 3;
+    get diagnostics v_count = row_count;
+    if v_count <> 1 then reset role; raise exception 'wristband_photos: a deleted % rows (expected 1) (DF-2a)', v_count; end if;
+    -- the freed slot can be reused by the (still existing) object 5.
+    insert into public.wristband_photos (wristband_id, owner_id, path, position)
+      values (v_wf, v_a, v_pf || '5.jpg', 3);
+    delete from public.wristband_photos where wristband_id = v_wf and position = 3;
+
+    -- 9. export: a's 3 wf rows plus we's 1, only a's paths; b has none.
+    v_export := public.export_my_data() -> 'wristband_photos';
+    if jsonb_array_length(v_export) <> 4 or v_export::text like '%' || v_b::text || '%'
+       or exists (select 1 from jsonb_array_elements(v_export) e
+                  where (e ->> 'path') not like v_a::text || '/%') then
+      reset role;
+      raise exception 'export: unexpected wristband_photos % (DF-2a)', v_export;
+    end if;
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_b), true);
+    if jsonb_array_length(public.export_my_data() -> 'wristband_photos') <> 0 then
+      reset role;
+      raise exception 'export: b''s export contains photos (DF-2a)';
+    end if;
+
+    -- 10. cascades: deleting we removes its row; deleting a's account removes the rest.
+    perform set_config('request.jwt.claims',
+      format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    delete from public.wristbands where id = v_we;
+    reset role;
+    select count(*) into v_count from public.wristband_photos where wristband_id = v_we;
+    if v_count <> 0 then raise exception 'wristband_photos: % rows survived their wristband (DF-2a)', v_count; end if;
+    select count(*) into v_count from public.wristband_photos where owner_id = v_a;
+    if v_count <> 3 then raise exception 'wristband_photos: a has % rows before account deletion (expected 3) (DF-2a)', v_count; end if;
+    delete from auth.users where id = v_a;
+    select count(*) into v_count from public.wristband_photos where owner_id = v_a;
+    if v_count <> 0 then raise exception 'wristband_photos: % rows survived account deletion (DF-2a)', v_count; end if;
+
+    -- 11. roll everything back.
+    raise exception 'df-2a probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;
