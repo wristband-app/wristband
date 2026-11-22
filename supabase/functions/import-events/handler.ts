@@ -24,11 +24,15 @@ export type HandlerDeps = {
   fetch: typeof fetch;
   now: () => number;
   log: (entry: Record<string, unknown>) => void;
+  /** Waits between retries. Injected so tests don't sleep. */
+  sleep?: (ms: number) => Promise<void>;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CALL_TIMEOUT_MS = 8000;
 const CITY_PAGES = 2;
+/** MusicBrainz answers 503 when an IP goes over 1 call/sec — shared cloud IPs hit this. */
+const RETRY_DELAYS_MS = [1200, 2500];
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -87,13 +91,19 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
   const timed = (url: string, init: RequestInit = {}) =>
     deps.fetch(url, { ...init, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
 
-  async function getJSON(url: string, headers: Record<string, string> = {}): Promise<unknown> {
-    const response = await timed(url, { headers });
-    if (!response.ok) {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  async function getJSON(url: string, headers: Record<string, string> = {}, retries: number[] = []): Promise<unknown> {
+    for (let attempt = 0; ; attempt++) {
+      const response = await timed(url, { headers });
+      if (response.ok) return await response.json();
       await response.body?.cancel();
+      if ((response.status === 503 || response.status === 429) && attempt < retries.length) {
+        await sleep(retries[attempt]);
+        continue;
+      }
       throw new Error(`HTTP ${response.status}`);
     }
-    return await response.json();
   }
 
   return async (request) => {
@@ -137,6 +147,8 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
 
     const counts = { ticketmaster: 0, musicbrainz: 0 };
     let rows: EventRow[] = [];
+    // A source that failed means the search should be retried soon, not cached for a day.
+    let sourceFailed = false;
 
     if (tmKey) {
       const query: TicketmasterQuery = parsed.kind === "search"
@@ -151,6 +163,7 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
           if (found.length === 0) break;
         } catch (error) {
           deps.log({ fn: "import-events", step: "ticketmaster", ok: false, error: String(error) });
+          sourceFailed = true;
           break;
         }
       }
@@ -163,11 +176,12 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
         const found = mapMusicBrainz(await getJSON(musicbrainzURL(parsed.q), {
           "User-Agent": mbAgent,
           Accept: "application/json",
-        }));
+        }, RETRY_DELAYS_MS));
         rows = rows.concat(found);
         counts.musicbrainz = found.length;
       } catch (error) {
         deps.log({ fn: "import-events", step: "musicbrainz", ok: false, error: String(error) });
+        sourceFailed = true;
       }
     }
 
@@ -190,8 +204,9 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
       }
     }
 
-    // Record the run even when nothing was found, so a dead search isn't retried all day.
-    try {
+    // Record the run even when nothing was found, so a dead search isn't retried all day —
+    // but not when a source failed, so the next search tries it again.
+    if (!sourceFailed) try {
       const response = await timed(`${baseURL}/rest/v1/event_import_runs?on_conflict=run_key`, {
         method: "POST",
         headers: restHeaders(key, { Prefer: "resolution=merge-duplicates,return=minimal" }),

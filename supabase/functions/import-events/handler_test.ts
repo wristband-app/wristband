@@ -29,6 +29,8 @@ function setup(options: {
   lastRun?: string;
   tmStatus?: number;
   upsertStatus?: number;
+  /** MusicBrainz statuses, one per call; 200 after the list runs out. */
+  mbStatuses?: number[];
 } = {}) {
   const values: Record<string, string | undefined> = {
     SUPABASE_URL: BASE,
@@ -50,18 +52,26 @@ function setup(options: {
     if (url.startsWith("https://app.ticketmaster.com/")) {
       return options.tmStatus ? respond(options.tmStatus, { fault: "x" }) : respond(200, tmPage);
     }
-    if (url.startsWith("https://musicbrainz.org/")) return respond(200, mbPage);
+    if (url.startsWith("https://musicbrainz.org/")) {
+      const status = options.mbStatuses?.shift() ?? 200;
+      return status === 200 ? respond(200, mbPage) : respond(status);
+    }
     if (url.startsWith(`${BASE}/rest/v1/events`)) return respond(options.upsertStatus ?? 201);
     if (url.startsWith(`${BASE}/rest/v1/event_import_runs?on_conflict`)) return respond(201);
     return respond(404);
   }) as typeof fetch;
+  const sleeps: number[] = [];
   const handler = makeHandler({
     env: (name) => values[name],
     fetch: fetchFn,
     now: () => NOW,
     log: (entry) => logs.push(entry),
+    sleep: (ms) => {
+      sleeps.push(ms);
+      return Promise.resolve();
+    },
   });
-  return { handler, calls, logs };
+  return { handler, calls, logs, sleeps };
 }
 
 function post(body: unknown, auth = true): Request {
@@ -115,11 +125,29 @@ Deno.test("city import uses Ticketmaster only", async () => {
   assertEquals(tm.searchParams.get("countryCode"), "CA");
 });
 
-Deno.test("a Ticketmaster outage still imports MusicBrainz", async () => {
-  const { handler, logs } = setup({ tmStatus: 429 });
+Deno.test("a Ticketmaster outage still imports MusicBrainz, and the search isn't cached", async () => {
+  const { handler, logs, calls } = setup({ tmStatus: 429 });
   const response = await handler(post({ q: "Arkells" }));
   assertEquals(await response.json(), { imported: 1, cached: false, ticketmaster: 0, musicbrainz: 1 });
   assert(logs.some((l) => l.step === "ticketmaster" && l.ok === false));
+  assert(!calls.some((c) => c.url.includes("event_import_runs?on_conflict")));
+});
+
+Deno.test("MusicBrainz 503s are retried with a pause", async () => {
+  const { handler, sleeps, calls } = setup({ mbStatuses: [503, 503] });
+  const response = await handler(post({ q: "Arkells" }));
+  assertEquals(await response.json(), { imported: 2, cached: false, ticketmaster: 1, musicbrainz: 1 });
+  assertEquals(sleeps, [1200, 2500]);
+  assertEquals(calls.filter((c) => c.url.startsWith("https://musicbrainz.org/")).length, 3);
+  assert(calls.some((c) => c.url.includes("event_import_runs?on_conflict")));
+});
+
+Deno.test("MusicBrainz still down after retries: Ticketmaster rows saved, search not cached", async () => {
+  const { handler, calls } = setup({ mbStatuses: [503, 503, 503] });
+  const response = await handler(post({ q: "Arkells" }));
+  assertEquals(await response.json(), { imported: 1, cached: false, ticketmaster: 1, musicbrainz: 0 });
+  assert(calls.some((c) => c.url.startsWith(`${BASE}/rest/v1/events?on_conflict`)));
+  assert(!calls.some((c) => c.url.includes("event_import_runs?on_conflict")));
 });
 
 Deno.test("missing secrets skip that source instead of failing", async () => {
