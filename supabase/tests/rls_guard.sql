@@ -1312,3 +1312,97 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- DF-1: events.artist_name / tour_name. Additive columns with shape checks and a lower() index;
+-- RLS and policies must be exactly as before. Sentinel pattern as above: the inner block ends by
+-- raising WBPRB so probe rows and role changes roll back on success and on failure.
+do $$
+declare
+  v_count   int;
+  v_text    text;
+  v_bad     text;
+  v_column  text;
+  v_blocked bool;
+begin
+  begin
+    -- 1. columns exist and are nullable.
+    select count(*) into v_count from information_schema.columns
+      where table_schema = 'public' and table_name = 'events'
+        and column_name in ('artist_name', 'tour_name') and is_nullable = 'YES' and data_type = 'text';
+    if v_count <> 2 then
+      raise exception 'events: artist_name/tour_name missing or not nullable text (DF-1)';
+    end if;
+
+    -- 2. index.
+    select count(*) into v_count from pg_indexes
+      where schemaname = 'public' and indexname = 'events_artist_name_lower_idx';
+    if v_count <> 1 then
+      raise exception 'events_artist_name_lower_idx missing (DF-1)';
+    end if;
+
+    -- 3. policies unchanged.
+    select string_agg(policyname, ',' order by policyname) into v_text
+      from pg_policies where schemaname = 'public' and tablename = 'events';
+    if v_text is distinct from 'events select anon,events select authenticated' then
+      raise exception 'events policies changed: % (DF-1)', v_text;
+    end if;
+
+    -- 4. shape checks, both columns: NULL passes, each bad value raises check_violation.
+    insert into public.events (name, venue_name, starts_at, source, source_id)
+      values ('DF-1 probe', 'Probe Venue', now(), 'rls-probe', 'df1-null');
+    foreach v_column in array array['artist_name', 'tour_name'] loop
+      foreach v_bad in array array[' padded', '', repeat('a', 101), 'a' || E'\n' || 'b'] loop
+        begin
+          execute format(
+            'insert into public.events (name, venue_name, starts_at, source, source_id, %I)
+             values (''DF-1 probe'', ''Probe Venue'', now(), ''rls-probe'', ''df1-bad'', %L)',
+            v_column, v_bad);
+          raise exception 'events.% accepted a bad value (DF-1)', v_column;
+        exception when check_violation then
+          null;
+        end;
+      end loop;
+    end loop;
+
+    -- 5. search_events returns the new column.
+    select count(*) into v_count from public.search_events('crim') where artist_name is not null;
+    if v_count < 1 then
+      raise exception 'search_events(crim) returned no artist_name (DF-1)';
+    end if;
+
+    -- 6. no client write: authenticated and anon updates affect 0 rows (or raise); insert raises.
+    foreach v_text in array array['authenticated', 'anon'] loop
+      v_blocked := false;
+      execute format('set local role %I', v_text);
+      perform set_config('request.jwt.claims',
+        format('{"sub":"%s","role":"%s"}', gen_random_uuid(), v_text), true);
+      begin
+        update public.events set artist_name = 'x' where source = 'seed';
+        get diagnostics v_count = row_count;
+        v_blocked := v_count = 0;
+      exception when insufficient_privilege then
+        v_blocked := true;
+      end;
+      if not v_blocked then
+        reset role;
+        raise exception '% updated events.artist_name (DF-1)', v_text;
+      end if;
+      v_blocked := false;
+      begin
+        insert into public.events (name, venue_name, starts_at, source, source_id, artist_name)
+          values ('DF-1 probe', 'Probe Venue', now(), 'rls-probe', 'df1-client', 'x');
+      exception when insufficient_privilege then
+        v_blocked := true;
+      end;
+      reset role;
+      if not v_blocked then
+        raise exception '% inserted into events (DF-1)', v_text;
+      end if;
+    end loop;
+
+    raise exception 'df-1 probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;

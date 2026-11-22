@@ -5,6 +5,7 @@
 //  Plain value type for a public.events row (F2-01).
 //  Pure data; no view logic; no Supabase SDK import.
 //  Uses CodingKeys to map snake_case Postgres columns to camelCase Swift properties.
+//  DF-1: optional artist_name and tour_name; selectColumns is the one column list for every events read.
 //  `year` is read directly from the generated column; it is not recomputed client-side.
 //
 
@@ -20,8 +21,13 @@ nonisolated struct Event: Decodable, Identifiable, Hashable, Sendable {
     let year: Int
     let source: String
     let sourceId: String
+    // DF-1. `var` with a nil default keeps every memberwise call site compiling and still lets the
+    // synthesized Decodable use decodeIfPresent (a `let` with a default would be skipped by decoding,
+    // and an extension init would clash with the memberwise one). Absent or null keys decode to nil.
+    var artistName: String? = nil
+    var tourName: String? = nil
 
-    enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case id
         case name
         case venueName  = "venue_name"
@@ -30,5 +36,10 @@ nonisolated struct Event: Decodable, Identifiable, Hashable, Sendable {
         case year
         case source
         case sourceId   = "source_id"
+        case artistName = "artist_name"
+        case tourName   = "tour_name"
     }
+
+    /// PostgREST column list for every events read (top-level and embedded `event:events(...)`).
+    static let selectColumns = CodingKeys.allCases.map(\.rawValue).joined(separator: ",")
 }

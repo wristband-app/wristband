@@ -84,7 +84,7 @@ struct SupabaseFeedReader: FeedReader {
         // RLS limits the rows to friends/everyone wristbands of followees; the filter narrows to them.
         let rows: [Row] = try await client
             .from("wristbands")
-            .select("id,score,note,created_at,user_id,owner:profiles!inner(id,username,display_name,avatar_url),event:events(id,name,venue_name,venue_city,starts_at,year,source,source_id)")
+            .select("id,score,note,created_at,user_id,owner:profiles!inner(id,username,display_name,avatar_url),event:events(\(Event.selectColumns))")
             .in("user_id", values: followees.map { $0.followee_id.uuidString })
             .order("created_at", ascending: false)
             .limit(limit)
@@ -117,7 +117,7 @@ struct SupabaseFeedReader: FeedReader {
         let end = Calendar.current.date(byAdding: .day, value: days, to: start) ?? start.addingTimeInterval(Double(days) * 86_400)
         var query = client
             .from("events")
-            .select("id,name,venue_name,venue_city,starts_at,year,source,source_id")
+            .select(Event.selectColumns)
             .gte("starts_at", value: iso8601.string(from: start))
             .lt("starts_at", value: iso8601.string(from: end))
         if let city {

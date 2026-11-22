@@ -222,3 +222,19 @@ struct ArtistsStepViewModelTests {
         #expect(viewModel.selected == ["Crimson Echo"])
     }
 }
+
+@Suite("SupabaseFavouriteArtistsStore suggestions")
+struct ArtistSuggestionTests {
+    private func row(_ artist: String?, _ name: String) throws -> SupabaseFavouriteArtistsStore.EventArtistRow {
+        let json = #"{"artist_name": \#(artist.map { "\"\($0)\"" } ?? "null"), "name": "\#(name)"}"#
+        return try JSONDecoder().decode(SupabaseFavouriteArtistsStore.EventArtistRow.self, from: Data(json.utf8))
+    }
+
+    @Test("artist_name wins, name is the fallback, duplicates dropped in order")
+    func fallbackAndDistinct() throws {
+        let rows = [try row("Crimson Echo", "Crimson Circuit"), try row(nil, "Lantern Parade"),
+                    try row("Crimson Echo", "Crimson North"), try row("The Drift", "The Drift")]
+        #expect(SupabaseFavouriteArtistsStore.distinctSuggestions(rows)
+                == ["Crimson Echo", "Lantern Parade", "The Drift"])
+    }
+}
