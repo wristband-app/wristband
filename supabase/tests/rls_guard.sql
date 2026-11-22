@@ -1591,6 +1591,9 @@ exception when others then
   delete from auth.users where id in (v_a, v_b);
   delete from public.events where source = 'probe-exp';
   raise;
+end
+$$ language plpgsql;
+
 -- DF-1: events.artist_name / tour_name. Additive columns with shape checks and a lower() index;
 -- RLS and policies must be exactly as before. Sentinel pattern as above: the inner block ends by
 -- raising WBPRB so probe rows and role changes roll back on success and on failure.
