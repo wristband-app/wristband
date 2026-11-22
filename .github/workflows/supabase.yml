@@ -28,12 +28,11 @@ jobs:
         with:
           version: 2.84.2
 
-      - name: Start local Supabase DB
+      # On a fresh runner `db start` applies every migration and the seed; a separate
+      # `db reset` repeated that work. The runner is discarded, so no stop step is needed.
+      - name: Start local Supabase DB (migrations + seed)
         id: start
         run: supabase db start
-
-      - name: Apply migrations and seed
-        run: supabase db reset --local
 
       - name: RLS guard (every public table has RLS + policy)
         env:
@@ -44,9 +43,6 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -f supabase/tests/rls_guard.sql
 
-      - name: Stop local Supabase
-        if: always() && steps.start.outcome == 'success'
-        run: supabase stop --no-backup
 
   edge-functions:
     runs-on: ubuntu-latest
