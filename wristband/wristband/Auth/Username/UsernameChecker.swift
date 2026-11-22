@@ -92,6 +92,10 @@ struct SupabaseUsernameChecker: UsernameChecker {
                 .execute()
         } catch let e as PostgrestError where e.code == "23505" {
             throw UsernameCheckerError.uniqueViolation
+        } catch let e as PostgrestError where e.code == "23514" && e.message.contains("objectionable_content") {
+            // The content filter (20261121130000_blocks_reports.sql) rejected the name. Shown like a
+            // taken name: the user gets the suggestions and picks another, without detail on why.
+            throw UsernameCheckerError.uniqueViolation
         }
         // Other errors propagate as-is.
     }
