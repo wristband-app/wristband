@@ -20,7 +20,7 @@ Wristband is a native iOS application built with SwiftUI targeting iOS 26.4+.
 
 ## Build and Test
 
-Use `scripts/xc.sh` from the repository root for every local build and test. It picks one iOS 26.4+ simulator (preferring one already booted), runs one `xcodebuild` at a time, turns off cloned simulators and index-while-building, writes the full log to `$TMPDIR/wristband-xc/` and returns xcodebuild's exit status. Run it with no arguments for usage. Don't hand-roll `xcodebuild` commands unless the script can't do the job, and then reuse its flags.
+Use `scripts/xc.sh` from the repository root for every local build and test. It picks one iOS 26.4+ simulator (preferring one already booted), runs one `xcodebuild` at a time, turns off cloned simulators and index-while-building, writes the full log to `$TMPDIR/wristband-xc/<checkout>/` and returns xcodebuild's exit status. Run it with no arguments for usage. Don't hand-roll `xcodebuild` commands unless the script can't do the job, and then reuse its flags.
 
 **What needs a simulator:** every test run. `wristbandTests` is hosted in the app (`TEST_HOST`) and `wristbandUITests` drives it from a runner app, so tests always boot one simulator. `scripts/xc.sh build` and `release` compile without booting it. There is no Swift package in the repo, so `swift test` doesn't apply. SQL and edge-function changes don't need Xcode. They run in the `supabase` CI job, and locally `deno test supabase/functions/<fn>/` works.
 
@@ -44,7 +44,7 @@ Use `scripts/xc.sh` from the repository root for every local build and test. It 
 - GitHub Actions then runs the full gate on the PR: build-for-testing, all `wristbandTests`, the UI launch smoke test and a Release build. It also runs the `supabase` job when `supabase/` changes. **Merge only when every check is green.** This repo's GitHub plan can't enforce required checks or a merge queue, so this rule is the gate. Never merge a red or pending PR.
 
 ### Failing tests
-- Read the full log in `$TMPDIR/wristband-xc/`, find the root cause and fix it at the source.
+- Read the full log in `$TMPDIR/wristband-xc/<checkout>/`, find the root cause and fix it at the source.
 - Never skip, delete, disable or loosen a test, widen a timeout or retry until green to get past a failure.
 - If a failure looks pre-existing, prove it on `main` (same command) before calling it unrelated. Then report it and open an issue rather than ignoring it.
 - In tests, use `try #require(...)` before subscripting or force-unwrapping. A test that crashes takes down the whole test host, and every later test reports as failed.

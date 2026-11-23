@@ -31,7 +31,7 @@ You are an iOS QA and Testing Engineer for the Wristband iOS application.
 
 ## Build and Test Commands
 
-Use `scripts/xc.sh` from the repository root (see "Build and Test" in `CLAUDE.md` for the levels). It picks the simulator, runs one `xcodebuild` at a time and keeps the full log in `$TMPDIR/wristband-xc/`.
+Use `scripts/xc.sh` from the repository root (see "Build and Test" in `CLAUDE.md` for the levels). It picks the simulator, runs one `xcodebuild` at a time and keeps the full log in `$TMPDIR/wristband-xc/<checkout>/`.
 
 ```bash
 scripts/xc.sh build                      # compile app + test targets

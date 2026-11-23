@@ -8,7 +8,7 @@
 #   scripts/xc.sh ui                 UI launch smoke test (only when asked, or for launch/navigation changes)
 #   scripts/xc.sh dest               print the simulator destination
 #   scripts/xc.sh stop               shut down simulators (end of session)
-# Full logs: $XC_LOG_DIR (default $TMPDIR/wristband-xc). Exit status is xcodebuild's.
+# Full logs: $XC_LOG_DIR (default $TMPDIR/wristband-xc/<checkout>). Exit status is xcodebuild's.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -20,7 +20,7 @@ fi
 
 PROJECT=wristband/wristband.xcodeproj
 SCHEME=wristband
-LOG_DIR="${XC_LOG_DIR:-${TMPDIR:-/tmp}/wristband-xc}"
+LOG_DIR="${XC_LOG_DIR:-${TMPDIR:-/tmp}/wristband-xc/$(basename "$PWD")}"  # per checkout
 mkdir -p "$LOG_DIR"
 
 # -parallel-testing-enabled NO: no cloned simulators. Swift Testing still runs tests
