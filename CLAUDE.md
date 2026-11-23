@@ -22,11 +22,12 @@ Wristband is a native iOS application built with SwiftUI targeting iOS 26.4+.
 
 Use `scripts/xc.sh` from the repository root for every local build and test. It picks one iOS 26.4+ simulator (preferring one already booted), runs one `xcodebuild` at a time, turns off cloned simulators and index-while-building, writes the full log to `$TMPDIR/wristband-xc/` and returns xcodebuild's exit status. Run it with no arguments for usage. Don't hand-roll `xcodebuild` commands unless the script can't do the job, and then reuse its flags.
 
-**What needs a simulator:** every test run. `wristbandTests` and `wristbandUITests` are hosted in the app (`TEST_HOST`), so tests always boot one simulator. `scripts/xc.sh build` and `release` compile without booting it. There is no Swift package in the repo, so `swift test` doesn't apply. SQL and edge-function changes don't need Xcode. They run in the `supabase` CI job, and locally `deno test supabase/functions/<fn>/` works.
+**What needs a simulator:** every test run. `wristbandTests` is hosted in the app (`TEST_HOST`) and `wristbandUITests` drives it from a runner app, so tests always boot one simulator. `scripts/xc.sh build` and `release` compile without booting it. There is no Swift package in the repo, so `swift test` doesn't apply. SQL and edge-function changes don't need Xcode. They run in the `supabase` CI job, and locally `deno test supabase/functions/<fn>/` works.
 
 ### Level 1: while developing
 - After each meaningful change, run `scripts/xc.sh test <Suite> [<Suite> ...]` for the suites covering the code you touched (Swift Testing `@Suite` struct names, e.g. `LogSheetViewModelTests`). If you only need to know whether it compiles, use `scripts/xc.sh build`.
 - Don't run the full suite, UI tests or a Release build here.
+- Give `scripts/xc.sh test` a long Bash timeout (10 minutes). If it exits 75 and the running xcodebuild is old with nobody building, it's orphaned from a killed call: `kill` it.
 - Builds are incremental, so don't `clean` or delete DerivedData. Use `retest` only to rerun with no code changes, e.g. while checking a suspected flaky test.
 
 ### Level 2: before committing
@@ -39,6 +40,7 @@ Use `scripts/xc.sh` from the repository root for every local build and test. It 
 - Run the full `scripts/xc.sh test` (all of `wristbandTests`) once on the final diff.
 - Run `scripts/xc.sh release` when the change touches `#Preview`, `#if DEBUG`, fixtures, xcconfig or build settings. A Release build once broke on a `return` inside `#Preview`.
 - Run `scripts/xc.sh ui` (launch smoke test) only for launch, root navigation or app-lifecycle changes, or when asked.
+- "Full suite" means all of `wristbandTests` plus the UI launch smoke test (`testExample`). The template's `testLaunchPerformance` and per-configuration launch screenshots assert nothing and are deliberately not part of the gate.
 - GitHub Actions then runs the full gate on the PR: build-for-testing, all `wristbandTests`, the UI launch smoke test and a Release build. It also runs the `supabase` job when `supabase/` changes. **Merge only when every check is green.** This repo's GitHub plan can't enforce required checks or a merge queue, so this rule is the gate. Never merge a red or pending PR.
 
 ### Failing tests

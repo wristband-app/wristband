@@ -14,8 +14,7 @@ Run from the repository root, using `scripts/xc.sh` (see "Build and Test" in `CL
 
 1. `scripts/xc.sh build`: compiles the app and both test targets. Record the exit code, errors with file:line and a warning count.
 2. `scripts/xc.sh test`: the full `wristbandTests`. If the user named suites, pass them (`scripts/xc.sh test SuiteA SuiteB`) instead.
-3. `scripts/xc.sh release`: only if the user asked, or the change touches `#Preview`, `#if DEBUG` or build settings.
-4. `scripts/xc.sh ui`: the UI launch smoke test, only when the user asks for UI tests.
+3. `scripts/xc.sh release` and `scripts/xc.sh ui` (UI launch smoke test): when the user asks, or when CLAUDE.md Level 3 calls for them.
 
 Each command prints the key lines and `exit N`. The full log is in `$TMPDIR/wristband-xc/<command>.log`. Read it for failures.
 

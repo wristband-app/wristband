@@ -91,23 +91,7 @@ Write production-quality SwiftUI that accurately reproduces the reference:
 Run from the repository root:
 
 ```bash
-DEST=$(xcrun simctl list devices available -j | python3 -c "
-import json,sys
-d=json.load(sys.stdin)
-for rt,devs in d['devices'].items():
-    if 'iOS' in rt:
-        for dev in devs:
-            if dev['isAvailable']:
-                print('platform=iOS Simulator,id=' + dev['udid'])
-                raise SystemExit(0)
-" 2>/dev/null || echo "platform=iOS Simulator,name=iPhone 16 Pro")
-
-xcodebuild build \
-  -project wristband/wristband.xcodeproj \
-  -scheme wristband \
-  -destination "$DEST" \
-  -configuration Debug \
-  2>&1 | tail -20
+scripts/xc.sh build
 ```
 
 Report the build result. Do not claim success without a passing build.

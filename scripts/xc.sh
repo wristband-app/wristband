@@ -4,7 +4,7 @@
 #   scripts/xc.sh build              compile app + test targets (Debug, no simulator boot)
 #   scripts/xc.sh test [Suite ...]   unit tests; no args = all of wristbandTests
 #   scripts/xc.sh retest [Suite ...] rerun without rebuilding (only when no code changed)
-#   scripts/xc.sh release            Release build (what ships), no signing
+#   scripts/xc.sh release            Release build for the device SDK (what ships), no signing
 #   scripts/xc.sh ui                 UI launch smoke test (only when asked, or for launch/navigation changes)
 #   scripts/xc.sh dest               print the simulator destination
 #   scripts/xc.sh stop               shut down simulators (end of session)
@@ -58,7 +58,7 @@ guard_single() {
   local pids
   pids=$(pgrep -x xcodebuild || true)
   if [[ -n "$pids" ]]; then
-    echo "xcodebuild is already running (pid $pids). Wait for it; builds run one at a time." >&2
+    echo "xcodebuild is already running (pid $pids, running for $(ps -o etime= -p ${pids%%$'\n'*} | tr -d ' ')). Wait for it; builds run one at a time." >&2
     exit 75
   fi
 }
@@ -85,15 +85,20 @@ set_only() { # suites → -only-testing flags in $only (bash 3.2: no mapfile)
 
 cmd=${1:-}; shift || true
 case "$cmd" in
+  build|test|retest|ui)
+    DEST=$(dest)
+    [[ $DEST == *id=?* ]] || { echo "No iOS 26.4+ simulator available and none could be created." >&2; exit 69; } ;;
+esac
+case "$cmd" in
   dest)    dest ;;
-  build)   run build build-for-testing "${COMMON[@]}" -destination "$(dest)" -configuration Debug ;;
+  build)   run build build-for-testing "${COMMON[@]}" -destination "$DEST" -configuration Debug ;;
   test)    set_only wristbandTests "$@"
-           run test test "${COMMON[@]}" "${TEST_FLAGS[@]}" -destination "$(dest)" "${only[@]}" ;;
+           run test test "${COMMON[@]}" "${TEST_FLAGS[@]}" -destination "$DEST" "${only[@]}" ;;
   retest)  set_only wristbandTests "$@"
-           run retest test-without-building "${COMMON[@]}" "${TEST_FLAGS[@]}" -destination "$(dest)" "${only[@]}" ;;
-  release) run release build "${COMMON[@]}" -destination "generic/platform=iOS Simulator" -configuration Release \
+           run retest test-without-building "${COMMON[@]}" "${TEST_FLAGS[@]}" -destination "$DEST" "${only[@]}" ;;
+  release) run release build "${COMMON[@]}" -destination "generic/platform=iOS" -configuration Release \
              CODE_SIGNING_ALLOWED=NO ;;
-  ui)      run ui test "${COMMON[@]}" "${TEST_FLAGS[@]}" -destination "$(dest)" \
+  ui)      run ui test "${COMMON[@]}" "${TEST_FLAGS[@]}" -destination "$DEST" \
              -only-testing:wristbandUITests/wristbandUITests/testExample ;;
   stop)    xcrun simctl shutdown all ;;
   *)       sed -n '2,11p' "$0"; exit 64 ;;

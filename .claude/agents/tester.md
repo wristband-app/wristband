@@ -37,7 +37,7 @@ Use `scripts/xc.sh` from the repository root (see "Build and Test" in `CLAUDE.md
 scripts/xc.sh build                      # compile app + test targets
 scripts/xc.sh test SuiteA SuiteB         # targeted suites while iterating
 scripts/xc.sh test                       # full wristbandTests, once, for the final report
-scripts/xc.sh release                    # only if the change touches #Preview, #if DEBUG, fixtures or build settings
+scripts/xc.sh release                    # and `ui`: only when CLAUDE.md Level 3 calls for them
 ```
 
 Report the exit status and the counts from the log, not from a filtered pipe. If the script exits 75, another build is running: wait, don't start a second one.

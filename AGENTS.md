@@ -50,7 +50,7 @@ scripts/xc.sh build            # compile app + test targets
 scripts/xc.sh test [Suite ...] # targeted suites; no args = all of wristbandTests
 ```
 
-Run the UI launch smoke test (`scripts/xc.sh ui`) only when requested. Keep the default
+Run `scripts/xc.sh release` and `scripts/xc.sh ui` when requested or when CLAUDE.md Level 3 calls for them. Keep the default
 DerivedData so builds stay incremental; a custom `-derivedDataPath` forces a cold build. Preserve full output and command exit
 status; do not infer success from a grep/head pipeline. Never claim tests or visual
 checks passed without executing/inspecting them. Builds compile preview definitions;

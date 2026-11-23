@@ -99,13 +99,13 @@ jobs:
             -only-testing:wristbandUITests/wristbandUITests/testExample \
             | tee ui-tests.log
 
-      # What ships: optimized, no DEBUG. Catches #Preview / #if DEBUG breakage.
-      - name: Release build (no signing)
+      # What ships: device SDK, arm64 only, optimized, no DEBUG. Catches #Preview / #if DEBUG breakage.
+      - name: Release build (device SDK, no signing)
         run: |
           xcodebuild build \
             -project wristband/wristband.xcodeproj \
             -scheme wristband \
-            -destination "generic/platform=iOS Simulator" \
+            -destination "generic/platform=iOS" \
             -configuration Release \
             COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO \
