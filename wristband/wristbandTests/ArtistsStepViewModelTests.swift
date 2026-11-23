@@ -9,7 +9,7 @@ import Testing
 import Foundation
 @testable import wristband
 
-private actor FakeStore: FavouriteArtistsStoring {
+private final class FakeStore: FavouriteArtistsStoring, @unchecked Sendable {
     struct Save: Equatable { let add: [String]; let remove: [String] }
     var stored: [String] = []
     var searchable: [String] = []
@@ -27,6 +27,8 @@ private actor FakeStore: FavouriteArtistsStoring {
     }
 
     func load(userID: UUID) async throws -> [String] {
+        // Suspend like the old actor hop did, so a query can be typed mid-load (queryDuringLoad).
+        await Task.yield()
         loadCalls += 1
         if let loadError { throw loadError }
         return stored
@@ -75,7 +77,7 @@ struct ArtistsStepViewModelTests {
     @Test("load preselects and prepends non-catalog names")
     func preselect() async {
         let store = FakeStore()
-        await store.configure(stored: ["Crimson Echo", "Glass Coast"])
+        store.configure(stored: ["Crimson Echo", "Glass Coast"])
         let viewModel = makeViewModel(store)
         await viewModel.load()
         #expect(viewModel.selected == ["Crimson Echo", "Glass Coast"])
@@ -87,7 +89,7 @@ struct ArtistsStepViewModelTests {
     @Test("save writes only the diff")
     func diffSave() async {
         let store = FakeStore()
-        await store.configure(stored: ["Crimson Echo", "Glass Coast", "Afterglow"])
+        store.configure(stored: ["Crimson Echo", "Glass Coast", "Afterglow"])
         let viewModel = makeViewModel(store)
         await viewModel.load()
         viewModel.toggle("Crimson Echo")
@@ -99,7 +101,7 @@ struct ArtistsStepViewModelTests {
     @Test("save with no changes writes nothing")
     func unchanged() async {
         let store = FakeStore()
-        await store.configure(stored: ["Glass Coast"])
+        store.configure(stored: ["Glass Coast"])
         let viewModel = makeViewModel(store)
         await viewModel.load()
         #expect(await viewModel.save())
@@ -120,7 +122,7 @@ struct ArtistsStepViewModelTests {
     @Test("missing hosted table: load starts empty, save advances without an error")
     func missingTable() async {
         let store = FakeStore()
-        await store.configure(saveError: FavouriteArtistsStoreError.unavailable,
+        store.configure(saveError: FavouriteArtistsStoreError.unavailable,
                               loadError: FavouriteArtistsStoreError.unavailable)
         let viewModel = makeViewModel(store)
         await viewModel.load()
@@ -133,7 +135,7 @@ struct ArtistsStepViewModelTests {
     @Test("other save errors set the message, return false and keep loaded")
     func saveFailure() async {
         let store = FakeStore()
-        await store.configure(stored: ["Glass Coast"], saveError: Boom())
+        store.configure(stored: ["Glass Coast"], saveError: Boom())
         let viewModel = makeViewModel(store)
         await viewModel.load()
         viewModel.toggle("Night Fever")
@@ -141,7 +143,7 @@ struct ArtistsStepViewModelTests {
         #expect(viewModel.saveError == ArtistsStepViewModel.saveErrorMessage)
         #expect(viewModel.loaded == ["Glass Coast"])
         #expect(viewModel.phase == .idle)
-        await store.configure(stored: ["Glass Coast"])
+        store.configure(stored: ["Glass Coast"])
         #expect(await viewModel.save())
         #expect(viewModel.saveError == nil)
         #expect(viewModel.loaded == ["Glass Coast", "Night Fever"])
@@ -150,7 +152,7 @@ struct ArtistsStepViewModelTests {
     @Test("skip path: toggling without calling save writes and deletes nothing")
     func skipWritesNothing() async {
         let store = FakeStore()
-        await store.configure(stored: ["Glass Coast"])
+        store.configure(stored: ["Glass Coast"])
         let viewModel = makeViewModel(store)
         await viewModel.load()
         viewModel.toggle("Glass Coast")
@@ -172,7 +174,7 @@ struct ArtistsStepViewModelTests {
     @Test("search merges catalog and event matches, deduped, with stripped characters")
     func search() async {
         let store = FakeStore()
-        await store.configure(searchable: ["Afterglow", "afterglow", "After Dark"])
+        store.configure(searchable: ["Afterglow", "afterglow", "After Dark"])
         let viewModel = makeViewModel(store)
         viewModel.query = " af%ter "
         await viewModel.queryChanged()
@@ -185,7 +187,7 @@ struct ArtistsStepViewModelTests {
     @Test("a query typed while the first load is running is searched once the load finishes")
     func queryDuringLoad() async {
         let store = FakeStore()
-        await store.configure(searchable: ["Afterglow"])
+        store.configure(searchable: ["Afterglow"])
         let viewModel = makeViewModel(store)
         async let loading: Void = viewModel.load()
         await Task.yield()
@@ -200,7 +202,7 @@ struct ArtistsStepViewModelTests {
     @Test("search failure keeps catalog matches and sets searchFailed")
     func searchFailure() async {
         let store = FakeStore()
-        await store.configure(searchError: Boom())
+        store.configure(searchError: Boom())
         let viewModel = makeViewModel(store)
         viewModel.query = "glass"
         await viewModel.queryChanged()
