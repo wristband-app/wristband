@@ -46,7 +46,7 @@ struct wristbandApp: App {
             let mc = try ModelContainer(for: PendingWristbandWrite.self)
             container = mc
             store = PendingWristbandWritesStore(
-                modelContext: mc.mainContext,
+                container: mc,
                 writer: SupabaseWristbandWriter(client: SupabaseClientProvider.shared)
             )
         } catch {

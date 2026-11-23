@@ -69,7 +69,7 @@ struct ModerationVisibilityTests {
         let writer = RejectingNotesWriter()
         let id = userID
         let store = PendingWristbandWritesStore(
-            modelContext: container.mainContext, writer: writer, currentUserIDProvider: { id })
+            container: container, writer: writer, currentUserIDProvider: { id })
         try store.enqueue(draft, for: userID)
 
         await store.flush()

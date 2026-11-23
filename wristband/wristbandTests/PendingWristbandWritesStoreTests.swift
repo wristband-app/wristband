@@ -64,7 +64,7 @@ struct PendingWristbandWritesStoreTests {
         currentUserID: UUID? = testUserID
     ) -> PendingWristbandWritesStore {
         PendingWristbandWritesStore(
-            modelContext: container.mainContext,
+            container: container,
             writer: writer,
             currentUserIDProvider: { currentUserID }
         )
