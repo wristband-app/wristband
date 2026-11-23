@@ -2,7 +2,7 @@
 //  PendingWristbandWritesStore.swift
 //  wristband
 //
-//  Offline queue for wristband writes (F4-02). Holds the SwiftData ModelContext,
+//  Offline queue for wristband writes (F4-02). Holds the SwiftData ModelContainer,
 //  owns an NWPathMonitor, and flushes pending rows to Supabase whenever the network
 //  returns, the app foregrounds, or the app launches with pending rows.
 //
@@ -62,17 +62,20 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
     ///   - currentUserIDProvider: Closure that returns the current user's ID.
     ///     Defaults to reading from `SupabaseClientProvider.shared`. Override in
     ///     tests to supply a known UUID without a live Supabase connection.
+    ///   - monitorsNetwork: Flush when the network returns. Tests pass `false` so the
+    ///     monitor's first path update can't start a flush that races the test's own.
     init(
         container: ModelContainer,
         writer: any WristbandWriter,
         currentUserIDProvider: @escaping @MainActor @Sendable () -> UUID? = {
             SupabaseClientProvider.shared?.auth.currentUser?.id
-        }
+        },
+        monitorsNetwork: Bool = true
     ) {
         self.container = container
         self.writer = writer
         self.currentUserIDProvider = currentUserIDProvider
-        startMonitor()
+        if monitorsNetwork { startMonitor() }
     }
 
     deinit {

@@ -66,12 +66,29 @@ struct PendingWristbandWritesStoreTests {
         PendingWristbandWritesStore(
             container: container,
             writer: writer,
-            currentUserIDProvider: { currentUserID }
+            currentUserIDProvider: { currentUserID },
+            monitorsNetwork: false
         )
     }
 
     private func pendingWriteCount(in context: ModelContext) -> Int {
         (try? context.fetchCount(FetchDescriptor<PendingWristbandWrite>())) ?? 0
+    }
+
+    // MARK: - ownership
+
+    @Test("the store keeps its container alive after the caller drops it")
+    func storeOwnsContainer() async throws {
+        weak var weakContainer: ModelContainer?
+        let store: PendingWristbandWritesStore = try {
+            let container = try makeInMemoryContainer()
+            weakContainer = container
+            return makeStore(container: container)
+        }()
+        #expect(weakContainer != nil)
+        try store.enqueue(makeDraft(), for: testUserID)
+        await store.flush()
+        #expect(!store.hasPendingWrite(for: testEventID))
     }
 
     // MARK: - discard
