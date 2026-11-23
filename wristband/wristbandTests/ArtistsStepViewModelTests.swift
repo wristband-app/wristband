@@ -27,6 +27,8 @@ private final class FakeStore: FavouriteArtistsStoring, @unchecked Sendable {
     }
 
     func load(userID: UUID) async throws -> [String] {
+        // Suspend like the old actor hop did, so a query can be typed mid-load (queryDuringLoad).
+        await Task.yield()
         loadCalls += 1
         if let loadError { throw loadError }
         return stored
