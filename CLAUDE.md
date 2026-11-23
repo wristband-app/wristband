@@ -27,7 +27,7 @@ Use `scripts/xc.sh` from the repository root for every local build and test. It 
 ### Level 1: while developing
 - After each meaningful change, run `scripts/xc.sh test <Suite> [<Suite> ...]` for the suites covering the code you touched (Swift Testing `@Suite` struct names, e.g. `LogSheetViewModelTests`). If you only need to know whether it compiles, use `scripts/xc.sh build`.
 - Don't run the full suite, UI tests or a Release build here.
-- Give `scripts/xc.sh test` a long Bash timeout (10 minutes). If it exits 75 and the running xcodebuild is old with nobody building, it's orphaned from a killed call: `kill` it.
+- Give `scripts/xc.sh test` a long Bash timeout (10 minutes). If it exits 75 and the running xcodebuild has run longer than that timeout and isn't yours or another checkout's live run, it's orphaned from a killed call: `kill` it.
 - Builds are incremental, so don't `clean` or delete DerivedData. Use `retest` only to rerun with no code changes, e.g. while checking a suspected flaky test.
 
 ### Level 2: before committing
