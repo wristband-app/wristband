@@ -18,50 +18,39 @@ Wristband is a native iOS application built with SwiftUI targeting iOS 26.4+.
 
 ---
 
-## Build and Test Commands
+## Build and Test
 
-Run from the repository root (`/Users/jordanantonio/Projects/wristband`).
+Use `scripts/xc.sh` from the repository root for every local build and test. It picks one iOS 26.4+ simulator (preferring one already booted), runs one `xcodebuild` at a time, turns off cloned simulators and index-while-building, writes the full log to `$TMPDIR/wristband-xc/` and returns xcodebuild's exit status. Run it with no arguments for usage. Don't hand-roll `xcodebuild` commands unless the script can't do the job, and then reuse its flags.
 
-**Detect an available simulator (run this first).** Only iOS 26.4+ runtimes qualify, because that is the deployment target. iPhones are preferred. This is the same logic as `.github/workflows/ios.yml`.
-```bash
-DEST=$(xcrun simctl list devices available -j | python3 -c "
-import json,sys,re
-d=json.load(sys.stdin)
-candidates=[]
-for rt,devs in d['devices'].items():
-    m=re.fullmatch(r'com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)-(\d+)',rt)
-    if not m or (int(m.group(1)),int(m.group(2)))<(26,4):
-        continue
-    candidates+=[dev for dev in devs if dev['isAvailable']]
-candidates.sort(key=lambda dev:0 if 'iPhone' in dev['name'] else 1)
-if candidates:
-    print('platform=iOS Simulator,id='+candidates[0]['udid'])
-" 2>/dev/null || echo "")
-echo "$DEST"
-```
+**What needs a simulator:** every test run. `wristbandTests` and `wristbandUITests` are hosted in the app (`TEST_HOST`), so tests always boot one simulator. `scripts/xc.sh build` and `release` compile without booting it. There is no Swift package in the repo, so `swift test` doesn't apply. SQL and edge-function changes don't need Xcode. They run in the `supabase` CI job, and locally `deno test supabase/functions/<fn>/` works.
 
-If empty, create a simulator:
-```bash
-UDID=$(xcrun simctl create "iPhone 16 Pro" \
-  com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro \
-  com.apple.CoreSimulator.SimRuntime.iOS-26-4)
-DEST="platform=iOS Simulator,id=$UDID"
-```
+### Level 1: while developing
+- After each meaningful change, run `scripts/xc.sh test <Suite> [<Suite> ...]` for the suites covering the code you touched (Swift Testing `@Suite` struct names, e.g. `LogSheetViewModelTests`). If you only need to know whether it compiles, use `scripts/xc.sh build`.
+- Don't run the full suite, UI tests or a Release build here.
+- Builds are incremental, so don't `clean` or delete DerivedData. Use `retest` only to rerun with no code changes, e.g. while checking a suspected flaky test.
 
-**Build:**
-```bash
-xcodebuild build -project wristband/wristband.xcodeproj -scheme wristband -destination "$DEST" -configuration Debug
-```
+### Level 2: before committing
+- Run `scripts/xc.sh build`. It compiles the app and both test targets, so a test file that no longer compiles fails here.
+- Run `scripts/xc.sh test <Suites>` for every suite related to the change, plus the suites for any caller you changed.
+- Run the full `scripts/xc.sh test` instead when the change touches shared code: `Shared/`, Supabase clients, the offline write queue (`PendingWristband*`), app startup, the Xcode project or build settings, or when you can't tell which suites cover it.
+- Fix failures before committing (see "Failing tests").
 
-**Unit tests:**
-```bash
-xcodebuild test -project wristband/wristband.xcodeproj -scheme wristband -destination "$DEST" -only-testing:wristbandTests
-```
+### Level 3: before opening or merging a PR
+- Run the full `scripts/xc.sh test` (all of `wristbandTests`) once on the final diff.
+- Run `scripts/xc.sh release` when the change touches `#Preview`, `#if DEBUG`, fixtures, xcconfig or build settings. A Release build once broke on a `return` inside `#Preview`.
+- Run `scripts/xc.sh ui` (launch smoke test) only for launch, root navigation or app-lifecycle changes, or when asked.
+- GitHub Actions then runs the full gate on the PR: build-for-testing, all `wristbandTests`, the UI launch smoke test and a Release build. It also runs the `supabase` job when `supabase/` changes. **Merge only when every check is green.** This repo's GitHub plan can't enforce required checks or a merge queue, so this rule is the gate. Never merge a red or pending PR.
 
-**All tests:**
-```bash
-xcodebuild test -project wristband/wristband.xcodeproj -scheme wristband -destination "$DEST"
-```
+### Failing tests
+- Read the full log in `$TMPDIR/wristband-xc/`, find the root cause and fix it at the source.
+- Never skip, delete, disable or loosen a test, widen a timeout or retry until green to get past a failure.
+- If a failure looks pre-existing, prove it on `main` (same command) before calling it unrelated. Then report it and open an issue rather than ignoring it.
+- In tests, use `try #require(...)` before subscripting or force-unwrapping. A test that crashes takes down the whole test host, and every later test reports as failed.
+
+### Toolchain
+- CI pins Xcode 26.4 (`ios.yml`).
+- If `xcode-select -p` points at the Command Line Tools, the script sets `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. To fix it permanently, run `sudo xcode-select -s /Applications/Xcode.app` yourself.
+- A newer local Xcode can reject code that CI accepts. Treat CI's result as the merge gate, and fix new-compiler errors in their own PR.
 
 ---
 
@@ -152,8 +141,10 @@ Rules:
 
 ## MacBook Air Efficiency
 
-- Run builds and tests sequentially, not in parallel
-- Use `-only-testing:wristbandTests` before running full test suites
-- Use Sonnet for implementation and testing; Opus for planning and review only
-- Do not launch multiple simulators
-- Do not add background services or Docker
+- One `xcodebuild` at a time across the whole session, including subagents. `scripts/xc.sh` exits 75 if another one is running, so wait instead of starting a second.
+- One simulator. Never pass `-parallel-testing-enabled YES` or a second `-destination`.
+- Build in the main checkout. A git worktree has its own DerivedData, so its first build is a full cold build. Use worktrees for non-build work, or accept that cost knowingly.
+- Don't open the Xcode GUI or Simulator.app. Command-line tools cover building, testing and screenshots (see `PROGRESS.md` working notes).
+- At the end of a session, or before a long pause, run `scripts/xc.sh stop` to free the simulator's RAM.
+- Use Sonnet for implementation and testing, and Opus for planning and review only.
+- Don't add background services or Docker.

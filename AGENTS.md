@@ -43,18 +43,15 @@
 
 ## Build and test (repository root)
 
-Use `xcrun simctl list devices available` to select an available iOS simulator.
-Prefer the existing booted device; do not hardcode a device ID into permanent tooling.
-Set `DEST='platform=iOS Simulator,id=<available-UDID>'`, then run sequentially:
+Use `scripts/xc.sh` (the levels and rules are in "Build and Test" in `CLAUDE.md`):
 
 ```sh
-xcodebuild build -project wristband/wristband.xcodeproj -scheme wristband -destination "$DEST" -configuration Debug
-xcodebuild test -project wristband/wristband.xcodeproj -scheme wristband -destination "$DEST" -only-testing:wristbandTests
+scripts/xc.sh build            # compile app + test targets
+scripts/xc.sh test [Suite ...] # targeted suites; no args = all of wristbandTests
 ```
 
-Run UI tests only when requested, using `-only-testing:wristbandUITests`; omit the
-filter for a requested full suite. An optional `-derivedDataPath /tmp/<task-cache>`
-keeps build products outside the repository. Preserve full output and command exit
+Run the UI launch smoke test (`scripts/xc.sh ui`) only when requested. Keep the default
+DerivedData so builds stay incremental; a custom `-derivedDataPath` forces a cold build. Preserve full output and command exit
 status; do not infer success from a grep/head pipeline. Never claim tests or visual
 checks passed without executing/inspecting them. Builds compile preview definitions;
 they do not prove the Xcode canvas rendered. CoreSimulator may require sandbox
