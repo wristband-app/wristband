@@ -9,7 +9,7 @@ import Testing
 import Foundation
 @testable import wristband
 
-private actor FakeCityStore: CityStoring {
+private final class FakeCityStore: CityStoring, @unchecked Sendable {
     var stored: String?
     var loadError: (any Error)?
     var saveError: (any Error)?
@@ -41,7 +41,7 @@ struct CityStepViewModelTests {
     @Test("load preselects the saved city")
     func loadPreselects() async {
         let store = FakeCityStore()
-        await store.configure(stored: "Calgary")
+        store.configure(stored: "Calgary")
         let viewModel = CityStepViewModel(store: store, userID: UUID())
         await viewModel.load()
         #expect(viewModel.selection == "Calgary")
@@ -51,7 +51,7 @@ struct CityStepViewModelTests {
     @Test("a load failure starts empty")
     func loadFailure() async {
         let store = FakeCityStore()
-        await store.configure(loadError: Boom())
+        store.configure(loadError: Boom())
         let viewModel = CityStepViewModel(store: store, userID: UUID())
         await viewModel.load()
         #expect(viewModel.selection == nil)
@@ -71,7 +71,7 @@ struct CityStepViewModelTests {
     @Test("selecting the loaded city writes nothing")
     func unchangedSkipsWrite() async {
         let store = FakeCityStore()
-        await store.configure(stored: "Edmonton")
+        store.configure(stored: "Edmonton")
         let viewModel = CityStepViewModel(store: store, userID: UUID())
         await viewModel.load()
         #expect(await viewModel.save())
@@ -81,7 +81,7 @@ struct CityStepViewModelTests {
     @Test("a save error sets the message, returns false and keeps Continue enabled")
     func saveError() async {
         let store = FakeCityStore()
-        await store.configure(saveError: Boom())
+        store.configure(saveError: Boom())
         let viewModel = CityStepViewModel(store: store, userID: UUID())
         viewModel.select(row("Edmonton"))
         #expect(await viewModel.save() == false)

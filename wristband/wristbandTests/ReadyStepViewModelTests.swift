@@ -9,7 +9,7 @@ import Testing
 import Foundation
 @testable import wristband
 
-private actor StubReadyReader: ReadyEventsReader {
+private final class StubReadyReader: ReadyEventsReader, @unchecked Sendable {
     struct Failure: Error {}
     struct Query: Equatable { let start: Date; let end: Date; let city: String? }
 
@@ -55,14 +55,14 @@ struct ReadyStepViewModelTests {
     func cityFill() async {
         let (a, b, c, d) = (event("a"), event("b"), event("c"), event("d"))
         let reader = StubReadyReader(profile: .success(ReadyProfile(displayName: "Maya Chen", username: nil, city: "Edmonton")))
-        await reader.configure(local: [a], anywhere: [a, b, c, d], logged: .success([b.id]))
+        reader.configure(local: [a], anywhere: [a, b, c, d], logged: .success([b.id]))
         let viewModel = ReadyStepViewModel(reader: reader)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         await viewModel.load(now: now)
 
         #expect(loadedEvents(viewModel)?.map(\.name) == ["a", "c", "d"])
         #expect(viewModel.greetingName == "Maya")
-        let queries = await reader.queries
+        let queries = reader.queries
         #expect(Set(queries.compactMap(\.city)) == ["Edmonton"])
         #expect(queries.count == 2 && queries.contains { $0.city == nil })
         #expect(queries.allSatisfy { $0.end == now && $0.start == now.addingTimeInterval(-90 * 86_400) })
@@ -72,7 +72,7 @@ struct ReadyStepViewModelTests {
     func noCity() async {
         for city in [nil, "  "] as [String?] {
             let reader = StubReadyReader(profile: .success(ReadyProfile(displayName: nil, username: "mayac", city: city)))
-            await reader.configure(anywhere: [event("a")])
+            reader.configure(anywhere: [event("a")])
             let viewModel = ReadyStepViewModel(reader: reader)
             await viewModel.load()
             #expect(await reader.queries.map(\.city) == [nil])
@@ -84,17 +84,17 @@ struct ReadyStepViewModelTests {
     func failures() async {
         let a = event("a")
         let reader = StubReadyReader(profile: .success(ReadyProfile()))
-        await reader.configure(anywhere: [a], logged: .failure(.init()))
+        reader.configure(anywhere: [a], logged: .failure(.init()))
         let viewModel = ReadyStepViewModel(reader: reader)
         await viewModel.load()
         #expect(loadedEvents(viewModel) == [a])
 
-        await reader.configure(eventsFail: true)
+        reader.configure(eventsFail: true)
         await viewModel.load()
         #expect(loadedEvents(viewModel) == [])
 
         let noProfile = StubReadyReader(profile: .failure(.init()))
-        await noProfile.configure(anywhere: [a])
+        noProfile.configure(anywhere: [a])
         let other = ReadyStepViewModel(reader: noProfile)
         await other.load()
         #expect(other.greetingName == nil)

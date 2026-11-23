@@ -10,7 +10,7 @@ import Foundation
 import UIKit
 @testable import wristband
 
-private actor FakeBackend: AvatarStoring, ProfileWriting {
+private final class FakeBackend: AvatarStoring, ProfileWriting, @unchecked Sendable {
     struct Update: Equatable { let displayName: String?; let avatarPath: String? }
     private(set) var uploads = 0
     private(set) var updates: [Update] = []
@@ -80,14 +80,14 @@ struct PhotoStepViewModelTests {
         #expect(await viewModel.save())
         let path = "\(userID.uuidString.lowercased())/1.jpg"
         #expect(await backend.updates == [.init(displayName: nil, avatarPath: path)])
-        for _ in 0..<50 where await backend.removals.isEmpty { await Task.yield() }
+        for _ in 0..<50 where backend.removals.isEmpty { await Task.yield() }
         #expect(await backend.removals == [path])
     }
 
     @Test("upload failure shows the error and skips the update")
     func uploadFails() async {
         let backend = FakeBackend()
-        await backend.setFailures(upload: true)
+        backend.setFailures(upload: true)
         let viewModel = makeViewModel(backend)
         await viewModel.usePhoto(data: pngData)
         #expect(await viewModel.save() == false)
@@ -99,11 +99,11 @@ struct PhotoStepViewModelTests {
     @Test("retry after an update failure does not upload again")
     func retryKeepsUpload() async {
         let backend = FakeBackend()
-        await backend.setFailures(update: true)
+        backend.setFailures(update: true)
         let viewModel = makeViewModel(backend)
         await viewModel.usePhoto(data: pngData)
         #expect(await viewModel.save() == false)
-        await backend.setFailures()
+        backend.setFailures()
         #expect(await viewModel.save())
         #expect(await backend.uploads == 1)
     }
@@ -111,11 +111,11 @@ struct PhotoStepViewModelTests {
     @Test("a new pick resets the uploaded path")
     func newPickReuploads() async {
         let backend = FakeBackend()
-        await backend.setFailures(update: true)
+        backend.setFailures(update: true)
         let viewModel = makeViewModel(backend)
         await viewModel.usePhoto(data: pngData)
         _ = await viewModel.save()
-        await backend.setFailures()
+        backend.setFailures()
         await viewModel.usePhoto(data: pngData)
         #expect(await viewModel.save())
         #expect(await backend.uploads == 2)
