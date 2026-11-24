@@ -34,12 +34,18 @@ final class WristbandDetailViewModel {
     private let friendsReader: any FriendsEventWristbandsReader
     private let userWristbandReader: any UserWristbandReader
     private let photoRows: any WristbandPhotoRows
+    private let photoSync: WristbandPhotoSync
     private let writer: any WristbandWriter
     private let currentUserIDProvider: @MainActor @Sendable () -> UUID?
     private let onUpdate: (ProfileWristband) -> Void
 
     var prefill: LogDraftPrefill {
-        LogDraftPrefill(score: item.score, note: item.note ?? "", visibility: item.visibility, serial: item.serial)
+        var photos: [WristbandPhoto]?
+        if case .loaded(let loaded) = photosState { photos = loaded }
+        return LogDraftPrefill(
+            score: item.score, note: item.note ?? "", visibility: item.visibility, serial: item.serial,
+            wristbandID: item.id, photos: photos
+        )
     }
 
     init(
@@ -49,6 +55,7 @@ final class WristbandDetailViewModel {
         friendsReader: (any FriendsEventWristbandsReader)? = nil,
         userWristbandReader: (any UserWristbandReader)? = nil,
         photoRows: (any WristbandPhotoRows)? = nil,
+        photoSync: WristbandPhotoSync? = nil,
         writer: (any WristbandWriter)? = nil,
         currentUserIDProvider: (@MainActor @Sendable () -> UUID?)? = nil,
         onUpdate: @escaping (ProfileWristband) -> Void = { _ in }
@@ -60,6 +67,7 @@ final class WristbandDetailViewModel {
         self.friendsReader = friendsReader ?? SupabaseFriendsEventWristbandsReader(client: SupabaseClientProvider.shared)
         self.userWristbandReader = userWristbandReader ?? SupabaseUserWristbandReader(client: SupabaseClientProvider.shared)
         self.photoRows = photoRows ?? SupabaseWristbandPhotoRows(client: SupabaseClientProvider.shared)
+        self.photoSync = photoSync ?? .live
         self.writer = writer ?? SupabaseWristbandWriter(client: SupabaseClientProvider.shared)
         self.currentUserIDProvider = currentUserIDProvider ?? { SupabaseClientProvider.shared?.auth.currentUser?.id }
         self.onUpdate = onUpdate
@@ -79,7 +87,7 @@ final class WristbandDetailViewModel {
     }
 
     /// Optimistic edit. Persists in a task; reverts on failure, enqueues on a transient error.
-    func save(_ draft: LogDraft) {
+    func save(_ draft: LogDraft, photos: LogPhotoChanges = .none) {
         guard !isSaving else { return }
         isSaving = true
         let original = item
@@ -90,6 +98,7 @@ final class WristbandDetailViewModel {
             defer { self.isSaving = false }
             do {
                 try await self.writer.saveKeepingWristband(draft)
+                if !photos.isEmpty { await self.syncPhotos(photos) }
             } catch WristbandWriterError.notConfigured {
                 self.revert(to: original, message: "Please sign in to save a wristband.")
             } catch {
@@ -104,9 +113,13 @@ final class WristbandDetailViewModel {
                     self.revert(to: original, message: "We couldn't save your changes. Please try again.")
                     return
                 }
-                self.toast = WBToastContent(
-                    message: "Saved offline. It'll sync when you're back online.", variant: .success
-                )
+                if let notice = LogPhotoNotice.queued(photos) {
+                    self.toast = WBToastContent(message: "Saved offline. \(notice)", variant: .error)
+                } else {
+                    self.toast = WBToastContent(
+                        message: "Saved offline. It'll sync when you're back online.", variant: .success
+                    )
+                }
             }
         }
     }
@@ -116,6 +129,7 @@ final class WristbandDetailViewModel {
         // A queued offline edit is newer than the server row; don't overwrite it.
         guard !isSaving, pendingWritesStore?.hasPendingWrite(for: item.event.id) != true else { return }
         guard let existing = try? await userWristbandReader.myWristband(for: item.event.id) else { return }
+        photosState = await fetchPhotos().keepingLoaded(from: photosState)
         let visibility = LogVisibility(rawValue: existing.visibility) ?? .friends
         let candidate = item.edited(score: existing.score, note: existing.note ?? "", visibility: visibility)
         guard !isSaving, candidate != item else { return }
@@ -123,6 +137,17 @@ final class WristbandDetailViewModel {
     }
 
     // MARK: Private
+
+    private func syncPhotos(_ photos: LogPhotoChanges) async {
+        let result: PhotoSyncResult
+        if let ownerID = currentUserIDProvider() {
+            result = await photoSync.apply(photos, wristbandID: item.id, ownerID: ownerID)
+        } else {
+            result = PhotoSyncResult(failedAdds: photos.added.count, failedRemovals: photos.removed.count)
+        }
+        photosState = await fetchPhotos().keepingLoaded(from: photosState)
+        if let notice = LogPhotoNotice.posted(result) { toast = WBToastContent(message: notice, variant: .error) }
+    }
 
     private func apply(_ edited: ProfileWristband) {
         item = edited

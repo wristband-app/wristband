@@ -93,8 +93,8 @@ struct ReadyStepView: View {
             if logViewModel?.lastOutcome != nil { showReveal = true }
         }) {
             if let logViewModel, let logEvent {
-                LogSheetView(event: logEvent, prefill: logViewModel.prefill, onCollect: { draft in
-                    logViewModel.collect(draft)
+                LogSheetView(event: logEvent, prefill: logViewModel.prefill, onCollect: { draft, photos in
+                    logViewModel.collect(draft, photos: photos)
                 })
                 .onAppear { logSheetOnScreen = true }
                 .presentationDetents([.large])
@@ -115,7 +115,7 @@ struct ReadyStepView: View {
             }
         }) {
             if let wristband = logViewModel?.collectedWristband, let outcome = logViewModel?.lastOutcome {
-                RevealView(wristband: wristband, outcome: outcome) {
+                RevealView(wristband: wristband, outcome: outcome, photoNotice: logViewModel?.photoNotice) {
                     revealDone = true
                     showReveal = false
                 }
@@ -234,7 +234,7 @@ struct ReadyStepView: View {
     // MARK: - Log flow
 
     private func open(_ event: Event) {
-        guard !isOpening else { return }
+        guard !isOpening, logViewModel?.collectInFlight != true else { return }
         isOpening = true
         let model = EventDetailViewModel(event: event)
         model.pendingWritesStore = pendingStore

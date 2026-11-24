@@ -11,7 +11,7 @@
 //    RatingBlock     — "YOUR RATING" overline + mood word + 64pt score number
 //    RatingSlider    — 0–10 wbOrange Slider + axis labels + VoiceOver adjustable
 //    NoteField       — "NOTE · OPTIONAL" overline + multiline TextField on wbFill
-//    PhotosPlaceholder — disabled dashed-border button + explainer (F5: placeholder)
+//    LogPhotosField  — PhotosPicker add tile, thumbnails, remove buttons (DF-2c)
 //    VisibilityRow   — hairline + "Who can see this" Menu (Friends / Everyone)
 //    StickyActionBar — orange "Collect wristband" bottom button
 //
@@ -31,8 +31,8 @@ import SwiftUI
 struct LogSheetView: View {
 
     let event: Event
-    /// Called with the completed draft when the user taps "Collect wristband".
-    let onCollect: (LogDraft) -> Void
+    /// Called with the completed draft and photo changes when the user taps "Collect wristband".
+    let onCollect: (LogDraft, LogPhotoChanges) -> Void
 
     /// Serial from the prefill, used only in the hero preview ("NO. 0024").
     private let previewSerial: Int?
@@ -47,8 +47,8 @@ struct LogSheetView: View {
     ///   - prefill: If non-nil, the sheet opens with the slider, note, and
     ///     visibility pre-set to the stored values (edit path). Pass `nil` for
     ///     a fresh log.
-    ///   - onCollect: Closure called with the finished draft on "Collect wristband".
-    init(event: Event, prefill: LogDraftPrefill? = nil, onCollect: @escaping (LogDraft) -> Void) {
+    ///   - onCollect: Closure called with the finished draft and photo changes on "Collect wristband".
+    init(event: Event, prefill: LogDraftPrefill? = nil, onCollect: @escaping (LogDraft, LogPhotoChanges) -> Void) {
         self.event = event
         self.onCollect = onCollect
         self.previewSerial = prefill?.serial
@@ -87,7 +87,7 @@ struct LogSheetView: View {
                     NoteField(note: $vm.note)
                         .padding(.top, Spacing.xl) // V4Log line 51: 22px → Spacing.xl (24)
 
-                    PhotosPlaceholder()
+                    LogPhotosField(vm: vm)
                         .padding(.top, Spacing.sm) // V4Log line 54: 12px
 
                     VisibilityRow(visibility: $vm.visibility)
@@ -98,13 +98,13 @@ struct LogSheetView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
-                // F4-01: onCollect is a no-op; F4-02 wires the Supabase insert.
                 StickyActionBar {
                     Button("Collect wristband") {
-                        onCollect(vm.makeDraft(for: event))
+                        onCollect(vm.makeDraft(for: event), vm.makePhotoChanges())
                         dismiss()
                     }
                     .buttonStyle(.wbOrange)
+                    .disabled(!vm.canCollect)
                     .accessibilityHint("Collects this wristband.")
                 }
             }
@@ -317,44 +317,6 @@ private struct NoteField: View {
     }
 }
 
-// MARK: - PhotosPlaceholder
-
-/// Disabled placeholder for the future photo picker (F5).
-///
-/// A 64 × 64pt dashed-border button on the left, copy on the right.
-private struct PhotosPlaceholder: View {
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Spacing.xs) { // 8pt gap (V4Log line 56)
-            Button {
-                // F5: Add photos
-            } label: {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.wbPaper)
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(
-                            Color.wbDashedStroke, // V4Log line 55: #B8B8C2
-                            style: StrokeStyle(lineWidth: 1.5, dash: [4, 4])
-                        )
-                    // V4Log line 55: photo symbol centred in the 64×64 tile.
-                    Image(systemName: "photo")
-                        .font(WBType.headline.font)
-                        .imageScale(.large)
-                        .foregroundStyle(Color.wbSecondary)
-                }
-                .frame(width: 64, height: 64)
-            }
-            .disabled(true)
-            .accessibilityLabel("Add photos, not available yet") // AC-5 (F5 placeholder)
-
-            Text("Add up to 6 photos or clips.\nThey show on your post and the event.")
-                .wbType(.caption)
-                .foregroundStyle(Color.wbSecondary)
-        }
-    }
-}
-
 // MARK: - VisibilityRow
 
 /// Hairline-topped row with a "Who can see this" label and a Friends/Everyone Menu.
@@ -413,7 +375,7 @@ private let previewEvent = Event(
 // MARK: - Previews
 
 #Preview("LogSheetView · default (score 9)") {
-    LogSheetView(event: previewEvent, onCollect: { _ in })
+    LogSheetView(event: previewEvent, onCollect: { _, _ in })
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(Color.wbPaper)
@@ -423,7 +385,7 @@ private let previewEvent = Event(
     LogSheetView(
         event: previewEvent,
         prefill: LogDraftPrefill(score: 0, note: "", visibility: .friends, serial: nil),
-        onCollect: { _ in }
+        onCollect: { _, _ in }
     )
     .presentationDetents([.large])
     .presentationDragIndicator(.hidden)
@@ -434,7 +396,7 @@ private let previewEvent = Event(
     LogSheetView(
         event: previewEvent,
         prefill: LogDraftPrefill(score: 10, note: "", visibility: .friends, serial: nil),
-        onCollect: { _ in }
+        onCollect: { _, _ in }
     )
     .presentationDetents([.large])
     .presentationDragIndicator(.hidden)
@@ -450,7 +412,7 @@ private let previewEvent = Event(
             visibility: .friends,
             serial: 42
         ),
-        onCollect: { _ in }
+        onCollect: { _, _ in }
     )
     .presentationDetents([.large])
     .presentationDragIndicator(.hidden)
@@ -461,7 +423,7 @@ private let previewEvent = Event(
     LogSheetView(
         event: previewEvent,
         prefill: LogDraftPrefill(score: 8, note: "Loved the encore.", visibility: .everyone, serial: 24),
-        onCollect: { _ in }
+        onCollect: { _, _ in }
     )
     .presentationDetents([.large])
     .presentationDragIndicator(.hidden)
@@ -469,7 +431,7 @@ private let previewEvent = Event(
 }
 
 #Preview("LogSheetView · AX5") {
-    LogSheetView(event: previewEvent, onCollect: { _ in })
+    LogSheetView(event: previewEvent, onCollect: { _, _ in })
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(Color.wbPaper)
@@ -477,9 +439,45 @@ private let previewEvent = Event(
 }
 
 #Preview("LogSheetView · Reduce Transparency") {
-    LogSheetView(event: previewEvent, onCollect: { _ in })
+    LogSheetView(event: previewEvent, onCollect: { _, _ in })
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(Color.wbPaper)
         .environment(\.wbReduceTransparency, true)
+}
+
+#Preview("LogSheetView · edit with 2 photos") {
+    LogSheetView(
+        event: previewEvent,
+        prefill: LogDraftPrefill(score: 8, note: "", visibility: .friends, serial: 24, photos: previewLogPhotos(2)),
+        onCollect: { _, _ in }
+    )
+    .presentationBackground(Color.wbPaper)
+}
+
+#Preview("LogSheetView · photos unavailable") {
+    LogSheetView(
+        event: previewEvent,
+        prefill: LogDraftPrefill(score: 8, note: "", visibility: .friends, serial: 24, photos: nil),
+        onCollect: { _, _ in }
+    )
+    .presentationBackground(Color.wbPaper)
+}
+
+#Preview("LogSheetView · 4 photos") {
+    LogSheetView(
+        event: previewEvent,
+        prefill: LogDraftPrefill(score: 8, note: "", visibility: .friends, serial: 24, photos: previewLogPhotos(4)),
+        onCollect: { _, _ in }
+    )
+    .presentationBackground(Color.wbPaper)
+}
+
+private func previewLogPhotos(_ count: Int) -> [WristbandPhoto] {
+    (0..<count).map {
+        WristbandPhoto(
+            id: UUID(), wristbandID: UUID(),
+            path: "11111111-1111-1111-1111-111111111111/22222222-2222-2222-2222-222222222222_\($0).jpg", position: $0
+        )
+    }
 }
