@@ -6,7 +6,7 @@
 //
 //  F4-02: adds the SwiftData container for PendingWristbandWrite and creates
 //  PendingWristbandWritesStore, injecting it into the environment. The container
-//  is created explicitly in init() so its mainContext can be passed to the store
+//  is created explicitly in init() so it can be passed to the store
 //  at construction time.
 //
 
@@ -27,7 +27,7 @@ struct wristbandApp: App {
     @State private var appShell: AppShell
     @State private var pendingStore: PendingWristbandWritesStore?
 
-    // Explicit ModelContainer so we can pass its mainContext to the pending store
+    // Explicit ModelContainer so we can pass it to the pending store
     // at init time. Using a stored let (not static) avoids actor-isolation issues
     // with static lazy initialization. nil when container creation fails (disk full,
     // migration error) — the app degrades to live-only writes in that case.
@@ -46,7 +46,7 @@ struct wristbandApp: App {
             let mc = try ModelContainer(for: PendingWristbandWrite.self)
             container = mc
             store = PendingWristbandWritesStore(
-                modelContext: mc.mainContext,
+                container: mc,
                 writer: SupabaseWristbandWriter(client: SupabaseClientProvider.shared)
             )
         } catch {
