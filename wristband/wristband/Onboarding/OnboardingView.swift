@@ -50,7 +50,7 @@ struct OnboardingView: View {
         }
     }
 
-    /// Finishes onboarding, then asks the shell to open Search over Discover.
+    /// Finishes onboarding, then asks the shell to open Search over Feed.
     private func finishToSearch() {
         advance()
         shell?.isSearchPresented = true

@@ -102,7 +102,7 @@ final class FeedViewModel {
         if await fetch() {
             state = .loaded
         } else if state == .loaded {
-            toast = WBToastContent(message: "We couldn't refresh Discover.", variant: .error)
+            toast = WBToastContent(message: "We couldn't refresh Feed.", variant: .error)
         } else {
             state = .failed
         }

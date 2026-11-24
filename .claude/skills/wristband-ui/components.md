@@ -78,8 +78,8 @@ Tour. Same accessibility rule: it's part of its row's combined label, not its ow
 
 ## Navigation
 
-- A custom **floating pill tab bar** with three tabs: **Feed, Lineup, Profile** (64pt tall, radius 32, 16pt side inset, on `.ultraThinMaterial`), as drawn in `V4Home`/`V4Profile`/`V4Lineup`. Not a system `TabView` bar. Each tab owns its own `NavigationStack`.
-- A separate floating orange **+** circle beside the pill (not a tab) opens Search. VoiceOver label "Search events".
+- The native system `TabView` (Liquid Glass bar) with four tabs: **Feed, Explore, My Shows, Profile**. Each tab owns its own `NavigationStack`. No minimize-on-scroll. No `+` in the bar (#144): Search opens from in-screen entry points (search bar, empty states, "Log a show" buttons). Don't hand-build a tab bar.
+- The bar is hidden on Event detail and Wristband detail (`.toolbarVisibility(.hidden, for: .tabBar)`).
 - **Log** is a `.sheet` at `.large` detent.
 - **Collected** is a `.fullScreenCover` on Night.
 - Share is also on Night.

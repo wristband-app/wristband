@@ -48,7 +48,7 @@ struct AppRootView: View {
         .onAppear {
             Task { await pendingStore?.flush() }
         }
-        // Sign-out and account deletion both route away from the shell; the next session starts on Discover.
+        // Sign-out and account deletion both route away from the shell; the next session starts on Feed.
         .onChange(of: router.route) { _, route in
             if route != .shell { shell?.resetForNewSession() }
         }

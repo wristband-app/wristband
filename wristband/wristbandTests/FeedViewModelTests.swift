@@ -208,7 +208,7 @@ struct FeedViewModelTests {
         await model.refresh()
         #expect(model.state == .loaded)
         #expect(model.items.count == 3)
-        #expect(model.toast?.message == "We couldn't refresh Discover.")
+        #expect(model.toast?.message == "We couldn't refresh Feed.")
     }
 
     @Test("retry after a failure loads")
