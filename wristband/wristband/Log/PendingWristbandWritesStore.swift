@@ -2,7 +2,7 @@
 //  PendingWristbandWritesStore.swift
 //  wristband
 //
-//  Offline queue for wristband writes (F4-02). Holds the SwiftData ModelContext,
+//  Offline queue for wristband writes (F4-02). Holds the SwiftData ModelContainer,
 //  owns an NWPathMonitor, and flushes pending rows to Supabase whenever the network
 //  returns, the app foregrounds, or the app launches with pending rows.
 //
@@ -38,7 +38,10 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
 
     // MARK: - Private state
 
-    private let modelContext: ModelContext
+    // Held strongly: a ModelContext does not retain its container, and a monitor-triggered
+    // flush can outlive the owner's reference (deallocated container crashes on save).
+    private let container: ModelContainer
+    private var modelContext: ModelContext { container.mainContext }
     private let writer: any WristbandWriter
     private let currentUserIDProvider: @MainActor @Sendable () -> UUID?
 
@@ -54,22 +57,25 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
     // MARK: - Init
 
     /// - Parameters:
-    ///   - modelContext: The SwiftData context to read and write pending rows.
+    ///   - container: The SwiftData container whose main context holds pending rows.
     ///   - writer: The live `WristbandWriter` used during flush.
     ///   - currentUserIDProvider: Closure that returns the current user's ID.
     ///     Defaults to reading from `SupabaseClientProvider.shared`. Override in
     ///     tests to supply a known UUID without a live Supabase connection.
+    ///   - monitorsNetwork: Flush when the network returns. Tests pass `false` so the
+    ///     monitor's first path update can't start a flush that races the test's own.
     init(
-        modelContext: ModelContext,
+        container: ModelContainer,
         writer: any WristbandWriter,
         currentUserIDProvider: @escaping @MainActor @Sendable () -> UUID? = {
             SupabaseClientProvider.shared?.auth.currentUser?.id
-        }
+        },
+        monitorsNetwork: Bool = true
     ) {
-        self.modelContext = modelContext
+        self.container = container
         self.writer = writer
         self.currentUserIDProvider = currentUserIDProvider
-        startMonitor()
+        if monitorsNetwork { startMonitor() }
     }
 
     deinit {
