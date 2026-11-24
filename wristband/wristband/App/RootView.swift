@@ -41,7 +41,7 @@ struct RootView: View {
                 Label(AppTab.log.title, systemImage: AppTab.log.systemImage)
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        // No minimize-on-scroll: the bar stays full size and `+` stays a separate circle (#144).
         .tint(Color.wbInk)
         .sheet(isPresented: $shell.isSearchPresented) {
             SearchStartView()
