@@ -7,7 +7,9 @@
 //  No Supabase access in F4-01; persistence lands in F4-02.
 //
 
+import PhotosUI
 import SwiftUI
+import UIKit
 
 // MARK: - LogVisibility
 
@@ -28,6 +30,15 @@ enum LogVisibility: String, CaseIterable, Sendable, Equatable {
     }
 }
 
+// MARK: - LogNewPhoto
+
+/// A picked photo, already resized and re-encoded. `thumbnail` is only for the sheet.
+struct LogNewPhoto: Identifiable {
+    let id = UUID()
+    let jpeg: Data
+    let thumbnail: UIImage
+}
+
 // MARK: - LogSheetViewModel
 
 /// In-memory draft for the Log sheet. Destroyed when the sheet dismisses.
@@ -46,6 +57,95 @@ final class LogSheetViewModel {
     var note: String = ""
     /// Who can see this log entry. Defaults to `.friends` (V4Log default + DB default).
     var visibility: LogVisibility = .friends
+
+    // MARK: - Photos (DF-2c)
+
+    static let maxPhotos = 4
+    static let photoErrorMessage = "That photo couldn't be added. Try another one."
+    private static let thumbnailPixels: CGFloat = 192 // 64 pt at 3x
+
+    /// Photos already attached to the wristband (edit path).
+    private(set) var keptPhotos: [WristbandPhoto] = []
+    private(set) var removedPhotos: [WristbandPhoto] = []
+    private(set) var newPhotos: [LogNewPhoto] = []
+    /// Bound to `PhotosPicker`; cleared after each pick.
+    var pickerItems: [PhotosPickerItem] = []
+    private(set) var isProcessingPhotos = false
+    private(set) var photoError: String?
+    /// false when the existing photos couldn't load, so the field is read-only.
+    private(set) var photosEditable = true
+
+    private let processor: @Sendable (Data) throws -> Data
+
+    var photoCount: Int { keptPhotos.count + newPhotos.count }
+    var remainingPhotoSlots: Int { max(0, Self.maxPhotos - photoCount) }
+    var canCollect: Bool { !isProcessingPhotos }
+
+    init(processor: @escaping @Sendable (Data) throws -> Data = ResizedJPEG.photo(from:)) {
+        self.processor = processor
+    }
+
+    /// Loads the picked items, then processes them. An item that can't load counts as a failure.
+    /// Busy for the whole pick, so Collect is disabled and an overlapping pick is ignored.
+    func pick(_ items: [PhotosPickerItem]) async {
+        await pick(loaders: items.map { item in { try? await item.loadTransferable(type: Data.self) } })
+    }
+
+    /// Test seam for `pick(_:)`: each loader returns nil when its item can't load.
+    func pick(loaders: [() async -> Data?]) async {
+        guard !loaders.isEmpty, !isProcessingPhotos else { return }
+        isProcessingPhotos = true
+        defer { isProcessingPhotos = false }
+        var loaded: [Data] = []
+        var failedLoads = 0
+        for loader in loaders {
+            if let data = await loader() { loaded.append(data) } else { failedLoads += 1 }
+        }
+        pickerItems = []
+        await process(photoData: loaded, priorFailures: failedLoads)
+    }
+
+    /// Test seam: processes each input off the main actor and keeps the first `remainingPhotoSlots`.
+    func add(photoData: [Data], priorFailures: Int = 0) async {
+        guard !isProcessingPhotos else { return }
+        isProcessingPhotos = true
+        defer { isProcessingPhotos = false }
+        await process(photoData: photoData, priorFailures: priorFailures)
+    }
+
+    private func process(photoData: [Data], priorFailures: Int) async {
+        var failures = priorFailures
+        let processor = processor
+        for data in photoData {
+            guard remainingPhotoSlots > 0 else { break }
+            guard let jpeg = try? await Task.detached(operation: { try processor(data) }).value else {
+                failures += 1
+                continue
+            }
+            let thumbnail = await Self.thumbnail(of: jpeg)
+            newPhotos.append(LogNewPhoto(jpeg: jpeg, thumbnail: thumbnail))
+        }
+        photoError = failures > 0 ? Self.photoErrorMessage : nil
+    }
+
+    func remove(existing photo: WristbandPhoto) {
+        guard let index = keptPhotos.firstIndex(of: photo) else { return }
+        removedPhotos.append(keptPhotos.remove(at: index))
+    }
+
+    func remove(newPhotoID: UUID) {
+        newPhotos.removeAll { $0.id == newPhotoID }
+    }
+
+    func makePhotoChanges() -> LogPhotoChanges {
+        LogPhotoChanges(added: newPhotos.map(\.jpeg), removed: removedPhotos)
+    }
+
+    private static func thumbnail(of jpeg: Data) async -> UIImage {
+        guard let image = UIImage(data: jpeg) else { return UIImage() }
+        let size = CGSize(width: thumbnailPixels, height: thumbnailPixels)
+        return await image.byPreparingThumbnail(ofSize: size) ?? image
+    }
 
     // MARK: - Mutations
 
@@ -98,8 +198,13 @@ final class LogSheetViewModel {
     /// Used by `LogSheetView` when the user re-opens logging for an event they
     /// have already collected. Score is applied through `setScore` so clamping
     /// (0…10) is always enforced.
-    convenience init(prefill: LogDraftPrefill) {
-        self.init()
+    convenience init(
+        prefill: LogDraftPrefill,
+        processor: @escaping @Sendable (Data) throws -> Data = ResizedJPEG.photo(from:)
+    ) {
+        self.init(processor: processor)
+        keptPhotos = prefill.photos ?? []
+        photosEditable = prefill.photos != nil
         setScore(prefill.score)
         note = prefill.note
         visibility = prefill.visibility

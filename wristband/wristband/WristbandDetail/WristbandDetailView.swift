@@ -86,7 +86,7 @@ struct WristbandDetailView: View {
         .wbToast($vm.toast)
         .wbAnimation(Motion.standard, value: vm.item)
         .sheet(isPresented: $showLog) {
-            LogSheetView(event: vm.item.event, prefill: vm.prefill, onCollect: { vm.save($0) })
+            LogSheetView(event: vm.item.event, prefill: vm.prefill, onCollect: { vm.save($0, photos: $1) })
                 .presentationDetents([.large])
                 .presentationDragIndicator(.hidden)
                 .presentationBackground(Color.wbPaper)

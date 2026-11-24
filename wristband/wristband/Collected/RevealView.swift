@@ -32,6 +32,8 @@ struct RevealView: View {
 
     let wristband: Wristband
     let outcome: LogOutcome
+    /// Plain-language note about photos that didn't attach. nil when there is nothing to say.
+    var photoNotice: String? = nil
     let onDone: () -> Void
 
     // MARK: - Private state
@@ -82,6 +84,11 @@ struct RevealView: View {
                                 .padding(.bottom, Spacing.sm)
                         }
 
+                        if let photoNotice {
+                            noticeLine(photoNotice)
+                                .padding(.bottom, Spacing.sm)
+                        }
+
                         shareCTA
                             .padding(.top, Spacing.sm)
 
@@ -107,7 +114,8 @@ struct RevealView: View {
             }
 
             // Post a VoiceOver announcement so the user learns the outcome immediately.
-            AccessibilityNotification.Announcement("Collected. \(wristband.eventName).").post()
+            let notice = photoNotice.map { " \($0)" } ?? ""
+            AccessibilityNotification.Announcement("Collected. \(wristband.eventName).\(notice)").post()
         }
         .sensoryFeedback(Haptics.land(), trigger: landHaptic)
         .fullScreenCover(isPresented: $showShare) { ShareView(wristband: wristband) }
@@ -171,7 +179,11 @@ struct RevealView: View {
     // MARK: - Offline status line
 
     private var offlineStatusLine: some View {
-        Text("Saved on this phone. Will post when you're back online.")
+        noticeLine("Saved on this phone. Will post when you're back online.")
+    }
+
+    private func noticeLine(_ text: String) -> some View {
+        Text(text)
             .wbType(.caption)
             .foregroundStyle(Color.wbPaper)
             .multilineTextAlignment(.center)
@@ -242,6 +254,14 @@ private let previewWristbandLongName = Wristband(
 
 #Preview("RevealView · queued (offline)") {
     RevealView(wristband: previewWristband, outcome: .queued) {}
+}
+
+#Preview("RevealView · queued with photo notice") {
+    RevealView(
+        wristband: previewWristband,
+        outcome: .queued,
+        photoNotice: "Your photos didn't attach. Add them again once you're back online."
+    ) {}
 }
 
 #Preview("RevealView · long event name, score 10") {

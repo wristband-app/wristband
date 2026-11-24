@@ -98,7 +98,8 @@ struct WristbandDetailViewModelTests {
     func prefill() {
         let rig = Rig()
         #expect(rig.vm.prefill == LogDraftPrefill(
-            score: rig.item.score, note: rig.item.note ?? "", visibility: rig.item.visibility, serial: rig.item.serial
+            score: rig.item.score, note: rig.item.note ?? "", visibility: rig.item.visibility, serial: rig.item.serial,
+            wristbandID: rig.item.id, photos: nil
         ))
         #expect(rig.vm.rank?.total == 11)
     }

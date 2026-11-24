@@ -94,6 +94,9 @@ final class EventDetailViewModel {
     /// `true` while a collect is in flight; additional taps are ignored.
     private(set) var collectInFlight: Bool = false
 
+    /// Plain-language note about photos that didn't attach. Shown on Reveal; set before `lastOutcome`.
+    private(set) var photoNotice: String?
+
     // MARK: - Dependencies
 
     let event: Event
@@ -102,6 +105,8 @@ final class EventDetailViewModel {
     private let savedEventsClient: any SavedEventsClient
     private let userWristbandReader: any UserWristbandReader
     private let wristbandWriter: any WristbandWriter
+    private let photoRows: any WristbandPhotoRows
+    private let photoSync: WristbandPhotoSync
     private let currentUserIDProvider: @MainActor @Sendable () -> UUID?
 
     /// Set by `EventDetailView` after the view appears (via `.task`). `nil` only
@@ -126,6 +131,8 @@ final class EventDetailViewModel {
         savedEventsClient: (any SavedEventsClient)? = nil,
         userWristbandReader: (any UserWristbandReader)? = nil,
         wristbandWriter: (any WristbandWriter)? = nil,
+        photoRows: (any WristbandPhotoRows)? = nil,
+        photoSync: WristbandPhotoSync? = nil,
         currentUserIDProvider: (@MainActor @Sendable () -> UUID?)? = nil
     ) {
         self.event = event
@@ -144,6 +151,8 @@ final class EventDetailViewModel {
         self.wristbandWriter = wristbandWriter ?? SupabaseWristbandWriter(
             client: SupabaseClientProvider.shared
         )
+        self.photoRows = photoRows ?? SupabaseWristbandPhotoRows(client: SupabaseClientProvider.shared)
+        self.photoSync = photoSync ?? .live
         self.currentUserIDProvider = currentUserIDProvider ?? {
             SupabaseClientProvider.shared?.auth.currentUser?.id
         }
@@ -237,15 +246,20 @@ final class EventDetailViewModel {
     /// - On `WristbandWriterError.notConfigured`: shows a sign-in prompt toast without
     ///   enqueueing (no userID to scope the queue to). `lastOutcome` unchanged.
     /// - On permanent error or enqueue failure: shows an error toast. `lastOutcome` unchanged.
-    func collect(_ draft: LogDraft) {
-        guard !collectInFlight else { return }
+    ///
+    /// Photo changes run only after the wristband posted, and finish before `lastOutcome` is set so
+    /// Reveal arrives with its final notice. They are never queued offline.
+    @discardableResult
+    func collect(_ draft: LogDraft, photos: LogPhotoChanges = .none) -> Task<Void, Never>? {
+        guard !collectInFlight else { return nil }
         collectInFlight = true
 
-        Task { [weak self] in
+        let task = Task { [weak self] in
             guard let self else { return }
             defer { self.collectInFlight = false }
             do {
                 try await self.wristbandWriter.saveKeepingWristband(draft)
+                if !photos.isEmpty { await self.syncPhotos(photos) }
                 self.collectedWristband = self.makeCollectedWristband(from: draft)
                 self.lastOutcome = .posted
                 // No success toast — RevealView surfaces the outcome instead.
@@ -277,6 +291,7 @@ final class EventDetailViewModel {
                     }
                     do {
                         try self.pendingWritesStore?.enqueue(draft, for: userID)
+                        self.photoNotice = LogPhotoNotice.queued(photos)
                         self.collectedWristband = self.makeCollectedWristband(from: draft)
                         self.lastOutcome = .queued
                         // No offline toast — the offline message lives inside RevealView.
@@ -291,6 +306,24 @@ final class EventDetailViewModel {
                 }
             }
         }
+        return task
+    }
+
+    /// Writes the photo changes for a posted wristband, then refreshes the prefill.
+    private func syncPhotos(_ photos: LogPhotoChanges) async {
+        let ownerID = currentUserIDProvider()
+        var wristbandID = prefill?.wristbandID
+        if wristbandID == nil {
+            wristbandID = (try? await userWristbandReader.myWristband(for: event.id))?.id
+        }
+        let result: PhotoSyncResult
+        if let ownerID, let wristbandID {
+            result = await photoSync.apply(photos, wristbandID: wristbandID, ownerID: ownerID)
+        } else {
+            result = PhotoSyncResult(failedAdds: photos.added.count, failedRemovals: photos.removed.count)
+        }
+        photoNotice = LogPhotoNotice.posted(result)
+        prefill = await fetchPrefillState()
     }
 
     // MARK: - Reveal state
@@ -302,6 +335,7 @@ final class EventDetailViewModel {
     func clearRevealState() {
         lastOutcome = nil
         collectedWristband = nil
+        photoNotice = nil
     }
 
     // MARK: - Private helpers
@@ -357,11 +391,22 @@ final class EventDetailViewModel {
             guard let existing = try await userWristbandReader.myWristband(for: event.id) else {
                 return nil
             }
+            var photos: [WristbandPhoto]? = []
+            if let wristbandID = existing.id {
+                do {
+                    photos = try await photoRows.photos(wristbandID: wristbandID)
+                } catch {
+                    logger.error("WristbandPhotoRows.photos failed (photos read-only): \(error)")
+                    photos = nil
+                }
+            }
             return LogDraftPrefill(
                 score: existing.score,
                 note: existing.note ?? "",
                 visibility: LogVisibility(rawValue: existing.visibility) ?? .friends,
-                serial: existing.serial
+                serial: existing.serial,
+                wristbandID: existing.id,
+                photos: photos
             )
         } catch {
             logger.error("UserWristbandReader.myWristband failed (no prefill): \(error)")

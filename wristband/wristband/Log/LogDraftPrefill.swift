@@ -24,4 +24,6 @@ struct LogDraftPrefill: Sendable, Equatable {
     let serial: Int?
     /// The wristband's `id`, used to load its photos. nil when unknown.
     var wristbandID: UUID? = nil
+    /// The wristband's current photos. nil when they couldn't load, which makes the photo field read-only.
+    var photos: [WristbandPhoto]? = []
 }

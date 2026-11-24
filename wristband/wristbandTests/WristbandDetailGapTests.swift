@@ -74,7 +74,7 @@ struct WristbandDetailGapTests {
         let (vm, original, _) = makeVM(writerError: nil, store: GapStore())
         vm.save(LogDraft(eventID: original.event.id, score: 4, note: "Edited", visibility: .everyone))
         await vm.saveTask?.value
-        #expect(vm.prefill == LogDraftPrefill(score: 4, note: "Edited", visibility: .everyone, serial: original.serial))
+        #expect(vm.prefill == LogDraftPrefill(score: 4, note: "Edited", visibility: .everyone, serial: original.serial, wristbandID: original.id, photos: nil))
     }
 
     @Test("blank note prefills as empty string")

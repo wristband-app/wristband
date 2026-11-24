@@ -93,12 +93,12 @@ struct EventDetailView: View {
         .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
-                Button("I was there") {
+                Button(vm.collectInFlight ? "Collecting…" : "I was there") {
                     // F4-01: presents the Log sheet, once the own-wristband lookup is safe.
                     Task { if await vm.prepareLogSheet() { showLogSheet = true } }
                 }
                 .buttonStyle(.wbOrange)
-                .disabled(!vm.isLookupSettled || vm.isRetryingLookup)
+                .disabled(!vm.isLookupSettled || vm.isRetryingLookup || vm.collectInFlight)
                 .accessibilityHint("Opens the show logging flow.")
             }
         }
@@ -111,8 +111,8 @@ struct EventDetailView: View {
             logSheetOnScreen = false
             if vm.lastOutcome != nil { showReveal = true }
         }) {
-            LogSheetView(event: event, prefill: vm.prefill, onCollect: { draft in
-                vm.collect(draft)
+            LogSheetView(event: event, prefill: vm.prefill, onCollect: { draft, photos in
+                vm.collect(draft, photos: photos)
             })
             .onAppear { logSheetOnScreen = true }
             .presentationDetents([.large])
@@ -138,7 +138,7 @@ struct EventDetailView: View {
             }
         }) {
             if let wristband = vm.collectedWristband, let outcome = vm.lastOutcome {
-                RevealView(wristband: wristband, outcome: outcome) {
+                RevealView(wristband: wristband, outcome: outcome, photoNotice: vm.photoNotice) {
                     revealDone = true
                     showReveal = false
                 }
