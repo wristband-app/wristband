@@ -8,81 +8,15 @@ allowed-tools:
 
 You are verifying the Wristband iOS build and test suite.
 
-Run all commands from the repository root: `/Users/jordanantonio/Projects/wristband`
+Run from the repository root, using `scripts/xc.sh` (see "Build and Test" in `CLAUDE.md`).
 
----
+## Steps
 
-## Step 1 — Detect Available Simulator
+1. `scripts/xc.sh build`: compiles the app and both test targets. Record the exit code, errors with file:line and a warning count.
+2. `scripts/xc.sh test`: the full `wristbandTests`. If the user named suites, pass them (`scripts/xc.sh test SuiteA SuiteB`) instead.
+3. `scripts/xc.sh release` and `scripts/xc.sh ui` (UI launch smoke test): when the user asks, or when CLAUDE.md Level 3 calls for them.
 
-```bash
-DEST=$(xcrun simctl list devices available -j | python3 -c "
-import json,sys
-d=json.load(sys.stdin)
-for rt,devs in d['devices'].items():
-    if 'iOS' in rt:
-        for dev in devs:
-            if dev['isAvailable']:
-                print('platform=iOS Simulator,id=' + dev['udid'])
-                raise SystemExit(0)
-" 2>/dev/null || echo "")
-echo "Detected destination: $DEST"
-```
-
-If `$DEST` is empty, create a simulator:
-```bash
-UDID=$(xcrun simctl create "iPhone 16 Pro" \
-  com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro \
-  com.apple.CoreSimulator.SimRuntime.iOS-26-4)
-DEST="platform=iOS Simulator,id=$UDID"
-echo "Created simulator: $UDID"
-```
-
----
-
-## Step 2 — Build
-
-```bash
-xcodebuild build \
-  -project wristband/wristband.xcodeproj \
-  -scheme wristband \
-  -destination "$DEST" \
-  -configuration Debug \
-  2>&1 | grep -E "(error:|warning:|Build succeeded|BUILD FAILED|note:)" | head -30
-echo "Exit: $?"
-```
-
-Record:
-- Exit code (0 = success)
-- Compiler errors with file and line
-- Compiler warnings (summarize count)
-
----
-
-## Step 3 — Unit Tests
-
-```bash
-xcodebuild test \
-  -project wristband/wristband.xcodeproj \
-  -scheme wristband \
-  -destination "$DEST" \
-  -only-testing:wristbandTests \
-  2>&1 | grep -E "(Test Suite|Test Case|passed|failed|error:|Executed)" | head -50
-```
-
----
-
-## Step 4 — UI Tests (on request only)
-
-UI tests require a running simulator and are slow. Only execute if the user explicitly requested UI test verification:
-
-```bash
-xcodebuild test \
-  -project wristband/wristband.xcodeproj \
-  -scheme wristband \
-  -destination "$DEST" \
-  -only-testing:wristbandUITests \
-  2>&1 | grep -E "(Test Suite|Test Case|passed|failed|error:|Executed)" | head -50
-```
+Each command prints the key lines and `exit N`. The full log is in `$TMPDIR/wristband-xc/<checkout>/<command>.log`. Read it for failures.
 
 ---
 
@@ -110,4 +44,4 @@ Unavailable dependencies:
 ```
 
 Do NOT claim success without actual passing output from xcodebuild.
-Do NOT run multiple simulators simultaneously.
+Do NOT run multiple simulators or concurrent xcodebuild runs (the script exits 75 if one is running).

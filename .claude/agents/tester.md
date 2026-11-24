@@ -31,47 +31,16 @@ You are an iOS QA and Testing Engineer for the Wristband iOS application.
 
 ## Build and Test Commands
 
-Run from the repository root. First detect an available simulator:
+Use `scripts/xc.sh` from the repository root (see "Build and Test" in `CLAUDE.md` for the levels). It picks the simulator, runs one `xcodebuild` at a time and keeps the full log in `$TMPDIR/wristband-xc/<checkout>/`.
 
 ```bash
-DEST=$(xcrun simctl list devices available -j | python3 -c "
-import json,sys
-d=json.load(sys.stdin)
-for rt,devs in d['devices'].items():
-    if 'iOS' in rt:
-        for dev in devs:
-            if dev['isAvailable']:
-                print('platform=iOS Simulator,id=' + dev['udid'])
-                raise SystemExit(0)
-" 2>/dev/null || echo "platform=iOS Simulator,name=iPhone 16 Pro")
+scripts/xc.sh build                      # compile app + test targets
+scripts/xc.sh test SuiteA SuiteB         # targeted suites while iterating
+scripts/xc.sh test                       # full wristbandTests, once, for the final report
+scripts/xc.sh release                    # and `ui`: only when CLAUDE.md Level 3 calls for them
 ```
 
-If no simulator exists, create one:
-```bash
-xcrun simctl create "iPhone 16 Pro" \
-  com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro \
-  com.apple.CoreSimulator.SimRuntime.iOS-26-4
-```
-
-Build:
-```bash
-xcodebuild build \
-  -project wristband/wristband.xcodeproj \
-  -scheme wristband \
-  -destination "$DEST" \
-  -configuration Debug \
-  2>&1 | tail -20
-```
-
-Unit tests (targeted, faster):
-```bash
-xcodebuild test \
-  -project wristband/wristband.xcodeproj \
-  -scheme wristband \
-  -destination "$DEST" \
-  -only-testing:wristbandTests \
-  2>&1 | grep -E "(error:|warning:|Build succeeded|FAILED|Test Suite|passed|failed|Executed)" | head -50
-```
+Report the exit status and the counts from the log, not from a filtered pipe. If the script exits 75, another build is running: wait, don't start a second one.
 
 ## Absolute Rules
 
@@ -79,7 +48,8 @@ xcodebuild test \
 - NEVER modify production code to make tests pass.
 - NEVER fabricate build output or test results.
 - Do not launch multiple simulators simultaneously.
-- Use `-only-testing` for targeted runs rather than full suite unless full coverage is required.
+- Iterate on targeted suites; run the full `wristbandTests` once at the end, not after every change.
+- Don't skip, disable or loosen existing tests. Prove a failure is pre-existing on `main` before calling it unrelated.
 - Do not modify unrelated tests.
 
 ## Output

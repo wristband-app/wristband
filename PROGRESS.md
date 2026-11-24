@@ -321,7 +321,7 @@ For each ticket, one at a time, first unblocked ticket in roadmap order:
    moved, rebase and re-run checks first.
 6. Update this file and close the issue.
 7. Last ticket of a feature: run its demo script and tag `v0.F<n>`. Stop for the user
-   after F0, F4 and F8. Before tagging, run `xcodebuild build -configuration Release` locally (CI builds Debug only).
+   after F0, F4 and F8. Before tagging, run `scripts/xc.sh release` locally (CI also runs a Release build on every iOS PR).
 
 Stop and ask the user when a check fails 3 times on one ticket, the spec is ambiguous, a
 secret is missing, a destructive DB change or new dependency is needed, or a decision is

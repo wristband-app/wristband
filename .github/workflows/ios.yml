@@ -65,13 +65,15 @@ jobs:
           echo "DEST=$DEST" >> "$GITHUB_ENV"
           echo "Using destination: $DEST"
 
-      - name: Build (Debug, no signing)
+      # Compile the app and both test targets once; the test steps reuse these products.
+      - name: Build for testing (Debug, no signing)
         run: |
-          xcodebuild build \
+          xcodebuild build-for-testing \
             -project wristband/wristband.xcodeproj \
             -scheme wristband \
             -destination "$DEST" \
             -configuration Debug \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -79,12 +81,32 @@ jobs:
 
       - name: Unit tests
         run: |
-          xcodebuild test \
+          xcodebuild test-without-building \
             -project wristband/wristband.xcodeproj \
             -scheme wristband \
             -destination "$DEST" \
             -only-testing:wristbandTests \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
             | tee tests.log
+
+      # Launch smoke test: the app starts and shows its first screen. The template's
+      # per-configuration screenshots and launch-time measurement add runtime but no signal.
+      - name: UI launch smoke test
+        run: |
+          xcodebuild test-without-building \
+            -project wristband/wristband.xcodeproj \
+            -scheme wristband \
+            -destination "$DEST" \
+            -only-testing:wristbandUITests/wristbandUITests/testExample \
+            | tee ui-tests.log
+
+      # What ships: device SDK, arm64 only, optimized, no DEBUG. Catches #Preview / #if DEBUG breakage.
+      - name: Release build (device SDK, no signing)
+        run: |
+          xcodebuild build \
+            -project wristband/wristband.xcodeproj \
+            -scheme wristband \
+            -destination "generic/platform=iOS" \
+            -configuration Release \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee release.log
