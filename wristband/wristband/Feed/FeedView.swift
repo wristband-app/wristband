@@ -2,10 +2,10 @@
 //  FeedView.swift
 //  wristband
 //
-//  B01 Discover tab, formerly Feed (F7-02). Design: design/v4/screens/V4Home.dc.html and V4States.dc.html.
+//  B01 Feed tab (F7-02; called Discover from NL-1 until #144). Design: design/v4/screens/V4Home.dc.html and V4States.dc.html.
 //  Native toolbar (wordmark, bell), search entry, "This week" carousel, Friends / Everyone control and the feed.
-//  Refresh triggers mirror Lineup: first appearance, pull-to-refresh, Discover becoming the
-//  selected tab, Search closing while Discover is selected, returning from a pushed screen.
+//  Refresh triggers mirror Lineup: first appearance, pull-to-refresh, Feed becoming the
+//  selected tab, Search closing while Feed is selected, returning from a pushed screen.
 //
 
 import SwiftUI
@@ -53,19 +53,19 @@ struct FeedView: View {
         .refreshable { await viewModel.refresh() }
         .task { await viewModel.load() }
         .onChange(of: shell?.selectedTab) { _, newTab in
-            if newTab == .discover {
+            if newTab == .feed {
                 Task { await viewModel.refresh() }
             } else {
-                // The event can stay pushed when Done switches to Profile; pop it so Discover is clean on return.
+                // The event can stay pushed when Done switches to Profile; pop it so Feed is clean on return.
                 viewModel.pushedEvent = nil
             }
         }
         .onChange(of: viewModel.hasPushedScreen) { wasPushed, isPushed in
             // `.task` no longer reloads on a pop, so refresh (keeps content, toasts on failure).
-            if wasPushed, !isPushed, shell?.selectedTab == .discover { Task { await viewModel.refresh() } }
+            if wasPushed, !isPushed, shell?.selectedTab == .feed { Task { await viewModel.refresh() } }
         }
         .onChange(of: shell?.isSearchPresented) { oldValue, newValue in
-            if oldValue == true, newValue == false, shell?.selectedTab == .discover {
+            if oldValue == true, newValue == false, shell?.selectedTab == .feed {
                 Task { await viewModel.refresh() }
             }
         }
@@ -135,7 +135,7 @@ struct FeedView: View {
                 selection: scopeBinding,
                 options: FeedScope.allCases,
                 title: \.title,
-                accessibilityLabel: "Discover"
+                accessibilityLabel: "Feed"
             )
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.xl)    // V4Home line 54: margin 24px 0 14px
@@ -147,7 +147,7 @@ struct FeedView: View {
     @ViewBuilder
     private var scopeContent: some View {
         if viewModel.scope == .everyone {
-            Text("Everyone's wristbands are coming later. For now, Discover shows people you follow.")
+            Text("Everyone's wristbands are coming later. For now, Feed shows people you follow.")
                 .wbType(.body)
                 .foregroundStyle(Color.wbSecondary)
                 .multilineTextAlignment(.center)
@@ -184,7 +184,7 @@ struct FeedView: View {
 
     private var errorState: some View {
         VStack(spacing: Spacing.md) {
-            Text("We couldn't load Discover.")
+            Text("We couldn't load Feed.")
                 .wbType(.body)
                 .foregroundStyle(Color.wbSecondary)
                 .multilineTextAlignment(.center)
@@ -263,7 +263,7 @@ private struct FeedSkeletonView: View {
         }
         .redacted(reason: .placeholder)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading Discover")
+        .accessibilityLabel("Loading Feed")
     }
 
     private var cardSkeleton: some View {

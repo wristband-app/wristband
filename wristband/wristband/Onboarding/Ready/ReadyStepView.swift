@@ -6,7 +6,7 @@
 //  Design reference: design/v4/screens/V4Ready.dc.html. Off-grid values are HTML values.
 //
 //  "I was there" runs the same Log sheet and Reveal as EventDetailView (F4-03), minus its
-//  Profile hand-off: here Reveal's Done finishes onboarding and lands on Discover.
+//  Profile hand-off: here Reveal's Done finishes onboarding and lands on Feed.
 //
 
 import SwiftUI
@@ -201,7 +201,7 @@ struct ReadyStepView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Finishes setup and opens Discover")
+            .accessibilityHint("Finishes setup and opens Feed")
         }
         .padding(.horizontal, Spacing.lg)
         .padding(.top, Spacing.sm)

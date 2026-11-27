@@ -2,9 +2,9 @@
 //  RootView.swift
 //  wristband
 //
-//  App shell: the native iOS 26 TabView (Liquid Glass bar) with four tabs, each owning a
-//  NavigationStack so push paths survive tab switches. The `+` ("Log a show") is the system
-//  search-role slot; the selection binding intercepts it and opens the sheet instead.
+//  App shell: the native TabView (Liquid Glass bar) with four tabs, Feed, Explore, My Shows and
+//  Profile, each owning a NavigationStack so push paths survive tab switches. The Search sheet
+//  opens from in-screen entry points (search bar, empty states), not from the tab bar (#144).
 //
 //  RootView owns the FriendsStore (F7-01) and injects it app-wide; it is recreated per
 //  shell session, so sign-out drops the previous user's follow graph.
@@ -21,8 +21,8 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var shell = shell
-        TabView(selection: Binding(get: { shell.selectedTab }, set: { shell.select($0) })) {
-            Tab(AppTab.discover.title, systemImage: AppTab.discover.systemImage, value: AppTab.discover) {
+        TabView(selection: $shell.selectedTab) {
+            Tab(AppTab.feed.title, systemImage: AppTab.feed.systemImage, value: AppTab.feed) {
                 NavigationStack { FeedView() }
             }
             Tab(AppTab.explore.title, systemImage: AppTab.explore.systemImage, value: AppTab.explore) {
@@ -34,14 +34,8 @@ struct RootView: View {
             Tab(AppTab.profile.title, systemImage: AppTab.profile.systemImage, value: AppTab.profile) {
                 NavigationStack { ProfileView() }
             }
-            // Never shown: selecting it opens the sheet. Paper so any flash is plain Paper.
-            Tab(value: AppTab.log, role: .search) {
-                Color.wbPaper
-            } label: {
-                Label(AppTab.log.title, systemImage: AppTab.log.systemImage)
-            }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        // No minimize-on-scroll: the bar stays full size while scrolling (#144).
         .tint(Color.wbInk)
         .sheet(isPresented: $shell.isSearchPresented) {
             SearchStartView()

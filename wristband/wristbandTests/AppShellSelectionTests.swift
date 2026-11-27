@@ -16,62 +16,44 @@ import Testing
 @Suite("AppShell selection")
 struct AppShellSelectionTests {
 
-    @Test("selectedTab defaults to .discover")
-    func selectedTabDefaultIsDiscover() {
-        #expect(AppShell().selectedTab == .discover)
+    @Test("selectedTab defaults to .feed")
+    func selectedTabDefaultIsFeed() {
+        #expect(AppShell().selectedTab == .feed)
     }
 
-    @Test("select(.log) opens the sheet and leaves the tab alone")
-    func selectLogOpensSheet() {
-        let shell = AppShell()
-        shell.select(.myShows)
-        shell.select(.log)
-        #expect(shell.isSearchPresented)
-        #expect(shell.selectedTab == .myShows)
-    }
-
-    @Test("select(.profile) switches tab without opening the sheet")
+    @Test("selecting Profile switches tab without opening the sheet")
     func selectProfileSwitches() {
         let shell = AppShell()
-        shell.select(.profile)
+        shell.selectedTab = .profile
         #expect(shell.selectedTab == .profile)
         #expect(!shell.isSearchPresented)
     }
 
-    @Test("select(.explore) switches tab without opening the sheet")
+    @Test("selecting Explore switches tab without opening the sheet")
     func selectExploreSwitches() {
         let shell = AppShell()
-        shell.select(.explore)
+        shell.selectedTab = .explore
         #expect(shell.selectedTab == .explore)
         #expect(!shell.isSearchPresented)
     }
 
-    @Test("select(.log) from the default tab never stores .log")
-    func selectLogNeverStored() {
+    @Test("selecting Feed returns to Feed and leaves the sheet flag alone")
+    func selectFeedLeavesSheet() {
         let shell = AppShell()
-        shell.select(.log)
-        shell.select(.log)
-        #expect(shell.selectedTab == .discover)
-        #expect(shell.isSearchPresented)
-    }
-
-    @Test("select(.discover) returns to Discover and leaves the sheet flag alone")
-    func selectDiscoverLeavesSheet() {
-        let shell = AppShell()
-        shell.select(.profile)
+        shell.selectedTab = .profile
         shell.isSearchPresented = true
-        shell.select(.discover)
-        #expect(shell.selectedTab == .discover)
+        shell.selectedTab = .feed
+        #expect(shell.selectedTab == .feed)
         #expect(shell.isSearchPresented)
     }
 
-    @Test("resetForNewSession returns to Discover and closes the sheet")
+    @Test("resetForNewSession returns to Feed and closes the sheet")
     func resetForNewSession() {
         let shell = AppShell()
-        shell.select(.profile)
+        shell.selectedTab = .profile
         shell.isSearchPresented = true
         shell.resetForNewSession()
-        #expect(shell.selectedTab == .discover)
+        #expect(shell.selectedTab == .feed)
         #expect(!shell.isSearchPresented)
     }
 

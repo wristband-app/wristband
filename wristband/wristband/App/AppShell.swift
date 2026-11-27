@@ -23,20 +23,15 @@ import Observation
 @Observable
 final class AppShell {
 
-    /// The currently visible tab. Never `.log`.
-    var selectedTab: AppTab = .discover
+    /// The currently visible tab.
+    var selectedTab: AppTab = .feed
 
-    /// Whether the Search / log sheet (SearchStartView) is currently presented.
+    /// Whether the Search sheet (SearchStartView), where shows are found and logged, is presented.
     var isSearchPresented: Bool = false
 
-    /// A new shell session starts on Discover with the sheet closed. AppRootView calls this when the route leaves the shell.
+    /// A new shell session starts on Feed with the sheet closed. AppRootView calls this when the route leaves the shell.
     func resetForNewSession() {
-        selectedTab = .discover
+        selectedTab = .feed
         isSearchPresented = false
-    }
-
-    /// The `+` is an action, not a destination: it opens the sheet and leaves the tab alone.
-    func select(_ tab: AppTab) {
-        if tab == .log { isSearchPresented = true } else { selectedTab = tab }
     }
 }

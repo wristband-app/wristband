@@ -38,7 +38,7 @@ Privacy Policy.
 ## Review notes (paste into "Notes" for App Review)
 
 > Wristband is a concert diary. Sign in with Apple is the only sign-in.
-> Safety (Guideline 1.2): open any person's profile (Discover → a friend's card, or Search →
+> Safety (Guideline 1.2): open any person's profile (Feed → a friend's card, or Search →
 > People) and tap ••• in the top right to **Report** or **Block**. Blocked accounts are listed
 > in Profile → Settings → Blocked accounts. Usernames, display names and notes are filtered
 > server-side, and reports are reviewed within 24 hours.
