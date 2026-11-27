@@ -2120,3 +2120,36 @@ exception when others then
   raise;
 end
 $$ language plpgsql;
+
+-- 20261127120000_setlist_same_show.sql: a second setlist.fm setlist for the same artist / day /
+-- venue merges; a different venue stays separate; Ticketmaster early and late shows stay apart.
+do $$
+declare
+  v_result jsonb;
+  v_count  int;
+begin
+  v_result := public.ingest_events('[
+    {"source":"setlistfm","source_id":"same-probe-1","name":"Probe Kiss","venue_name":"Probe Dome","venue_city":"Calgary","starts_at":"2023-11-12T12:00:00Z","local_date":"2023-11-12","artist_name":"Probe Kiss"},
+    {"source":"setlistfm","source_id":"same-probe-2","name":"Probe Kiss","venue_name":"Probe Dome","venue_city":"Calgary","starts_at":"2023-11-12T12:00:00Z","local_date":"2023-11-12","artist_name":"Probe Kiss"},
+    {"source":"setlistfm","source_id":"same-probe-3","name":"Probe Kiss","venue_name":"Probe Club","venue_city":"Calgary","starts_at":"2023-11-12T12:00:00Z","local_date":"2023-11-12","artist_name":"Probe Kiss"},
+    {"source":"ticketmaster","source_id":"same-probe-4","name":"Probe Jazz","venue_name":"Probe Blue Note","venue_city":"New York","starts_at":"2027-01-06T01:00:00Z","local_date":"2027-01-05","artist_name":"Probe Jazz"},
+    {"source":"ticketmaster","source_id":"same-probe-5","name":"Probe Jazz","venue_name":"Probe Blue Note","venue_city":"New York","starts_at":"2027-01-06T03:30:00Z","local_date":"2027-01-05","artist_name":"Probe Jazz"}
+  ]'::jsonb);
+  if (v_result ->> 'inserted')::int <> 4 or (v_result ->> 'merged')::int <> 1 then
+    raise exception 'same show: expected 4 inserted + 1 merged, got %', v_result;
+  end if;
+  select count(*) into v_count from public.events where source_id like 'same-probe-%';
+  if v_count <> 4 then raise exception 'same show: % rows stored (expected 4)', v_count; end if;
+  if exists (select 1 from public.events where source_id = 'same-probe-2') then
+    raise exception 'same show: the duplicate setlist was stored';
+  end if;
+  if has_function_privilege('anon', 'public.handle_new_user()', 'execute')
+     or has_function_privilege('authenticated', 'public.handle_new_user()', 'execute') then
+    raise exception 'handle_new_user is still an RPC endpoint';
+  end if;
+  delete from public.events where source_id like 'same-probe-%';
+exception when others then
+  delete from public.events where source_id like 'same-probe-%';
+  raise;
+end
+$$ language plpgsql;
