@@ -20,3 +20,8 @@ verify_jwt = true
 # of a user JWT (docs/launch/push.md).
 [functions.send-push]
 verify_jwt = false
+
+# Called every minute by pg_cron with the x-harvest-secret header, not a user JWT
+# (20261126130000_harvest_schedule.sql, docs/launch/events.md).
+[functions.harvest-events]
+verify_jwt = false

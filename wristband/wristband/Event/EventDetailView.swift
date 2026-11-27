@@ -545,6 +545,8 @@ private struct DetailsSection: View {
         case "ticketmaster": return "Ticketmaster"
         case "jambase":      return "JamBase"
         case "musicbrainz":  return "MusicBrainz"
+        case "setlistfm":    return "setlist.fm"
+        case "seatgeek":     return "SeatGeek"
         case "seed":         return "Seed"
         default:             return event.source.capitalized
         }

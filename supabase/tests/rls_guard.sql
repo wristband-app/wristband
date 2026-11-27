@@ -2003,3 +2003,120 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- Event harvest (20261126120000_event_harvest.sql): ingest_events merging, budgets, the city
+-- queue, events_near and client lockdown.
+do $$
+declare
+  v_result jsonb;
+  v_count  int;
+  v_id     uuid;
+  v_row    record;
+  v_job    jsonb;
+  v_ok     boolean;
+  v_blocked boolean;
+begin
+  -- 0. lockdown: clients can't touch the harvest tables or the writer functions.
+  if has_function_privilege('authenticated', 'public.ingest_events(jsonb)', 'execute')
+     or has_function_privilege('anon', 'public.ingest_events(jsonb)', 'execute')
+     or has_function_privilege('authenticated', 'public.take_api_budget(text, int, int)', 'execute')
+     or has_function_privilege('authenticated', 'public.harvest_next(text)', 'execute') then
+    raise exception 'harvest: clients can execute service-only functions (harvest)';
+  end if;
+  if not has_function_privilege('anon', 'public.events_near(double precision, double precision, double precision, timestamptz, timestamptz, int)', 'execute') then
+    raise exception 'harvest: anon cannot call events_near (harvest)';
+  end if;
+  set local role authenticated;
+  v_blocked := false;
+  begin
+    select count(*) into v_count from public.harvest_state;
+  exception when insufficient_privilege then v_blocked := true;
+  end;
+  reset role;
+  if not v_blocked then raise exception 'harvest: authenticated can read harvest_state (harvest)'; end if;
+
+  -- 1. a Ticketmaster show is inserted, then refreshed (not duplicated).
+  v_result := public.ingest_events('[{"source":"ticketmaster","source_id":"tm-probe-1","name":"Probe Band","venue_name":"Rogers Place","venue_city":"Edmonton","venue_region":"AB","venue_country":"CA","venue_lat":53.5469,"venue_lng":-113.4979,"starts_at":"2027-03-02T03:00:00Z","local_date":"2027-03-01","artist_name":"Probe Band","source_url":"https://www.ticketmaster.ca/probe"}]'::jsonb);
+  if (v_result ->> 'inserted')::int <> 1 then raise exception 'ingest: first insert %', v_result; end if;
+  v_result := public.ingest_events('[{"source":"ticketmaster","source_id":"tm-probe-1","name":"Probe Band Live","venue_name":"Rogers Place","starts_at":"2027-03-02T03:00:00Z","local_date":"2027-03-01","artist_name":"Probe Band"}]'::jsonb);
+  if (v_result ->> 'updated')::int <> 1 then raise exception 'ingest: refresh %', v_result; end if;
+  select name, venue_city into v_row from public.events where source = 'ticketmaster' and source_id = 'tm-probe-1';
+  if v_row.name <> 'Probe Band Live' or v_row.venue_city <> 'Edmonton' then
+    raise exception 'ingest: refresh lost or wrong data (% / %)', v_row.name, v_row.venue_city;
+  end if;
+
+  -- 2. the same show from SeatGeek (different venue spelling, same artist / day / city) merges.
+  v_result := public.ingest_events('[{"source":"seatgeek","source_id":"sg-probe-1","name":"PROBE BAND","venue_name":"Rogers Place - Edmonton","venue_city":"Edmonton","starts_at":"2027-03-02T03:30:00Z","local_date":"2027-03-01","artist_name":"Probe Band","tour_name":"Probe Tour","source_url":"https://seatgeek.com/probe"}]'::jsonb);
+  if (v_result ->> 'merged')::int <> 1 then raise exception 'ingest: cross-source merge %', v_result; end if;
+  select count(*) into v_count from public.events where lower(artist_name) = 'probe band';
+  if v_count <> 1 then raise exception 'ingest: % rows after merge (expected 1)', v_count; end if;
+  select tour_name, source_url into v_row from public.events where source_id = 'tm-probe-1';
+  if v_row.tour_name <> 'Probe Tour' or v_row.source_url <> 'https://www.ticketmaster.ca/probe' then
+    raise exception 'ingest: merge should fill the gap (tour) but keep the first link (% / %)', v_row.tour_name, v_row.source_url;
+  end if;
+
+  -- 3. same artist, next night / another city: separate shows.
+  v_result := public.ingest_events('[
+    {"source":"setlistfm","source_id":"sl-probe-1","name":"Probe Band","venue_name":"Rogers Place","venue_city":"Edmonton","starts_at":"2027-03-02T12:00:00Z","local_date":"2027-03-02","artist_name":"Probe Band"},
+    {"source":"setlistfm","source_id":"sl-probe-2","name":"Probe Band","venue_name":"Scotiabank Saddledome","venue_city":"Calgary","starts_at":"2027-03-01T12:00:00Z","local_date":"2027-03-01","artist_name":"Probe Band","venue_lat":51.0373,"venue_lng":-114.0519},
+    {"source":"setlistfm","source_id":"sl-probe-bad","name":"No Venue","starts_at":"2027-03-01T12:00:00Z"},
+    {"source":"setlistfm","source_id":"sl-probe-bad2","name":"Bad Date","venue_name":"Hall","starts_at":"not a date"}
+  ]'::jsonb);
+  if (v_result ->> 'inserted')::int <> 2 or (v_result ->> 'skipped')::int <> 2 then
+    raise exception 'ingest: next night / other city / bad rows %', v_result;
+  end if;
+
+  -- 4. a past show known only to setlist.fm (city-centre coordinates) gets the venue's own
+  -- coordinates when Ticketmaster reports the same show.
+  perform public.ingest_events('[{"source":"setlistfm","source_id":"sl-probe-3","name":"Old Band","venue_name":"Midway Music Hall","venue_city":"Edmonton","starts_at":"2024-05-01T12:00:00Z","local_date":"2024-05-01","artist_name":"Old Band","venue_lat":53.55,"venue_lng":-113.47}]'::jsonb);
+  v_result := public.ingest_events('[{"source":"ticketmaster","source_id":"tm-probe-3","name":"Old Band","venue_name":"Midway","venue_city":"Edmonton","starts_at":"2024-05-02T02:00:00Z","local_date":"2024-05-01","artist_name":"Old Band","venue_lat":53.4985,"venue_lng":-113.497}]'::jsonb);
+  select venue_lat into v_row from public.events where source_id = 'sl-probe-3';
+  if (v_result ->> 'merged')::int <> 1 or v_row.venue_lat <> 53.4985 then
+    raise exception 'ingest: venue coordinates should replace city-centre ones (% / %)', v_result, v_row.venue_lat;
+  end if;
+
+  -- 5. budgets: a limit of 2 allows two calls, then refuses (and doesn't count the refusal).
+  delete from public.api_usage where source = 'probe';
+  if not public.take_api_budget('probe', 1, 2) or not public.take_api_budget('probe', 1, 2) then
+    raise exception 'budget: refused within the limit (harvest)';
+  end if;
+  if public.take_api_budget('probe', 1, 2) then raise exception 'budget: allowed over the limit (harvest)'; end if;
+  select calls into v_count from public.api_usage where source = 'probe';
+  if v_count <> 2 then raise exception 'budget: counted % calls (expected 2)', v_count; end if;
+  delete from public.api_usage where source = 'probe';
+
+  -- 6. the queue: Edmonton first; once saved for later, the next city comes up.
+  v_job := public.harvest_next('seatgeek');
+  if v_job ->> 'name' <> 'Edmonton' then raise exception 'queue: first job is % (expected Edmonton)', v_job ->> 'name'; end if;
+  perform public.harvest_save('seatgeek', (v_job ->> 'city_id')::int, '{"page":1}'::jsonb, now() + interval '1 day', true, 42, 3, null);
+  v_job := public.harvest_next('seatgeek');
+  if v_job ->> 'name' <> 'Calgary' then raise exception 'queue: second job is % (expected Calgary)', v_job ->> 'name'; end if;
+  select imported, calls, backfilled into v_row from public.harvest_state hs
+    join public.harvest_cities c on c.id = hs.city_id where hs.source = 'seatgeek' and c.name = 'Edmonton';
+  if v_row.imported <> 42 or v_row.calls <> 3 or not v_row.backfilled then raise exception 'queue: save not recorded'; end if;
+  select count(*) into v_count from public.harvest_cities where enabled;
+  if v_count < 50 then raise exception 'queue: only % cities seeded', v_count; end if;
+  v_ok := (public.harvest_config() ->> 'room')::boolean;
+  if not v_ok then raise exception 'config: no room on an empty test database'; end if;
+
+  -- 7. events_near: Edmonton shows within 50 km, not Calgary (~280 km away), as anon.
+  set local role anon;
+  select count(*) into v_count from public.events_near(53.5461, -113.4938, 50, null)
+    where artist_name in ('Probe Band', 'Old Band');
+  if v_count <> 2 then reset role; raise exception 'events_near: % Edmonton probe shows (expected 2)', v_count; end if;
+  select count(*) into v_count from public.events_near(53.5461, -113.4938, 50, null) where source_id = 'sl-probe-2';
+  if v_count <> 0 then reset role; raise exception 'events_near: Calgary show inside a 50 km Edmonton radius'; end if;
+  select count(*) into v_count from public.events_near(51.0447, -114.0719, 30, null) where source_id = 'sl-probe-2';
+  if v_count <> 1 then reset role; raise exception 'events_near: Calgary show missing near Calgary'; end if;
+  reset role;
+
+  delete from public.events where source_id like '%-probe-%';
+  delete from public.harvest_state;
+exception when others then
+  reset role;
+  delete from public.events where source_id like '%-probe-%';
+  delete from public.harvest_state;
+  delete from public.api_usage where source = 'probe';
+  raise;
+end
+$$ language plpgsql;
