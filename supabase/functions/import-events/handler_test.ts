@@ -24,6 +24,33 @@ const mbPage = {
   }],
 };
 
+const sgPage = {
+  meta: { total: 1 },
+  events: [{
+    id: 501,
+    type: "concert",
+    title: "Arkells",
+    url: "https://seatgeek.com/e/501",
+    datetime_utc: "2026-11-26T01:00:00",
+    datetime_local: "2026-11-25T19:00:00",
+    performers: [{ name: "Arkells", primary: true }],
+    venue: { name: "The 27 Club", city: "Ottawa", state: "ON", country: "Canada", location: { lat: 45.4, lon: -75.7 } },
+  }],
+};
+const slPage = {
+  total: 1,
+  page: 1,
+  itemsPerPage: 20,
+  setlist: [{
+    id: "sl1",
+    eventDate: "02-11-2024",
+    url: "https://www.setlist.fm/setlist/arkells/2024/x.html",
+    artist: { name: "Arkells" },
+    tour: { name: "Big Feelings Tour" },
+    venue: { name: "Saddledome", city: { name: "Calgary", stateCode: "AB", coords: { lat: 51.04, long: -114.07 }, country: { code: "CA" } } },
+  }],
+};
+
 function setup(options: {
   env?: Record<string, string | undefined>;
   lastRun?: string;
@@ -33,6 +60,10 @@ function setup(options: {
   mbStatuses?: number[];
   /** Searches this user already ran today (the cap counter). */
   usedToday?: number;
+  /** take_api_budget says no. */
+  quotaUsedUp?: boolean;
+  /** setlist.fm finds nothing (404). */
+  setlistEmpty?: boolean;
 } = {}) {
   const values: Record<string, string | undefined> = {
     SUPABASE_URL: BASE,
@@ -66,7 +97,12 @@ function setup(options: {
       const status = options.mbStatuses?.shift() ?? 200;
       return status === 200 ? respond(200, mbPage) : respond(status);
     }
-    if (url.startsWith(`${BASE}/rest/v1/events`)) return respond(options.upsertStatus ?? 201);
+    if (url === `${BASE}/rest/v1/rpc/take_api_budget`) return respond(200, !options.quotaUsedUp);
+    if (url === `${BASE}/rest/v1/rpc/ingest_events`) {
+      return respond(options.upsertStatus ?? 200, { inserted: 1, updated: 0, merged: 0, skipped: 0 });
+    }
+    if (url.startsWith("https://api.seatgeek.com/")) return respond(200, sgPage);
+    if (url.startsWith("https://api.setlist.fm/")) return options.setlistEmpty ? respond(404, { code: 404 }) : respond(200, slPage);
     if (url.startsWith(`${BASE}/rest/v1/event_import_runs?on_conflict`)) return respond(201);
     return respond(404);
   }) as typeof fetch;
@@ -101,15 +137,15 @@ Deno.test("search imports from both sources and records the run", async () => {
   const { handler, calls } = setup();
   const response = await handler(post({ q: "  Arkells  " }));
   assertEquals(response.status, 200);
-  assertEquals(await response.json(), { imported: 2, cached: false, ticketmaster: 1, musicbrainz: 1 });
+  assertEquals(await response.json(), { imported: 2, cached: false, ticketmaster: 1, musicbrainz: 1, setlistfm: 0, seatgeek: 0 });
 
-  const upsert = calls.find((c) => c.url.startsWith(`${BASE}/rest/v1/events?on_conflict=source,source_id`))!;
-  const rows = JSON.parse(String(upsert.init?.body));
+  const upsert = calls.find((c) => c.url === `${BASE}/rest/v1/rpc/ingest_events`)!;
+  const rows = JSON.parse(String(upsert.init?.body)).p_rows;
   assertEquals(rows.map((r: { source: string }) => r.source), ["ticketmaster", "musicbrainz"]);
+  assertEquals(rows[0].artist_name, "Arkells");
   const headers = upsert.init?.headers as Record<string, string>;
   assertEquals(headers.apikey, "eyJservice");
   assertEquals(headers.Authorization, "Bearer eyJservice");
-  assert(headers.Prefer.includes("merge-duplicates"));
 
   const mb = calls.find((c) => c.url.startsWith("https://musicbrainz.org/"))!;
   assertEquals((mb.init?.headers as Record<string, string>)["User-Agent"], "Wristband/0.1.0 ( test@example.com )");
@@ -174,7 +210,7 @@ Deno.test("city import uses Ticketmaster only", async () => {
 Deno.test("a Ticketmaster outage still imports MusicBrainz, and the search isn't cached", async () => {
   const { handler, logs, calls } = setup({ tmStatus: 429 });
   const response = await handler(post({ q: "Arkells" }));
-  assertEquals(await response.json(), { imported: 1, cached: false, ticketmaster: 0, musicbrainz: 1 });
+  assertEquals(await response.json(), { imported: 1, cached: false, ticketmaster: 0, musicbrainz: 1, setlistfm: 0, seatgeek: 0 });
   assert(logs.some((l) => l.step === "ticketmaster" && l.ok === false));
   assert(!calls.some(isRunWrite));
 });
@@ -182,7 +218,7 @@ Deno.test("a Ticketmaster outage still imports MusicBrainz, and the search isn't
 Deno.test("MusicBrainz 503s are retried with a pause", async () => {
   const { handler, sleeps, calls } = setup({ mbStatuses: [503, 503] });
   const response = await handler(post({ q: "Arkells" }));
-  assertEquals(await response.json(), { imported: 2, cached: false, ticketmaster: 1, musicbrainz: 1 });
+  assertEquals(await response.json(), { imported: 2, cached: false, ticketmaster: 1, musicbrainz: 1, setlistfm: 0, seatgeek: 0 });
   assertEquals(sleeps, [1200, 2500]);
   assertEquals(calls.filter((c) => c.url.startsWith("https://musicbrainz.org/")).length, 3);
   assert(calls.some(isRunWrite));
@@ -191,16 +227,16 @@ Deno.test("MusicBrainz 503s are retried with a pause", async () => {
 Deno.test("MusicBrainz still down after retries: Ticketmaster rows saved, search not cached", async () => {
   const { handler, calls } = setup({ mbStatuses: [503, 503, 503] });
   const response = await handler(post({ q: "Arkells" }));
-  assertEquals(await response.json(), { imported: 1, cached: false, ticketmaster: 1, musicbrainz: 0 });
-  assert(calls.some((c) => c.url.startsWith(`${BASE}/rest/v1/events?on_conflict`)));
+  assertEquals(await response.json(), { imported: 1, cached: false, ticketmaster: 1, musicbrainz: 0, setlistfm: 0, seatgeek: 0 });
+  assert(calls.some((c) => c.url === `${BASE}/rest/v1/rpc/ingest_events`));
   assert(!calls.some(isRunWrite));
 });
 
 Deno.test("missing secrets skip that source instead of failing", async () => {
   const { handler, calls } = setup({ env: { TICKETMASTER_API_KEY: undefined, MB_USER_AGENT: undefined } });
   const response = await handler(post({ q: "Arkells" }));
-  assertEquals(await response.json(), { imported: 0, cached: false, ticketmaster: 0, musicbrainz: 0 });
-  assert(!calls.some((c) => c.url.includes("/rest/v1/events?")));
+  assertEquals(await response.json(), { imported: 0, cached: false, ticketmaster: 0, musicbrainz: 0, setlistfm: 0, seatgeek: 0 });
+  assert(!calls.some((c) => c.url.endsWith("/rpc/ingest_events")));
 });
 
 Deno.test("upsert failure is a 502", async () => {
@@ -224,4 +260,33 @@ Deno.test("helpers", () => {
   assertEquals(runKey(parseRequest({ city: " Edmonton " })!), "city:*:edmonton");
   assertEquals(serviceKey((n) => n === "SUPABASE_SECRET_KEYS" ? '{"default":"sb_secret_x"}' : undefined), "sb_secret_x");
   assertEquals(serviceKey(() => undefined), null);
+});
+
+Deno.test("with setlist.fm and SeatGeek keys a search uses all four sources", async () => {
+  const { handler, calls } = setup({ env: { SETLISTFM_API_KEY: "SLKEY", SEATGEEK_CLIENT_ID: "SGID" } });
+  const response = await handler(post({ q: "Arkells" }));
+  assertEquals(await response.json(), { imported: 4, cached: false, ticketmaster: 1, musicbrainz: 1, setlistfm: 1, seatgeek: 1 });
+  const sl = calls.find((c) => c.url.startsWith("https://api.setlist.fm/"))!;
+  assertEquals((sl.init?.headers as Record<string, string>)["x-api-key"], "SLKEY");
+  assertEquals(new URL(sl.url).searchParams.get("artistName"), "Arkells");
+  assertEquals(new URL(calls.find((c) => c.url.startsWith("https://api.seatgeek.com/"))!.url).searchParams.get("q"), "Arkells");
+  const budgets = calls.filter((c) => c.url.endsWith("/rpc/take_api_budget")).map((c) => JSON.parse(String(c.init?.body)).p_source);
+  assertEquals(budgets, ["ticketmaster", "seatgeek", "setlistfm"]);
+  const rows = JSON.parse(String(calls.find((c) => c.url.endsWith("/rpc/ingest_events"))!.init?.body)).p_rows;
+  assertEquals(rows.map((r: { source: string }) => r.source).sort(), ["musicbrainz", "seatgeek", "setlistfm", "ticketmaster"]);
+});
+
+Deno.test("setlist.fm 404 is an empty result, not a failure", async () => {
+  const { handler, calls } = setup({ env: { SETLISTFM_API_KEY: "SLKEY" }, setlistEmpty: true });
+  const body = await (await handler(post({ q: "Nobody" }))).json();
+  assertEquals(body.setlistfm, 0);
+  assert(calls.some(isRunWrite)); // nothing failed, so the search is cached
+});
+
+Deno.test("a used-up quota skips that source and the search isn't cached", async () => {
+  const { handler, calls } = setup({ quotaUsedUp: true });
+  const body = await (await handler(post({ q: "Arkells" }))).json();
+  assertEquals(body.ticketmaster, 0);
+  assert(!calls.some((c) => c.url.startsWith("https://app.ticketmaster.com/")));
+  assert(!calls.some(isRunWrite));
 });

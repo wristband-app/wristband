@@ -1,6 +1,7 @@
 // import-events: fills public.events with real shows on demand.
 //
-//   POST { "q": "arkells" }                         search: Ticketmaster (upcoming) + MusicBrainz (past)
+//   POST { "q": "arkells" }                         search: Ticketmaster + SeatGeek (upcoming),
+//                                                   setlist.fm + MusicBrainz (past)
 //   POST { "city": "Edmonton", "countryCode": "CA" } city: Ticketmaster upcoming shows (cron / admin)
 //
 // Called by the app when a search comes back thin, and optionally on a schedule for each city.
@@ -9,14 +10,22 @@
 // gets DAILY_SEARCH_CAP uncached searches a day. Writes use the service key, read from the
 // environment, because clients can't write events. Each search / city is fetched at most once a
 // day (event_import_runs), which keeps us inside Ticketmaster's 5,000 calls/day and
-// MusicBrainz's 1 call/second. Secrets: TICKETMASTER_API_KEY, MB_USER_AGENT.
+// MusicBrainz's 1 call/second. Ticketmaster, setlist.fm and SeatGeek calls are also counted in
+// public.api_usage (shared with harvest-events) and stop at each API's daily quota. Rows go
+// through public.ingest_events(), which merges the same show from different sources.
+// Secrets: TICKETMASTER_API_KEY, MB_USER_AGENT, SETLISTFM_API_KEY, SEATGEEK_CLIENT_ID.
 
 import {
   dedupe,
   type EventRow,
   mapMusicBrainz,
+  mapSeatGeek,
+  mapSetlist,
   mapTicketmaster,
   musicbrainzURL,
+  seatgeekURL,
+  setlistHeaders,
+  setlistSearchURL,
   type TicketmasterQuery,
   ticketmasterURL,
 } from "./sources.ts";
@@ -36,6 +45,8 @@ const CITY_PAGES = 2;
 const DAILY_SEARCH_CAP = 30;
 /** MusicBrainz answers 503 when an IP goes over 1 call/sec — shared cloud IPs hit this. */
 const RETRY_DELAYS_MS = [1200, 2500];
+/** Whole daily quotas (UTC day); the scheduled harvest stops lower, leaving the rest for searches. */
+const DAILY_QUOTA = { ticketmaster: 4950, setlistfm: 1430, seatgeek: 4900 } as const;
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -160,7 +171,23 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
     }
     const tmKey = deps.env("TICKETMASTER_API_KEY");
     const mbAgent = deps.env("MB_USER_AGENT");
+    const setlistKey = deps.env("SETLISTFM_API_KEY");
+    const seatgeekID = deps.env("SEATGEEK_CLIENT_ID");
     const keyName = runKey(parsed);
+
+    /** Counts one call against the source's daily quota; false when the quota is used up. */
+    async function budget(source: keyof typeof DAILY_QUOTA): Promise<boolean> {
+      try {
+        const response = await timed(`${baseURL}/rest/v1/rpc/take_api_budget`, {
+          method: "POST",
+          headers: restHeaders(key!),
+          body: JSON.stringify({ p_source: source, p_calls: 1, p_limit: DAILY_QUOTA[source] }),
+        });
+        return response.ok ? (await response.json()) === true : (await response.body?.cancel(), true);
+      } catch {
+        return true; // bookkeeping failure: don't block the search
+      }
+    }
 
     // Skip if this exact search / city ran in the last day.
     try {
@@ -205,12 +232,15 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
       }
     }
 
-    const counts = { ticketmaster: 0, musicbrainz: 0 };
+    const counts = { ticketmaster: 0, musicbrainz: 0, setlistfm: 0, seatgeek: 0 };
     let rows: EventRow[] = [];
     // A source that failed means the search should be retried soon, not cached for a day.
     let sourceFailed = false;
 
-    if (tmKey) {
+    if (tmKey && !(await budget("ticketmaster"))) {
+      deps.log({ fn: "import-events", step: "ticketmaster", skipped: "daily_quota" });
+      sourceFailed = true;
+    } else if (tmKey) {
       const query: TicketmasterQuery = parsed.kind === "search"
         ? { keyword: parsed.q }
         : { city: parsed.city, countryCode: parsed.countryCode };
@@ -231,6 +261,36 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
       deps.log({ fn: "import-events", step: "ticketmaster", skipped: "no_api_key" });
     }
 
+    if (parsed.kind === "search" && seatgeekID && await budget("seatgeek")) {
+      try {
+        const found = mapSeatGeek(await getJSON(seatgeekURL(seatgeekID, { q: parsed.q }, 1, 100)));
+        rows = rows.concat(found);
+        counts.seatgeek = found.length;
+      } catch (error) {
+        deps.log({ fn: "import-events", step: "seatgeek", ok: false, error: String(error) });
+        sourceFailed = true;
+      }
+    }
+
+    if (parsed.kind === "search" && setlistKey && await budget("setlistfm")) {
+      try {
+        const response = await timed(setlistSearchURL({ artistName: parsed.q }, 1), { headers: setlistHeaders(setlistKey) });
+        let found: EventRow[] = [];
+        if (response.ok) {
+          found = mapSetlist(await response.json());
+        } else {
+          await response.body?.cancel();
+          // setlist.fm answers 404 when nothing matches; anything else is a failure.
+          if (response.status !== 404) throw new Error(`HTTP ${response.status}`);
+        }
+        rows = rows.concat(found);
+        counts.setlistfm = found.length;
+      } catch (error) {
+        deps.log({ fn: "import-events", step: "setlistfm", ok: false, error: String(error) });
+        sourceFailed = true;
+      }
+    }
+
     if (parsed.kind === "search" && mbAgent) {
       try {
         const found = mapMusicBrainz(await getJSON(musicbrainzURL(parsed.q), {
@@ -248,10 +308,11 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
     rows = dedupe(rows);
     if (rows.length > 0) {
       try {
-        const response = await timed(`${baseURL}/rest/v1/events?on_conflict=source,source_id`, {
+        // ingest_events merges the same show reported by different sources.
+        const response = await timed(`${baseURL}/rest/v1/rpc/ingest_events`, {
           method: "POST",
-          headers: restHeaders(key, { Prefer: "resolution=merge-duplicates,return=minimal" }),
-          body: JSON.stringify(rows),
+          headers: restHeaders(key),
+          body: JSON.stringify({ p_rows: rows }),
         });
         await response.body?.cancel();
         if (!response.ok) {
