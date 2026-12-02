@@ -4,8 +4,9 @@
 //
 //  The Explore tab root (issues #154, #155): a full-bleed Apple Maps map with one `EventPin` per
 //  event in the visible region, a search bar pinned at the top and the bottom panel (peek, middle,
-//  full) above the tab bar. Both are safe-area insets on the map, so Apple's logo, Legal and the
-//  locate / compass controls stay clear of them. State and fetching live in `ExploreViewModel`.
+//  full) above the tab bar. The search bar is a top safe-area inset; the panel is an overlay above a
+//  fixed bottom margin at the middle height, so the map doesn't move while the panel is dragged and
+//  Apple's logo and Legal stay visible at peek and middle. State and fetching live in `ExploreViewModel`.
 //
 
 import MapKit
@@ -57,10 +58,12 @@ struct ExploreView: View {
     var body: some View {
         @Bindable var viewModel = viewModel
         return ExploreMap(viewModel: viewModel, onSelect: { selectOnMap($0) }, onSelectCluster: { selectCluster($0) })
-        // The map's own safe area follows the live panel height, so MapKit keeps its logo and Legal
-        // just above the panel and its controls below the search bar.
+        // A fixed bottom margin at the middle height, not the live panel height: a changing safe area
+        // makes MapKit re-centre the camera on every drag frame, so the map slid under the finger.
+        // The logo and Legal sit at the middle line, so they stay visible at peek and middle.
+        .safeAreaPadding(.bottom, layout.height(for: .middle))
         .safeAreaInset(edge: .top, spacing: 0) { searchBand }
-        .safeAreaInset(edge: .bottom, spacing: 0) { panel }
+        .overlay(alignment: .bottom) { panel }
         .overlay(alignment: .bottom) { mapButton }
         .onGeometryChange(for: CGSize.self) { $0.size } action: {
             availableHeight = $0.height
