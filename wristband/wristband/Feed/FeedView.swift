@@ -3,7 +3,7 @@
 //  wristband
 //
 //  B01 Feed tab (F7-02; called Discover from NL-1 until #144). Design: design/v4/screens/V4Home.dc.html and V4States.dc.html.
-//  Native toolbar (wordmark, bell), search entry, "This week" carousel, Friends / Everyone control and the feed.
+//  Native toolbar (wordmark, bell; the search entry moved to Explore, #145), "This week" carousel, Friends / Everyone control and the feed.
 //  Refresh triggers mirror Lineup: first appearance, pull-to-refresh, Feed becoming the
 //  selected tab, Search closing while Feed is selected, returning from a pushed screen.
 //
@@ -28,9 +28,6 @@ struct FeedView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                FeedSearchEntry { shell?.isSearchPresented = true }
-                    .padding(.horizontal, Spacing.lg)
-                    .padding(.top, Spacing.xxs)
                 content
             }
         }
