@@ -291,6 +291,11 @@ final class ExploreViewModel {
     /// pin and detail don't depend on the area fetch (capped, and it can fail).
     func selectSuggestion(_ id: UUID) {
         guard case .results(let rows) = suggestions, let event = rows.first(where: { $0.id == id }) else { return }
+        // An area fetch for the old box must not land after this and clear the injected selection; the
+        // camera move below schedules the fetch for the new box.
+        refetchTask?.cancel()
+        debouncePending = false
+        isLoading = false
         stack = nil
         if !events.contains(where: { $0.id == id }) {
             pinnedEvent = event  // before selectedEventID: its didSet drops a pin that doesn't match
@@ -426,6 +431,11 @@ final class ExploreViewModel {
             change(&rows[index])
             suggestions = .results(rows)
         }
+        for key in Array(suggestionCache.keys) {
+            guard var entry = suggestionCache[key], let index = entry.events.firstIndex(where: { $0.id == id }) else { continue }
+            change(&entry.events[index])
+            suggestionCache[key] = entry
+        }
         for key in Array(cache.keys) {
             guard var entry = cache[key], let index = entry.events.firstIndex(where: { $0.id == id }) else { continue }
             change(&entry.events[index])
@@ -477,6 +487,9 @@ final class ExploreViewModel {
     }
 
     // MARK: Filter row helpers
+
+    /// The clock the views read, so previews and tests can pin it (a show is "past" relative to this).
+    var currentDate: Date { now() }
 
     var today: ExploreDay { ExploreDay(now(), calendar: calendar) }
     var todayRange: ExploreDateRange { .today(now: now(), calendar: calendar) }

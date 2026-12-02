@@ -61,13 +61,19 @@ struct ExploreView: View {
     /// The date sheet's short detent: tall enough for the shortcuts and a six-week month on smaller phones.
     private static let dateSheetFraction: CGFloat = 0.7
 
-    /// Focuses the search field when the view appears (previews show the suggestions with it).
-    private let focusesSearchOnAppear: Bool
-
-    init(viewModel: ExploreViewModel? = nil, focusesSearchOnAppear: Bool = false) {
+    init(viewModel: ExploreViewModel? = nil) {
         _viewModel = State(initialValue: viewModel ?? ExploreViewModel())
+    }
+
+    #if DEBUG
+    /// Focuses the search field when the view appears, so previews can show the suggestions.
+    private var focusesSearchOnAppear = false
+
+    init(viewModel: ExploreViewModel, focusesSearchOnAppear: Bool) {
+        self.init(viewModel: viewModel)
         self.focusesSearchOnAppear = focusesSearchOnAppear
     }
+    #endif
 
     private var layout: ExplorePanelLayout {
         ExplorePanelLayout(availableHeight: availableHeight, searchBandHeight: searchBandHeight, scaledPeek: scaledPeek)
@@ -144,7 +150,9 @@ struct ExploreView: View {
         .navigationDestination(item: $viewModel.friendsGoingEvent) { ExploreFriendsGoingView(event: $0, repository: viewModel.repository) }
         .toolbar(.hidden, for: .navigationBar)
         .task { await viewModel.start() }
+        #if DEBUG
         .onAppear { if focusesSearchOnAppear { isSearchFocused = true } }
+        #endif
         .onDisappear { viewModel.stop() }
     }
 
@@ -227,6 +235,7 @@ struct ExploreView: View {
             if showsSuggestions {
                 ExploreSuggestionsDropdown(
                     suggestions: viewModel.suggestions,
+                    now: viewModel.currentDate,
                     maxHeight: ExploreSuggestionsLayout.maxHeight(top: top, availableHeight: availableHeight, keyboardLift: keyboardLift),
                     onSelect: { selectSuggestion($0) }
                 )
@@ -479,7 +488,7 @@ private func previewViewModel(
     ExploreViewModel(
         repository: PreviewExploreRepository(result: result),
         geocode: { _ in nil },
-        makeLocationSession: { nil }, userLocation: { nil },
+        makeLocationSession: { nil }, now: { ExploreFixtures.reference }, userLocation: { nil },
         locationAccess: { locationAccess }
     )
 }
@@ -540,7 +549,7 @@ private struct HangingExploreRepository: ExploreRepository {
     event.myStatus = .going
     let viewModel = ExploreViewModel(
         repository: PreviewExploreRepository(result: .success([event])),
-        geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
+        geocode: { _ in nil }, makeLocationSession: { nil }, now: { ExploreFixtures.reference }, userLocation: { nil },
         locationAccess: { .allowed }
     )
     viewModel.selectedEventID = event.id
@@ -594,7 +603,7 @@ private struct HangingExploreRepository: ExploreRepository {
 #Preview("Explore · loading") {
     NavigationStack {
         ExploreView(viewModel: ExploreViewModel(
-            repository: HangingExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
+            repository: HangingExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, now: { ExploreFixtures.reference }, userLocation: { nil },
             locationAccess: { .allowed }
         ))
     }

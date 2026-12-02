@@ -48,26 +48,26 @@ as $$
       auth.uid() as uid,
       case when near_lng is not null and near_lat is not null
            then extensions.st_setsrid(extensions.st_makepoint(near_lng, near_lat), 4326)::extensions.geography
-      end as point,
-      nullif(btrim(q), '') as term,
-      replace(replace(replace(coalesce(btrim(q), ''), '\', '\\'), '%', '\%'), '_', '\_') as esc
+      end as point
   ),
+  -- The ILIKE patterns are built straight from q (not from a joined CTE column), so the planner sees
+  -- a constant per call and can BitmapOr the trigram indexes.
   -- MATERIALIZED on purpose: filter in one pass, then rank the (few) hits by distance. Inlined, the
   -- planner may walk events_location_gist nearest-first and test every row for a rare term.
   hits as materialized (
     select e.id, e.location, e.starts_at,
            coalesce(e.ends_at, e.starts_at + interval '4 hours') <= now() as is_past
-    from public.events e, me
-    where me.term is not null                 -- blank q: no rows (unlike explore_events, where it means "no filter")
+    from public.events e
+    where nullif(btrim(q), '') is not null    -- blank q: no rows (unlike explore_events, where it means "no filter")
       and e.location is not null              -- a suggestion must be placeable on the map
       -- no "upcoming" line: past events are suggestions too, ranked after the upcoming ones
       and (from_ts is null or coalesce(e.ends_at, e.starts_at + interval '4 hours') >= from_ts)
       and (to_ts is null or e.starts_at < to_ts)
       and (categories is null or cardinality(categories) = 0
            or coalesce(e.category, 'concert') = any (categories))
-      and (e.name ilike '%' || me.esc || '%'
-           or e.venue_name ilike '%' || me.esc || '%'
-           or e.artist_name ilike '%' || me.esc || '%')  -- no category-prefix arm: every arm must be trigram-indexable
+      and (e.name ilike '%' || replace(replace(replace(btrim(q), '\', '\\'), '%', '\%'), '_', '\_') || '%'
+           or e.venue_name ilike '%' || replace(replace(replace(btrim(q), '\', '\\'), '%', '\%'), '_', '\_') || '%'
+           or e.artist_name ilike '%' || replace(replace(replace(btrim(q), '\', '\\'), '%', '\%'), '_', '\_') || '%')  -- no category-prefix arm: every arm must be trigram-indexable
   ),
   ranked as (
     select h.id, h.is_past, h.location operator(extensions.<->) me.point as knn

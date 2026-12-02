@@ -264,12 +264,20 @@ struct ExploreModelTests {
         var past = card()
         past.venueCity = "Edmonton"
         let later = past.startsAt.addingTimeInterval(86_400 * 30)
-        #expect(past.suggestionSubtitle(locale: english, timeZone: edmontonZone, now: later) == "Past · Edmonton · Fri, Nov 27, 2026")
+        #expect(past.suggestionSubtitle(locale: english, timeZone: edmontonZone, now: later) == "Past · Edmonton · Nov 27, 2026")
         #expect(past.suggestionAccessibilityLabel(locale: english, timeZone: edmontonZone, now: later)
             == "Night Fever, Rogers Place, Edmonton, Friday, November 27, 2026, 8 PM, past show")
         #expect(past.cardWhenText(locale: english, timeZone: edmontonZone, now: later) == "Concert · Fri, Nov 27, 2026 · 8 PM")
         #expect(past.dateStatText(locale: english, timeZone: edmontonZone, now: later) == "NOV 27 2026")
         #expect(past.dateStatAccessibilityText(locale: english, timeZone: edmontonZone, now: later) == "Date, November 27, 2026")
+    }
+
+    @Test func aPastCardDoesNotSpeakItsPrice() {
+        let later = card().startsAt.addingTimeInterval(86_400 * 30)
+        let past = card(cents: 7900).cardAccessibilityLabel(locale: english, timeZone: edmontonZone, now: later)
+        #expect(!past.contains("$"))
+        #expect(past.contains("2026"))
+        #expect(card(cents: 7900).cardAccessibilityLabel(locale: english, timeZone: edmontonZone, now: beforeTheShow).contains("$79"))
     }
 
     @Test func aPastShowWithoutPriceOrImageHasNoMadeUpPrice() {
@@ -300,10 +308,10 @@ struct ExploreModelTests {
     @Test func cardAccessibilityLabelReadsEverythingThatIsKnown() {
         let full = card(
             distance: 1200, friends: [friend("Maya Chen")], count: 3, saved: true, status: .interested
-        ).cardAccessibilityLabel(locale: Locale(identifier: "en_CA"), timeZone: edmontonZone)
+        ).cardAccessibilityLabel(locale: Locale(identifier: "en_CA"), timeZone: edmontonZone, now: beforeTheShow)
         #expect(full.hasPrefix("Night Fever, Rogers Place, 1.2 kilometres, Concert, Friday, November 27, 8 PM"))
         #expect(full.hasSuffix("Maya and 2 friends going, From $79"))
-        let bare = card(cents: nil).cardAccessibilityLabel(locale: english, timeZone: edmontonZone)
+        let bare = card(cents: nil).cardAccessibilityLabel(locale: english, timeZone: edmontonZone, now: beforeTheShow)
         #expect(bare == "Night Fever, Rogers Place, Concert, Friday, November 27, 8 PM")
     }
 

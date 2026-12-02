@@ -29,9 +29,9 @@ private nonisolated(unsafe) let iso8601Fractional: ISO8601DateFormatter = {
 // MARK: - Protocol
 
 protocol ExploreRepository: Sendable {
-    /// Upcoming events in the query's box, with friends going and the viewer's own RSVP.
+    /// Events in the query's box (upcoming only unless the query has a date window), with friends going and the viewer's own RSVP.
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent]
-    /// Upcoming events from anywhere matching the query, nearest to its origin first.
+    /// Events from anywhere matching the query: upcoming first, nearest to its origin first, then past ones, most recent first.
     func search(_ query: ExploreSearchQuery) async throws -> [ExploreEvent]
     /// Sets the viewer's RSVP; nil removes it.
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws

@@ -2366,7 +2366,8 @@ begin
     -- box: e1, e2, e3 and e6 (started an hour ago, no end: still within 4 hours); not the past or far events
     select count(*), count(*) filter (where name in ('Probe Explore Past', 'Probe Explore Far', 'Probe Explore NoGeo'))
       into v_n1, v_n2 from public.explore_events(19.9, -40.1, 20.1, -39.9);
-    -- categories (null category counts as concert), dates (overlap semantics), text
+    -- categories (null category counts as concert), dates (overlap semantics), text. A to_ts-only window
+    -- also counts past events in it (#173: the past probe, 3 days ago, is in the box).
     select count(*) into v_n3 from public.explore_events(19.9, -40.1, 20.1, -39.9, categories => array['festival']);
     select count(*) into v_n4 from public.explore_events(19.9, -40.1, 20.1, -39.9, categories => array['concert']);
     select count(*) into v_n5 from public.explore_events(19.9, -40.1, 20.1, -39.9, categories => array['club', 'festival']);
@@ -2382,9 +2383,9 @@ begin
       reset role;
       raise exception 'explore_events: category filter gave %, %, % (expected 1, 2, 2) (explore data)', v_n3, v_n4, v_n5;
     end if;
-    if (v_n6, v_n7, v_n8, v_count) is distinct from (2, 2, 1, 1) then
+    if (v_n6, v_n7, v_n8, v_count) is distinct from (2, 3, 1, 1) then
       reset role;
-      raise exception 'explore_events: from/to/q gave %, %, %, % (expected 2, 2, 1, 1) (explore data)', v_n6, v_n7, v_n8, v_count;
+      raise exception 'explore_events: from/to/q gave %, %, %, % (expected 2, 3, 1, 1) (explore data)', v_n6, v_n7, v_n8, v_count;
     end if;
     select count(*) into v_n1 from public.explore_events(19.9, -40.1, 20.1, -39.9, q => '%');
     if v_n1 <> 0 then reset role; raise exception 'explore_events: a LIKE wildcard matched (explore data)'; end if;

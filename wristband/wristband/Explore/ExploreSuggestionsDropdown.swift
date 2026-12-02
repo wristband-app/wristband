@@ -2,9 +2,9 @@
 //  ExploreSuggestionsDropdown.swift
 //  wristband
 //
-//  The suggestions list under the Explore search field (issue #171): up to 5 upcoming events from
-//  anywhere, nearest first. An overlay only: `ExploreView` places it over the filter row, so it never
-//  changes the height of the top band (the map's top safe-area inset). Tapping a row opens the event.
+//  The suggestions list under the Explore search field (issues #171, #173): up to 5 events from
+//  anywhere, upcoming first (nearest first), then past ones; a past row says "Past" and carries its year.
+//  An overlay only: `ExploreView` places it over the filter row, so it never changes the height of the top band (the map's top safe-area inset). Tapping a row opens the event.
 //
 
 import SwiftUI
@@ -27,25 +27,25 @@ enum ExploreSuggestionsLayout {
 struct ExploreSuggestionsDropdown: View {
 
     let suggestions: ExploreSuggestions
+    /// The view model's clock; decides which rows are past.
+    let now: Date
     let maxHeight: CGFloat
     let onSelect: (UUID) -> Void
 
     @ScaledMetric(relativeTo: .body) private var thumbnailSide: CGFloat = 40
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var lineLimit: Int { dynamicTypeSize.isAccessibilitySize ? 2 : 1 }
+    @State private var contentHeight: CGFloat = Spacing.touchTarget
 
     var body: some View {
-        // Hugs short content; longer content scrolls inside the height cap.
-        ViewThatFits(in: .vertical) {
+        // Hugs short content (measured), scrolls longer content inside the height cap. ViewThatFits would
+        // pick the scrolling variant and fill the whole cap, leaving the rows floating in a tall card.
+        ScrollView {
             content
-            ScrollView {
-                content
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollDismissesKeyboard(.never)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
-        .frame(maxHeight: maxHeight)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.never)
+        .frame(height: min(contentHeight, maxHeight))
         .background(
             RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
                 .fill(Color.wbPaper)
@@ -67,7 +67,7 @@ struct ExploreSuggestionsDropdown: View {
                     if event.id != events.first?.id {
                         Color.wbHairline
                             .frame(height: 1)
-                            .padding(.leading, Spacing.sm + thumbnailSide + Spacing.sm)
+                            .padding(.leading, dynamicTypeSize.isAccessibilitySize ? Spacing.sm : Spacing.sm + thumbnailSide + Spacing.sm)
                     }
                     row(event)
                 }
@@ -85,26 +85,30 @@ struct ExploreSuggestionsDropdown: View {
     private func row(_ event: ExploreEvent) -> some View {
         Button { onSelect(event.id) } label: {
             HStack(spacing: Spacing.sm) {
-                ExplorePosterBackground()
-                    .overlay {
-                        if let url = event.pinImageURL {
-                            AsyncImage(url: url) { phase in
-                                phase.image?.resizable().scaledToFill()
+                // At accessibility sizes the field (and so the dropdown) is narrow and the thumbnail would take
+                // most of the row, so the decorative image goes and the text gets the width.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    ExplorePosterBackground()
+                        .overlay {
+                            if let url = event.pinImageURL {
+                                AsyncImage(url: url) { phase in
+                                    phase.image?.resizable().scaledToFill()
+                                }
                             }
                         }
-                    }
-                    .frame(width: thumbnailSide, height: thumbnailSide)
-                    .clipShape(RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                        .frame(width: thumbnailSide, height: thumbnailSide)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(event.name)
                         .wbType(.headline)
                         .foregroundStyle(Color.wbInk)
-                    Text(event.suggestionSubtitle())
+                    Text(event.suggestionSubtitle(now: now))
                         .wbType(.meta)
                         .foregroundStyle(Color.wbSecondary)
                 }
-                .lineLimit(lineLimit)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
@@ -115,7 +119,7 @@ struct ExploreSuggestionsDropdown: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(event.suggestionAccessibilityLabel())
+        .accessibilityLabel(event.suggestionAccessibilityLabel(now: now))
         .accessibilityHint("Shows it on the map")
         .accessibilityAddTraits(.isButton)
     }
@@ -129,7 +133,7 @@ private struct SuggestionsPreviewHost: View {
     var maxHeight: CGFloat = 400
 
     var body: some View {
-        ExploreSuggestionsDropdown(suggestions: suggestions, maxHeight: maxHeight, onSelect: { _ in })
+        ExploreSuggestionsDropdown(suggestions: suggestions, now: ExploreFixtures.reference, maxHeight: maxHeight, onSelect: { _ in })
             .padding(.horizontal, Spacing.lg)
             .padding(.vertical, Spacing.xl)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -151,6 +155,10 @@ private let previewResults = Array(ExploreFixtures.events.prefix(3))
             startsAt: ExploreFixtures.nightFever.startsAt
         )] + ExploreFixtures.events.prefix(4)
     ))
+}
+
+#Preview("Suggestions · upcoming and past") {
+    SuggestionsPreviewHost(suggestions: .results(Array(previewResults.prefix(2)) + [ExploreFixtures.pastShow]))
 }
 
 #Preview("Suggestions · no match") {

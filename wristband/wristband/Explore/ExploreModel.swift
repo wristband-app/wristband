@@ -203,11 +203,12 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
     }
 
     /// The suggestions row subtitle: "Edmonton · Fri, Nov 27". The venue stands in when there is no city.
-    /// A past show leads with "Past" (text, not colour) and carries its year: "Past · Edmonton · Fri, Nov 27, 2019".
+    /// A past show leads with "Past" (text, not colour) and carries its year: "Past · Edmonton · Nov 27, 2019".
     func suggestionSubtitle(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
-        let style = calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day()
         let past = isPast(now: now)
-        let day = startsAt.formatted(past ? style.year() : style)
+        // Past: no weekday, so the year fits on one line.
+        let style = calendarFormat(locale, timeZone).month(.abbreviated).day()
+        let day = startsAt.formatted(past ? style.year() : calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day())
         return (past ? "Past · " : "") + "\(venueCity ?? venueName) · \(day)"
     }
 
@@ -248,13 +249,15 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
     }
 
     /// One VoiceOver sentence for a card.
-    func cardAccessibilityLabel(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        let day = startsAt.formatted(calendarFormat(locale, timeZone).weekday(.wide).month(.wide).day())
+    func cardAccessibilityLabel(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let past = isPast(now: now)
+        let wide = calendarFormat(locale, timeZone).weekday(.wide).month(.wide).day()
+        let day = startsAt.formatted(past ? wide.year() : wide)
         var parts = [name, venueName]
         if let distance = distanceText(locale: locale, spoken: true) { parts.append(distance) }
         parts += [category.title, day, pinTimeText(locale: locale, timeZone: timeZone)]
         if let friends = friendsGoingText { parts.append(friends.replacingOccurrences(of: " + ", with: " and ")) }
-        if let priceLabel { parts.append(priceLabel) }
+        if !past, let priceLabel { parts.append(priceLabel) }
         return parts.joined(separator: ", ")
     }
 
@@ -349,7 +352,7 @@ struct ExploreQuery: Equatable, Sendable {
 
 // MARK: - ExploreSearchQuery
 
-/// A suggestions request and its cache key: upcoming events from anywhere matching `text`, nearest to
+/// A suggestions request and its cache key: events from anywhere (upcoming first, then past) matching `text`, nearest to
 /// the origin first. The origin is rounded to 0.01 degrees (as `ExploreBox` is), so the key is exact.
 struct ExploreSearchQuery: Hashable, Sendable {
     /// Three: trigram indexes cannot serve shorter patterns, so a 2-character rare term would scan the table.
@@ -492,6 +495,14 @@ enum ExploreFixtures {
 
     private static let glassCoast: ExploreEvent = {
         var built = event("Glass Coast", "Midway", .concert, 53.4985, -113.4970, day: 10, hour: 20, cents: 3800)
+        built.priceMinCents = nil
+        built.priceCurrency = nil
+        return built
+    }()
+
+    /// A show well before `reference`, like a setlist.fm one: no image, price or doors.
+    static let pastShow: ExploreEvent = {
+        var built = event("Glass Coast", "Midway", .concert, 53.4985, -113.4970, day: -400, hour: 20, cents: 0)
         built.priceMinCents = nil
         built.priceCurrency = nil
         return built

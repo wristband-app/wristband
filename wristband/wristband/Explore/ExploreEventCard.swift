@@ -14,6 +14,8 @@ import SwiftUI
 struct ExploreEventCard: View {
 
     let event: ExploreEvent
+    /// The view model's clock; decides whether the show is over.
+    let now: Date
     let onSelect: () -> Void
     let onToggleSaved: () -> Void
     let onToggleInterested: () -> Void
@@ -44,7 +46,7 @@ struct ExploreEventCard: View {
         }
         .buttonStyle(.wbPress)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(event.cardAccessibilityLabel())
+        .accessibilityLabel(event.cardAccessibilityLabel(now: now))
         .accessibilityHint("Shows details")
         .overlay(alignment: .topTrailing) {
             stateCircles.padding(Self.photoInset - Self.circleHitInset)
@@ -89,7 +91,7 @@ struct ExploreEventCard: View {
                 event.isSaved ? "bookmark.fill" : "bookmark", label: "Save", isOn: event.isSaved, action: onToggleSaved
             )
             // No "interested" in a show that's over.
-            if !event.isPast() { stateCircle(
+            if !event.isPast(now: now) { stateCircle(
                 event.myStatus == .interested ? "heart.fill" : "heart", label: "Interested",
                 isOn: event.myStatus == .interested, action: onToggleInterested
             ) }
@@ -129,7 +131,8 @@ struct ExploreEventCard: View {
     // MARK: Details
 
     private var details: some View {
-        let price = event.priceLabel.map { Text($0).wbType(.pillLabel).foregroundStyle(Color.wbInk) }
+        // A show that's over has no price to show.
+        let price = event.isPast(now: now) ? nil : event.priceLabel.map { Text($0).wbType(.pillLabel).foregroundStyle(Color.wbInk) }
         return VStack(alignment: .leading, spacing: Spacing.xs) {
             HStack(alignment: .top, spacing: Spacing.sm) {
                 textBlock
@@ -157,7 +160,7 @@ struct ExploreEventCard: View {
                     .fill(Color.wbOrange)
                     .frame(width: Self.dotDiameter, height: Self.dotDiameter)
                     .accessibilityHidden(true)
-                Text(event.cardWhenText())
+                Text(event.cardWhenText(now: now))
                     .wbType(.detailNames)
                     .foregroundStyle(Color.wbInk)
             }
@@ -227,7 +230,7 @@ struct ExploreEventCardSkeleton: View {
 
 #if DEBUG
 private func previewCard(_ event: ExploreEvent) -> some View {
-    ExploreEventCard(event: event, onSelect: {}, onToggleSaved: {}, onToggleInterested: {})
+    ExploreEventCard(event: event, now: ExploreFixtures.reference, onSelect: {}, onToggleSaved: {}, onToggleInterested: {})
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.md)
         .background(Color.wbPaper)
@@ -251,6 +254,10 @@ private var previewBareEvent: ExploreEvent {
 
 #Preview("Card · saved, interested") {
     previewCard(ExploreFixtures.events[2])
+}
+
+#Preview("Card · past show") {
+    previewCard(ExploreFixtures.pastShow)
 }
 
 #Preview("Card · AX5") {

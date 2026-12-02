@@ -1635,7 +1635,7 @@ struct ExploreViewModelTests {
         makeModel(repository, clock: clock, userLocation: userLocation)
     }
 
-    @Test func oneCharacterMakesNoSuggestionRequest() async {
+    @Test func aTermUnderThreeCharactersMakesNoSuggestionRequest() async {
         let repository = StubExploreRepository()
         let model = makeSuggestingModel(repository)
         model.searchText = "ni"
@@ -1644,7 +1644,7 @@ struct ExploreViewModelTests {
         #expect(model.suggestions == .hidden)
     }
 
-    @Test func twoCharactersSearchWithTheTrimmedTermFiltersOriginAndLimit() async throws {
+    @Test func threeCharactersSearchWithTheTrimmedTermFiltersOriginAndLimit() async throws {
         let repository = StubExploreRepository()
         repository.searchResults = [.success([makeEvent("Night Fever")])]
         let model = makeSuggestingModel(repository, userLocation: { CLLocationCoordinate2D(latitude: 53.5412, longitude: -113.4938) })
@@ -1922,5 +1922,42 @@ struct ExploreViewModelTests {
         model.cameraDidChange(to: region(latitude: 60.0, longitude: -100.0))
         await model.refetchTask?.value
         #expect(model.selectedEvent?.myStatus == .going)
+    }
+
+    @Test func tappingASuggestionWhileAnAreaFetchIsInFlightKeepsTheSelection() async {
+        let far = farEvent()
+        let repository = StubExploreRepository([.success([makeEvent("Local")])])
+        repository.searchResults = [.success([far])]
+        let model = makeSuggestingModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.searchText = "far"
+        await model.suggestTask?.value
+        // an area fetch for the old box is held
+        repository.gateNextCalls(1)
+        model.cameraDidChange(to: region(latitude: 53.6))
+        await waitUntil { repository.queries.count == 2 }
+        model.selectSuggestion(far.id)
+        repository.releaseAll()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(model.selectedEventID == far.id)
+        #expect(model.events.contains { $0.id == far.id })
+        #expect(!model.isLoading)
+    }
+
+    @Test func aPatchReachesTheSuggestionCacheSoRefocusingShowsIt() async {
+        let far = farEvent()
+        let (model, repository) = await modelWithFarSuggestion(local: makeEvent("Local"), far: far)
+        model.selectSuggestion(far.id)
+        model.toggleGoing(far.id)
+        await model.writeTask?.value
+        // type something else, then back to the same term: served from the cache, with the patch
+        model.searchText = "farm"
+        await model.suggestTask?.value
+        model.searchText = "far"
+        await model.suggestTask?.value
+        #expect(repository.searchQueries.map(\.text) == ["far", "farm"])
+        guard case .results(let rows) = model.suggestions else { Issue.record("expected results"); return }
+        #expect(rows.first?.myStatus == .going)
     }
 }
