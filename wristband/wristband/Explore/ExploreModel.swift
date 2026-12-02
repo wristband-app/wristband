@@ -141,12 +141,17 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
 
     /// The start time on a map pin: "8 PM", or "7:30 PM" with minutes.
     func pinTimeText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        Self.timeText(startsAt, locale: locale, timeZone: timeZone)
+    }
+
+    /// "8 PM" or "7:30 PM" with minutes, in `timeZone`.
+    private static func timeText(_ date: Date, locale: Locale, timeZone: TimeZone) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let base = Date.FormatStyle(locale: locale, timeZone: timeZone)
-        let style = calendar.component(.minute, from: startsAt) == 0 ? base.hour() : base.hour().minute()
+        let style = calendar.component(.minute, from: date) == 0 ? base.hour() : base.hour().minute()
         // Newer ICU puts a narrow no-break space before AM/PM; a plain space reads the same.
-        return startsAt.formatted(style)
+        return date.formatted(style)
             .replacingOccurrences(of: "\u{202F}", with: " ")
     }
 
@@ -219,9 +224,60 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         parts += [category.title, day, pinTimeText(locale: locale, timeZone: timeZone)]
         if let friends = friendsGoingText { parts.append(friends.replacingOccurrences(of: " + ", with: " and ")) }
         if let priceLabel { parts.append(priceLabel) }
-        if isSaved { parts.append("Saved") }
-        if myStatus == .interested { parts.append("Interested") }
         return parts.joined(separator: ", ")
+    }
+
+    // MARK: Detail text
+
+    /// "Concert · Rogers Place".
+    var detailSubtitle: String { "\(category.title) · \(venueName)" }
+
+    /// "7 PM" for the doors time, "—" when it isn't listed.
+    func doorsText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        doorsAt.map { Self.timeText($0, locale: locale, timeZone: timeZone) } ?? "—"
+    }
+
+    func doorsAccessibilityText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        doorsAt == nil ? "Doors, not listed" : "Doors, \(doorsText(locale: locale, timeZone: timeZone))"
+    }
+
+    /// "NOV 27" in the stats row.
+    func dateStatText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        "\(dateChipMonth(locale: locale, timeZone: timeZone)) \(dateChipDay(locale: locale, timeZone: timeZone))"
+    }
+
+    /// "Date, November 27".
+    func dateStatAccessibilityText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        "Date, " + startsAt.formatted(calendarFormat(locale, timeZone).month(.wide).day())
+    }
+
+    /// The TICKETS stat: "Free", "$79", "See tickets" (link only) or "—".
+    var ticketsStatText: String {
+        if let priceLabel { return priceLabel.hasPrefix("From ") ? String(priceLabel.dropFirst("From ".count)) : priceLabel }
+        return ticketURL == nil ? "—" : "See tickets"
+    }
+
+    /// The tickets row title: the price, or "Tickets".
+    var ticketsRowTitle: String { priceLabel ?? "Tickets" }
+
+    /// "1.2 km away", else the city, else nil.
+    func venueDetailText(locale: Locale = .current, spoken: Bool = false) -> String? {
+        if let distance = distanceText(locale: locale, spoken: spoken) { return "\(distance) away" }
+        return venueCity
+    }
+
+    /// "Rogers Place, Edmonton" for the calendar.
+    var calendarLocation: String { [venueName, venueCity].compactMap { $0 }.joined(separator: ", ") }
+
+    /// The listed end, or three hours after the start.
+    var calendarEndDate: Date { endsAt ?? startsAt.addingTimeInterval(3 * 60 * 60) }
+
+    /// The venue as a Maps item (built on the main actor; `MKMapItem` isn't Sendable).
+    @MainActor
+    var mapItem: MKMapItem {
+        let item = MKMapItem(location: CLLocation(latitude: latitude, longitude: longitude), address: nil)
+        item.name = venueName
+        return item
     }
 
     /// "Free", "From $79", "From $45.50". Nil without a price.
@@ -335,6 +391,8 @@ enum ExploreFixtures {
         ]
         built.friendsGoingCount = 3
         built.distanceMeters = 1200
+        built.doorsAt = start(day: 2, hour: 19)
+        built.ticketURL = URL(string: "https://www.ticketmaster.ca/")
         return built
     }()
 

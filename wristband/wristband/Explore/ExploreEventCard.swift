@@ -3,8 +3,8 @@
 //  wristband
 //
 //  An event card in the Explore panel (issue #155). Source: docs/design/explore/V6Explore.dc.html
-//  lines 99-113. The whole card is one button that selects the event's pin. Save and Interested
-//  show state only; slice 4 turns them into buttons.
+//  lines 99-113. The card is one button that opens the event's detail. Save and Interested are
+//  sibling buttons laid over its photo corner (a button inside a button's label swallows taps).
 //
 
 import SwiftUI
@@ -14,14 +14,17 @@ import SwiftUI
 struct ExploreEventCard: View {
 
     let event: ExploreEvent
-    let action: () -> Void
+    let onSelect: () -> Void
+    let onToggleSaved: () -> Void
+    let onToggleInterested: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     // V6Explore lines 99-113
     private static let photoHeight: CGFloat = 200
     private static let photoInset = Spacing.sm
-    private static let circleSpacing = Spacing.xs
+    /// The 44pt hit area around the 36pt circle, per side.
+    private static let circleHitInset = (Spacing.touchTarget - WBPillButtonStyle.visualHeight) / 2
     private static let circleOpacity = 0.92
     private static let badgeHeight: CGFloat = 32
     private static let dateChipHeight: CGFloat = 28
@@ -30,13 +33,9 @@ struct ExploreEventCard: View {
     private static let dateChipOpacity = 0.6
     private static let dateChipGap = Spacing.xxs
     private static let dotDiameter: CGFloat = 8
-    private static let avatarDiameter: CGFloat = 24
-    private static let avatarOverlap: CGFloat = 6
-    private static let avatarRingWidth: CGFloat = 2
-    private static let maxAvatars = 3
 
     var body: some View {
-        Button(action: action) {
+        Button(action: onSelect) {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 photo
                 details
@@ -46,7 +45,10 @@ struct ExploreEventCard: View {
         .buttonStyle(.wbPress)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(event.cardAccessibilityLabel())
-        .accessibilityHint("Shows it on the map")
+        .accessibilityHint("Shows details")
+        .overlay(alignment: .topTrailing) {
+            stateCircles.padding(Self.photoInset - Self.circleHitInset)
+        }
     }
 
     // MARK: Photo
@@ -55,7 +57,7 @@ struct ExploreEventCard: View {
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: Self.photoHeight)
-            .background(placeholder)
+            .background(ExplorePosterBackground())
             .overlay {
                 if let url = event.imageURL {
                     AsyncImage(url: url) { phase in
@@ -66,25 +68,10 @@ struct ExploreEventCard: View {
             .overlay(alignment: .topLeading) {
                 if event.friendsGoingCount > 0 { friendsBadge.padding(Self.photoInset) }
             }
-            .overlay(alignment: .topTrailing) {
-                stateCircles.padding(Self.photoInset)
-            }
             .overlay(alignment: .bottomLeading) {
                 dateChip.padding(Self.photoInset)
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.poster, style: .continuous))
-    }
-
-    /// The poster gradient: also the loading and failed-image state.
-    private var placeholder: some View {
-        EllipticalGradient(
-            stops: [
-                .init(color: .wbPosterGlow, location: 0),
-                .init(color: .wbPosterMid, location: 0.6),
-                .init(color: .wbInk, location: 1),
-            ],
-            center: UnitPoint(x: 0.3, y: 0.18)
-        )
     }
 
     private var friendsBadge: some View {
@@ -97,20 +84,30 @@ struct ExploreEventCard: View {
     }
 
     private var stateCircles: some View {
-        HStack(spacing: Self.circleSpacing) {
-            stateCircle(event.isSaved ? "bookmark.fill" : "bookmark")
-            stateCircle(event.myStatus == .interested ? "heart.fill" : "heart")
+        HStack(spacing: 0) {
+            stateCircle(
+                event.isSaved ? "bookmark.fill" : "bookmark", label: "Save", isOn: event.isSaved, action: onToggleSaved
+            )
+            stateCircle(
+                event.myStatus == .interested ? "heart.fill" : "heart", label: "Interested",
+                isOn: event.myStatus == .interested, action: onToggleInterested
+            )
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
-    private func stateCircle(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .wbType(.controlLabel)
-            .foregroundStyle(Color.wbInk)
-            .frame(width: WBPillButtonStyle.visualHeight, height: WBPillButtonStyle.visualHeight)
-            .background(Circle().fill(Color.wbPaper.opacity(Self.circleOpacity)))
+    private func stateCircle(_ symbol: String, label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .wbType(.controlLabel)
+                .foregroundStyle(Color.wbInk)
+                .frame(width: WBPillButtonStyle.visualHeight, height: WBPillButtonStyle.visualHeight)
+                .background(Circle().fill(Color.wbPaper.opacity(Self.circleOpacity)))
+                .padding(Self.circleHitInset)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.wbPress)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private var dateChip: some View {
@@ -173,21 +170,28 @@ struct ExploreEventCard: View {
 
     private func friendsRow(_ text: String) -> some View {
         HStack(spacing: Spacing.xs) {
-            HStack(spacing: -Self.avatarOverlap) {
-                ForEach(event.friendsGoing.prefix(Self.maxAvatars)) { friend in
-                    AvatarView(
-                        url: friend.avatarURL,
-                        initial: String((friend.displayName ?? friend.username ?? "?").prefix(1)).uppercased(),
-                        seed: friend.id, diameter: Self.avatarDiameter, type: .overline
-                    )
-                    .overlay(Circle().strokeBorder(Color.wbPaper, lineWidth: Self.avatarRingWidth))
-                }
-            }
+            ExploreAvatarStack(friends: event.friendsGoing)
             Text(text)
                 .wbType(.meta)
                 .foregroundStyle(Color.wbInkMuted)
         }
         .padding(.top, Spacing.xxs)
+    }
+}
+
+// MARK: - ExplorePosterBackground
+
+/// The poster gradient: behind an event photo, and the loading and failed-image state.
+struct ExplorePosterBackground: View {
+    var body: some View {
+        EllipticalGradient(
+            stops: [
+                .init(color: .wbPosterGlow, location: 0),
+                .init(color: .wbPosterMid, location: 0.6),
+                .init(color: .wbInk, location: 1),
+            ],
+            center: UnitPoint(x: 0.3, y: 0.18)
+        )
     }
 }
 
@@ -222,7 +226,7 @@ struct ExploreEventCardSkeleton: View {
 
 #if DEBUG
 private func previewCard(_ event: ExploreEvent) -> some View {
-    ExploreEventCard(event: event) {}
+    ExploreEventCard(event: event, onSelect: {}, onToggleSaved: {}, onToggleInterested: {})
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.md)
         .background(Color.wbPaper)

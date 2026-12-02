@@ -18,6 +18,8 @@
     <string>Wristband saves the images you share to your Photos library.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Wristband uses your location to show events near you on the Explore map.</string>
+    <key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+    <string>Wristband adds events you pick to your calendar.</string>
     <key>UILaunchScreen</key>
     <dict>
         <key>UIColorName</key>

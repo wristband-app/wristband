@@ -212,5 +212,26 @@ struct ExploreRepositoryDecodingTests {
         await #expect(throws: ExploreRepositoryError.notConfigured) {
             try await repository.setRSVP(eventID: UUID(), status: .going)
         }
+        await #expect(throws: ExploreRepositoryError.notConfigured) {
+            try await repository.friendsGoing(eventID: UUID())
+        }
+    }
+
+    // MARK: - Friends going
+
+    @Test func friendsDecodeInOrderWithAvatarsAndSkipRowsWithoutAUsername() throws {
+        let json = """
+        [
+          {"created_at": "2026-12-02T10:00:00+00:00", "profiles": {"id": "\(Self.friendID)", "username": "mayac", "display_name": "Maya Chen", "avatar_url": "\(Self.avatarPath)", "city": "Edmonton"}},
+          {"created_at": "2026-12-02T09:00:00+00:00", "profiles": {"id": "22222222-2222-4222-8222-222222222222", "username": null, "display_name": "No Name", "avatar_url": null, "city": null}},
+          {"created_at": "2026-12-02T08:00:00+00:00", "profiles": {"id": "33333333-3333-4333-8333-333333333333", "username": "dev", "display_name": null, "avatar_url": "../x", "city": null}}
+        ]
+        """
+        let people = try ExploreFriendsDecoding.decode(Data(json.utf8), avatarBase: Self.base)
+        #expect(people.map(\.username) == ["mayac", "dev"])
+        #expect(people.first?.displayName == "Maya Chen")
+        #expect(people.first?.city == "Edmonton")
+        #expect(people.first?.avatarURL?.absoluteString.hasSuffix(Self.avatarPath) == true)
+        #expect(people.last?.avatarURL == nil)
     }
 }

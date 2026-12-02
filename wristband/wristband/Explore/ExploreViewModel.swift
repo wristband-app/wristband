@@ -13,7 +13,7 @@ import Observation
 import OSLog
 import SwiftUI
 
-private let exploreLogger = Logger(subsystem: "com.wristband.wristband", category: "explore")
+let exploreLogger = Logger(subsystem: "com.wristband.wristband", category: "explore")
 
 // MARK: - ExploreGeocoder
 
@@ -44,6 +44,12 @@ final class ExploreViewModel {
 
     var position: MapCameraPosition = .userLocation(fallback: .region(ExploreViewModel.edmontonRegion))
     var selectedEventID: UUID?
+    /// Bound to `.wbToast` in `ExploreView`.
+    var toast: WBToastContent?
+    /// The push target of the Friends going list.
+    var friendsGoingEvent: ExploreEvent?
+    /// Bumped when "I'm going" turns on; `ExploreView` plays `Haptics.going()` on it.
+    private(set) var goingHapticTrigger = 0
     var panelDetent: ExplorePanelDetent = .middle
     private(set) var filters = ExploreFilters()
     private(set) var hasUserLocation = false
@@ -67,6 +73,8 @@ final class ExploreViewModel {
         return .none
     }
 
+    var selectedEvent: ExploreEvent? { events.first { $0.id == selectedEventID } }
+
     var showsMapButton: Bool { panelDetent == .full && selectedEventID == nil }
     var isRefreshing: Bool { isLoading && !events.isEmpty }
 
@@ -80,10 +88,12 @@ final class ExploreViewModel {
 
     /// Read by tests to wait for a fetch to settle.
     private(set) var refetchTask: Task<Void, Never>?
+    /// The latest RSVP or save write. Read by tests.
+    private(set) var writeTask: Task<Void, Never>?
 
     // MARK: Dependencies
 
-    private let repository: any ExploreRepository
+    let repository: any ExploreRepository
     private let geocode: @Sendable (String) async -> CLLocationCoordinate2D?
     private let makeLocationSession: () -> AnyObject?
     private let debounce: Duration
@@ -91,6 +101,16 @@ final class ExploreViewModel {
     private let now: () -> Date
     private let calendar: Calendar
     private let userLocation: () -> CLLocationCoordinate2D?
+    private let savedEvents: any SavedEventsClient
+
+    private var rsvpInFlight: Set<UUID> = []
+    private var saveInFlight: Set<UUID> = []
+    /// Optimistic values a refetch must not overwrite. `settledAfter` is `fetchGeneration` when the write
+    /// finished (nil while in flight); only a fetch that started after that may read the new server value
+    /// and drop the entry.
+    private var pendingRSVP: [UUID: (status: RSVPStatus?, settledAfter: Int?)] = [:]
+    private var pendingSave: [UUID: (saved: Bool, settledAfter: Int?)] = [:]
+    private var fetchGeneration = 0
 
     private var lastBox: ExploreBox?
     private var lastRegion: MKCoordinateRegion?
@@ -108,8 +128,10 @@ final class ExploreViewModel {
         cacheLifetime: TimeInterval = 60,
         now: @escaping () -> Date = { Date() },
         calendar: Calendar = .current,
-        userLocation: (() -> CLLocationCoordinate2D?)? = nil
+        userLocation: (() -> CLLocationCoordinate2D?)? = nil,
+        savedEvents: any SavedEventsClient = SupabaseSavedEventsClient(client: SupabaseClientProvider.shared)
     ) {
+        self.savedEvents = savedEvents
         self.repository = repository
         self.geocode = geocode
         self.makeLocationSession = makeLocationSession
@@ -166,19 +188,108 @@ final class ExploreViewModel {
         scheduleFetch(lastBox, debounce: false, bypassCache: true)
     }
 
-    func select(_ id: UUID?) {
-        selectedEventID = id
-    }
-
     /// A card tap: selects the pin, drops the panel to middle and centres the map on the event.
     func selectFromList(_ id: UUID) {
         selectedEventID = id
         panelDetent = .middle
-        if let event = events.first(where: { $0.id == id }) {
-            position = .region(MKCoordinateRegion(
-                center: event.coordinate, span: lastRegion?.span ?? Self.edmontonRegion.span
-            ))
+        centre(on: id)
+    }
+
+    /// The map's selection changed: a pin tap opens detail like a card tap; nil (empty map) closes it.
+    func mapSelectionChanged(to id: UUID?) {
+        if let id { selectFromList(id) } else { selectedEventID = nil }
+    }
+
+    /// The × button.
+    func closeDetail() {
+        selectedEventID = nil
+    }
+
+    func showFriendsGoing(_ id: UUID) {
+        friendsGoingEvent = events.first { $0.id == id }
+    }
+
+    private func centre(on id: UUID) {
+        guard let event = events.first(where: { $0.id == id }) else { return }
+        position = .region(MKCoordinateRegion(
+            center: event.coordinate, span: lastRegion?.span ?? Self.edmontonRegion.span
+        ))
+    }
+
+    // MARK: Optimistic writes
+
+    func toggleGoing(_ id: UUID) { toggleRSVP(id, target: .going) }
+
+    func toggleInterested(_ id: UUID) { toggleRSVP(id, target: .interested) }
+
+    /// One status per event: choosing the other one replaces it, choosing the same one removes it.
+    private func toggleRSVP(_ id: UUID, target: RSVPStatus) {
+        guard !rsvpInFlight.contains(id), let event = events.first(where: { $0.id == id }) else { return }
+        let previous = event.myStatus
+        let updated: RSVPStatus? = previous == target ? nil : target
+        rsvpInFlight.insert(id)
+        pendingRSVP[id] = (updated, nil)
+        patch(id) { $0.myStatus = updated }
+        if updated == .going { goingHapticTrigger += 1 }
+        writeTask = Task { [self, repository] in
+            do {
+                try await repository.setRSVP(eventID: id, status: updated)
+                pendingRSVP[id] = (updated, fetchGeneration)
+            } catch {
+                patch(id) { $0.myStatus = previous }
+                pendingRSVP[id] = nil
+                toast = WBToastContent(message: "We couldn't update your plans. Please try again.", variant: .error)
+                exploreLogger.error("Could not set the RSVP: \(error)")
+            }
+            rsvpInFlight.remove(id)
         }
+    }
+
+    func toggleSaved(_ id: UUID) {
+        guard !saveInFlight.contains(id), let event = events.first(where: { $0.id == id }) else { return }
+        let previous = event.isSaved
+        saveInFlight.insert(id)
+        pendingSave[id] = (!previous, nil)
+        patch(id) { $0.isSaved = !previous }
+        writeTask = Task { [self, savedEvents] in
+            do {
+                try await savedEvents.setSaved(eventID: id, saved: !previous)
+                pendingSave[id] = (!previous, fetchGeneration)
+            } catch {
+                patch(id) { $0.isSaved = previous }
+                pendingSave[id] = nil
+                toast = WBToastContent(message: "We couldn't save this show. Please try again.", variant: .error)
+                exploreLogger.error("Could not save the event: \(error)")
+            }
+            saveInFlight.remove(id)
+        }
+    }
+
+    /// Edits the event in the list and in every cached region, so panning back keeps the change.
+    private func patch(_ id: UUID, _ change: (inout ExploreEvent) -> Void) {
+        if let index = events.firstIndex(where: { $0.id == id }) { change(&events[index]) }
+        for key in Array(cache.keys) {
+            guard var entry = cache[key], let index = entry.events.firstIndex(where: { $0.id == id }) else { continue }
+            change(&entry.events[index])
+            cache[key] = entry
+        }
+    }
+
+    /// Puts the values of unsettled writes on fetched rows.
+    private func overlayingPendingWrites(_ rows: [ExploreEvent]) -> [ExploreEvent] {
+        guard !pendingRSVP.isEmpty || !pendingSave.isEmpty else { return rows }
+        return rows.map { row in
+            var row = row
+            if let pending = pendingRSVP[row.id] { row.myStatus = pending.status }
+            if let pending = pendingSave[row.id] { row.isSaved = pending.saved }
+            return row
+        }
+    }
+
+    /// A fetch that started after a write finished has read the written value, so the overlay can go.
+    private func dropPendingWrites(settledBefore generation: Int) {
+        pendingRSVP = pendingRSVP.filter { entry in entry.value.settledAfter.map { $0 >= generation } ?? true }
+        pendingSave = pendingSave.filter { entry in entry.value.settledAfter.map { $0 >= generation } ?? true }
     }
 
     func showMap() {
@@ -246,6 +357,8 @@ final class ExploreViewModel {
             return
         }
         isLoading = true
+        fetchGeneration += 1
+        let generation = fetchGeneration
         do {
             var query = box.query
             query.categories = key.filters.categories
@@ -255,12 +368,13 @@ final class ExploreViewModel {
             query.sort = key.filters.sort
             query.userLatitude = point?.latitude
             query.userLongitude = point?.longitude
-            let result = try await repository.events(query)
+            let result = overlayingPendingWrites(try await repository.events(query))
             guard !Task.isCancelled else { return }
             let current = now()
             cache = cache.filter { current.timeIntervalSince($0.value.fetchedAt) < cacheLifetime }
             cache[key] = (current, result)
             apply(result)
+            dropPendingWrites(settledBefore: generation)
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled {

@@ -50,7 +50,8 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        ExploreMap(viewModel: viewModel)
+        @Bindable var viewModel = viewModel
+        return ExploreMap(viewModel: viewModel, onSelect: { selectOnMap($0) })
         // The map's own safe area follows the live panel height, so MapKit keeps its logo and Legal
         // just above the panel and its controls below the search bar.
         .safeAreaInset(edge: .top, spacing: 0) { searchBand }
@@ -58,6 +59,9 @@ struct ExploreView: View {
         .overlay(alignment: .bottom) { mapButton }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { availableHeight = $0 }
         .sensoryFeedback(Haptics.selection(), trigger: viewModel.selectedEventID) { _, selected in selected != nil }
+        .sensoryFeedback(Haptics.going(), trigger: viewModel.goingHapticTrigger)
+        .wbToast($viewModel.toast)
+        .navigationDestination(item: $viewModel.friendsGoingEvent) { ExploreFriendsGoingView(event: $0, repository: viewModel.repository) }
         .toolbar(.hidden, for: .navigationBar)
         .task { await viewModel.start() }
         .onDisappear { viewModel.stop() }
@@ -102,7 +106,8 @@ struct ExploreView: View {
                 withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { dragTranslation = 0 }
             },
             onSelectDetent: { setDetent($0) },
-            onSelectEvent: { selectFromList($0) }
+            onSelectEvent: { selectFromList($0) },
+            onClose: { closeDetail() }
         )
     }
 
@@ -120,6 +125,27 @@ struct ExploreView: View {
         withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
             viewModel.selectFromList(id)
         }
+    }
+
+    /// A pin tap (or empty-map tap with nil). MapKit writes its selection outside a transaction, so the
+    /// animation and the VoiceOver notice happen here.
+    private func selectOnMap(_ id: UUID?) {
+        let before = (viewModel.selectedEventID, viewModel.panelDetent)
+        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
+            viewModel.mapSelectionChanged(to: id)
+        }
+        // A newly opened event takes VoiceOver focus on its title, so only leaving detail or a detent change posts.
+        let selectionChanged = before.0 != viewModel.selectedEventID
+        if viewModel.selectedEventID == nil ? selectionChanged : (!selectionChanged && before.1 != viewModel.panelDetent) {
+            AccessibilityNotification.LayoutChanged().post()
+        }
+    }
+
+    private func closeDetail() {
+        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
+            viewModel.closeDetail()
+        }
+        AccessibilityNotification.LayoutChanged().post()
     }
 
     private func showMap() {
@@ -165,12 +191,14 @@ struct ExploreView: View {
 private struct ExploreMap: View {
 
     let viewModel: ExploreViewModel
+    let onSelect: (UUID?) -> Void
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
 
     var body: some View {
         @Bindable var viewModel = viewModel
-        Map(position: $viewModel.position, selection: $viewModel.selectedEventID) {
+        let selection = Binding(get: { viewModel.selectedEventID }, set: { onSelect($0) })
+        Map(position: $viewModel.position, selection: selection) {
             UserAnnotation()
             ForEach(viewModel.pins) { event in
                 let isSelected = event.id == viewModel.selectedEventID
@@ -179,7 +207,7 @@ private struct ExploreMap: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(event.pinAccessibilityLabel())
                         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-                        .accessibilityAction { viewModel.select(event.id) }
+                        .accessibilityAction { onSelect(event.id) }
                 }
                 .annotationTitles(.hidden)
                 .tag(event.id)
@@ -213,7 +241,7 @@ private func previewViewModel(
 
 private func selectedPreviewViewModel() -> ExploreViewModel {
     let viewModel = previewViewModel()
-    viewModel.select(ExploreFixtures.nightFever.id)
+    viewModel.selectedEventID = ExploreFixtures.nightFever.id
     return viewModel
 }
 
@@ -234,6 +262,7 @@ private struct HangingExploreRepository: ExploreRepository {
         return []
     }
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {}
+    func friendsGoing(eventID: UUID) async throws -> [PersonResult] { [] }
     func myCity() async throws -> String? { nil }
 }
 
@@ -248,8 +277,35 @@ private struct HangingExploreRepository: ExploreRepository {
     return NavigationStack { ExploreView(viewModel: viewModel) }
 }
 
-#Preview("Explore · selected") {
+#Preview("Explore · V6ExploreEvent (detail)") {
     NavigationStack { ExploreView(viewModel: selectedPreviewViewModel()) }
+}
+
+#Preview("Explore · detail · going") {
+    var event = ExploreFixtures.nightFever
+    event.myStatus = .going
+    let viewModel = ExploreViewModel(
+        repository: PreviewExploreRepository(result: .success([event])),
+        geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil }
+    )
+    viewModel.selectedEventID = event.id
+    return NavigationStack { ExploreView(viewModel: viewModel) }
+}
+
+#Preview("Explore · detail · peek") {
+    let viewModel = selectedPreviewViewModel()
+    viewModel.panelDetent = .peek
+    return NavigationStack { ExploreView(viewModel: viewModel) }
+}
+
+#Preview("Explore · detail · AX5") {
+    NavigationStack { ExploreView(viewModel: selectedPreviewViewModel()) }
+        .environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Explore · detail · Reduce Motion") {
+    NavigationStack { ExploreView(viewModel: selectedPreviewViewModel()) }
+        .environment(\.wbReduceMotion, true)
 }
 
 #Preview("Explore · peek") {
