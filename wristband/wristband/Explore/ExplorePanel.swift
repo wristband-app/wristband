@@ -2,10 +2,10 @@
 //  ExplorePanel.swift
 //  wristband
 //
-//  The Explore bottom panel (issue #155): drag handle, header (count + sort), filter chips and
+//  The Explore bottom panel (issue #155): drag handle, header (count + sort) and
 //  the event cards, with skeleton, empty and failed states. It only draws at the height it is
 //  given; `ExploreView` owns the drag offset and the detent animation.
-//  Source: docs/design/explore/V6Explore.dc.html (sheet, header, chip row, cards).
+//  Source: docs/design/explore/V6Explore.dc.html (sheet, header, cards).
 //
 
 import SwiftUI
@@ -210,22 +210,19 @@ struct ExplorePanel: View {
     // MARK: List
 
     private var list: some View {
-        VStack(spacing: 0) {
-            if viewModel.stack == nil { ExploreFilterBar(viewModel: viewModel) }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        Color.clear.frame(height: 0).id(Self.scrollTopID)
-                        LazyVStack(spacing: Self.cardGap) { listContent }
-                            .padding(.top, Spacing.sm)
-                    }
-                    .padding(.horizontal, Spacing.md)
-                    .padding(.bottom, Spacing.md)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 0).id(Self.scrollTopID)
+                    LazyVStack(spacing: Self.cardGap) { listContent }
+                        .padding(.top, Spacing.sm)
                 }
-                .scrollDisabled(isPeek)
-                .scrollDismissesKeyboard(.immediately)
-                .onChange(of: viewModel.filters) { proxy.scrollTo(Self.scrollTopID, anchor: .top) }
+                .padding(.horizontal, Spacing.md)
+                .padding(.bottom, Spacing.md)
             }
+            .scrollDisabled(isPeek)
+            .scrollDismissesKeyboard(.immediately)
+            .onChange(of: viewModel.filters) { proxy.scrollTo(Self.scrollTopID, anchor: .top) }
         }
     }
 

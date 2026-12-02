@@ -29,7 +29,7 @@ struct ExplorePanelLayout: Equatable {
     let full: CGFloat
 
     /// `availableHeight` is Explore's safe-area height (status bar to tab bar); `searchBandHeight`
-    /// is the pinned search bar's band. Clamped so that peek <= middle <= full.
+    /// is the pinned search bar and filter row band. Clamped so that peek <= middle <= full.
     init(availableHeight: CGFloat, searchBandHeight: CGFloat, scaledPeek: CGFloat) {
         full = max(0, availableHeight - searchBandHeight - Self.fullGap)
         middle = min(availableHeight * Self.middleFraction, full)
