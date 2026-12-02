@@ -12,14 +12,15 @@
 import Foundation
 import Supabase
 
-// One formatter per format, not one per call: a fetch parses up to ~600 dates.
-private nonisolated let iso8601: ISO8601DateFormatter = {
+// One formatter per format, not one per call: a fetch parses up to ~600 dates. ISO8601DateFormatter
+// is thread-safe but isn't marked Sendable in the Xcode 26.4 SDK CI uses, hence `(unsafe)`.
+private nonisolated(unsafe) let iso8601: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]
     return formatter
 }()
 
-private nonisolated let iso8601Fractional: ISO8601DateFormatter = {
+private nonisolated(unsafe) let iso8601Fractional: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return formatter
@@ -32,6 +33,8 @@ protocol ExploreRepository: Sendable {
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent]
     /// Sets the viewer's RSVP; nil removes it.
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws
+    /// The viewer's onboarding city (`profiles.city`), used to centre the map without location.
+    func myCity() async throws -> String?
 }
 
 /// Thrown when there is no Supabase client or no signed-in session.
@@ -61,6 +64,20 @@ struct SupabaseExploreRepository: ExploreRepository {
             .execute()
             .data
         return try ExploreRPCDecoding.decode(data)
+    }
+
+    func myCity() async throws -> String? {
+        guard let client, let userID = client.auth.currentUser?.id else {
+            throw ExploreRepositoryError.notConfigured
+        }
+        struct Row: Decodable { let city: String? }
+        let rows: [Row] = try await client
+            .from("profiles")
+            .select("city")
+            .eq("id", value: userID.uuidString)
+            .execute()
+            .value
+        return rows.first?.city
     }
 
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {
@@ -221,3 +238,17 @@ enum ExploreRPCDecoding {
         iso8601Fractional.date(from: string) ?? iso8601.date(from: string)
     }
 }
+
+// MARK: - Preview repository
+
+#if DEBUG
+/// Canned repository for previews: no network.
+struct PreviewExploreRepository: ExploreRepository {
+    var result: Result<[ExploreEvent], Error> = .success(ExploreFixtures.events)
+    var city: String? = nil
+
+    func events(_ query: ExploreQuery) async throws -> [ExploreEvent] { try result.get() }
+    func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {}
+    func myCity() async throws -> String? { city }
+}
+#endif

@@ -63,6 +63,7 @@ Line height = leading; apply with `.lineSpacing(lineHeight - size)` or a text st
 | `.wbTabLabel` | 11 / 14 | SemiBold | 0 | `.caption2` | Unselected tab label. Added F0-06 to match V4Home line 124 (font-weight: 600). |
 | `.wbArtistMonogram` | 26 / 26 | ExtraBold | -0.5 | `.title2` | Artist disc monogram (white). Added F9-03 to match V4Artists. |
 | `.wbArtistLabel` | 13 / 16 | Bold | 0 | `.footnote` | Artist disc label. Added F9-03 to match V4Artists (13px weight 700). |
+| `.wbPinLabel` | 12 / 16 | ExtraBold | 0 | `.caption` | Explore map pin label (start time, selected name). Added for the Explore map to match V6ExploreEvent line 162 (12px weight 800). |
 
 The spec also uses SemiBold (600); bundle it. Check exact sizes/tracking against the
 spec file the ticket names: the spec wins.

@@ -3,7 +3,7 @@
 //  wristband
 //
 //  Haptic feedback constants for the Wristband design system.
-//  Exactly four allowed moments — no others.
+//  Exactly four feedbacks; `selection` serves rating steps, Explore pin selection and chip toggles.
 //  Moment table: .claude/skills/wristband-ui/motion.md (Haptics section)
 //  Design spec:  design/v4/screens/V4Motion.dc.html ("Haptic" column)
 //
@@ -24,7 +24,8 @@ import SwiftUI
 /// These are declarative values, not side-effects. Pass them to
 /// `.sensoryFeedback(_:trigger:)` on the view that owns the triggering state.
 ///
-/// **Exactly four moments are allowed.** Do not add haptics for taps, toggles,
+/// **Exactly four feedbacks are allowed** (`selection` is shared by rating steps, Explore pin
+/// selection and filter chip toggles, approved 2026-12-01). Do not add haptics for taps, toggles,
 /// errors, or scrolling. See `.claude/skills/wristband-ui/motion.md` Haptics table.
 enum Haptics {
 
@@ -33,7 +34,8 @@ enum Haptics {
     /// V4Motion: "Success on the frame it lands" — `SensoryFeedback.success`.
     static func land() -> SensoryFeedback { .success }
 
-    /// Fires on each discrete step of a rating slider.
+    /// Fires on each discrete step of a rating slider, when an Explore map pin is selected and when
+    /// an Explore filter chip toggles.
     ///
     /// V4Motion: "Selection tick per step" — `SensoryFeedback.selection`.
     static func selection() -> SensoryFeedback { .selection }
