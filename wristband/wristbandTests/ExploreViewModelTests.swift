@@ -51,8 +51,45 @@ private final class StubExploreRepository: ExploreRepository, @unchecked Sendabl
         return try result.get()
     }
 
-    func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {}
+    var rsvpResult: Result<Void, Error> = .success(())
+    private(set) var rsvpCalls: [(eventID: UUID, status: RSVPStatus?)] = []
+    var gateRSVP = false
+    private var heldRSVP: CheckedContinuation<Void, Never>?
+    var friends: [PersonResult] = []
+
+    func releaseRSVP() {
+        heldRSVP?.resume()
+        heldRSVP = nil
+    }
+
+    func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {
+        rsvpCalls.append((eventID, status))
+        if gateRSVP { await withCheckedContinuation { heldRSVP = $0 } }
+        try rsvpResult.get()
+    }
+
+    func friendsGoing(eventID: UUID) async throws -> [PersonResult] { friends }
     func myCity() async throws -> String? { try city.get() }
+}
+
+private final class StubSavedEvents: SavedEventsClient, @unchecked Sendable {
+    var result: Result<Void, Error> = .success(())
+    private(set) var calls: [(eventID: UUID, saved: Bool)] = []
+    var gate = false
+    private var held: CheckedContinuation<Void, Never>?
+
+    func release() {
+        held?.resume()
+        held = nil
+    }
+
+    func isSaved(eventID: UUID) async throws -> Bool { false }
+
+    func setSaved(eventID: UUID, saved: Bool) async throws {
+        calls.append((eventID, saved))
+        if gate { await withCheckedContinuation { held = $0 } }
+        try result.get()
+    }
 }
 
 private final class TestClock {
@@ -98,12 +135,13 @@ struct ExploreViewModelTests {
         clock: TestClock = TestClock(),
         geocode: @escaping @Sendable (String) async -> CLLocationCoordinate2D? = { _ in nil },
         makeLocationSession: @escaping () -> AnyObject? = { nil },
-        userLocation: @escaping () -> CLLocationCoordinate2D? = { nil }
+        userLocation: @escaping () -> CLLocationCoordinate2D? = { nil },
+        savedEvents: any SavedEventsClient = StubSavedEvents()
     ) -> ExploreViewModel {
         ExploreViewModel(
             repository: repository, geocode: geocode, makeLocationSession: makeLocationSession,
             debounce: .zero, cacheLifetime: 60, now: { clock.date }, calendar: edmontonCalendar,
-            userLocation: userLocation
+            userLocation: userLocation, savedEvents: savedEvents
         )
     }
 
@@ -260,10 +298,10 @@ struct ExploreViewModelTests {
         model.cameraDidChange(to: region())
         await model.refetchTask?.value
 
-        model.select(first.id)
+        model.selectedEventID = first.id
         #expect(model.selectedEventID == first.id)
         #expect(model.pins.last?.id == first.id)
-        model.select(nil)
+        model.selectedEventID = nil
         #expect(model.selectedEventID == nil)
         #expect(model.pins == [first, second])
     }
@@ -275,12 +313,12 @@ struct ExploreViewModelTests {
         let model = makeModel(repository)
         model.cameraDidChange(to: region(latitude: 53.5))
         await model.refetchTask?.value
-        model.select(kept.id)
+        model.selectedEventID = kept.id
         model.cameraDidChange(to: region(latitude: 54.5))
         await model.refetchTask?.value
         #expect(model.selectedEventID == kept.id)
 
-        model.select(dropped.id)
+        model.selectedEventID = dropped.id
         model.cameraDidChange(to: region(latitude: 55.5))
         await model.refetchTask?.value
         #expect(model.selectedEventID == nil)
@@ -411,7 +449,7 @@ struct ExploreViewModelTests {
         let event = makeEvent("A")
         let repository = StubExploreRepository([.success([event])])
         let model = await loadedModel(repository)
-        model.select(event.id)
+        model.selectedEventID = event.id
         model.toggleCategory(.club)
         await model.refetchTask?.value
         #expect(repository.queries.count == 2)
@@ -495,19 +533,19 @@ struct ExploreViewModelTests {
         let event = makeEvent("A")
         let repository = StubExploreRepository([.success([event])])
         let model = await loadedModel(repository, userLocation: { CLLocationCoordinate2D(latitude: 53.5, longitude: -113.5) })
-        model.select(event.id)
+        model.selectedEventID = event.id
         model.setDateWindow(.any)
         #expect(model.selectedEventID == event.id)
         #expect(repository.queries.count == 1)
         model.setDateWindow(.thisMonth)
         await model.refetchTask?.value
         #expect(model.selectedEventID == nil)
-        model.select(event.id)
+        model.selectedEventID = event.id
         model.setSort(.friends)
         await model.refetchTask?.value
         #expect(model.selectedEventID == nil)
         #expect(repository.queries.count == 3)
-        model.select(event.id)
+        model.selectedEventID = event.id
         model.setSort(.friends)
         #expect(model.selectedEventID == event.id)
     }
@@ -604,9 +642,9 @@ struct ExploreViewModelTests {
         #expect(!model.showsMapButton)
         model.panelDetent = .full
         #expect(model.showsMapButton)
-        model.select(UUID())
+        model.selectedEventID = UUID()
         #expect(!model.showsMapButton)
-        model.select(nil)
+        model.selectedEventID = nil
         model.showMap()
         #expect(model.panelDetent == .middle)
     }
@@ -622,5 +660,344 @@ struct ExploreViewModelTests {
         repository.releaseAll()
         await model.refetchTask?.value
         #expect(!model.isRefreshing)
+    }
+
+    // MARK: Detail
+
+    @Test func mapSelectionChangedSelectsDropsToMiddleAndCentres() async throws {
+        let event = makeEvent("A")
+        let model = await loadedModel(StubExploreRepository([.success([event])]))
+        model.panelDetent = .peek
+        model.mapSelectionChanged(to: event.id)
+        #expect(model.selectedEventID == event.id)
+        #expect(model.selectedEvent == event)
+        #expect(model.panelDetent == .middle)
+        let centre = try #require(model.position.region?.center)
+        #expect(centre.latitude == event.latitude)
+    }
+
+    @Test func mapSelectionNilClearsTheSelection() async {
+        let event = makeEvent("A")
+        let model = await loadedModel(StubExploreRepository([.success([event])]))
+        model.mapSelectionChanged(to: event.id)
+        model.mapSelectionChanged(to: nil)
+        #expect(model.selectedEventID == nil)
+        #expect(model.selectedEvent == nil)
+    }
+
+    @Test func closeDetailClearsTheSelection() async {
+        let event = makeEvent("A")
+        let model = await loadedModel(StubExploreRepository([.success([event])]))
+        model.selectFromList(event.id)
+        model.closeDetail()
+        #expect(model.selectedEventID == nil)
+    }
+
+    @Test func showFriendsGoingSetsThePushTarget() async {
+        let event = makeEvent("A")
+        let model = await loadedModel(StubExploreRepository([.success([event])]))
+        model.showFriendsGoing(event.id)
+        #expect(model.friendsGoingEvent == event)
+    }
+
+    // MARK: Optimistic writes
+
+    @Test func toggleGoingIsOptimisticAndCallsSetRSVPGoing() async throws {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event])])
+        let model = await loadedModel(repository)
+        repository.gateRSVP = true
+        model.toggleGoing(event.id)
+        #expect(model.events.first?.myStatus == .going)
+        await waitUntil { !repository.rsvpCalls.isEmpty }
+        repository.releaseRSVP()
+        await model.writeTask?.value
+        let call = try #require(repository.rsvpCalls.first)
+        #expect(call.eventID == event.id)
+        #expect(call.status == .going)
+        #expect(model.events.first?.myStatus == .going)
+        #expect(model.toast == nil)
+    }
+
+    @Test func toggleGoingOffSendsNil() async throws {
+        var event = makeEvent("A")
+        event.myStatus = .going
+        let repository = StubExploreRepository([.success([event])])
+        let model = await loadedModel(repository)
+        model.toggleGoing(event.id)
+        await model.writeTask?.value
+        #expect(model.events.first?.myStatus == nil)
+        let call = try #require(repository.rsvpCalls.first)
+        #expect(call.status == nil)
+    }
+
+    @Test func goingOnBumpsTheHapticTriggerAndOffDoesNot() async {
+        let event = makeEvent("A")
+        let model = await loadedModel(StubExploreRepository([.success([event])]))
+        model.toggleGoing(event.id)
+        await model.writeTask?.value
+        #expect(model.goingHapticTrigger == 1)
+        model.toggleGoing(event.id)
+        await model.writeTask?.value
+        #expect(model.goingHapticTrigger == 1)
+    }
+
+    @Test func aFailedGoingWriteRollsBackAndShowsAToast() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event])])
+        repository.rsvpResult = .failure(StubFailure())
+        let model = await loadedModel(repository)
+        model.toggleGoing(event.id)
+        await model.writeTask?.value
+        #expect(model.events.first?.myStatus == nil)
+        #expect(model.toast?.variant == .error)
+        #expect(model.toast?.message == "We couldn't update your plans. Please try again.")
+    }
+
+    @Test func aFailedInterestedWriteRollsBackAndShowsAToast() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event])])
+        repository.rsvpResult = .failure(StubFailure())
+        let model = await loadedModel(repository)
+        model.toggleInterested(event.id)
+        #expect(model.events.first?.myStatus == .interested)
+        await model.writeTask?.value
+        #expect(model.events.first?.myStatus == nil)
+        #expect(model.toast?.variant == .error)
+    }
+
+    @Test func aFailedSaveRollsBackAndShowsAToast() async {
+        let event = makeEvent("A")
+        let saved = StubSavedEvents()
+        saved.result = .failure(StubFailure())
+        let model = makeModel(StubExploreRepository([.success([event])]), savedEvents: saved)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.toggleSaved(event.id)
+        #expect(model.events.first?.isSaved == true)
+        await model.writeTask?.value
+        #expect(model.events.first?.isSaved == false)
+        #expect(model.toast?.message == "We couldn't save this show. Please try again.")
+    }
+
+    @Test func toggleSavedFlipsAndCallsTheClient() async throws {
+        let event = makeEvent("A")
+        let saved = StubSavedEvents()
+        let model = makeModel(StubExploreRepository([.success([event])]), savedEvents: saved)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.toggleSaved(event.id)
+        await model.writeTask?.value
+        #expect(model.events.first?.isSaved == true)
+        let call = try #require(saved.calls.first)
+        #expect(call.saved)
+        #expect(model.toast == nil)
+    }
+
+    @Test func interestedWhileGoingSwitchesToInterested() async throws {
+        var event = makeEvent("A")
+        event.myStatus = .going
+        let repository = StubExploreRepository([.success([event])])
+        let model = await loadedModel(repository)
+        model.toggleInterested(event.id)
+        await model.writeTask?.value
+        #expect(model.events.first?.myStatus == .interested)
+        let call = try #require(repository.rsvpCalls.first)
+        #expect(call.status == .interested)
+    }
+
+    @Test func aSecondTapWhileInFlightIsIgnored() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event])])
+        let model = await loadedModel(repository)
+        repository.gateRSVP = true
+        model.toggleGoing(event.id)
+        model.toggleGoing(event.id)
+        model.toggleInterested(event.id)
+        await waitUntil { !repository.rsvpCalls.isEmpty }
+        repository.releaseRSVP()
+        await model.writeTask?.value
+        #expect(repository.rsvpCalls.count == 1)
+        #expect(model.events.first?.myStatus == .going)
+    }
+
+    @Test func aSuccessfulToggleIsKeptOnACacheHit() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event]), .success([makeEvent("B")])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region(latitude: 53.5))
+        await model.refetchTask?.value
+        model.toggleGoing(event.id)
+        await model.writeTask?.value
+        model.cameraDidChange(to: region(latitude: 60))
+        await model.refetchTask?.value
+        model.cameraDidChange(to: region(latitude: 53.5))
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        #expect(model.events.first?.myStatus == .going)
+    }
+
+    @Test func aRollbackAlsoRestoresTheCachedEvent() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event]), .success([makeEvent("B")])])
+        repository.rsvpResult = .failure(StubFailure())
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region(latitude: 53.5))
+        await model.refetchTask?.value
+        model.toggleGoing(event.id)
+        await model.writeTask?.value
+        model.cameraDidChange(to: region(latitude: 60))
+        await model.refetchTask?.value
+        model.cameraDidChange(to: region(latitude: 53.5))
+        await model.refetchTask?.value
+        #expect(model.events.first?.myStatus == nil)
+    }
+
+    @Test func aRefetchDuringAWriteKeepsTheOptimisticValue() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event]), .success([event])])
+        let model = await loadedModel(repository)
+        repository.gateRSVP = true
+        model.toggleGoing(event.id)
+        await waitUntil { !repository.rsvpCalls.isEmpty }
+        model.retry()
+        await model.refetchTask?.value
+        #expect(model.events.first?.myStatus == .going)
+        repository.releaseRSVP()
+        await model.writeTask?.value
+        #expect(model.events.first?.myStatus == .going)
+    }
+
+    @Test func aFetchStartedBeforeTheWriteFinishedCannotUndoIt() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event]), .success([event]), .success([event])])
+        let model = await loadedModel(repository)
+        repository.gateNextCalls(1)
+        model.retry()
+        await waitUntil { repository.queries.count == 2 }
+        model.toggleGoing(event.id)
+        await model.writeTask?.value
+        repository.releaseAll()
+        await model.refetchTask?.value
+        #expect(model.events.first?.myStatus == .going)
+        model.retry()
+        await model.refetchTask?.value
+        #expect(model.events.first?.myStatus == .going)
+    }
+
+    // MARK: Optimistic writes (QA additions)
+
+    @Test func goingWhileInterestedSwitchesToGoing() async throws {
+        var event = makeEvent("A")
+        event.myStatus = .interested
+        let repository = StubExploreRepository([.success([event])])
+        let model = await loadedModel(repository)
+        model.toggleGoing(event.id)
+        #expect(model.events.first?.myStatus == .going)
+        await model.writeTask?.value
+        let call = try #require(repository.rsvpCalls.first)
+        #expect(call.status == .going)
+        #expect(repository.rsvpCalls.count == 1)
+        #expect(model.goingHapticTrigger == 1)
+    }
+
+    @Test func interestedTappedAgainSendsNil() async throws {
+        var event = makeEvent("A")
+        event.myStatus = .interested
+        let repository = StubExploreRepository([.success([event])])
+        let model = await loadedModel(repository)
+        model.toggleInterested(event.id)
+        await model.writeTask?.value
+        #expect(model.events.first?.myStatus == nil)
+        let call = try #require(repository.rsvpCalls.first)
+        #expect(call.status == nil)
+    }
+
+    @Test func aFailedSwitchRestoresThePreviousStatusAndAllowsARetap() async throws {
+        var event = makeEvent("A")
+        event.myStatus = .going
+        let repository = StubExploreRepository([.success([event])])
+        repository.rsvpResult = .failure(StubFailure())
+        let model = await loadedModel(repository)
+        model.toggleInterested(event.id)
+        await model.writeTask?.value
+        #expect(model.events.first?.myStatus == .going)
+        #expect(model.toast?.variant == .error)
+        repository.rsvpResult = .success(())
+        model.toggleInterested(event.id)
+        await model.writeTask?.value
+        #expect(repository.rsvpCalls.count == 2)
+        #expect(model.events.first?.myStatus == .interested)
+    }
+
+    @Test func aSecondSaveTapWhileInFlightIsIgnored() async {
+        let event = makeEvent("A")
+        let saved = StubSavedEvents()
+        saved.gate = true
+        let model = makeModel(StubExploreRepository([.success([event])]), savedEvents: saved)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.toggleSaved(event.id)
+        model.toggleSaved(event.id)
+        await waitUntil { !saved.calls.isEmpty }
+        saved.release()
+        await model.writeTask?.value
+        #expect(saved.calls.count == 1)
+        #expect(model.events.first?.isSaved == true)
+    }
+
+    @Test func aRefetchDuringASaveKeepsTheOptimisticValue() async {
+        let event = makeEvent("A")
+        let saved = StubSavedEvents()
+        saved.gate = true
+        let model = makeModel(StubExploreRepository([.success([event]), .success([event])]), savedEvents: saved)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.toggleSaved(event.id)
+        await waitUntil { !saved.calls.isEmpty }
+        model.retry()
+        await model.refetchTask?.value
+        #expect(model.events.first?.isSaved == true)
+        saved.release()
+        await model.writeTask?.value
+        #expect(model.events.first?.isSaved == true)
+    }
+
+    @Test func aFailedWriteAfterAMidWriteRefetchRollsBackEventsAndCache() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event]), .success([event]), .success([makeEvent("B")])])
+        repository.rsvpResult = .failure(StubFailure())
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region(latitude: 53.5))
+        await model.refetchTask?.value
+        repository.gateRSVP = true
+        model.toggleGoing(event.id)
+        await waitUntil { !repository.rsvpCalls.isEmpty }
+        model.retry()
+        await model.refetchTask?.value
+        #expect(model.events.first?.myStatus == .going)
+        repository.releaseRSVP()
+        await model.writeTask?.value
+        #expect(model.events.first?.myStatus == nil)
+        // Away and back: the cache entry written by the mid-write refetch must not keep the failed value.
+        model.cameraDidChange(to: region(latitude: 60))
+        await model.refetchTask?.value
+        model.cameraDidChange(to: region(latitude: 53.5))
+        await model.refetchTask?.value
+        #expect(model.events.first?.myStatus == nil)
+    }
+
+    @Test func goingAndSavingTheSameEventAreIndependentInFlightWrites() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event])])
+        let saved = StubSavedEvents()
+        let model = makeModel(repository, savedEvents: saved)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.toggleGoing(event.id)
+        model.toggleSaved(event.id)
+        await model.writeTask?.value
+        #expect(model.events.first?.myStatus == .going)
+        #expect(model.events.first?.isSaved == true)
     }
 }

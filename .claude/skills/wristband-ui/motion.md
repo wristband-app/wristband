@@ -33,6 +33,7 @@ Define these once in `Shared/Design/Motion.swift` and `Haptics.swift`; views use
 | Each rating step | `.selection` |
 | An Explore map pin is selected, or a filter chip toggles (approved 2026-12-01) | `.selection` |
 | A sheet is presented or a stack pushes | light impact |
+| "I'm going" turns on in Explore's event detail (approved 2026-12-02) | light impact |
 | A delete is committed (not when the confirm appears) | `.warning` (notification) |
 
 Prefer `.sensoryFeedback(_:trigger:)` on the view that owns the state. Don't add haptics

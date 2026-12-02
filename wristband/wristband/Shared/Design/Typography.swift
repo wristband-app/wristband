@@ -99,7 +99,7 @@ enum WBType: CaseIterable {
     // Explore map pin time/name label (V6ExploreEvent line 162: 12px/800)
     case pinLabel
     // Explore cards (V6Explore): card title, date chip month/day, sort menu label
-    case exploreCardTitle, exploreDateMonth, exploreDateDay, exploreSort
+    case exploreCardTitle, exploreDateMonth, exploreDateDay, exploreSort, exploreRow
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -184,6 +184,7 @@ enum WBType: CaseIterable {
         case .exploreDateMonth:      return 12  // V6Explore date chip month
         case .exploreDateDay:        return 15  // V6Explore date chip day
         case .exploreSort:           return 15  // V6Explore sort label
+        case .exploreRow:            return 15  // V6ExploreEvent detail row title
         }
     }
 
@@ -263,7 +264,7 @@ enum WBType: CaseIterable {
         case .pinLabel:              return 16
         case .exploreCardTitle:      return 24
         case .exploreDateMonth:      return 16
-        case .exploreDateDay, .exploreSort: return 20
+        case .exploreDateDay, .exploreSort, .exploreRow: return 20
         }
     }
 
@@ -323,7 +324,7 @@ enum WBType: CaseIterable {
         case .pinLabel:       return 0
         case .exploreCardTitle: return -0.3
         case .exploreDateMonth: return 0.8
-        case .exploreDateDay, .exploreSort: return 0
+        case .exploreDateDay, .exploreSort, .exploreRow: return 0
         }
     }
 
@@ -398,7 +399,7 @@ enum WBType: CaseIterable {
         case .pinLabel:              return .caption
         case .exploreCardTitle:      return .headline
         case .exploreDateMonth:      return .caption
-        case .exploreDateDay, .exploreSort: return .body
+        case .exploreDateDay, .exploreSort, .exploreRow: return .body
         }
     }
 
@@ -438,7 +439,7 @@ enum WBType: CaseIterable {
              .statLabel, .tasteLabel,  // F5-01
              .detailNames, .linkRow,  // F5-02: SemiBold (600) per V4Ticket
              .shareMeta, .shareAction,  // F8-01: SemiBold (600) per V4Share
-             .exploreSort:  // SemiBold (600) per V6Explore
+             .exploreSort, .exploreRow:  // SemiBold (600) per V6Explore
             return "PlusJakartaSans-SemiBold"
         case .body, .caption,
              .introBody, .finePrint,  // F1-02: Medium (500) per V4Welcome lines 39, 46
@@ -542,6 +543,7 @@ enum WBType: CaseIterable {
         case .exploreDateMonth: return ".wbExploreDateMonth"
         case .exploreDateDay:   return ".wbExploreDateDay"
         case .exploreSort:      return ".wbExploreSort"
+        case .exploreRow:       return ".wbExploreRow"
         }
     }
 
@@ -577,7 +579,7 @@ enum WBType: CaseIterable {
              .statLabel, .tasteLabel,  // F5-01
              .detailNames, .linkRow,  // F5-02
              .shareMeta, .shareAction,  // F8-01
-             .exploreSort:
+             .exploreSort, .exploreRow:
             return "SemiBold"
         case .body, .caption,
              .introBody, .finePrint,  // F1-02
@@ -679,6 +681,7 @@ extension Font {
     static let wbExploreDateMonth = WBType.exploreDateMonth.font
     static let wbExploreDateDay  = WBType.exploreDateDay.font
     static let wbExploreSort     = WBType.exploreSort.font
+    static let wbExploreRow      = WBType.exploreRow.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

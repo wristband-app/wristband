@@ -60,7 +60,7 @@ Tour. Same accessibility rule: it's part of its row's combined label, not its ow
 | Style | Look | Use |
 |---|---|---|
 | Ink filled | Ink background, white label, capsule | Default primary |
-| Orange filled | Orange background, **white** label, capsule | **Only** the action that makes a wristband: "I was there", "Collect wristband". White label is a known 4.15:1 exception (see accessibility.md). |
+| Orange filled | Orange background, **white** label, capsule | **Only** the action that makes a wristband: "I was there", "Collect wristband". White label is a known 4.15:1 exception (see accessibility.md). Exception (V6ExploreEvent, 2026-12-02): Explore's "I'm going" is orange filled, a 50pt capsule. |
 | Fill | Fill background, ink label | Secondary |
 | Text | No background, Orange text (links) or ink | Tertiary |
 | Pill | 36pt capsule, Headline label | Row actions: Log, Follow |

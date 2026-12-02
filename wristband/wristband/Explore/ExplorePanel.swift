@@ -22,6 +22,8 @@ struct ExplorePanel: View {
     let onDragCancelled: () -> Void
     let onSelectDetent: (ExplorePanelDetent) -> Void
     let onSelectEvent: (UUID) -> Void
+    /// The × button; `ExploreView` animates it.
+    let onClose: () -> Void
 
     // V6Explore sheetStyle: top shadow ink 0.14 / r24 / y -4; handle 36x5 in a 20pt strip (line 70)
     private static let shadowOpacity = 0.14
@@ -43,9 +45,15 @@ struct ExplorePanel: View {
     var body: some View {
         VStack(spacing: 0) {
             dragZone
-            list
-                .opacity(isPeek ? 0 : 1)
-                .accessibilityHidden(isPeek)
+            Group {
+                if let event = viewModel.selectedEvent {
+                    ExploreEventDetailBody(event: event, viewModel: viewModel).id(event.id)
+                } else {
+                    list
+                }
+            }
+            .opacity(isPeek ? 0 : 1)
+            .accessibilityHidden(isPeek)
         }
         .frame(maxWidth: .infinity)
         .frame(height: height, alignment: .top)
@@ -58,7 +66,7 @@ struct ExplorePanel: View {
                 .frame(height: height + Self.tabBarOverhang)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Events in this area")
+        .accessibilityLabel(viewModel.selectedEvent == nil ? "Events in this area" : "Event details")
         // On the panel so it fires on the change to failed, not on appearing as failed.
         .onChange(of: viewModel.status) { _, new in
             if new == .failed { AccessibilityNotification.Announcement("Couldn't load events").post() }
@@ -74,7 +82,11 @@ struct ExplorePanel: View {
     private var dragZone: some View {
         VStack(spacing: 0) {
             handle
-            header
+            if let event = viewModel.selectedEvent {
+                ExploreEventDetailHeader(event: event, onClose: onClose).id(event.id)
+            } else {
+                header
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture { if isPeek { onSelectDetent(.middle) } }
@@ -201,7 +213,12 @@ struct ExplorePanel: View {
             emptyBlock
         case .none, .failed:
             ForEach(viewModel.events) { event in
-                ExploreEventCard(event: event) { onSelectEvent(event.id) }
+                ExploreEventCard(
+                    event: event,
+                    onSelect: { onSelectEvent(event.id) },
+                    onToggleSaved: { viewModel.toggleSaved(event.id) },
+                    onToggleInterested: { viewModel.toggleInterested(event.id) }
+                )
             }
         }
     }
@@ -239,13 +256,30 @@ struct ExplorePanel: View {
 // MARK: - Previews
 
 #if DEBUG
+#Preview("Panel · detail, middle") {
+    let model = ExploreViewModel(
+        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil }
+    )
+    ExplorePanel(
+        viewModel: model, height: 420, onDragChanged: { _ in }, onDragEnded: { _, _ in }, onDragCancelled: {},
+        onSelectDetent: { _ in }, onSelectEvent: { _ in }, onClose: {}
+    )
+    .frame(maxHeight: .infinity, alignment: .bottom)
+    .background(Color.wbFill)
+    .task {
+        model.cameraDidChange(to: ExploreViewModel.edmontonRegion)
+        await model.refetchTask?.value
+        model.selectedEventID = ExploreFixtures.nightFever.id
+    }
+}
+
 #Preview("Panel · middle") {
     let model = ExploreViewModel(
         repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil }
     )
     ExplorePanel(
         viewModel: model, height: 420, onDragChanged: { _ in }, onDragEnded: { _, _ in }, onDragCancelled: {},
-        onSelectDetent: { _ in }, onSelectEvent: { _ in }
+        onSelectDetent: { _ in }, onSelectEvent: { _ in }, onClose: {}
     )
     .frame(maxHeight: .infinity, alignment: .bottom)
     .background(Color.wbFill)

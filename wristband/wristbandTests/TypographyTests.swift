@@ -100,8 +100,9 @@ struct TypographyTests {
         // - 2 removed in NL-1: tabLabelSelected, tabLabel (native tab bar)
         // + 1 added for Explore pins: pinLabel
         // + 4 added for Explore cards: exploreCardTitle, exploreDateMonth, exploreDateDay, exploreSort
-        // = 69
-        #expect(WBType.allCases.count == 69)
+        // + 1 added for Explore detail: exploreRow
+        // = 70
+        #expect(WBType.allCases.count == 70)
     }
 
     // MARK: - F0-04: allCases font loading

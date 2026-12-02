@@ -33,6 +33,8 @@ protocol ExploreRepository: Sendable {
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent]
     /// Sets the viewer's RSVP; nil removes it.
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws
+    /// Followed people going to the event, newest RSVP first.
+    func friendsGoing(eventID: UUID) async throws -> [PersonResult]
     /// The viewer's onboarding city (`profiles.city`), used to centre the map without location.
     func myCity() async throws -> String?
 }
@@ -80,6 +82,28 @@ struct SupabaseExploreRepository: ExploreRepository {
         return rows.first?.city
     }
 
+    func friendsGoing(eventID: UUID) async throws -> [PersonResult] {
+        guard let client, let userID = client.auth.currentUser?.id else {
+            throw ExploreRepositoryError.notConfigured
+        }
+        // Who is visible is decided only by the `event_rsvps select visible` RLS policy.
+        let data = try await client
+            .from("event_rsvps")
+            .select("created_at, profiles!inner(id, username, display_name, avatar_url, city)")
+            .eq("event_id", value: eventID.uuidString)
+            .eq("status", value: RSVPStatus.going.rawValue)
+            .neq("user_id", value: userID.uuidString)
+            .order("created_at", ascending: false)
+            .limit(Self.friendsGoingLimit)
+            .execute()
+            .data
+        return try ExploreFriendsDecoding.decode(data)
+    }
+
+    private static let friendsGoingLimit = 200
+
+    /// Visibility of RSVPs is the `event_rsvps select visible` policy in
+    /// `supabase/migrations/20261201120000_explore_data.sql`; a privacy change replaces that policy.
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {
         guard let client, let userID = client.auth.currentUser?.id else {
             throw ExploreRepositoryError.notConfigured
@@ -239,6 +263,36 @@ enum ExploreRPCDecoding {
     }
 }
 
+// MARK: - Friends going decoding
+
+enum ExploreFriendsDecoding {
+
+    private nonisolated struct Row: Decodable {
+        struct Profile: Decodable {
+            let id: UUID
+            let username: String?
+            let displayName: String?
+            let avatarUrl: String?
+            let city: String?
+        }
+        let profiles: Profile
+    }
+
+    /// Keeps the server's order; skips profiles without a username (`PersonRow` needs one).
+    static func decode(_ data: Data, avatarBase: URL? = SupabaseClientProvider.projectURL) throws -> [PersonResult] {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode([Row].self, from: data).compactMap { row in
+            guard let username = row.profiles.username, !username.isEmpty else { return nil }
+            return PersonResult(
+                id: row.profiles.id, username: username, displayName: row.profiles.displayName,
+                avatarURL: avatarBase.flatMap { AvatarStorage.publicURL(path: row.profiles.avatarUrl, base: $0) },
+                city: row.profiles.city
+            )
+        }
+    }
+}
+
 // MARK: - Preview repository
 
 #if DEBUG
@@ -250,6 +304,7 @@ struct PreviewExploreRepository: ExploreRepository {
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent] { try result.get().filter { query.categories.isEmpty || query.categories.contains($0.category) }
     }
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {}
+    func friendsGoing(eventID: UUID) async throws -> [PersonResult] { PreviewPeopleSearch.people }
     func myCity() async throws -> String? { city }
 }
 #endif

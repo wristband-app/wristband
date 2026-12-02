@@ -241,7 +241,7 @@ struct ExploreModelTests {
             distance: 1200, friends: [friend("Maya Chen")], count: 3, saved: true, status: .interested
         ).cardAccessibilityLabel(locale: Locale(identifier: "en_CA"), timeZone: edmontonZone)
         #expect(full.hasPrefix("Night Fever, Rogers Place, 1.2 kilometres, Concert, Friday, November 27, 8 PM"))
-        #expect(full.hasSuffix("Maya and 2 friends going, From $79, Saved, Interested"))
+        #expect(full.hasSuffix("Maya and 2 friends going, From $79"))
         let bare = card(cents: nil).cardAccessibilityLabel(locale: english, timeZone: edmontonZone)
         #expect(bare == "Night Fever, Rogers Place, Concert, Friday, November 27, 8 PM")
     }
