@@ -8,12 +8,18 @@
 --                        still upcoming-only.
 --
 -- Same row shape as explore_events so the client reuses its decoder. Additive only.
--- MATCHING AND ESCAPING ARE COPIED FROM explore_events (20261201120000_explore_data.sql); keep them
--- in sync. Not extracted into a helper: a SQL function with SET search_path is never inlined, so a
+-- ESCAPING AND THE name / venue / artist MATCHING ARE COPIED FROM explore_events (20261201120000_explore_data.sql);
+-- keep them in sync. Unlike explore_events there is no category-prefix match (it can't use an index). Not extracted into a helper: a SQL function with SET search_path is never inlined, so a
 -- per-row helper would run ~200k times per call and hide the predicate from the planner.
 --
 -- Named explore_search, not an overload of search_events: search_events('crim') is called
 -- positionally (Feed search, rls_guard.sql) and an overload with defaults would be ambiguous.
+-- Every text arm of explore_search is a trigram-indexable ILIKE, so the planner can BitmapOr the three
+-- GIN indexes (name and venue_name already have one). Clients send 3+ characters: shorter patterns
+-- can't use a trigram index.
+create index if not exists events_artist_name_trgm_idx
+  on public.events using gin (artist_name gin_trgm_ops);
+
 create or replace function public.explore_search(
   q          text,
   categories text[]           default null,
@@ -61,8 +67,7 @@ as $$
            or coalesce(e.category, 'concert') = any (categories))
       and (e.name ilike '%' || me.esc || '%'
            or e.venue_name ilike '%' || me.esc || '%'
-           or e.artist_name ilike '%' || me.esc || '%'
-           or coalesce(e.category, 'concert') ilike me.esc || '%')
+           or e.artist_name ilike '%' || me.esc || '%')  -- no category-prefix arm: every arm must be trigram-indexable
   ),
   ranked as (
     select h.id, h.is_past, h.location operator(extensions.<->) me.point as knn

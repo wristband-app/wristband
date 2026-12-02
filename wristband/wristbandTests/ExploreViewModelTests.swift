@@ -1638,7 +1638,7 @@ struct ExploreViewModelTests {
     @Test func oneCharacterMakesNoSuggestionRequest() async {
         let repository = StubExploreRepository()
         let model = makeSuggestingModel(repository)
-        model.searchText = "n"
+        model.searchText = "ni"
         await model.suggestTask?.value
         #expect(repository.searchQueries.isEmpty)
         #expect(model.suggestions == .hidden)
@@ -1650,11 +1650,11 @@ struct ExploreViewModelTests {
         let model = makeSuggestingModel(repository, userLocation: { CLLocationCoordinate2D(latitude: 53.5412, longitude: -113.4938) })
         model.toggleCategory(.club)
         model.setDates(model.todayRange)
-        model.searchText = " ni "
+        model.searchText = " nig "
         await model.suggestTask?.value
         let query = try #require(repository.searchQueries.last)
         #expect(repository.searchQueries.count == 1)
-        #expect(query.text == "ni")
+        #expect(query.text == "nig")
         #expect(query.categories == [.club])
         #expect(query.from != nil && query.to != nil)
         #expect(query.nearLatitude == 53.54)
@@ -1667,11 +1667,11 @@ struct ExploreViewModelTests {
     @Test func typingFastSearchesOnlyForTheLastTerm() async throws {
         let repository = StubExploreRepository()
         let model = makeSuggestingModel(repository)
-        model.searchText = "ni"
         model.searchText = "nig"
         model.searchText = "nigh"
+        model.searchText = "night"
         await model.suggestTask?.value
-        #expect(repository.searchQueries.map(\.text) == ["nigh"])
+        #expect(repository.searchQueries.map(\.text) == ["night"])
     }
 
     @Test func aStaleSuggestionResponseIsDiscarded() async {
@@ -1679,9 +1679,9 @@ struct ExploreViewModelTests {
         repository.searchResults = [.success([makeEvent("Old")]), .success([makeEvent("New")])]
         repository.gateNextSearches(1)
         let model = makeSuggestingModel(repository)
-        model.searchText = "ol"
+        model.searchText = "old"
         await waitUntil { repository.searchQueries.count == 1 }
-        model.searchText = "ne"
+        model.searchText = "new"
         await model.suggestTask?.value
         repository.releaseSearches()
         for _ in 0..<20 { await Task.yield() }
@@ -1696,7 +1696,7 @@ struct ExploreViewModelTests {
         repository.searchResults = [.success([near])]
         let model = makeSuggestingModel(repository)
         model.cameraDidChange(to: region(latitude: 53.5, longitude: -113.5))
-        model.searchText = "ne"
+        model.searchText = "new"
         await model.suggestTask?.value
         let query = try #require(repository.searchQueries.first)
         #expect(query.nearLatitude == 53.5)
@@ -1711,7 +1711,7 @@ struct ExploreViewModelTests {
         let repository = StubExploreRepository()
         repository.searchResults = [.success([near])]
         let model = makeSuggestingModel(repository, userLocation: { CLLocationCoordinate2D(latitude: 53.5, longitude: -113.5) })
-        model.searchText = "ne"
+        model.searchText = "new"
         await model.suggestTask?.value
         guard case .results(let rows) = model.suggestions else { Issue.record("expected results"); return }
         #expect(rows.first?.distanceMeters == 900)
@@ -1721,11 +1721,11 @@ struct ExploreViewModelTests {
         let repository = StubExploreRepository()
         repository.searchResults = [.success([]), .failure(StubFailure())]
         let model = makeSuggestingModel(repository)
-        model.searchText = "zz"
-        await model.suggestTask?.value
-        #expect(model.suggestions == .noMatches("zz"))
-
         model.searchText = "zzz"
+        await model.suggestTask?.value
+        #expect(model.suggestions == .noMatches("zzz"))
+
+        model.searchText = "zzzz"
         await model.suggestTask?.value
         #expect(model.suggestions == .hidden)
         #expect(model.toast == nil)
@@ -1737,16 +1737,16 @@ struct ExploreViewModelTests {
         repository.searchResults = [.success([makeEvent("A")])]
         let clock = TestClock()
         let model = makeSuggestingModel(repository, clock: clock)
-        model.searchText = "ni"
+        model.searchText = "nig"
+        await model.suggestTask?.value
+        model.searchText = "nigh"
         await model.suggestTask?.value
         model.searchText = "nig"
         await model.suggestTask?.value
-        model.searchText = "ni"
-        await model.suggestTask?.value
-        #expect(repository.searchQueries.map(\.text) == ["ni", "nig"])
+        #expect(repository.searchQueries.map(\.text) == ["nig", "nigh"])
 
         clock.date.addTimeInterval(61)
-        model.searchText = "nig"
+        model.searchText = "nigh"
         await model.suggestTask?.value
         #expect(repository.searchQueries.count == 3)
     }
@@ -1754,7 +1754,7 @@ struct ExploreViewModelTests {
     @Test func aFilterChangeRefetchesSuggestionsWithTheNewFilters() async throws {
         let repository = StubExploreRepository()
         let model = makeSuggestingModel(repository)
-        model.searchText = "ni"
+        model.searchText = "nig"
         await model.suggestTask?.value
         model.toggleCategory(.festival)
         await model.suggestTask?.value
@@ -1767,15 +1767,15 @@ struct ExploreViewModelTests {
         repository.searchResults = [.success([makeEvent("A")])]
         repository.gateNextSearches(1)
         let model = makeSuggestingModel(repository)
-        model.searchText = "ni"
+        model.searchText = "nig"
         await waitUntil { repository.searchQueries.count == 1 }
-        model.searchText = "n"
+        model.searchText = "ni"
         #expect(model.suggestions == .hidden)
         repository.releaseSearches()
         for _ in 0..<20 { await Task.yield() }
         #expect(model.suggestions == .hidden)
 
-        model.searchText = "ni"
+        model.searchText = "nig"
         await model.suggestTask?.value
         model.clearSearch()
         #expect(model.suggestions == .hidden)
@@ -1786,7 +1786,7 @@ struct ExploreViewModelTests {
         repository.searchResults = [.success([makeEvent("A")])]
         repository.gateNextSearches(1)
         let model = makeSuggestingModel(repository)
-        model.searchText = "ni"
+        model.searchText = "nig"
         await waitUntil { repository.searchQueries.count == 1 }
         model.cameraDidChange(to: region(latitude: 54.5))
         repository.releaseSearches()
@@ -1801,17 +1801,17 @@ struct ExploreViewModelTests {
             .success([makeEvent("A")]), .success([makeEvent("A"), makeEvent("B"), makeEvent("C")]), .success([]),
         ]
         let model = makeSuggestingModel(repository)
-        model.searchText = "ni"
+        model.searchText = "nig"
         await model.suggestTask?.value
         #expect(model.suggestionsAnnouncementTrigger == 1)
         #expect(model.suggestionsAnnouncement == "1 matching event")
-        model.searchText = "nig"
+        model.searchText = "nigh"
         await model.suggestTask?.value
         #expect(model.suggestionsAnnouncementTrigger == 2)
         #expect(model.suggestionsAnnouncement == "3 matching events")
-        model.searchText = "nigh"
+        model.searchText = "night"
         await model.suggestTask?.value
-        #expect(model.suggestionsAnnouncement == "No events match “nigh”")
+        #expect(model.suggestionsAnnouncement == "No events match “night”")
     }
 
     // MARK: Selecting a suggestion

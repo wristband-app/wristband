@@ -352,7 +352,8 @@ struct ExploreQuery: Equatable, Sendable {
 /// A suggestions request and its cache key: upcoming events from anywhere matching `text`, nearest to
 /// the origin first. The origin is rounded to 0.01 degrees (as `ExploreBox` is), so the key is exact.
 struct ExploreSearchQuery: Hashable, Sendable {
-    static let minimumLength = 2
+    /// Three: trigram indexes cannot serve shorter patterns, so a 2-character rare term would scan the table.
+    static let minimumLength = 3
     static let defaultLimit = 5
 
     let text: String

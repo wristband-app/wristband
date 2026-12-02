@@ -2673,13 +2673,13 @@ begin
       reset role;
       raise exception 'explore_search: nearest to (30, -30) was % (explore search)', v_text;
     end if;
-    -- venue, artist and category-prefix matches
+    -- venue and artist matches; a category prefix alone does not match (every arm must be trigram-indexable)
     select count(*) into v_n1 from public.explore_search('zebra arena');
     select count(*) into v_n2 from public.explore_search('anywhere artist');
     select count(*) into v_n3 from public.explore_search('festiv') where name like 'Probe Anywhere%';
-    if (v_n1, v_n2, v_n3) is distinct from (1, 1, 1) then
+    if (v_n1, v_n2, v_n3) is distinct from (1, 1, 0) then
       reset role;
-      raise exception 'explore_search: venue/artist/category gave %, %, % (expected 1, 1, 1) (explore search)', v_n1, v_n2, v_n3;
+      raise exception 'explore_search: venue/artist/category-only gave %, %, % (expected 1, 1, 0) (explore search)', v_n1, v_n2, v_n3;
     end if;
     -- categories and the date window behave like explore_events
     select count(*) into v_n1 from public.explore_search('probe anywhere', categories => array['festival']);
@@ -2715,7 +2715,8 @@ begin
       raise exception 'explore_search: lim gave %, %, % (expected 1, 1, <= 20) (explore search)', v_n1, v_n2, v_n3;
     end if;
 
-    -- 5. parity: the same event comes back with the same row from explore_events (distance aside).
+    -- 5. parity: the same event comes back with the same row from explore_events (distance aside). Matched by
+    -- name; explore_events also matches a category prefix, explore_search does not.
     select to_jsonb(t) - 'distance_m' into v_json1
       from public.explore_search('probe anywhere near') t;
     select to_jsonb(t) - 'distance_m' into v_json2

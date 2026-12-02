@@ -8,7 +8,7 @@
 //  (peek, middle, full) above the tab bar. The search field and filter row are one top safe-area
 //  inset, whose height never depends on the filters; the panel is an overlay above a fixed bottom
 //  margin at the middle height, so the map doesn't move while the panel is dragged and Apple's logo
-//  and Legal stay visible at peek and middle. While the search field is focused with 2+ characters,
+//  and Legal stay visible at peek and middle. While the search field is focused with 3+ characters,
 //  a suggestions dropdown (#171) overlays the band; it never changes the band's height. The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
 //  above the keyboard by hand. State and fetching live in `ExploreViewModel`.
 //
@@ -608,7 +608,7 @@ private struct HangingExploreRepository: ExploreRepository {
 
 #Preview("Explore · search suggestions") {
     let viewModel = previewViewModel()
-    viewModel.searchText = "fe"
+    viewModel.searchText = "fes"
     return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
 }
 
