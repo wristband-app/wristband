@@ -57,10 +57,12 @@ struct ExploreView: View {
     var body: some View {
         @Bindable var viewModel = viewModel
         return ExploreMap(viewModel: viewModel, onSelect: { selectOnMap($0) }, onSelectCluster: { selectCluster($0) })
-        // The map's own safe area follows the live panel height, so MapKit keeps its logo and Legal
-        // just above the panel and its controls below the search bar.
+        // A fixed bottom margin at the middle height, not the live panel height: a changing safe area
+        // makes MapKit re-centre the camera on every drag frame, so the map slid under the finger.
+        // The logo and Legal sit at the middle line, so they stay visible at peek and middle.
+        .safeAreaPadding(.bottom, layout.height(for: .middle))
         .safeAreaInset(edge: .top, spacing: 0) { searchBand }
-        .safeAreaInset(edge: .bottom, spacing: 0) { panel }
+        .overlay(alignment: .bottom) { panel }
         .overlay(alignment: .bottom) { mapButton }
         .onGeometryChange(for: CGSize.self) { $0.size } action: {
             availableHeight = $0.height
