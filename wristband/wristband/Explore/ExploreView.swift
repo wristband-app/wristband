@@ -4,8 +4,9 @@
 //
 //  The Explore tab root (issues #154, #155): a full-bleed Apple Maps map with one `EventPin` per
 //  event in the visible region, a search bar pinned at the top and the bottom panel (peek, middle,
-//  full) above the tab bar. Both are safe-area insets on the map, so Apple's logo, Legal and the
-//  locate / compass controls stay clear of them. State and fetching live in `ExploreViewModel`.
+//  full) above the tab bar. The search bar is a top safe-area inset; the panel is an overlay above a
+//  fixed bottom margin at the middle height, so the map doesn't move while the panel is dragged and
+//  Apple's logo and Legal stay visible at peek and middle. State and fetching live in `ExploreViewModel`.
 //
 
 import MapKit
