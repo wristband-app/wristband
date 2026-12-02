@@ -1167,4 +1167,141 @@ struct ExploreViewModelTests {
         await model.refetchTask?.value
         #expect(repository.queries.count == 2)
     }
+
+    // MARK: Cluster and location edge cases (QA)
+
+    @Test func aClusterIdThatIsNotOnTheMapDoesNothing() async {
+        let (model, _, _) = await clusteredModel()
+        let before = model.position
+        model.panelDetent = .full
+        model.selectCluster("no-such-cluster")
+        #expect(model.position == before)
+        #expect(model.stack == nil)
+        #expect(model.panelDetent == .full)
+    }
+
+    @Test func tappingAZoomableClusterLeavesThePanelAndThePinsAlone() async throws {
+        let (model, _, _) = await clusteredModel()
+        model.panelDetent = .peek
+        model.selectCluster(try #require(cluster(in: model, stacked: false)).id)
+        #expect(model.panelDetent == .peek)
+        #expect(model.stack == nil)
+        #expect(model.selectedEventID == nil)
+    }
+
+    @Test func zoomingTheCameraInSplitsTheZoomableClusterAndKeepsTheStackedOne() async throws {
+        let (model, _, fixtures) = await clusteredModel()
+        #expect(cluster(in: model, stacked: false) != nil)
+        let pair = fixtures.zoomable
+        let zoomed = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 53.6013, longitude: -113.40),
+            span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+        )
+        model.cameraDidChange(to: zoomed)
+        await model.refetchTask?.value
+        #expect(cluster(in: model, stacked: false) == nil)
+        #expect(pair.allSatisfy { model.mapItems.contains(.event($0)) })
+
+        let rogers = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: 53.5469, longitude: -113.4979),
+            span: MKCoordinateSpan(latitudeDelta: 0.0005, longitudeDelta: 0.0005)
+        )
+        model.cameraDidChange(to: rogers)
+        await model.refetchTask?.value
+        #expect(cluster(in: model, stacked: true) != nil)
+    }
+
+    @Test func theVenueListSurvivesCameraChanges() async throws {
+        let (model, _, _) = await clusteredModel()
+        model.selectCluster(try #require(cluster(in: model, stacked: true)).id)
+        model.cameraDidChange(to: ExploreViewModel.edmontonRegion)
+        await model.refetchTask?.value
+        #expect(model.stack != nil)
+    }
+
+    @Test func selectingAStackedMemberLeavesTheOtherAPinAndTheVenueListOpen() async throws {
+        let (model, _, fixtures) = await clusteredModel()
+        model.selectCluster(try #require(cluster(in: model, stacked: true)).id)
+        model.selectFromList(fixtures.stacked[1].id)
+        #expect(model.stack?.eventIDs == fixtures.stacked.map(\.id))
+        #expect(model.mapItems.last == .event(fixtures.stacked[1]))
+        #expect(model.mapItems.contains(.event(fixtures.stacked[0])))
+    }
+
+    @Test func notDeterminedToAllowedRefetchesAndAllowedToDeniedBringsTheRowBackWithoutAFetch() async throws {
+        var access = ExploreLocationAccess.notDetermined
+        let repository = StubExploreRepository([.success([makeEvent("A")])])
+        let model = makeModel(repository, locationAccess: { access })
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        #expect(model.showsLocationRow)
+
+        access = .allowed
+        model.refreshLocationAccess()
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        #expect(!model.showsLocationRow)
+
+        access = .denied
+        model.refreshLocationAccess()
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        #expect(model.showsLocationRow)
+    }
+
+    @Test func deniedToDeniedDoesNotRefetch() async {
+        let repository = StubExploreRepository([.success([makeEvent("A")])])
+        let model = makeModel(repository, locationAccess: { .denied })
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.refreshLocationAccess()
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 1)
+        #expect(model.showsLocationRow)
+    }
+
+    @Test func gainingLocationBeforeAnyCameraReportDoesNotFetch() async {
+        var access = ExploreLocationAccess.denied
+        let repository = StubExploreRepository()
+        let model = makeModel(repository, locationAccess: { access })
+        access = .allowed
+        model.refreshLocationAccess()
+        await model.refetchTask?.value
+        #expect(repository.queries.isEmpty)
+        #expect(!model.showsLocationRow)
+    }
+
+    @Test func startReadsThePermissionAndRefetchesWhenItWasGrantedMeanwhile() async {
+        var access = ExploreLocationAccess.denied
+        let repository = StubExploreRepository([.success([makeEvent("A")])])
+        let model = makeModel(repository, locationAccess: { access })
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        #expect(model.showsLocationRow)
+
+        access = .allowed
+        await model.start()
+        await model.refetchTask?.value
+        #expect(!model.showsLocationRow)
+        #expect(repository.queries.count >= 2)
+    }
+
+    @Test func gainingLocationDropsTheCacheSoAnEarlierRegionRefetches() async {
+        var access = ExploreLocationAccess.denied
+        let repository = StubExploreRepository([.success([makeEvent("A")])])
+        let model = makeModel(repository, locationAccess: { access })
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.cameraDidChange(to: region(latitude: 53.7))
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+
+        access = .allowed
+        model.refreshLocationAccess()
+        await model.refetchTask?.value
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        // The first region was cached before the permission changed; the cache was emptied, so it asks again.
+        #expect(repository.queries.count == 4)
+    }
 }

@@ -181,4 +181,147 @@ struct GridClusterEngineTests {
         #expect(mixed.accessibilityLabel() == "3 events")
         #expect(mixed.accessibilityHint() == "Double-tap to zoom")
     }
+
+    // MARK: Zoom thresholds and edge cases (QA)
+
+    @Test func aZeroOrNegativeWidthOrSpanLeavesEveryEventAPin() {
+        let centre = cellCentre(city)
+        let events = [event(at: centre), event(at: centre)]
+        #expect(plainEvents(engine.items(for: events, region: city, viewWidth: -10)).count == 2)
+        var flat = city
+        flat.span.longitudeDelta = 0
+        let items = engine.items(for: events, region: flat, viewWidth: viewWidth)
+        #expect(plainEvents(items).count == 2)
+        #expect(clusters(items).isEmpty)
+    }
+
+    @Test func zoomingInSeparatesAClusterOnceTheMembersAreMoreThanACellApart() {
+        let centre = cellCentre(city)
+        let a = event(at: shifted(centre, screenPoints: -15, in: city))
+        let b = event(at: shifted(centre, screenPoints: 15, in: city))
+        #expect(clusters(engine.items(for: [a, b], region: city, viewWidth: viewWidth)).count == 1)
+
+        // 30pt apart at city zoom is 240pt apart after an 8x zoom, so no grid cell can hold both.
+        var zoomed = city
+        zoomed.span.latitudeDelta /= 8
+        zoomed.span.longitudeDelta /= 8
+        let items = engine.items(for: [a, b], region: zoomed, viewWidth: viewWidth)
+        #expect(plainEvents(items).count == 2)
+        #expect(clusters(items).isEmpty)
+    }
+
+    @Test func zoomingOutMergesPinsThatWereSeparate() {
+        let centre = cellCentre(city)
+        let a = event(at: centre)
+        let b = event(at: shifted(centre, screenPoints: 120, in: city))
+        #expect(clusters(engine.items(for: [a, b], region: city, viewWidth: viewWidth)).isEmpty)
+        var wide = city
+        wide.span.latitudeDelta *= 40
+        wide.span.longitudeDelta *= 40
+        #expect(clusters(engine.items(for: [a, b], region: wide, viewWidth: viewWidth)).count == 1)
+    }
+
+    @Test func aPairStraddlingACellEdgeStaysSeparate() {
+        // Accepted grid behaviour (spec edge case 6): 2pt apart across an edge don't merge.
+        let edge = cellCentre(city)
+        let cell = Double(GridClusterEngine.cellSize) * pointsPerScreenPoint(city)
+        let boundary = MKMapPoint(x: edge.x + cell / 2, y: edge.y)
+        let a = event(at: shifted(boundary, screenPoints: -1, in: city))
+        let b = event(at: shifted(boundary, screenPoints: 1, in: city))
+        let items = engine.items(for: [a, b], region: city, viewWidth: viewWidth)
+        #expect(plainEvents(items).count == 2)
+    }
+
+    @Test func everyEventAppearsExactlyOnceAcrossPinsAndClusters() {
+        let centre = cellCentre(city)
+        let events = (0..<100).map { index in
+            event(at: shifted(centre, screenPoints: Double(index % 10) * 9, Double(index / 10) * 31, in: city), minutes: index)
+        }
+        let items = engine.items(for: events, region: city, viewWidth: viewWidth)
+        let ids = plainEvents(items).map(\.id) + clusters(items).flatMap { $0.events.map(\.id) }
+        #expect(ids.count == 100)
+        #expect(Set(ids) == Set(events.map(\.id)))
+        #expect(clusters(items).allSatisfy { $0.count >= 2 })
+    }
+
+    @Test func aThreeMemberClusterSitsAtTheMeanMapPoint() throws {
+        let centre = cellCentre(city)
+        let points = [-6.0, 0, 6].map { shifted(centre, screenPoints: $0, in: city) }
+        let items = engine.items(for: points.map { event(at: $0) }, region: city, viewWidth: viewWidth)
+        let cluster = try #require(clusters(items).first)
+        #expect(cluster.count == 3)
+        #expect(abs(cluster.longitude - centre.coordinate.longitude) < 1e-6)
+    }
+
+    @Test func differentMemberSetsGiveDifferentIdsAndItemIdsArePrefixed() throws {
+        let centre = cellCentre(city)
+        let a = event(at: centre), b = event(at: shifted(centre, screenPoints: 3, in: city)), c = event(at: shifted(centre, screenPoints: 6, in: city))
+        let two = try #require(clusters(engine.items(for: [a, b], region: city, viewWidth: viewWidth)).first)
+        let three = try #require(clusters(engine.items(for: [a, b, c], region: city, viewWidth: viewWidth)).first)
+        #expect(two.id != three.id)
+        #expect(ExploreMapItem.cluster(two).id == "c-\(two.id)")
+        #expect(ExploreMapItem.event(a).id == "e-\(a.id.uuidString)")
+    }
+
+    // MARK: Zoom rect
+
+    @Test func theZoomRectForStackedMembersIsTheMinimumWidthCentredOnThem() throws {
+        let point = cellCentre(city)
+        let metre = MKMapPointsPerMeterAtLatitude(point.coordinate.latitude)
+        let cluster = try #require(clusters(engine.items(for: [event(at: point), event(at: point)], region: city, viewWidth: viewWidth)).first)
+        let rect = engine.zoomRect(for: cluster)
+        #expect(abs(rect.width - 400 * metre) < 1e-3 * metre)
+        #expect(abs(rect.height - 400 * metre) < 1e-3 * metre)
+        #expect(abs(rect.midX - point.x) < 1e-3 * metre)
+        #expect(abs(rect.midY - point.y) < 1e-3 * metre)
+    }
+
+    @Test func theZoomRectPadsLargeBoundsByHalfOnEachSide() throws {
+        // Two members 1 km apart north-south: 1 km tall bounds, padded to 2 km; width stays at the 400 m minimum.
+        let centre = cellCentre(city)
+        let metre = MKMapPointsPerMeterAtLatitude(centre.coordinate.latitude)
+        let a = MKMapPoint(x: centre.x, y: centre.y - 500 * metre)
+        let b = MKMapPoint(x: centre.x, y: centre.y + 500 * metre)
+        let cluster = ExploreCluster(
+            events: [event(at: a), event(at: b)], latitude: centre.coordinate.latitude, longitude: centre.coordinate.longitude, isStacked: false
+        )
+        let rect = engine.zoomRect(for: cluster)
+        #expect(abs(rect.height - 2000 * metre) < 1e-2 * metre)
+        #expect(abs(rect.width - 400 * metre) < 1e-2 * metre)
+        #expect(rect.contains(a) && rect.contains(b))
+    }
+
+    @Test func repeatedClusterTapsAlwaysEndInPinsOrStackedClustersNeverALoop() throws {
+        // Members 2 km, 300 m and 0 m apart: tap every zoomable cluster until none remain.
+        let centre = cellCentre(city)
+        let metre = MKMapPointsPerMeterAtLatitude(centre.coordinate.latitude)
+        func at(_ dx: Double, _ dy: Double) -> MKMapPoint { MKMapPoint(x: centre.x + dx * metre, y: centre.y + dy * metre) }
+        let events = [at(0, 0), at(0, 0), at(300, 0), at(2000, 0), at(2000, 150)].map { event(at: $0) }
+
+        var region = city
+        var taps = 0
+        while let zoomable = clusters(engine.items(for: events, region: region, viewWidth: viewWidth)).first(where: { !$0.isStacked }) {
+            taps += 1
+            #expect(taps <= 20, "cluster taps must converge")
+            if taps > 20 { return }
+            let before = region.span.longitudeDelta
+            region = MKCoordinateRegion(engine.zoomRect(for: zoomable))
+            #expect(region.span.longitudeDelta < before, "every tap zooms in")
+            if region.span.longitudeDelta >= before { return }
+        }
+        #expect(taps >= 1)
+    }
+
+    // MARK: Text
+
+    @Test func titlesCoverSingularAndLargeCounts() {
+        let one = ExploreCluster(events: [event(at: MKMapPoint(), venue: "Rogers Place")], latitude: 0, longitude: 0, isStacked: true)
+        #expect(one.title == "1 event at Rogers Place")
+        let many = ExploreCluster(
+            events: (0..<120).map { event(at: MKMapPoint(), venue: "V\($0)", minutes: $0) }, latitude: 0, longitude: 0, isStacked: false
+        )
+        #expect(many.title == "120 events here")
+        #expect(many.accessibilityLabel() == "120 events")
+        #expect(many.count == 120)
+    }
 }
