@@ -126,47 +126,23 @@ struct ExploreModelTests {
 
     // MARK: - Filters
 
-    private var edmonton: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = Self.mountain
-        return calendar
-    }
-
     /// A fixed UTC-7 so the tests don't depend on the time-zone database (Alberta DST rules).
     private static let mountain = TimeZone(secondsFromGMT: -7 * 3600) ?? .gmt
 
     /// 2026-11-27 20:00 at UTC-7.
     private var friday8PM: Date { Date(timeIntervalSince1970: 1_795_834_800) }
 
-    @Test func dateWindowsAreRollingFromNow() {
-        let now = friday8PM
-        let calendar = edmonton
-        let midnight = calendar.startOfDay(for: now)
-        #expect(ExploreDateWindow.tonight.range(now: now, calendar: calendar).to == calendar.date(byAdding: .day, value: 1, to: midnight))
-        #expect(ExploreDateWindow.thisWeek.range(now: now, calendar: calendar).to == calendar.date(byAdding: .day, value: 7, to: midnight))
-        #expect(ExploreDateWindow.thisMonth.range(now: now, calendar: calendar).to == calendar.date(byAdding: .day, value: 30, to: midnight))
-        #expect(ExploreDateWindow.thisWeek.range(now: now, calendar: calendar).from == now)
-        let any = ExploreDateWindow.any.range(now: now, calendar: calendar)
-        #expect(any.from == nil && any.to == nil)
-    }
-
-    @Test func tonightEndsAtTheNextLocalMidnight() throws {
-        let end = try #require(ExploreDateWindow.tonight.range(now: friday8PM, calendar: edmonton).to)
-        // Sat 2026-11-28 00:00 Edmonton = 07:00 UTC
-        #expect(end == Date(timeIntervalSince1970: 1_795_834_800 + 4 * 3600))
-    }
-
-    @Test func chipSelectionIgnoresSortAndTheKeyDoesNot() {
+    @Test func filterSelectionIgnoresSortAndTheKeyDoesNot() {
         let base = ExploreFilters()
         var sorted = base
         sorted.sort = .friends
         var club = base
         club.categories = [.club]
         var window = base
-        window.dateWindow = .tonight
-        #expect(base.chipSelection == sorted.chipSelection)
-        #expect(base.chipSelection != club.chipSelection)
-        #expect(base.chipSelection != window.chipSelection)
+        window.dates = ExploreDateRange(day: ExploreDay(year: 2026, month: 12, day: 2))
+        #expect(base.filterSelection == sorted.filterSelection)
+        #expect(base.filterSelection != club.filterSelection)
+        #expect(base.filterSelection != window.filterSelection)
         let box = ExploreBox(region: region(53.5, -113.5))
         #expect(ExploreFetchKey(box: box, filters: base) != ExploreFetchKey(box: box, filters: club))
         #expect(ExploreFetchKey(box: box, filters: base) != ExploreFetchKey(box: box, filters: window))
@@ -180,24 +156,32 @@ struct ExploreModelTests {
         #expect(ExploreFetchKey(box: box, filters: ExploreFilters()) != ExploreFetchKey(box: box, filters: searching))
     }
 
-    @Test func chipSelectionIgnoresText() {
+    @Test func filterSelectionIgnoresText() {
         var searching = ExploreFilters()
         searching.text = "fever"
-        #expect(ExploreFilters().chipSelection == searching.chipSelection)
+        #expect(ExploreFilters().filterSelection == searching.filterSelection)
     }
 
     @Test func filtersDefaultToAnyDateAndSoonest() {
         let filters = ExploreFilters()
-        #expect(filters.dateWindow == .any)
+        #expect(filters.dates == nil)
         #expect(filters.sort == .soonest)
         #expect(filters.categories.isEmpty)
     }
 
-    @Test func chipsAndTitles() {
-        #expect(EventCategory.filterChips == [.concert, .festival, .club])
-        #expect(EventCategory.filterChips.map(\.chipTitle) == ["Concerts", "Festivals", "Club nights"])
+    @Test func typeFiltersAndTitles() {
+        #expect(EventCategory.typeFilters == [.concert, .festival, .club])
+        #expect(EventCategory.typeFilters.map(\.pluralTitle) == ["Concerts", "Festivals", "Club nights"])
         #expect(ExploreSort.allCases.map(\.title) == ["Soonest", "Closest", "Most friends"])
-        #expect(ExploreDateWindow.allCases.map(\.title) == ["Tonight", "This week", "This month", "Any date"])
+    }
+
+    @Test func typeLabelListsTheChosenTypesInTheFixedOrder() {
+        var filters = ExploreFilters()
+        #expect(filters.typeLabel == "All")
+        filters.categories = [.club, .concert]
+        #expect(filters.typeLabel == "Concerts, Club nights")
+        filters.categories = [.club, .festival, .concert]
+        #expect(filters.typeLabel == "Concerts, Festivals, Club nights")
     }
 
     // MARK: - Card text

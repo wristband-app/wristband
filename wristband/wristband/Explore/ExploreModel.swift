@@ -25,11 +25,11 @@ enum EventCategory: String, CaseIterable, Sendable {
         }
     }
 
-    /// The filter chips, in order. Theatre and Sports have none; they show when no type is selected.
-    static let filterChips: [EventCategory] = [.concert, .festival, .club]
+    /// The type filters, in order. Theatre and Sports have none; they show when no type is selected.
+    static let typeFilters: [EventCategory] = [.concert, .festival, .club]
 
-    /// The plural on a filter chip: "Concerts", "Festivals", "Club nights".
-    var chipTitle: String {
+    /// The plural in the type filter: "Concerts", "Festivals", "Club nights".
+    var pluralTitle: String {
         switch self {
         case .concert: "Concerts"
         case .festival: "Festivals"
@@ -83,53 +83,28 @@ struct ExploreStack: Equatable, Sendable {
     let title: String
 }
 
-// MARK: - ExploreDateWindow
-
-/// A rolling date window for the Explore filter, resolved against the clock at fetch time.
-enum ExploreDateWindow: CaseIterable, Hashable, Sendable {
-    case tonight, thisWeek, thisMonth, any
-
-    private static let weekDays = 7
-    private static let monthDays = 30
-
-    var title: String {
-        switch self {
-        case .tonight: "Tonight"
-        case .thisWeek: "This week"
-        case .thisMonth: "This month"
-        case .any: "Any date"
-        }
-    }
-
-    /// Tonight runs to the next local midnight, the others to the start of today plus 7 / 30 days.
-    func range(now: Date, calendar: Calendar) -> (from: Date?, to: Date?) {
-        let today = calendar.startOfDay(for: now)
-        let days: Int
-        switch self {
-        case .any: return (nil, nil)
-        case .tonight: days = 1
-        case .thisWeek: days = Self.weekDays
-        case .thisMonth: days = Self.monthDays
-        }
-        return (now, calendar.date(byAdding: .day, value: days, to: today))
-    }
-}
-
 // MARK: - ExploreFilters
 
 struct ExploreFilters: Hashable, Sendable {
     var categories: Set<EventCategory> = []
-    var dateWindow: ExploreDateWindow = .any
+    /// The chosen days; nil is Any date.
+    var dates: ExploreDateRange?
     var sort: ExploreSort = .soonest
     /// The search term, trimmed. Empty means no text filter.
     var text = ""
 
-    /// What the selection haptic watches: the chips and the date, not the sort.
-    struct ChipSelection: Hashable { let categories: Set<EventCategory>; let dateWindow: ExploreDateWindow }
-    var chipSelection: ChipSelection { ChipSelection(categories: categories, dateWindow: dateWindow) }
+    /// What the selection haptic watches: the types and the dates, not the sort.
+    struct FilterSelection: Hashable { let categories: Set<EventCategory>; let dates: ExploreDateRange? }
+    var filterSelection: FilterSelection { FilterSelection(categories: categories, dates: dates) }
+
+    /// "All", or the chosen plural titles in the fixed order: "Concerts, Club nights".
+    var typeLabel: String {
+        let titles = EventCategory.typeFilters.filter(categories.contains).map(\.pluralTitle)
+        return titles.isEmpty ? "All" : titles.joined(separator: ", ")
+    }
 }
 
-/// The cache key: the fetched box and the filters (chips, date, sort and search term) it was fetched with.
+/// The cache key: the fetched box and the filters (types, dates, sort and search term) it was fetched with.
 struct ExploreFetchKey: Hashable, Sendable {
     let box: ExploreBox
     let filters: ExploreFilters

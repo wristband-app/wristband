@@ -460,28 +460,69 @@ struct ExploreViewModelTests {
         #expect(model.selectedEventID == nil)
     }
 
-    @Test func thisWeekSendsARollingRange() async throws {
+    @Test func todaySendsLocalMidnightToTheNextMidnight() async throws {
         let clock = TestClock()
         let repository = StubExploreRepository()
         let model = await loadedModel(repository, clock: clock)
-        model.setDateWindow(.thisWeek)
+        model.setDates(model.todayRange)
         await model.refetchTask?.value
         let query = try #require(repository.queries.last)
-        #expect(query.from == clock.date)
-        let end = try #require(query.to)
-        #expect(end > clock.date.addingTimeInterval(6 * 86_400))
+        let midnight = edmontonCalendar.startOfDay(for: clock.date)
+        #expect(query.from == midnight)
+        #expect(query.to == edmontonCalendar.date(byAdding: .day, value: 1, to: midnight))
     }
 
-    @Test func anyDateSendsNoRangeAndANarrowerWindowSendsOne() async throws {
+    @Test func aRangeEndsAtTheMidnightAfterItsLastDay() async throws {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository)
+        let first = ExploreDay(year: 2026, month: 12, day: 10)
+        model.setDates(ExploreDateRange(first, ExploreDay(year: 2026, month: 12, day: 12)))
+        await model.refetchTask?.value
+        let query = try #require(repository.queries.last)
+        #expect(query.from == first.start(in: edmontonCalendar))
+        #expect(query.to == ExploreDay(year: 2026, month: 12, day: 13).start(in: edmontonCalendar))
+    }
+
+    @Test func anyDateSendsNoRangeAndANarrowerRangeSendsOne() async throws {
         let repository = StubExploreRepository()
         let model = await loadedModel(repository)
         let first = try #require(repository.queries.first)
         #expect(first.from == nil)
         #expect(first.to == nil)
-        model.setDateWindow(.tonight)
+        model.setDates(model.todayRange)
         await model.refetchTask?.value
         #expect(repository.queries.last?.from != nil)
         #expect(repository.queries.last?.to != nil)
+        // Back to Any date: the first key is still cached, so nothing is fetched again.
+        model.setDates(nil)
+        await model.refetchTask?.value
+        #expect(model.filters.dates == nil)
+        #expect(repository.queries.count == 2)
+    }
+
+    @Test func searchTextDatesAndTypesLandInOneQuery() async throws {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository)
+        model.setDates(model.todayRange)
+        model.toggleCategory(.concert)
+        model.searchText = "night"
+        await model.refetchTask?.value
+        let query = try #require(repository.queries.last)
+        #expect(query.text == "night")
+        #expect(query.categories == [.concert])
+        #expect(query.from == edmontonCalendar.startOfDay(for: TestClock().date))
+    }
+
+    @Test func labelsFollowTheFilters() async {
+        let model = await loadedModel(StubExploreRepository())
+        #expect(model.dateLabel == "Any date")
+        #expect(model.typeLabel == "All")
+        model.setDates(model.todayRange)
+        model.toggleCategory(.club)
+        model.toggleCategory(.concert)
+        #expect(model.dateLabel == "Today")
+        #expect(model.dateAccessibilityValue == "Today")
+        #expect(model.typeLabel == "Concerts, Club nights")
     }
 
     @Test func clearCategoriesWithNoneSelectedDoesNotFetch() async {
@@ -537,10 +578,10 @@ struct ExploreViewModelTests {
         let repository = StubExploreRepository([.success([event])])
         let model = await loadedModel(repository, userLocation: { CLLocationCoordinate2D(latitude: 53.5, longitude: -113.5) })
         model.selectedEventID = event.id
-        model.setDateWindow(.any)
+        model.setDates(nil)
         #expect(model.selectedEventID == event.id)
         #expect(repository.queries.count == 1)
-        model.setDateWindow(.thisMonth)
+        model.setDates(model.todayRange)
         await model.refetchTask?.value
         #expect(model.selectedEventID == nil)
         model.selectedEventID = event.id
@@ -586,17 +627,21 @@ struct ExploreViewModelTests {
         #expect(model.filters.sort == .closest)
     }
 
-    @Test func aDateWindowChangeIsAFreshCacheKey() async {
+    @Test func aDateChangeIsAFreshCacheKey() async {
         let repository = StubExploreRepository()
         let model = await loadedModel(repository)
-        model.setDateWindow(.tonight)
+        let today = model.todayRange
+        model.setDates(today)
         await model.refetchTask?.value
-        model.setDateWindow(.any)
-        await model.refetchTask?.value
-        #expect(repository.queries.count == 2)
-        model.setDateWindow(.tonight)
+        model.setDates(nil)
         await model.refetchTask?.value
         #expect(repository.queries.count == 2)
+        model.setDates(today)
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        model.setDates(ExploreDateRange(day: model.today.adding(days: 3, calendar: edmontonCalendar) ?? model.today))
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 3)
     }
 
     // MARK: Panel

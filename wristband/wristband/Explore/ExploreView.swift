@@ -3,9 +3,10 @@
 //  wristband
 //
 //  The Explore tab root (issues #154, #155): a full-bleed Apple Maps map with one `EventPin` per
-//  event in the visible region, a search field pinned at the top (#168: typing filters the map in
-//  place) and the bottom panel (peek, middle, full) above the tab bar. The search field is a top
-//  safe-area inset; the panel is an overlay above a fixed bottom margin at the middle height, so the
+//  event in the visible region, a search field and the Dates / Type filter row pinned at the top (#168:
+//  typing filters the map in place; #170: the filters sit under the search field) and the bottom panel
+//  (peek, middle, full) above the tab bar. The search field and filter row are one top
+//  safe-area inset, whose height never depends on the filters; the panel is an overlay above a fixed bottom margin at the middle height, so the
 //  map doesn't move while the panel is dragged and Apple's logo and Legal stay visible at peek and
 //  middle. The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
 //  above the keyboard by hand. State and fetching live in `ExploreViewModel`.
@@ -32,6 +33,7 @@ struct ExploreView: View {
     /// How far the keyboard covers the bottom of Explore. The panel sits above it.
     @State private var keyboardLift: CGFloat = 0
     @FocusState private var isSearchFocused: Bool
+    @State private var showsDatePicker = false
     /// The camera when the first camera change after focusing arrived; later changes that differ are the user's.
     @State private var focusCamera: MKCoordinateRegion?
     @ScaledMetric(relativeTo: .body) private var scaledPeek: CGFloat = 96
@@ -39,6 +41,7 @@ struct ExploreView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
@@ -49,6 +52,8 @@ struct ExploreView: View {
     private static let mapButtonShadowY: CGFloat = 6
     private static let mapButtonScale: CGFloat = 0.8
     private static let mapButtonRingWidth: CGFloat = 2
+    /// The date sheet's short detent: tall enough for the shortcuts and a six-week month on smaller phones.
+    private static let dateSheetFraction: CGFloat = 0.7
 
     init(viewModel: ExploreViewModel? = nil) {
         _viewModel = State(initialValue: viewModel ?? ExploreViewModel())
@@ -108,6 +113,13 @@ struct ExploreView: View {
         }
         .sensoryFeedback(Haptics.selection(), trigger: viewModel.selectedEventID) { _, selected in selected != nil }
         .sensoryFeedback(Haptics.going(), trigger: viewModel.goingHapticTrigger)
+        .sensoryFeedback(Haptics.sheetOpen(), trigger: showsDatePicker) { _, new in new }
+        .sheet(isPresented: $showsDatePicker) {
+            ExploreDatePickerSheet(viewModel: viewModel)
+                .presentationDetents(dateSheetDetents)
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Color.wbPaper)
+        }
         .wbToast($viewModel.toast)
         .navigationDestination(item: $viewModel.friendsGoingEvent) { ExploreFriendsGoingView(event: $0, repository: viewModel.repository) }
         .toolbar(.hidden, for: .navigationBar)
@@ -138,7 +150,35 @@ struct ExploreView: View {
         withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { keyboardLift = lift }
     }
 
+    private var dateSheetDetents: Set<PresentationDetent> {
+        dynamicTypeSize.isAccessibilitySize ? [.large] : [.fraction(Self.dateSheetFraction), .large]
+    }
+
+    /// The map's top safe-area inset: search bar plus filter row. INVARIANT: its height is the same in every
+    /// filter state and for every label (at a given text size). Any change re-centres the map, so the row
+    /// uses one type token, one line and a fixed minimum height (see `ExploreFilterRow`).
     private var searchBand: some View {
+        VStack(spacing: Spacing.xs) {
+            searchBar
+            ExploreFilterRow(viewModel: viewModel, onOpenDates: {
+                isSearchFocused = false
+                showsDatePicker = true
+            })
+        }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.vertical, Spacing.xs)
+            .background {
+                // Covers the map under the status bar as the panel reaches full height, and behind the panel's
+                // rounded top corners (hence the extra `Radius.sheet`) so no map shows at the corners.
+                Color.wbPaper
+                    .opacity(layout.fullProgress(height: liveHeight))
+                    .padding(.bottom, -(ExplorePanelLayout.fullGap + 2 * Radius.sheet))
+                    .ignoresSafeArea(edges: .top)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchBandHeight = $0 }
+    }
+
+    private var searchBar: some View {
         ExploreSearchBar(
             text: Bindable(viewModel).searchText,
             isFocused: $isSearchFocused,
@@ -151,17 +191,6 @@ struct ExploreView: View {
                 isSearchFocused = false
             }
         )
-            .padding(.horizontal, Spacing.lg)
-            .padding(.vertical, Spacing.xs)
-            .background {
-                // Covers the map under the status bar as the panel reaches full height, and behind the panel's
-                // rounded top corners (hence the extra `Radius.sheet`) so no map shows at the corners.
-                Color.wbPaper
-                    .opacity(layout.fullProgress(height: liveHeight))
-                    .padding(.bottom, -(ExplorePanelLayout.fullGap + 2 * Radius.sheet))
-                    .ignoresSafeArea(edges: .top)
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchBandHeight = $0 }
     }
 
     // MARK: Panel
@@ -433,6 +462,14 @@ private struct HangingExploreRepository: ExploreRepository {
 
 #Preview("V6ExploreList · full, Concerts + Club nights") {
     let viewModel = detentViewModel(.full)
+    viewModel.toggleCategory(.concert)
+    viewModel.toggleCategory(.club)
+    return NavigationStack { ExploreView(viewModel: viewModel) }
+}
+
+#Preview("Explore · filters narrowed (weekend + 2 types)") {
+    let viewModel = previewViewModel()
+    viewModel.setDates(viewModel.weekendRange)
     viewModel.toggleCategory(.concert)
     viewModel.toggleCategory(.club)
     return NavigationStack { ExploreView(viewModel: viewModel) }

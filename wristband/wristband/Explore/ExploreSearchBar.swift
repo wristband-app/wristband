@@ -20,9 +20,9 @@ struct ExploreSearchBar: View {
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
 
     // Same soft shadow as the EventPin label (ink 0.18 / r3 / y2).
-    private static let shadowOpacity = 0.18
-    private static let shadowRadius: CGFloat = 3
-    private static let shadowY: CGFloat = 2
+    static let shadowOpacity = 0.18
+    static let shadowRadius: CGFloat = 3
+    static let shadowY: CGFloat = 2
 
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 

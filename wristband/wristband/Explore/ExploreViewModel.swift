@@ -155,7 +155,7 @@ final class ExploreViewModel {
     private let debounce: Duration
     private let cacheLifetime: TimeInterval
     private let now: () -> Date
-    private let calendar: Calendar
+    let calendar: Calendar
     private let userLocation: () -> CLLocationCoordinate2D?
     private let savedEvents: any SavedEventsClient
     private let clusterEngine: any ClusterEngine
@@ -418,11 +418,27 @@ final class ExploreViewModel {
         update(filters: updated)
     }
 
-    func setDateWindow(_ window: ExploreDateWindow) {
+    func setDates(_ range: ExploreDateRange?) {
         var updated = filters
-        updated.dateWindow = window
+        updated.dates = range
         update(filters: updated)
     }
+
+    // MARK: Filter row helpers
+
+    var today: ExploreDay { ExploreDay(now(), calendar: calendar) }
+    var todayRange: ExploreDateRange { .today(now: now(), calendar: calendar) }
+    var weekendRange: ExploreDateRange? { .thisWeekend(now: now(), calendar: calendar) }
+
+    var dateLabel: String {
+        ExploreDateLabel.text(filters.dates, now: now(), calendar: calendar, locale: .current)
+    }
+
+    var dateAccessibilityValue: String {
+        ExploreDateLabel.spoken(filters.dates, now: now(), calendar: calendar, locale: .current)
+    }
+
+    var typeLabel: String { filters.typeLabel }
 
     func setSort(_ sort: ExploreSort) {
         var updated = filters
@@ -491,9 +507,9 @@ final class ExploreViewModel {
         do {
             var query = box.query
             query.categories = key.filters.categories
-            let window = key.filters.dateWindow.range(now: now(), calendar: calendar)
-            query.from = window.from
-            query.to = window.to
+            let window = key.filters.dates?.window(calendar: calendar)
+            query.from = window?.from
+            query.to = window?.to
             query.sort = key.filters.sort
             query.text = key.filters.text
             query.userLatitude = point?.latitude
