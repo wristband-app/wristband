@@ -9,8 +9,12 @@ import {
   mapTicketmaster,
   musicbrainzURL,
   pickSetlistCity,
+  pickTicketmasterImages,
+  seatgeekCategory,
   seatgeekURL,
   setlistSearchURL,
+  ticketmasterCategory,
+  ticketmasterPrice,
   ticketmasterURL,
   tourFromTitle,
 } from "./sources.ts";
@@ -92,6 +96,12 @@ Deno.test("Ticketmaster: single headliner names the show, multi-act keeps the ev
     venue_lat: null,
     venue_lng: null,
     local_date: "2026-11-25",
+    category: null,
+    ends_at: null,
+    price_min_cents: null,
+    price_currency: null,
+    image_url: null,
+    thumb_url: null,
   });
   assertEquals(rows[1].name, "Folk Fest 2027");
   assertEquals(rows[1].starts_at, "2027-08-08T12:00:00Z"); // date-only → noon UTC
@@ -258,6 +268,12 @@ Deno.test("setlist.fm: artist is the show, city coordinates, tour, dd-MM-yyyy da
     venue_lat: 53.550135939,
     venue_lng: -113.468712219,
     local_date: "2026-11-27",
+    category: null,
+    ends_at: null,
+    price_min_cents: null,
+    price_currency: null,
+    image_url: null,
+    thumb_url: null,
   });
 });
 
@@ -289,4 +305,151 @@ Deno.test("URLs and helpers for the new sources", () => {
   assertEquals(geohash(57.64911, 10.40744, 11), "u4pruydqqvj"); // the canonical geohash example
   assertEquals(tourFromTitle("Arkells - Big Feelings Tour"), "Big Feelings Tour");
   assertEquals(tourFromTitle("Paul Woida - with Special Guest"), null);
+});
+
+// ---------- Explore fields ---------------------------------------------------------------
+
+const img = (url: string, ratio: string, width: number, fallback = false) => ({
+  url,
+  ratio,
+  width,
+  height: Math.round(width * 9 / 16),
+  fallback,
+});
+
+Deno.test("Ticketmaster images: 16:9 closest to 1024, thumb is the smallest at least 200 wide", () => {
+  const picked = pickTicketmasterImages([
+    img("https://i.example/4x3.jpg", "4_3", 305),
+    img("https://i.example/640.jpg", "16_9", 640),
+    img("https://i.example/1136.jpg", "16_9", 1136),
+    img("https://i.example/2048.jpg", "16_9", 2048),
+    img("https://i.example/100.jpg", "16_9", 100),
+    img("http://i.example/insecure.jpg", "16_9", 1024),
+  ]);
+  assertEquals(picked, { image_url: "https://i.example/1136.jpg", thumb_url: "https://i.example/4x3.jpg" });
+});
+
+Deno.test("Ticketmaster images: no 16:9 uses the widest; fallbacks are skipped", () => {
+  assertEquals(
+    pickTicketmasterImages([
+      img("https://i.example/fallback.jpg", "16_9", 1024, true),
+      img("https://i.example/a.jpg", "4_3", 305),
+      img("https://i.example/b.jpg", "3_2", 640),
+    ]),
+    { image_url: "https://i.example/b.jpg", thumb_url: "https://i.example/a.jpg" },
+  );
+  // Only a tiny image: the thumb falls back to the image itself.
+  assertEquals(
+    pickTicketmasterImages([img("https://i.example/tiny.jpg", "16_9", 100)]),
+    { image_url: "https://i.example/tiny.jpg", thumb_url: "https://i.example/tiny.jpg" },
+  );
+});
+
+Deno.test("Ticketmaster images: attraction fallback when every event image is a fallback", () => {
+  const attraction = [img("https://i.example/artist.jpg", "16_9", 1024)];
+  assertEquals(
+    pickTicketmasterImages([img("https://i.example/fallback.jpg", "16_9", 1024, true)], attraction),
+    { image_url: "https://i.example/artist.jpg", thumb_url: "https://i.example/artist.jpg" },
+  );
+  assertEquals(
+    pickTicketmasterImages([img("https://i.example/fallback.jpg", "16_9", 1024, true)], [img("https://i.example/f2.jpg", "16_9", 1024, true)]),
+    { image_url: null, thumb_url: null },
+  );
+  assertEquals(pickTicketmasterImages(undefined), { image_url: null, thumb_url: null });
+});
+
+Deno.test("Ticketmaster category from classifications", () => {
+  const c = (segment: string, extra: Record<string, { name: string }> = {}, primary = true) => ({
+    primary,
+    segment: { name: segment },
+    ...extra,
+  });
+  assertEquals(ticketmasterCategory([c("Music")]), "concert");
+  assertEquals(ticketmasterCategory([c("Sports")]), "sports");
+  assertEquals(ticketmasterCategory([c("Arts & Theatre")]), "theatre");
+  assertEquals(ticketmasterCategory([c("Film")]), null);
+  assertEquals(ticketmasterCategory([c("Music", { subGenre: { name: "Folk Festival" } })]), "festival");
+  assertEquals(ticketmasterCategory([c("Sports", {}, false), c("Music")]), "concert"); // primary wins
+  assertEquals(ticketmasterCategory([c("Music", {}, false), c("Sports", {}, false)]), "concert"); // else the first
+  assertEquals(ticketmasterCategory([]), null);
+  assertEquals(ticketmasterCategory(undefined), null);
+});
+
+Deno.test("Ticketmaster price: lowest valid min in cents with its currency", () => {
+  assertEquals(
+    ticketmasterPrice([
+      { min: 120, currency: "CAD" },
+      { min: 45.5, currency: "CAD" },
+      { min: -1, currency: "CAD" },
+      { min: 10, currency: "cad" },
+      { min: "5", currency: "CAD" },
+    ]),
+    { price_min_cents: 4550, price_currency: "CAD" },
+  );
+  assertEquals(ticketmasterPrice([{ min: 0, currency: "USD" }]), { price_min_cents: 0, price_currency: "USD" });
+  assertEquals(ticketmasterPrice([{ min: 10 }, { currency: "USD" }]), { price_min_cents: null, price_currency: null });
+  assertEquals(ticketmasterPrice(undefined), { price_min_cents: null, price_currency: null });
+});
+
+Deno.test("Ticketmaster: mapper fills Explore fields and ends_at only when it is not before the start", () => {
+  const event = (id: string, end: unknown) => ({
+    id,
+    name: "Show",
+    dates: { start: { dateTime: "2026-12-05T02:00:00Z" }, end: { dateTime: end } },
+    classifications: [{ primary: true, segment: { name: "Music" } }],
+    priceRanges: [{ min: 79, currency: "CAD" }],
+    images: [img("https://i.example/e.jpg", "16_9", 1024)],
+    _embedded: { venues: [{ name: "Hall" }] },
+  });
+  const rows = mapTicketmaster(
+    { _embedded: { events: [event("ok", "2026-12-05T05:00:00Z"), event("early", "2026-12-04T05:00:00Z"), event("junk", "soon")] } },
+    new Date("2026-12-01T00:00:00Z"),
+  );
+  assertEquals(rows.map((r) => r.ends_at), ["2026-12-05T05:00:00.000Z", null, null]);
+  assertEquals(rows[0].category, "concert");
+  assertEquals([rows[0].price_min_cents, rows[0].price_currency], [7900, "CAD"]);
+  assertEquals([rows[0].image_url, rows[0].thumb_url], ["https://i.example/e.jpg", "https://i.example/e.jpg"]);
+});
+
+Deno.test("SeatGeek category from type and taxonomies", () => {
+  assertEquals(seatgeekCategory("concert", [{ name: "concert" }]), "concert");
+  assertEquals(seatgeekCategory("music_festival", [{ name: "concert" }]), "festival");
+  assertEquals(seatgeekCategory("concert", [{ name: "music_festival" }]), "festival");
+  assertEquals(seatgeekCategory("theater", undefined), "theatre");
+  assertEquals(seatgeekCategory("broadway", undefined), "theatre");
+  assertEquals(seatgeekCategory("nhl", [{ name: "sports" }]), "sports");
+  assertEquals(seatgeekCategory("comedy", []), null);
+  assertEquals(seatgeekCategory(undefined, undefined), null);
+});
+
+Deno.test("SeatGeek: image, price (US only), end time and festivals", () => {
+  const event = (id: number, type: string, country: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    type,
+    title: "Show",
+    datetime_local: "2026-12-05T19:00:00",
+    datetime_utc: "2026-12-06T02:00:00",
+    taxonomies: [{ name: "concert" }],
+    stats: { lowest_price: 45.5 },
+    performers: [{ name: "Act", primary: true, image: "https://i.example/small.jpg", images: { huge: "https://i.example/huge.jpg" } }],
+    venue: { name: "Hall", city: "Town", country, location: { lat: 40.1, lon: -74.2 } },
+    ...extra,
+  });
+  const rows = mapSeatGeek({
+    events: [
+      event(1, "concert", "US", { enddatetime_utc: "2026-12-06T05:00:00" }),
+      event(2, "concert", "Canada", { enddatetime_utc: "2026-12-06T01:00:00", performers: [{ name: "Act", image: "http://i.example/x.jpg" }] }),
+      event(3, "music_festival", "US", { stats: { lowest_price: null } }),
+    ],
+  }, new Date("2026-12-01T00:00:00Z"));
+  assertEquals(rows.map((r) => r.source_id), ["1", "2", "3"]); // the festival is kept
+  assertEquals([rows[0].price_min_cents, rows[0].price_currency], [4550, "USD"]);
+  assertEquals([rows[0].image_url, rows[0].thumb_url], ["https://i.example/huge.jpg", null]);
+  assertEquals(rows[0].ends_at, "2026-12-06T05:00:00.000Z");
+  assertEquals(rows[0].category, "concert");
+  assertEquals([rows[1].price_min_cents, rows[1].price_currency], [null, null]); // CA: no currency known
+  assertEquals(rows[1].ends_at, null); // ends before it starts
+  assertEquals(rows[1].image_url, null); // http is dropped
+  assertEquals(rows[2].category, "festival");
+  assertEquals([rows[2].price_min_cents, rows[2].price_currency], [null, null]);
 });

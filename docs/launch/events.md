@@ -71,6 +71,25 @@ update harvest_settings set daily_limits = '{"setlistfm": 1300, "ticketmaster": 
 select cron.unschedule('harvest-events');
 ```
 
+## Explore fields
+
+The Explore map reads extra columns on `events`. They come from responses the harvest already
+fetches (no new API calls) and are all nullable.
+
+| Column | Ticketmaster | SeatGeek | setlist.fm / MusicBrainz |
+|---|---|---|---|
+| `category` | classification: Music = concert, Sports, Arts & Theatre = theatre, anything "festival" = festival | type / taxonomies: `festival` types are kept and become festival, otherwise concert | null |
+| `ends_at` | `dates.end.dateTime` | `enddatetime_utc` | null |
+| `price_min_cents` + `price_currency` | lowest `priceRanges.min` with its currency | `stats.lowest_price`, US venues only (USD; SeatGeek gives no currency) | null |
+| `image_url` / `thumb_url` | best non-fallback 16:9 image near 1024 px / smallest at least 200 px | headliner image / null | null |
+
+- `doors_at` is written only by the dev seed for now.
+- Images are hotlinked from the source CDN. Nothing is copied to Storage.
+- Merge rule in `ingest_events()`: a refresh from the same source keeps the stored value when the
+  new one is null. When another source merges into an existing show, the first non-null value
+  wins. Price and currency always move together.
+- `location` is a PostGIS point generated from `venue_lat` / `venue_lng`. Never write it.
+
 ## Terms to respect
 
 - **setlist.fm**: free key is for non-commercial use; ask setlist.fm before monetising.
