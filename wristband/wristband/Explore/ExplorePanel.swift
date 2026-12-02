@@ -49,7 +49,7 @@ struct ExplorePanel: View {
             dragZone
             Group {
                 if let event = viewModel.selectedEvent {
-                    ExploreEventDetailBody(event: event, viewModel: viewModel).id(event.id)
+                    ExploreEventDetailBody(event: event, now: viewModel.currentDate, viewModel: viewModel).id(event.id)
                 } else {
                     list
                 }
@@ -90,7 +90,7 @@ struct ExplorePanel: View {
         VStack(spacing: 0) {
             handle
             if let event = viewModel.selectedEvent {
-                ExploreEventDetailHeader(event: event, onClose: onClose).id(event.id)
+                ExploreEventDetailHeader(event: event, now: viewModel.currentDate, onClose: onClose).id(event.id)
             } else if let stack = viewModel.stack {
                 stackHeader(stack)
             } else {
@@ -239,6 +239,7 @@ struct ExplorePanel: View {
             ForEach(viewModel.listEvents) { event in
                 ExploreEventCard(
                     event: event,
+                    now: viewModel.currentDate,
                     onSelect: { onSelectEvent(event.id) },
                     onToggleSaved: { viewModel.toggleSaved(event.id) },
                     onToggleInterested: { viewModel.toggleInterested(event.id) }
@@ -324,7 +325,7 @@ private struct ExploreLocationRow: View {
 #if DEBUG
 #Preview("Panel · detail, middle") {
     let model = ExploreViewModel(
-        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
+        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, now: { ExploreFixtures.reference }, userLocation: { nil },
         locationAccess: { .allowed }
     )
     ExplorePanel(
@@ -342,7 +343,7 @@ private struct ExploreLocationRow: View {
 
 #Preview("Panel · middle") {
     let model = ExploreViewModel(
-        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
+        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, now: { ExploreFixtures.reference }, userLocation: { nil },
         locationAccess: { .allowed }
     )
     ExplorePanel(

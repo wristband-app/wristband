@@ -2,7 +2,7 @@
 //  ExploreDatePickerSheet.swift
 //  wristband
 //
-//  The Explore date sheet (issue #170): shortcuts (Any date, Today, This weekend) and a one-month calendar
+//  The Explore date sheet (issues #170, #173): past days can be picked to see past events. Shortcuts (Any date, Today, This weekend) and a one-month calendar
 //  where a first tap picks the start day and a second tap the end day. Every choice applies at once, so
 //  Done and swiping down never discard anything. A small grid rather than `MultiDatePicker`, which selects
 //  an unordered set of days and can't express a range.
@@ -170,16 +170,15 @@ struct ExploreDatePickerSheet: View {
                 Text("\(day.day)")
                     .wbType(.body)
                     .monospacedDigit()
-                    .foregroundStyle(isEnd ? Color.wbPaper : day < viewModel.today ? Color.wbSecondary : Color.wbInk)
+                    .foregroundStyle(isEnd ? Color.wbPaper : Color.wbInk)
             }
             .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(day < viewModel.today)
         .accessibilityLabel(spokenDay(day, isToday: isToday))
         .accessibilityValue(spokenState(day))
-        .accessibilityHint(day < viewModel.today ? "" : anchor == nil ? "Starts a range here" : "Ends the range here")
+        .accessibilityHint(anchor == nil ? "Starts a range here" : "Ends the range here")
         .accessibilityAddTraits(isInRange ? .isSelected : [])
     }
 

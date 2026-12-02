@@ -162,14 +162,24 @@ struct ExploreDatesTests {
 
     // MARK: month paging
 
-    @Test func pagingStaysBetweenTodaysMonthAndTwelveMonthsAhead() {
+    @Test func pagingStaysBetweenJanuary2000AndTwelveMonthsAhead() {
         let today = day(12, 2)
         #expect(ExploreMonthGrid.month(day(12, 1), offset: 1) == day(1, 1, year: 2027))
         #expect(ExploreMonthGrid.month(day(1, 1, year: 2027), offset: -1) == day(12, 1))
-        #expect(!ExploreMonthGrid.canPage(from: day(12, 1), offset: -1, today: today))
+        // Past months are open (#173)
+        #expect(ExploreMonthGrid.canPage(from: day(12, 1), offset: -1, today: today))
+        #expect(ExploreMonthGrid.canPage(from: day(2, 1, year: 2000), offset: -1, today: today))
+        #expect(!ExploreMonthGrid.canPage(from: day(1, 1, year: 2000), offset: -1, today: today))
         #expect(ExploreMonthGrid.canPage(from: day(12, 1), offset: 1, today: today))
         #expect(ExploreMonthGrid.canPage(from: day(11, 1, year: 2027), offset: 1, today: today))
         #expect(!ExploreMonthGrid.canPage(from: day(12, 1, year: 2027), offset: 1, today: today))
+    }
+
+    @Test func aPastRangeIsLabelledWithItsYear() {
+        let zone = calendar()
+        let now = wednesday(zone)
+        let range = ExploreDateRange(day(5, 3, year: 2019), day(5, 4, year: 2019))
+        #expect(ExploreDateLabel.text(range, now: now, calendar: zone, locale: Locale(identifier: "en_US")).contains("2019"))
     }
 }
 

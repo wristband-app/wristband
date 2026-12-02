@@ -16,6 +16,8 @@ import SwiftUI
 struct ExploreEventDetailHeader: View {
 
     let event: ExploreEvent
+    /// The view model's clock; decides whether the show is over.
+    let now: Date
     let onClose: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -39,7 +41,7 @@ struct ExploreEventDetailHeader: View {
                 ExploreCloseButton(hint: "Back to the event list", action: onClose)
             }
             // At accessibility sizes the stats scroll with the body so the middle height still shows content.
-            if !dynamicTypeSize.isAccessibilitySize { ExploreEventStats(event: event).padding(.top, Spacing.md) }
+            if !dynamicTypeSize.isAccessibilitySize { ExploreEventStats(event: event, now: now).padding(.top, Spacing.md) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Spacing.md)
@@ -81,6 +83,7 @@ struct ExploreCloseButton: View {
 struct ExploreEventStats: View {
 
     let event: ExploreEvent
+    let now: Date
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private struct Stat: Identifiable {
@@ -92,16 +95,19 @@ struct ExploreEventStats: View {
 
     private var stats: [Stat] {
         var stats = [
-            Stat(label: "DATE", value: event.dateStatText(), spoken: event.dateStatAccessibilityText()),
+            Stat(label: "DATE", value: event.dateStatText(now: now), spoken: event.dateStatAccessibilityText(now: now)),
             Stat(label: "DOORS", value: event.doorsText(), spoken: event.doorsAccessibilityText()),
         ]
         if let distance = event.distanceText() {
             stats.append(Stat(label: "AWAY", value: distance, spoken: "Away, \(event.distanceText(spoken: true) ?? distance)"))
         }
-        stats.append(Stat(
-            label: "TICKETS", value: event.ticketsStatText,
-            spoken: "Tickets, \(event.priceLabel?.lowercasedFirst ?? (event.ticketURL == nil ? "not listed" : "see tickets"))"
-        ))
+        // A show that's over has no tickets to sell.
+        if !event.isPast(now: now) {
+            stats.append(Stat(
+                label: "TICKETS", value: event.ticketsStatText,
+                spoken: "Tickets, \(event.priceLabel?.lowercasedFirst ?? (event.ticketURL == nil ? "not listed" : "see tickets"))"
+            ))
+        }
         return stats
     }
 
@@ -188,6 +194,7 @@ private struct ExploreStatColumns: Layout {
 struct ExploreEventDetailBody: View {
 
     let event: ExploreEvent
+    let now: Date
     let viewModel: ExploreViewModel
 
     @State private var showsTickets = false
@@ -206,7 +213,7 @@ struct ExploreEventDetailBody: View {
         ScrollView {
             // V6ExploreEvent: 16 above the photo, 8 above the friends row
             VStack(alignment: .leading, spacing: 0) {
-                if dynamicTypeSize.isAccessibilitySize { ExploreEventStats(event: event).padding(.bottom, Spacing.xs) }
+                if dynamicTypeSize.isAccessibilitySize { ExploreEventStats(event: event, now: now).padding(.bottom, Spacing.xs) }
                 buttons
                 photo.padding(.top, Spacing.md)
                 rows.padding(.top, Spacing.xs)
@@ -230,14 +237,16 @@ struct ExploreEventDetailBody: View {
             ? AnyLayout(VStackLayout(spacing: Spacing.xs))
             : AnyLayout(HStackLayout(spacing: Spacing.xs))
         return layout {
-            Button { viewModel.toggleGoing(event.id) } label: {
-                capsuleLabel(
-                    isGoing ? "Going" : "I'm going", symbol: isGoing ? "checkmark.circle.fill" : "checkmark",
-                    foreground: .wbPaper, background: .wbOrange
-                )
+            if !event.isPast(now: now) {
+                Button { viewModel.toggleGoing(event.id) } label: {
+                    capsuleLabel(
+                        isGoing ? "Going" : "I'm going", symbol: isGoing ? "checkmark.circle.fill" : "checkmark",
+                        foreground: .wbPaper, background: .wbOrange
+                    )
+                }
+                .buttonStyle(.wbPress)
+                .accessibilityAddTraits(isGoing ? [.isToggle, .isSelected] : .isToggle)
             }
-            .buttonStyle(.wbPress)
-            .accessibilityAddTraits(isGoing ? [.isToggle, .isSelected] : .isToggle)
             Button { openDirections() } label: {
                 capsuleLabel("Directions", symbol: "location.north.fill", foreground: .wbInk, background: .wbFill)
             }
@@ -284,8 +293,10 @@ struct ExploreEventDetailBody: View {
         VStack(spacing: 0) {
             if let friendsText = event.friendsGoingText { friendsRow(friendsText) }
             venueRow
-            if event.priceLabel != nil || event.ticketURL != nil { ticketsRow }
-            calendarRow
+            if !event.isPast(now: now) {
+                if event.priceLabel != nil || event.ticketURL != nil { ticketsRow }
+                calendarRow
+            }
         }
     }
 
@@ -393,10 +404,10 @@ struct ExploreEventDetailBody: View {
 #if DEBUG
 private func previewDetail(_ event: ExploreEvent) -> some View {
     VStack(spacing: 0) {
-        ExploreEventDetailHeader(event: event, onClose: {})
-        ExploreEventDetailBody(event: event, viewModel: ExploreViewModel(
-            repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
-            locationAccess: { .allowed }
+        ExploreEventDetailHeader(event: event, now: ExploreFixtures.reference, onClose: {})
+        ExploreEventDetailBody(event: event, now: ExploreFixtures.reference, viewModel: ExploreViewModel(
+            repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil },
+            now: { ExploreFixtures.reference }, userLocation: { nil }, locationAccess: { .allowed }
         ))
     }
     .background(Color.wbPaper)
@@ -432,6 +443,10 @@ private var previewSparse: ExploreEvent {
 }
 
 #Preview("Detail · no price, no link") { previewDetail(previewSparse) }
+
+#Preview("Detail · past show (no image, price or tickets)") {
+    previewDetail(ExploreFixtures.pastShow)
+}
 
 #Preview("Detail · AX5") {
     previewDetail(ExploreFixtures.nightFever).environment(\.dynamicTypeSize, .accessibility5)

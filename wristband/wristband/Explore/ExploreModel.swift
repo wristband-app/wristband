@@ -142,6 +142,14 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
+    /// Whether the show is over: it ended, or started more than four hours ago with no listed end (the
+    /// same line the server uses for "upcoming"). Past shows have no tickets, RSVP or calendar entry.
+    func isPast(now: Date = Date()) -> Bool {
+        (endsAt ?? startsAt.addingTimeInterval(Self.assumedDuration)) <= now
+    }
+
+    private static let assumedDuration: TimeInterval = 4 * 60 * 60
+
     /// The start time on a map pin: "8 PM", or "7:30 PM" with minutes.
     func pinTimeText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         Self.timeText(startsAt, locale: locale, timeZone: timeZone)
@@ -187,10 +195,31 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         )
     }
 
-    /// "Concert · Fri, Nov 27 · 8 PM".
-    func cardWhenText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        let day = startsAt.formatted(calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day())
+    /// "Concert · Fri, Nov 27 · 8 PM"; a past show carries its year.
+    func cardWhenText(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let style = calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day()
+        let day = startsAt.formatted(isPast(now: now) ? style.year() : style)
         return "\(category.title) · \(day) · \(pinTimeText(locale: locale, timeZone: timeZone))"
+    }
+
+    /// The suggestions row subtitle: "Edmonton · Fri, Nov 27". The venue stands in when there is no city.
+    /// A past show leads with "Past" (text, not colour) and carries its year: "Past · Edmonton · Nov 27, 2019".
+    func suggestionSubtitle(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let past = isPast(now: now)
+        // Past: no weekday, so the year fits on one line.
+        let style = calendarFormat(locale, timeZone).month(.abbreviated).day()
+        let day = startsAt.formatted(past ? style.year() : calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day())
+        return (past ? "Past · " : "") + "\(venueCity ?? venueName) · \(day)"
+    }
+
+    /// "Night Fever, Rogers Place, Edmonton, Friday, November 27, 8 PM"; a past show adds its year and "past show".
+    func suggestionAccessibilityLabel(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let style = calendarFormat(locale, timeZone).weekday(.wide).month(.wide).day()
+        let past = isPast(now: now)
+        let day = startsAt.formatted(past ? style.year() : style)
+        let place = [venueName, venueCity].compactMap { $0 }.joined(separator: ", ")
+        let label = "\(name), \(place), \(day), \(pinTimeText(locale: locale, timeZone: timeZone))"
+        return past ? label + ", past show" : label
     }
 
     /// "NOV" on the card's date chip.
@@ -220,13 +249,15 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
     }
 
     /// One VoiceOver sentence for a card.
-    func cardAccessibilityLabel(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        let day = startsAt.formatted(calendarFormat(locale, timeZone).weekday(.wide).month(.wide).day())
+    func cardAccessibilityLabel(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let past = isPast(now: now)
+        let wide = calendarFormat(locale, timeZone).weekday(.wide).month(.wide).day()
+        let day = startsAt.formatted(past ? wide.year() : wide)
         var parts = [name, venueName]
         if let distance = distanceText(locale: locale, spoken: true) { parts.append(distance) }
         parts += [category.title, day, pinTimeText(locale: locale, timeZone: timeZone)]
         if let friends = friendsGoingText { parts.append(friends.replacingOccurrences(of: " + ", with: " and ")) }
-        if let priceLabel { parts.append(priceLabel) }
+        if !past, let priceLabel { parts.append(priceLabel) }
         return parts.joined(separator: ", ")
     }
 
@@ -244,14 +275,16 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         doorsAt == nil ? "Doors, not listed" : "Doors, \(doorsText(locale: locale, timeZone: timeZone))"
     }
 
-    /// "NOV 27" in the stats row.
-    func dateStatText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        "\(dateChipMonth(locale: locale, timeZone: timeZone)) \(dateChipDay(locale: locale, timeZone: timeZone))"
+    /// "NOV 27" in the stats row; a past show adds its year: "NOV 27 2019".
+    func dateStatText(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let text = "\(dateChipMonth(locale: locale, timeZone: timeZone)) \(dateChipDay(locale: locale, timeZone: timeZone))"
+        return isPast(now: now) ? text + " " + startsAt.formatted(calendarFormat(locale, timeZone).year()) : text
     }
 
-    /// "Date, November 27".
-    func dateStatAccessibilityText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        "Date, " + startsAt.formatted(calendarFormat(locale, timeZone).month(.wide).day())
+    /// "Date, November 27" ("Date, November 27, 2019" for a past show).
+    func dateStatAccessibilityText(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let style = calendarFormat(locale, timeZone).month(.wide).day()
+        return "Date, " + startsAt.formatted(isPast(now: now) ? style.year() : style)
     }
 
     /// The TICKETS stat: "Free", "$79", "See tickets" (link only) or "—".
@@ -317,6 +350,47 @@ struct ExploreQuery: Equatable, Sendable {
     static let defaultLimit = 100
 }
 
+// MARK: - ExploreSearchQuery
+
+/// A suggestions request and its cache key: events from anywhere (upcoming first, then past) matching `text`, nearest to
+/// the origin first. The origin is rounded to 0.01 degrees (as `ExploreBox` is), so the key is exact.
+struct ExploreSearchQuery: Hashable, Sendable {
+    /// Three: trigram indexes cannot serve shorter patterns, so a 2-character rare term would scan the table.
+    static let minimumLength = 3
+    static let defaultLimit = 5
+
+    let text: String
+    let categories: Set<EventCategory>
+    let from: Date?
+    let to: Date?
+    let nearLatitude: Double?
+    let nearLongitude: Double?
+    let limit: Int
+
+    init(text: String, filters: ExploreFilters, window: (from: Date, to: Date)?, near: CLLocationCoordinate2D?, limit: Int = defaultLimit) {
+        self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        categories = filters.categories
+        from = window?.from
+        to = window?.to
+        nearLatitude = near.map { Self.rounded($0.latitude) }
+        nearLongitude = near.map { Self.rounded($0.longitude) }
+        self.limit = limit
+    }
+
+    /// Same scaled rounding as `ExploreBox`: the 1e-6 step absorbs binary noise.
+    private static func rounded(_ degrees: Double) -> Double {
+        ((degrees * 100 * 1e6).rounded() / 1e6).rounded() / 100
+    }
+}
+
+/// What the Explore suggestions dropdown shows.
+enum ExploreSuggestions: Equatable, Sendable {
+    case hidden
+    case results([ExploreEvent])
+    /// The term nothing matched.
+    case noMatches(String)
+}
+
 // MARK: - ExploreBox
 
 /// A map region rounded outward to 0.01 degrees. It is both the query box and the cache key, so
@@ -342,6 +416,10 @@ struct ExploreBox: Hashable, Sendable {
     var minLongitude: Double { Double(minLongitudeHundredths) / Self.hundredths }
     var maxLatitude: Double { Double(maxLatitudeHundredths) / Self.hundredths }
     var maxLongitude: Double { Double(maxLongitudeHundredths) / Self.hundredths }
+
+    func contains(latitude: Double, longitude: Double) -> Bool {
+        (minLatitude...maxLatitude).contains(latitude) && (minLongitude...maxLongitude).contains(longitude)
+    }
 
     var query: ExploreQuery {
         ExploreQuery(minLongitude: minLongitude, minLatitude: minLatitude, maxLongitude: maxLongitude, maxLatitude: maxLatitude)
@@ -417,6 +495,14 @@ enum ExploreFixtures {
 
     private static let glassCoast: ExploreEvent = {
         var built = event("Glass Coast", "Midway", .concert, 53.4985, -113.4970, day: 10, hour: 20, cents: 3800)
+        built.priceMinCents = nil
+        built.priceCurrency = nil
+        return built
+    }()
+
+    /// A show well before `reference`, like a setlist.fm one: no image, price or doors.
+    static let pastShow: ExploreEvent = {
+        var built = event("Glass Coast", "Midway", .concert, 53.4985, -113.4970, day: -400, hour: 20, cents: 0)
         built.priceMinCents = nil
         built.priceCurrency = nil
         return built

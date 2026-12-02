@@ -15,6 +15,8 @@ struct ExploreSearchBar: View {
     var isFocused: FocusState<Bool>.Binding
     let onSubmit: () -> Void
     let onCancel: () -> Void
+    /// The field's frame in `ExploreView.rootSpace`, so the suggestions can hang under it. Measures only.
+    var onFieldFrameChange: (CGRect) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
@@ -80,6 +82,7 @@ struct ExploreSearchBar: View {
                 .fill(Color.wbPaper)
                 .shadow(color: Color.wbInk.opacity(Self.shadowOpacity), radius: Self.shadowRadius, y: Self.shadowY)
         )
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ExploreView.rootSpace)) } action: { onFieldFrameChange($0) }
     }
 }
 

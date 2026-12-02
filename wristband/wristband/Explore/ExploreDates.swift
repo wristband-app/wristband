@@ -174,10 +174,14 @@ enum ExploreMonthGrid {
         return ExploreDay(year: total / 12, month: total % 12 + 1, day: 1)
     }
 
-    /// Paging back stops at today's month, forward at `monthsAhead` months after it.
+    /// The earliest month the calendar shows (past events, #173). setlist.fm history reaches back decades,
+    /// but 2000 covers the shows people look for.
+    static let earliestMonth = ExploreDay(year: 2000, month: 1, day: 1)
+
+    /// Paging back stops at `earliestMonth`, forward at `monthsAhead` months after today's.
     static func canPage(from shown: ExploreDay, offset: Int, today: ExploreDay) -> Bool {
         let target = month(shown, offset: offset)
-        return target >= month(today, offset: 0) && target <= month(today, offset: monthsAhead)
+        return target >= earliestMonth && target <= month(today, offset: monthsAhead)
     }
 
     /// Very short weekday symbols, rotated to start at `calendar.firstWeekday`.

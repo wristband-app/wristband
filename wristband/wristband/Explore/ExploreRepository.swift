@@ -3,7 +3,7 @@
 //  wristband
 //
 //  Protocol seam for the Explore map (issue #153). `SupabaseExploreRepository` reads the
-//  `explore_events` RPC and writes `event_rsvps`; inject a stub in tests. Saves are not here:
+//  `explore_events` RPC (and `explore_search` for the suggestions dropdown, issue #171) and writes `event_rsvps`; inject a stub in tests. Saves are not here:
 //  `SavedEventsClient` already toggles them.
 //
 //  Only this file imports the Supabase SDK within the Explore feature.
@@ -29,8 +29,10 @@ private nonisolated(unsafe) let iso8601Fractional: ISO8601DateFormatter = {
 // MARK: - Protocol
 
 protocol ExploreRepository: Sendable {
-    /// Upcoming events in the query's box, with friends going and the viewer's own RSVP.
+    /// Events in the query's box (upcoming only unless the query has a date window), with friends going and the viewer's own RSVP.
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent]
+    /// Events from anywhere matching the query: upcoming first, nearest to its origin first, then past ones, most recent first.
+    func search(_ query: ExploreSearchQuery) async throws -> [ExploreEvent]
     /// Sets the viewer's RSVP; nil removes it.
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws
     /// Followed people going to the event, newest RSVP first.
@@ -63,6 +65,15 @@ struct SupabaseExploreRepository: ExploreRepository {
         guard let client else { throw ExploreRepositoryError.notConfigured }
         let data = try await client
             .rpc("explore_events", params: ExploreRPCParams(query))
+            .execute()
+            .data
+        return try ExploreRPCDecoding.decode(data)
+    }
+
+    func search(_ query: ExploreSearchQuery) async throws -> [ExploreEvent] {
+        guard let client else { throw ExploreRepositoryError.notConfigured }
+        let data = try await client
+            .rpc("explore_search", params: ExploreSearchRPCParams(query))
             .execute()
             .data
         return try ExploreRPCDecoding.decode(data)
@@ -162,6 +173,30 @@ struct ExploreRPCParams: Encodable, Equatable {
         let hasPoint = query.userLatitude != nil && query.userLongitude != nil
         user_lng = hasPoint ? query.userLongitude : nil
         user_lat = hasPoint ? query.userLatitude : nil
+        lim = query.limit
+    }
+}
+
+/// Keys match the SQL argument names of `explore_search`. Nil optionals are left out so the SQL
+/// defaults apply.
+struct ExploreSearchRPCParams: Encodable, Equatable {
+    let q: String
+    let categories: [String]?
+    let from_ts: String?
+    let to_ts: String?
+    let near_lng: Double?
+    let near_lat: Double?
+    let lim: Int
+
+    init(_ query: ExploreSearchQuery) {
+        q = query.text
+        categories = query.categories.isEmpty ? nil : query.categories.map(\.rawValue).sorted()
+        from_ts = query.from.map(iso8601.string(from:))
+        to_ts = query.to.map(iso8601.string(from:))
+        // A point needs both halves.
+        let hasPoint = query.nearLatitude != nil && query.nearLongitude != nil
+        near_lng = hasPoint ? query.nearLongitude : nil
+        near_lat = hasPoint ? query.nearLatitude : nil
         lim = query.limit
     }
 }
@@ -307,6 +342,13 @@ struct PreviewExploreRepository: ExploreRepository {
                 && (query.text.isEmpty || [event.name, event.venueName, event.artistName ?? ""]
                     .contains { $0.localizedStandardContains(query.text) })
         }
+    }
+    func search(_ query: ExploreSearchQuery) async throws -> [ExploreEvent] {
+        let matches = try result.get().filter { event in
+            (query.categories.isEmpty || query.categories.contains(event.category))
+                && [event.name, event.venueName, event.artistName ?? ""].contains { $0.localizedStandardContains(query.text) }
+        }
+        return Array(matches.prefix(query.limit))
     }
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {}
     func friendsGoing(eventID: UUID) async throws -> [PersonResult] { PreviewPeopleSearch.people }
