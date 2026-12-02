@@ -58,13 +58,34 @@ final class ExploreViewModel {
     private(set) var hasLoaded = false
     private(set) var didFail = false
 
-    /// The events with the selected one last, so its pin draws on top.
-    var pins: [ExploreEvent] {
-        guard let selectedEventID, let index = events.firstIndex(where: { $0.id == selectedEventID }) else { return events }
-        var ordered = events
-        ordered.append(ordered.remove(at: index))
-        return ordered
+    /// The map view's width in points, set by `ExploreView`. Zero until measured.
+    var mapWidth: CGFloat = 0
+    /// The venue list for a stacked cluster, shown in the panel.
+    private(set) var stack: ExploreStack?
+    private(set) var locationAccess: ExploreLocationAccess
+
+    /// Pins and clusters for the visible region. The selected event is never clustered: it is its own
+    /// pin, last, so it draws on top. Without a region or a width every event is a plain pin.
+    var mapItems: [ExploreMapItem] {
+        let selected = selectedEvent
+        let others = selected == nil ? events : events.filter { $0.id != selected?.id }
+        var items: [ExploreMapItem]
+        if let lastRegion, mapWidth > 0 {
+            items = clusterEngine.items(for: others, region: lastRegion, viewWidth: mapWidth)
+        } else {
+            items = others.map { .event($0) }
+        }
+        if let selected { items.append(.event(selected)) }
+        return items
     }
+
+    /// The cards: the stack's events in stack order, or every event.
+    var listEvents: [ExploreEvent] {
+        guard let stack else { return events }
+        return stack.eventIDs.compactMap { id in events.first { $0.id == id } }
+    }
+
+    var showsLocationRow: Bool { locationAccess != .allowed && stack == nil }
 
     var status: Status {
         if didFail && !isLoading { return .failed }
@@ -102,6 +123,8 @@ final class ExploreViewModel {
     private let calendar: Calendar
     private let userLocation: () -> CLLocationCoordinate2D?
     private let savedEvents: any SavedEventsClient
+    private let clusterEngine: any ClusterEngine
+    private let readLocationAccess: () -> ExploreLocationAccess
 
     private var rsvpInFlight: Set<UUID> = []
     private var saveInFlight: Set<UUID> = []
@@ -129,7 +152,9 @@ final class ExploreViewModel {
         now: @escaping () -> Date = { Date() },
         calendar: Calendar = .current,
         userLocation: (() -> CLLocationCoordinate2D?)? = nil,
-        savedEvents: any SavedEventsClient = SupabaseSavedEventsClient(client: SupabaseClientProvider.shared)
+        savedEvents: any SavedEventsClient = SupabaseSavedEventsClient(client: SupabaseClientProvider.shared),
+        clusterEngine: any ClusterEngine = GridClusterEngine(),
+        locationAccess: (() -> ExploreLocationAccess)? = nil
     ) {
         self.savedEvents = savedEvents
         self.repository = repository
@@ -139,10 +164,13 @@ final class ExploreViewModel {
         self.cacheLifetime = cacheLifetime
         self.now = now
         self.calendar = calendar
-        self.userLocation = userLocation ?? {
-            let manager = CLLocationManager()
-            return { manager.location?.coordinate }
-        }()
+        self.clusterEngine = clusterEngine
+        // The defaults share one manager, so the point and the permission come from the same place.
+        let manager = userLocation == nil || locationAccess == nil ? CLLocationManager() : nil
+        self.userLocation = userLocation ?? { manager?.location?.coordinate }
+        let readAccess = locationAccess ?? { manager.map { ExploreLocationAccess($0.authorizationStatus) } ?? .denied }
+        readLocationAccess = readAccess
+        self.locationAccess = readAccess()
     }
 
     // MARK: Lifecycle
@@ -152,6 +180,7 @@ final class ExploreViewModel {
     /// it; the cache answers within its lifetime). Failures leave the Edmonton default.
     func start() async {
         if locationSession == nil { locationSession = makeLocationSession() }
+        refreshLocationAccess()
         if let lastBox { scheduleFetch(lastBox, debounce: false) }
         guard !didResolveCity else { return }
         do {
@@ -195,9 +224,49 @@ final class ExploreViewModel {
         centre(on: id)
     }
 
-    /// The map's selection changed: a pin tap opens detail like a card tap; nil (empty map) closes it.
+    /// The map's selection changed: a pin tap opens detail like a card tap; nil (empty map) closes
+    /// detail and the venue list.
     func mapSelectionChanged(to id: UUID?) {
-        if let id { selectFromList(id) } else { selectedEventID = nil }
+        if let id {
+            // A pin outside the open venue list leaves it, so × doesn't return to an unrelated list.
+            if stack?.eventIDs.contains(id) == false { stack = nil }
+            selectFromList(id)
+        } else {
+            selectedEventID = nil
+            stack = nil
+        }
+    }
+
+    /// A cluster tap. A zoomable cluster flies the camera to fit its events; a stacked one (it can't
+    /// separate any further) lists its events in the panel and leaves the camera alone.
+    func selectCluster(_ id: String) {
+        let cluster = mapItems.lazy.compactMap { item -> ExploreCluster? in
+            if case .cluster(let cluster) = item, cluster.id == id { return cluster }
+            return nil
+        }.first
+        guard let cluster else { return }
+        if cluster.isStacked {
+            stack = ExploreStack(eventIDs: cluster.events.map(\.id), title: cluster.title)
+            selectedEventID = nil
+            panelDetent = .middle
+        } else {
+            position = .rect(clusterEngine.zoomRect(for: cluster))
+        }
+    }
+
+    /// The venue list's × button.
+    func closeStack() {
+        stack = nil
+    }
+
+    /// Re-reads the permission (the view calls it when the app becomes active). Gaining it drops the
+    /// cached regions and refetches, so distances and Closest appear without a relaunch.
+    func refreshLocationAccess() {
+        let previous = locationAccess
+        locationAccess = readLocationAccess()
+        guard locationAccess == .allowed, previous != .allowed else { return }
+        cache = [:]
+        if let lastBox { scheduleFetch(lastBox, debounce: false, bypassCache: true) }
     }
 
     /// The × button.
@@ -329,6 +398,7 @@ final class ExploreViewModel {
         guard updated != filters else { return }
         filters = updated
         selectedEventID = nil
+        stack = nil
         if let lastBox { scheduleFetch(lastBox, debounce: false) }
     }
 
@@ -372,7 +442,8 @@ final class ExploreViewModel {
             guard !Task.isCancelled else { return }
             let current = now()
             cache = cache.filter { current.timeIntervalSince($0.value.fetchedAt) < cacheLifetime }
-            cache[key] = (current, result)
+            // After granting location the manager often has no fix yet; don't keep that point-less result.
+            if point != nil || locationAccess != .allowed { cache[key] = (current, result) }
             apply(result)
             dropPendingWrites(settledBefore: generation)
         } catch is CancellationError {
@@ -392,6 +463,17 @@ final class ExploreViewModel {
         didFail = false
         if let selectedEventID, !result.contains(where: { $0.id == selectedEventID }) {
             self.selectedEventID = nil
+        }
+        if let stack {
+            let remaining = stack.eventIDs.filter { id in result.contains { $0.id == id } }
+            if remaining.isEmpty {
+                self.stack = nil
+            } else if remaining.count != stack.eventIDs.count {
+                self.stack = ExploreStack(
+                    eventIDs: remaining,
+                    title: ExploreCluster.title(for: result.filter { remaining.contains($0.id) })
+                )
+            }
         }
     }
 }

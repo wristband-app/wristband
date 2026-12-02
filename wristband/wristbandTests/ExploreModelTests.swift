@@ -245,4 +245,12 @@ struct ExploreModelTests {
         let bare = card(cents: nil).cardAccessibilityLabel(locale: english, timeZone: edmontonZone)
         #expect(bare == "Night Fever, Rogers Place, Concert, Friday, November 27, 8 PM")
     }
+
+    @Test func locationAccessMapsEveryAuthorizationStatus() {
+        #expect(ExploreLocationAccess(.authorizedWhenInUse) == .allowed)
+        #expect(ExploreLocationAccess(.authorizedAlways) == .allowed)
+        #expect(ExploreLocationAccess(.notDetermined) == .notDetermined)
+        #expect(ExploreLocationAccess(.denied) == .denied)
+        #expect(ExploreLocationAccess(.restricted) == .denied)
+    }
 }

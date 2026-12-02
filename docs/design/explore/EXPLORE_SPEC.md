@@ -155,20 +155,20 @@ Features/Explore/
 
 ## 8. Acceptance criteria
 
-- [ ] The map shows Apple Maps with the user dot. Apple's logo and Legal stay visible at all three sheet heights.
-- [ ] Pins show the photo plus start time. The selected pin shows the orange ring plus the name.
-- [ ] The sheet has 3 heights. The map stays interactive at the small and medium heights.
-- [ ] Search, the date menu and multi-select type chips filter pins and list together. "All" clears the types.
-- [ ] Panning refetches for the visible region (debounced, cancellable, no flicker).
-- [ ] Tapping a pin or card opens detail. × or tapping the map returns to the list.
-- [ ] I'm going / Save / Interested are optimistic and roll back on error with a toast.
-- [ ] Directions opens Apple Maps; Get tickets opens Safari; Add to calendar works with write-only access.
-- [ ] Clusters appear when pins overlap and zoom in on tap.
-- [ ] The Map button appears only when the sheet is at full height in list mode.
-- [ ] Empty, loading (skeleton cards) and location-denied states are all implemented.
+- [x] The map shows Apple Maps with the user dot. Apple's logo and Legal stay visible at all three sheet heights.
+- [x] Pins show the photo plus start time. The selected pin shows the orange ring plus the name.
+- [x] The sheet has 3 heights. The map stays interactive at the small and medium heights.
+- [x] Search, the date menu and multi-select type chips filter pins and list together. "All" clears the types.
+- [x] Panning refetches for the visible region (debounced, cancellable, no flicker).
+- [x] Tapping a pin or card opens detail. × or tapping the map returns to the list.
+- [x] I'm going / Save / Interested are optimistic and roll back on error with a toast.
+- [x] Directions opens Apple Maps; Get tickets opens Safari; Add to calendar works with write-only access.
+- [x] Clusters appear when pins overlap and zoom in on tap.
+- [x] The Map button appears only when the sheet is at full height in list mode.
+- [x] Empty, loading (skeleton cards) and location-denied states are all implemented.
 - [ ] VoiceOver, Dynamic Type AX3 and Reduce Motion pass a manual check.
-- [ ] Unit tests: filter/search logic, ClusterEngine grouping, view-model selection/detent transitions, repository decoding. Snapshot or preview for each reference state.
-- [ ] SwiftUI previews exist for the 3 reference states using seed data.
+- [x] Unit tests: filter/search logic, ClusterEngine grouping, view-model selection/detent transitions, repository decoding. Snapshot or preview for each reference state. (Previews only; snapshot tests deferred, see Progress.)
+- [x] SwiftUI previews exist for the 3 reference states using seed data.
 
 ## 9. Suggested slices (one PR each)
 
@@ -188,3 +188,4 @@ Features/Explore/
 - **Search and chips (user decision 2026-12-02):** a search bar is pinned at the top of Explore at every panel height and opens the existing app search (moved from Feed, #145); the panel has no search field. Type chips are Concerts, Festivals and Club nights; Theatre and Sports are dropped.
 - **Slice 3, panel (#155, #145).** Done: custom three-height panel (peek / middle / full) above the tab bar, header row (count + sort) before the chips, full height covers the map completely (paper behind the search bar), Any date is the default window (ink chip when narrowed), rolling client-side date windows, Closest disabled without a location (falls back to Soonest), event cards with skeleton, empty and failed states, floating Map button at full height. The map's safe-area insets carry the search bar and the panel, so Apple's logo, Legal and the locate button stay visible at peek and middle. Save and Interested on cards show state only until slice 4. New tokens: four Explore type tokens, `Radius.chip`.
 - **Slice 4, detail (#156).** Done: detail mode in the panel (title, stats row, I'm going, Directions, photo, venue / tickets / calendar rows, Friends going list), optimistic Going / Interested / Save with cache patching, rollback and toast. Decisions (user, 2026-12-02): orange "I'm going" per the reference, 50pt buttons, no calendar permission prompt (`EKEventEditViewController` needs none; plist key added), venue row opens the venue in Maps, panning the selected event out of the loaded area closes detail, pin tap centres the camera, one RSVP status per event, no Save / Interested in detail. New: `.wbExploreRow` type token, `Haptics.going()` (light impact). RSVP privacy unchanged (policy in `20261201120000_explore_data.sql`).
+- **Slice 5, polish (#157).** Done: client-side grid clustering behind `ClusterEngine` (`GridClusterEngine`, 56pt cells anchored at the map-point origin, selected event never clustered), cluster capsules (`ClusterPin`, `.wbClusterCount` type token), tap to zoom with Reduce Motion jump, stacked clusters (same venue) open a venue list in the panel, "Turn on location" row when location is off or not determined (refreshes when the app becomes active), cluster and pin VoiceOver text (label "11 events", hints "Zooms in" / "Lists these events"; pin hint "Shows details"), cluster Dynamic Type capped at AX1, the three reference previews named (`V6Explore · default (middle)`, `V6ExploreEvent · selected`, `V6ExploreList · full, Concerts + Club nights`) plus location off, venue list and `ClusterPin` previews. Markers never overlap: after the grid pass, any markers whose screen footprints overlap merge into one cluster, and the stacked threshold is footprint-based (about 140 m across at the 400 m zoom) rather than one cell. #161 (panel jump when grabbed mid-spring) is implemented via an animatable presented-height reader but has not been hand-checked. All §8 boxes ticked except the manual VoiceOver / AX3 / Reduce Motion check. Deferred: snapshot tests (no snapshot dependency, previews stand in), the `MKMapView` clustering engine, the onboarding location step (#158), the photo carousel pager, the Ticketmaster doors time, hosted `db push` (user). Manual simulator checks (VoiceOver, AX3, Reduce Motion, #161 feel) still to be done by the user.

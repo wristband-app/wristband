@@ -74,4 +74,19 @@ struct ExplorePanelLayoutTests {
         let half = layout.fullProgress(height: (layout.middle + layout.full) / 2)
         #expect(abs(half - 0.5) < 0.0001)
     }
+
+    @Test func dragFromAnArbitraryHeightFollowsTheFingerAndRubberBands() {
+        #expect(layout.height(fromHeight: 400, dragTranslation: 50) == 350)
+        #expect(layout.height(fromHeight: layout.full, dragTranslation: -500) > layout.full)
+        #expect(layout.height(fromHeight: layout.full, dragTranslation: -500) < layout.full + 500)
+        #expect(layout.height(fromHeight: layout.peek, dragTranslation: 500) < layout.peek)
+        #expect(layout.height(fromHeight: layout.middle, dragTranslation: 50) == layout.height(for: .middle, dragTranslation: 50))
+    }
+
+    @Test func releaseFromAnArbitraryHeightSnapsToTheNearestDetent() {
+        // 500 is nearest full (632), not middle (315).
+        #expect(layout.detent(fromHeight: 500, predictedEndTranslation: 0) == .full)
+        #expect(layout.detent(fromHeight: 250, predictedEndTranslation: 0) == .middle)
+        #expect(layout.detent(fromHeight: 120, predictedEndTranslation: 0) == .peek)
+    }
 }
