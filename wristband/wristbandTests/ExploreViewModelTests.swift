@@ -1519,4 +1519,41 @@ struct ExploreViewModelTests {
         #expect(model.events == [second])
         #expect(repository.queries.last?.text == "b")
     }
+
+    @Test func submitWithNothingPendingDoesNotResendTheRequest() async {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.submitSearch()
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 1)
+    }
+
+    @Test func aFailedTermFetchDoesNotAnnounceTheNextCameraResult() async {
+        let repository = StubExploreRepository([.success([]), .failure(StubFailure()), .success([makeEvent("A")])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.searchText = "a"
+        await model.refetchTask?.value
+        #expect(model.status == .failed)
+        model.cameraDidChange(to: region(latitude: 54.5))
+        await model.refetchTask?.value
+        #expect(model.searchAnnouncementTrigger == 0)
+    }
+
+    @Test func emptyCopyNamesTheTermTheResultsWereFetchedWith() async {
+        let repository = StubExploreRepository([.success([])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        repository.gateNextCalls(1)
+        model.searchText = "zzz"
+        await waitUntil { repository.queries.count == 2 }
+        #expect(model.emptyTitle == "No events here yet")
+        repository.releaseAll()
+        await model.refetchTask?.value
+        #expect(model.emptyTitle == "No matches for “zzz”")
+    }
 }

@@ -64,6 +64,10 @@ final class ExploreViewModel {
     /// Bumped when the first result for a changed search term applies; `ExploreView` announces it.
     private(set) var searchAnnouncementTrigger = 0
     private var announceNextResult = false
+    /// True while a debounced fetch is waiting out its delay, so Return flushes only that.
+    private var debouncePending = false
+    /// The term the current `events` were fetched with; the empty copy names this, not the live field.
+    private var resultsText = ""
 
     /// Bound to the search field. Edits go to `filters.text` (trimmed) and refetch.
     var searchText = "" {
@@ -126,11 +130,11 @@ final class ExploreViewModel {
     }
 
     var emptyTitle: String {
-        filters.text.isEmpty ? "No events here yet" : "No matches for “\(filters.text)”"
+        resultsText.isEmpty ? "No events here yet" : "No matches for “\(resultsText)”"
     }
 
     var emptyMessage: String {
-        filters.text.isEmpty
+        resultsText.isEmpty
             ? "Try another filter, or zoom out on the map."
             : "Check the spelling, try another filter, or zoom out on the map."
     }
@@ -428,7 +432,7 @@ final class ExploreViewModel {
 
     /// Return: runs the pending debounced fetch now.
     func submitSearch() {
-        if let lastBox { scheduleFetch(lastBox, debounce: false) }
+        if debouncePending, let lastBox { scheduleFetch(lastBox, debounce: false) }
     }
 
     func clearSearch() {
@@ -461,9 +465,11 @@ final class ExploreViewModel {
         lastBox = box
         refetchTask?.cancel()
         let wait = shouldDebounce ? debounce : .zero
+        debouncePending = wait > .zero
         refetchTask = Task { [weak self] in
             if wait > .zero { try? await Task.sleep(for: wait) }
             guard !Task.isCancelled, let self else { return }
+            debouncePending = false
             await fetch(box, bypassCache: bypassCache)
         }
     }
@@ -475,7 +481,7 @@ final class ExploreViewModel {
         if filters.sort == .closest && point == nil { filters.sort = .soonest }
         let key = ExploreFetchKey(box: box, filters: filters)
         if !bypassCache, let entry = cache[key], now().timeIntervalSince(entry.fetchedAt) < cacheLifetime {
-            apply(entry.events)
+            apply(entry.events, text: key.filters.text)
             isLoading = false
             return
         }
@@ -498,12 +504,13 @@ final class ExploreViewModel {
             cache = cache.filter { current.timeIntervalSince($0.value.fetchedAt) < cacheLifetime }
             // After granting location the manager often has no fix yet; don't keep that point-less result.
             if point != nil || locationAccess != .allowed { cache[key] = (current, result) }
-            apply(result)
+            apply(result, text: key.filters.text)
             dropPendingWrites(settledBefore: generation)
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled {
                 didFail = true
+                announceNextResult = false
                 exploreLogger.error("Explore fetch failed: \(error)")
             }
         }
@@ -511,8 +518,9 @@ final class ExploreViewModel {
         if !Task.isCancelled { isLoading = false }
     }
 
-    private func apply(_ result: [ExploreEvent]) {
+    private func apply(_ result: [ExploreEvent], text: String) {
         events = result
+        resultsText = text
         if announceNextResult {
             announceNextResult = false
             searchAnnouncementTrigger += 1

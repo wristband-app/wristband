@@ -56,6 +56,7 @@ struct ExploreSearchBar: View {
                 .onSubmit(onSubmit)
                 .accessibilityLabel("Search the map")
                 .accessibilityHint("Filters events by name, artist or venue")
+                .accessibilityAddTraits(.isSearchField)
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill")
@@ -64,7 +65,10 @@ struct ExploreSearchBar: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Clear search")
-                // Trailing padding cancels the 44 pt target's extra width so the icon sits at the field's edge.
+                // The field's height must be the same with and without text: this band is the map's top safe-area
+                // inset, so a taller band re-centres the map and the camera change closes the keyboard. The negative
+                // padding keeps the 44 pt target out of the layout height (and the icon at the field's edge).
+                .padding(.vertical, -Spacing.xs)
                 .padding(.trailing, -Spacing.sm)
             }
         }

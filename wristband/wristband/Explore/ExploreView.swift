@@ -32,6 +32,8 @@ struct ExploreView: View {
     /// How far the keyboard covers the bottom of Explore. The panel sits above it.
     @State private var keyboardLift: CGFloat = 0
     @FocusState private var isSearchFocused: Bool
+    /// The camera when the first camera change after focusing arrived; later changes that differ are the user's.
+    @State private var focusCamera: MKCoordinateRegion?
     @ScaledMetric(relativeTo: .body) private var scaledPeek: CGFloat = 96
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -71,7 +73,7 @@ struct ExploreView: View {
         @Bindable var viewModel = viewModel
         return ExploreMap(
             viewModel: viewModel, onSelect: { selectOnMap($0) }, onSelectCluster: { selectCluster($0) },
-            onUserInteraction: { if isSearchFocused { isSearchFocused = false } }
+            onCameraChange: { cameraChangedWhileSearching(to: $0) }
         )
         // A fixed bottom margin at the middle height, not the live panel height: a changing safe area
         // makes MapKit re-centre the camera on every drag frame, so the map slid under the finger.
@@ -94,6 +96,7 @@ struct ExploreView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             setKeyboardLift(0)
         }
+        .onChange(of: isSearchFocused) { focusCamera = nil }
         .onChange(of: viewModel.selectedEventID) { _, selected in
             if selected != nil { isSearchFocused = false }
         }
@@ -113,6 +116,22 @@ struct ExploreView: View {
     }
 
     // MARK: Search bar
+
+    /// Closes the keyboard when the camera moves under the user's hand. Programmatic moves (following the user
+    /// on first open) can arrive while focused, so the first change only records a baseline and the keyboard
+    /// closes once the camera has moved or zoomed by more than 2 percent of its span from it.
+    private func cameraChangedWhileSearching(to region: MKCoordinateRegion) {
+        guard isSearchFocused else { return }
+        guard let base = focusCamera else {
+            focusCamera = region
+            return
+        }
+        let tolerance = 0.02
+        let moved = abs(region.center.latitude - base.center.latitude) > base.span.latitudeDelta * tolerance
+            || abs(region.center.longitude - base.center.longitude) > base.span.longitudeDelta * tolerance
+            || abs(region.span.latitudeDelta - base.span.latitudeDelta) > base.span.latitudeDelta * tolerance
+        if moved { isSearchFocused = false }
+    }
 
     private func setKeyboardLift(_ lift: CGFloat) {
         guard lift != keyboardLift else { return }
@@ -204,6 +223,7 @@ struct ExploreView: View {
     /// A pin tap (or empty-map tap with nil). MapKit writes its selection outside a transaction, so the
     /// animation and the VoiceOver notice happen here.
     private func selectOnMap(_ id: UUID?) {
+        isSearchFocused = false
         let before = (viewModel.selectedEventID, viewModel.panelDetent)
         withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
             viewModel.mapSelectionChanged(to: id)
@@ -217,6 +237,7 @@ struct ExploreView: View {
 
     /// A cluster tap: a zoomable one flies the camera (it jumps under Reduce Motion); a stacked one opens the venue list.
     private func selectCluster(_ id: String) {
+        isSearchFocused = false
         withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
             viewModel.selectCluster(id)
         }
@@ -282,8 +303,8 @@ private struct ExploreMap: View {
     let viewModel: ExploreViewModel
     let onSelect: (UUID?) -> Void
     let onSelectCluster: (String) -> Void
-    /// A pan or zoom, so the keyboard can close.
-    let onUserInteraction: () -> Void
+    /// Every camera change, so the keyboard can close on a pan or zoom.
+    let onCameraChange: (MKCoordinateRegion) -> Void
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
 
@@ -329,7 +350,7 @@ private struct ExploreMap: View {
             MapUserLocationButton()
             MapCompass()
         }
-        .onMapCameraChange(frequency: .continuous) { _ in onUserInteraction() }
+        .onMapCameraChange(frequency: .continuous) { onCameraChange($0.region) }
         .onMapCameraChange(frequency: .onEnd) { context in
             viewModel.cameraDidChange(to: context.region)
         }
