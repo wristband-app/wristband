@@ -12,14 +12,15 @@
 import Foundation
 import Supabase
 
-// One formatter per format, not one per call: a fetch parses up to ~600 dates.
-private nonisolated let iso8601: ISO8601DateFormatter = {
+// One formatter per format, not one per call: a fetch parses up to ~600 dates. ISO8601DateFormatter
+// is thread-safe but isn't marked Sendable in the Xcode 26.4 SDK CI uses, hence `(unsafe)`.
+private nonisolated(unsafe) let iso8601: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]
     return formatter
 }()
 
-private nonisolated let iso8601Fractional: ISO8601DateFormatter = {
+private nonisolated(unsafe) let iso8601Fractional: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return formatter

@@ -325,9 +325,9 @@ struct ExploreViewModelTests {
         repository.city = .success("Calgary")
         let model = makeModel(repository, geocode: { _ in CLLocationCoordinate2D(latitude: 51.05, longitude: -114.07) })
         await model.start()
-        let centre = try #require(centre(of: model))
-        #expect(abs(centre.latitude - 51.05) < 0.0001)
-        #expect(abs(centre.longitude + 114.07) < 0.0001)
+        let point = try #require(centre(of: model))
+        #expect(abs(point.latitude - 51.05) < 0.0001)
+        #expect(abs(point.longitude + 114.07) < 0.0001)
     }
 
     @Test(arguments: ["nil city", "blank city", "geocode failure", "city read failure"])
@@ -341,9 +341,9 @@ struct ExploreViewModelTests {
         }
         let model = makeModel(repository, geocode: { _ in nil })
         await model.start()
-        let centre = try #require(centre(of: model))
-        #expect(centre.latitude == ExploreViewModel.edmontonCenter.latitude)
-        #expect(centre.longitude == ExploreViewModel.edmontonCenter.longitude)
+        let point = try #require(centre(of: model))
+        #expect(point.latitude == ExploreViewModel.edmontonCenter.latitude)
+        #expect(point.longitude == ExploreViewModel.edmontonCenter.longitude)
     }
 
     // MARK: Lifecycle
