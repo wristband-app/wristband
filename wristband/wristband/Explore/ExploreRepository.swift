@@ -247,7 +247,8 @@ struct PreviewExploreRepository: ExploreRepository {
     var result: Result<[ExploreEvent], Error> = .success(ExploreFixtures.events)
     var city: String? = nil
 
-    func events(_ query: ExploreQuery) async throws -> [ExploreEvent] { try result.get() }
+    func events(_ query: ExploreQuery) async throws -> [ExploreEvent] { try result.get().filter { query.categories.isEmpty || query.categories.contains($0.category) }
+    }
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {}
     func myCity() async throws -> String? { city }
 }

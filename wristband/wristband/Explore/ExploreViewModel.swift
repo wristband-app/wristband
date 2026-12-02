@@ -2,8 +2,9 @@
 //  ExploreViewModel.swift
 //  wristband
 //
-//  State for the Explore map (issue #154): camera, selection, pins, and the debounced,
-//  cancellable, 60 s cached refetch of `explore_events` for the visible region.
+//  State for Explore (issues #154, #155): camera, selection, pins, the panel detent and filters,
+//  and the debounced, cancellable, 60 s cached refetch of `explore_events` for the visible
+//  region. A filter change refetches at once, so pins and cards change together.
 //
 
 import CoreLocation
@@ -43,6 +44,9 @@ final class ExploreViewModel {
 
     var position: MapCameraPosition = .userLocation(fallback: .region(ExploreViewModel.edmontonRegion))
     var selectedEventID: UUID?
+    var panelDetent: ExplorePanelDetent = .middle
+    private(set) var filters = ExploreFilters()
+    private(set) var hasUserLocation = false
     private(set) var events: [ExploreEvent] = []
     private(set) var isLoading = false
     private(set) var hasLoaded = false
@@ -63,6 +67,17 @@ final class ExploreViewModel {
         return .none
     }
 
+    var showsMapButton: Bool { panelDetent == .full && selectedEventID == nil }
+    var isRefreshing: Bool { isLoading && !events.isEmpty }
+
+    /// The header and peek text.
+    var countText: String {
+        if didFail && events.isEmpty && !isLoading { return "Couldn't load events" }
+        if !hasLoaded { return "Finding events…" }
+        if events.count >= ExploreQuery.defaultLimit { return "\(ExploreQuery.defaultLimit)+ events in this area" }
+        return events.count == 1 ? "1 event in this area" : "\(events.count) events in this area"
+    }
+
     /// Read by tests to wait for a fetch to settle.
     private(set) var refetchTask: Task<Void, Never>?
 
@@ -74,9 +89,12 @@ final class ExploreViewModel {
     private let debounce: Duration
     private let cacheLifetime: TimeInterval
     private let now: () -> Date
+    private let calendar: Calendar
+    private let userLocation: () -> CLLocationCoordinate2D?
 
     private var lastBox: ExploreBox?
-    private var cache: [ExploreBox: (fetchedAt: Date, events: [ExploreEvent])] = [:]
+    private var lastRegion: MKCoordinateRegion?
+    private var cache: [ExploreFetchKey: (fetchedAt: Date, events: [ExploreEvent])] = [:]
     private var locationSession: AnyObject?
     /// Read by tests.
     var cachedRegionCount: Int { cache.count }
@@ -88,7 +106,9 @@ final class ExploreViewModel {
         makeLocationSession: @escaping () -> AnyObject? = { CLServiceSession(authorization: .whenInUse) },
         debounce: Duration = .milliseconds(300),
         cacheLifetime: TimeInterval = 60,
-        now: @escaping () -> Date = { Date() }
+        now: @escaping () -> Date = { Date() },
+        calendar: Calendar = .current,
+        userLocation: (() -> CLLocationCoordinate2D?)? = nil
     ) {
         self.repository = repository
         self.geocode = geocode
@@ -96,6 +116,11 @@ final class ExploreViewModel {
         self.debounce = debounce
         self.cacheLifetime = cacheLifetime
         self.now = now
+        self.calendar = calendar
+        self.userLocation = userLocation ?? {
+            let manager = CLLocationManager()
+            return { manager.location?.coordinate }
+        }()
     }
 
     // MARK: Lifecycle
@@ -132,6 +157,7 @@ final class ExploreViewModel {
     // MARK: Actions
 
     func cameraDidChange(to region: MKCoordinateRegion) {
+        lastRegion = region
         scheduleFetch(ExploreBox(region: region), debounce: true)
     }
 
@@ -142,6 +168,57 @@ final class ExploreViewModel {
 
     func select(_ id: UUID?) {
         selectedEventID = id
+    }
+
+    /// A card tap: selects the pin, drops the panel to middle and centres the map on the event.
+    func selectFromList(_ id: UUID) {
+        selectedEventID = id
+        panelDetent = .middle
+        if let event = events.first(where: { $0.id == id }) {
+            position = .region(MKCoordinateRegion(
+                center: event.coordinate, span: lastRegion?.span ?? Self.edmontonRegion.span
+            ))
+        }
+    }
+
+    func showMap() {
+        panelDetent = .middle
+    }
+
+    func toggleCategory(_ category: EventCategory) {
+        var updated = filters
+        if updated.categories.contains(category) {
+            updated.categories.remove(category)
+        } else {
+            updated.categories.insert(category)
+        }
+        update(filters: updated)
+    }
+
+    func clearCategories() {
+        var updated = filters
+        updated.categories = []
+        update(filters: updated)
+    }
+
+    func setDateWindow(_ window: ExploreDateWindow) {
+        var updated = filters
+        updated.dateWindow = window
+        update(filters: updated)
+    }
+
+    func setSort(_ sort: ExploreSort) {
+        var updated = filters
+        updated.sort = sort
+        update(filters: updated)
+    }
+
+    /// A real change clears the selection and refetches the current box straight away.
+    private func update(filters updated: ExploreFilters) {
+        guard updated != filters else { return }
+        filters = updated
+        selectedEventID = nil
+        if let lastBox { scheduleFetch(lastBox, debounce: false) }
     }
 
     // MARK: Fetching
@@ -158,18 +235,31 @@ final class ExploreViewModel {
     }
 
     private func fetch(_ box: ExploreBox, bypassCache: Bool) async {
-        if !bypassCache, let entry = cache[box], now().timeIntervalSince(entry.fetchedAt) < cacheLifetime {
+        let point = userLocation()
+        hasUserLocation = point != nil
+        // The label never claims an order the server didn't use.
+        if filters.sort == .closest && point == nil { filters.sort = .soonest }
+        let key = ExploreFetchKey(box: box, filters: filters)
+        if !bypassCache, let entry = cache[key], now().timeIntervalSince(entry.fetchedAt) < cacheLifetime {
             apply(entry.events)
             isLoading = false
             return
         }
         isLoading = true
         do {
-            let result = try await repository.events(box.query)
+            var query = box.query
+            query.categories = key.filters.categories
+            let window = key.filters.dateWindow.range(now: now(), calendar: calendar)
+            query.from = window.from
+            query.to = window.to
+            query.sort = key.filters.sort
+            query.userLatitude = point?.latitude
+            query.userLongitude = point?.longitude
+            let result = try await repository.events(query)
             guard !Task.isCancelled else { return }
             let current = now()
             cache = cache.filter { current.timeIntervalSince($0.value.fetchedAt) < cacheLifetime }
-            cache[box] = (current, result)
+            cache[key] = (current, result)
             apply(result)
         } catch is CancellationError {
         } catch {
