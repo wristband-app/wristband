@@ -36,6 +36,17 @@ struct ExplorePanelLayout: Equatable {
         peek = min(scaledPeek, middle)
     }
 
+    /// How far the keyboard covers the bottom of Explore: `contentMaxY` is Explore's bottom edge and
+    /// `keyboardMinY` the keyboard's top edge, both in global coordinates.
+    static func keyboardLift(contentMaxY: CGFloat, keyboardMinY: CGFloat) -> CGFloat {
+        max(0, contentMaxY - keyboardMinY)
+    }
+
+    /// The tallest the panel may be with the keyboard up, so it never reaches the search band.
+    func maxHeight(keyboardLift: CGFloat) -> CGFloat {
+        max(peek, full - keyboardLift)
+    }
+
     func height(for detent: ExplorePanelDetent) -> CGFloat {
         switch detent {
         case .peek: peek

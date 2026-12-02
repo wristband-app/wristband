@@ -61,6 +61,18 @@ final class ExploreViewModel {
     private(set) var isLoading = false
     private(set) var hasLoaded = false
     private(set) var didFail = false
+    /// Bumped when the first result for a changed search term applies; `ExploreView` announces it.
+    private(set) var searchAnnouncementTrigger = 0
+    private var announceNextResult = false
+    /// True while a debounced fetch is waiting out its delay, so Return flushes only that.
+    private var debouncePending = false
+    /// The term the current `events` were fetched with; the empty copy names this, not the live field.
+    private var resultsText = ""
+
+    /// Bound to the search field. Edits go to `filters.text` (trimmed) and refetch.
+    var searchText = "" {
+        didSet { if oldValue != searchText { searchTextChanged() } }
+    }
 
     /// The map view's width in points, set by `ExploreView`. Zero until measured.
     var mapWidth: CGFloat = 0 {
@@ -116,6 +128,19 @@ final class ExploreViewModel {
         if events.count >= ExploreQuery.defaultLimit { return "\(ExploreQuery.defaultLimit)+ events in this area" }
         return events.count == 1 ? "1 event in this area" : "\(events.count) events in this area"
     }
+
+    var emptyTitle: String {
+        resultsText.isEmpty ? "No events here yet" : "No matches for “\(resultsText)”"
+    }
+
+    var emptyMessage: String {
+        resultsText.isEmpty
+            ? "Try another filter, or zoom out on the map."
+            : "Check the spelling, try another filter, or zoom out on the map."
+    }
+
+    /// What VoiceOver hears once results for a changed term apply.
+    var searchAnnouncement: String { status == .empty ? emptyTitle : countText }
 
     /// Read by tests to wait for a fetch to settle.
     private(set) var refetchTask: Task<Void, Never>?
@@ -405,6 +430,26 @@ final class ExploreViewModel {
         update(filters: updated)
     }
 
+    /// Return: runs the pending debounced fetch now.
+    func submitSearch() {
+        if debouncePending, let lastBox { scheduleFetch(lastBox, debounce: false) }
+    }
+
+    func clearSearch() {
+        searchText = ""
+    }
+
+    /// Typing refetches after the debounce; clearing refetches at once (usually from the cache).
+    private func searchTextChanged() {
+        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term != filters.text else { return }
+        filters.text = term
+        selectedEventID = nil
+        stack = nil
+        announceNextResult = true
+        if let lastBox { scheduleFetch(lastBox, debounce: !term.isEmpty) }
+    }
+
     /// A real change clears the selection and refetches the current box straight away.
     private func update(filters updated: ExploreFilters) {
         guard updated != filters else { return }
@@ -420,9 +465,11 @@ final class ExploreViewModel {
         lastBox = box
         refetchTask?.cancel()
         let wait = shouldDebounce ? debounce : .zero
+        debouncePending = wait > .zero
         refetchTask = Task { [weak self] in
             if wait > .zero { try? await Task.sleep(for: wait) }
             guard !Task.isCancelled, let self else { return }
+            debouncePending = false
             await fetch(box, bypassCache: bypassCache)
         }
     }
@@ -434,7 +481,7 @@ final class ExploreViewModel {
         if filters.sort == .closest && point == nil { filters.sort = .soonest }
         let key = ExploreFetchKey(box: box, filters: filters)
         if !bypassCache, let entry = cache[key], now().timeIntervalSince(entry.fetchedAt) < cacheLifetime {
-            apply(entry.events)
+            apply(entry.events, text: key.filters.text)
             isLoading = false
             return
         }
@@ -448,6 +495,7 @@ final class ExploreViewModel {
             query.from = window.from
             query.to = window.to
             query.sort = key.filters.sort
+            query.text = key.filters.text
             query.userLatitude = point?.latitude
             query.userLongitude = point?.longitude
             let result = overlayingPendingWrites(try await repository.events(query))
@@ -456,12 +504,13 @@ final class ExploreViewModel {
             cache = cache.filter { current.timeIntervalSince($0.value.fetchedAt) < cacheLifetime }
             // After granting location the manager often has no fix yet; don't keep that point-less result.
             if point != nil || locationAccess != .allowed { cache[key] = (current, result) }
-            apply(result)
+            apply(result, text: key.filters.text)
             dropPendingWrites(settledBefore: generation)
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled {
                 didFail = true
+                announceNextResult = false
                 exploreLogger.error("Explore fetch failed: \(error)")
             }
         }
@@ -469,8 +518,13 @@ final class ExploreViewModel {
         if !Task.isCancelled { isLoading = false }
     }
 
-    private func apply(_ result: [ExploreEvent]) {
+    private func apply(_ result: [ExploreEvent], text: String) {
         events = result
+        resultsText = text
+        if announceNextResult {
+            announceNextResult = false
+            searchAnnouncementTrigger += 1
+        }
         hasLoaded = true
         didFail = false
         if let selectedEventID, !result.contains(where: { $0.id == selectedEventID }) {

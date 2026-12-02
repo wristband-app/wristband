@@ -2233,6 +2233,10 @@ begin
     if exists (select 1 from pg_proc where oid = v_fn::regprocedure and prosecdef) then
       raise exception 'explore_events must be SECURITY INVOKER (explore data)';
     end if;
+    if not exists (select 1 from pg_proc where oid = v_fn::regprocedure
+                   and proconfig @> array['search_path=""']) then
+      raise exception 'explore_events must set search_path = empty (explore data)';
+    end if;
     select count(*) into v_count from public.events
       where source = 'seed' and source_id like 'seed-explore-%' and starts_at > now() and location is not null;
     if v_count <> 8 then raise exception '% of the 8 seed-explore rows are upcoming and located (explore data)', v_count; end if;
@@ -2252,9 +2256,9 @@ begin
       values ('Probe Explore One', 'Probe Hall', 'Probe Bay', now() + interval '2 days', 'probe-ex', 'probe-ex-1',
               -40.00, 20.00, 'club', 2500, 'CAD', 'https://example.com/one')
       returning id into v_e1;
-    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng)
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng, artist_name)
       values ('Probe Explore Two', 'Probe Hall', 'Probe Bay', now() + interval '5 days', 'probe-ex', 'probe-ex-2',
-              -40.01, 20.01)
+              -40.01, 20.01, 'Probe Artist Zed')
       returning id into v_e2;
     insert into public.events (name, venue_name, venue_city, starts_at, ends_at, source, source_id, venue_lat, venue_lng, category)
       values ('Probe Explore Fest', 'Probe Park', 'Probe Bay', now() + interval '1 day', now() + interval '4 days',
@@ -2384,6 +2388,17 @@ begin
     end if;
     select count(*) into v_n1 from public.explore_events(19.9, -40.1, 20.1, -39.9, q => '%');
     if v_n1 <> 0 then reset role; raise exception 'explore_events: a LIKE wildcard matched (explore data)'; end if;
+    -- #168: the map search matches name, venue and artist, case-insensitively; "_" is literal; "" is no filter.
+    select count(*) into v_n1 from public.explore_events(19.9, -40.1, 20.1, -39.9, q => 'PROBE EXPLORE FEST');
+    select count(*) into v_n2 from public.explore_events(19.9, -40.1, 20.1, -39.9, q => 'probe park');
+    select count(*) into v_n3 from public.explore_events(19.9, -40.1, 20.1, -39.9, q => 'artist zed');
+    select count(*) into v_n4 from public.explore_events(19.9, -40.1, 20.1, -39.9, q => 'Probe_Explore');
+    select count(*) into v_n5 from public.explore_events(19.9, -40.1, 20.1, -39.9, q => '');
+    if (v_n1, v_n2, v_n3, v_n4, v_n5) is distinct from (1, 1, 1, 0, 4) then
+      reset role;
+      raise exception 'explore_events: q name/venue/artist/underscore/empty gave %, %, %, %, % (expected 1, 1, 1, 0, 4) (explore data)',
+        v_n1, v_n2, v_n3, v_n4, v_n5;
+    end if;
 
     -- friends, counts, my_status, saved
     select * into v_row from public.explore_events(19.9, -40.1, 20.1, -39.9) where name = 'Probe Explore One';

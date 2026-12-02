@@ -223,6 +223,7 @@ struct ExplorePanel: View {
                     .padding(.bottom, Spacing.md)
                 }
                 .scrollDisabled(isPeek)
+                .scrollDismissesKeyboard(.immediately)
                 .onChange(of: viewModel.filters) { proxy.scrollTo(Self.scrollTopID, anchor: .top) }
             }
         }
@@ -251,10 +252,10 @@ struct ExplorePanel: View {
 
     private var emptyBlock: some View {
         VStack(spacing: Spacing.xs) {
-            Text("No events here yet")
+            Text(viewModel.emptyTitle)
                 .wbType(.exploreCardTitle)
                 .foregroundStyle(Color.wbInk)
-            Text("Try another filter, or zoom out on the map.")
+            Text(viewModel.emptyMessage)
                 .wbType(.body)
                 .foregroundStyle(Color.wbSecondary)
         }
