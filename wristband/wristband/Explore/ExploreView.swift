@@ -8,7 +8,8 @@
 //  (peek, middle, full) above the tab bar. The search field and filter row are one top safe-area
 //  inset, whose height never depends on the filters; the panel is an overlay above a fixed bottom
 //  margin at the middle height, so the map doesn't move while the panel is dragged and Apple's logo
-//  and Legal stay visible at peek and middle. The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
+//  and Legal stay visible at peek and middle. While the search field is focused with 2+ characters,
+//  a suggestions dropdown (#171) overlays the band; it never changes the band's height. The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
 //  above the keyboard by hand. State and fetching live in `ExploreViewModel`.
 //
 
@@ -30,6 +31,8 @@ struct ExploreView: View {
     @State private var availableHeight: CGFloat = 0
     @State private var searchBandHeight: CGFloat = 0
     @State private var contentMaxY: CGFloat = 0
+    /// The search field's frame in `rootSpace`; the suggestions hang under it.
+    @State private var searchFieldFrame: CGRect = .zero
     /// How far the keyboard covers the bottom of Explore. The panel sits above it.
     @State private var keyboardLift: CGFloat = 0
     @FocusState private var isSearchFocused: Bool
@@ -46,6 +49,9 @@ struct ExploreView: View {
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
     // V6Explore: the Map button's size and shadow (ink 0.3 / r18 / y6)
+    /// The coordinate space of the whole Explore view: the suggestions overlay and the field measure in it.
+    static let rootSpace = "exploreRoot"
+
     private static let mapButtonHeight: CGFloat = 48
     private static let mapButtonShadowOpacity = 0.3
     private static let mapButtonShadowRadius: CGFloat = 18
@@ -55,8 +61,12 @@ struct ExploreView: View {
     /// The date sheet's short detent: tall enough for the shortcuts and a six-week month on smaller phones.
     private static let dateSheetFraction: CGFloat = 0.7
 
-    init(viewModel: ExploreViewModel? = nil) {
+    /// Focuses the search field when the view appears (previews show the suggestions with it).
+    private let focusesSearchOnAppear: Bool
+
+    init(viewModel: ExploreViewModel? = nil, focusesSearchOnAppear: Bool = false) {
         _viewModel = State(initialValue: viewModel ?? ExploreViewModel())
+        self.focusesSearchOnAppear = focusesSearchOnAppear
     }
 
     private var layout: ExplorePanelLayout {
@@ -87,6 +97,10 @@ struct ExploreView: View {
         .safeAreaInset(edge: .top, spacing: 0) { searchBand }
         .overlay(alignment: .bottom) { panel.padding(.bottom, keyboardLift) }
         .overlay(alignment: .bottom) { mapButton }
+        .coordinateSpace(.named(Self.rootSpace))
+        // Last, so it draws over the band, the panel at every detent and the Map button. It is an overlay,
+        // never part of the band, so it can't change the band's height or move the map.
+        .overlay(alignment: .topLeading) { suggestionsOverlay }
         // Neither the map's safe area nor the overlays move with the keyboard; the panel is lifted by hand.
         .ignoresSafeArea(.keyboard)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
@@ -106,7 +120,13 @@ struct ExploreView: View {
             if selected != nil { isSearchFocused = false }
         }
         .onChange(of: viewModel.searchAnnouncementTrigger) {
+            // The suggestions announce their own count; two announcements would talk over each other.
+            guard !showsSuggestions else { return }
             AccessibilityNotification.Announcement(viewModel.searchAnnouncement).post()
+        }
+        .onChange(of: viewModel.suggestionsAnnouncementTrigger) {
+            guard showsSuggestions else { return }
+            AccessibilityNotification.Announcement(viewModel.suggestionsAnnouncement).post()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { viewModel.refreshLocationAccess() }
@@ -124,6 +144,7 @@ struct ExploreView: View {
         .navigationDestination(item: $viewModel.friendsGoingEvent) { ExploreFriendsGoingView(event: $0, repository: viewModel.repository) }
         .toolbar(.hidden, for: .navigationBar)
         .task { await viewModel.start() }
+        .onAppear { if focusesSearchOnAppear { isSearchFocused = true } }
         .onDisappear { viewModel.stop() }
     }
 
@@ -189,8 +210,42 @@ struct ExploreView: View {
             onCancel: {
                 viewModel.clearSearch()
                 isSearchFocused = false
-            }
+            },
+            onFieldFrameChange: { searchFieldFrame = $0 }
         )
+    }
+
+    // MARK: Suggestions
+
+    private var showsSuggestions: Bool {
+        isSearchFocused && viewModel.suggestions != .hidden && searchFieldFrame.width > 0
+    }
+
+    private var suggestionsOverlay: some View {
+        let top = searchFieldFrame.maxY + ExploreSuggestionsLayout.gap
+        return ZStack {
+            if showsSuggestions {
+                ExploreSuggestionsDropdown(
+                    suggestions: viewModel.suggestions,
+                    maxHeight: ExploreSuggestionsLayout.maxHeight(top: top, availableHeight: availableHeight, keyboardLift: keyboardLift),
+                    onSelect: { selectSuggestion($0) }
+                )
+                .frame(width: searchFieldFrame.width)
+                .padding(.leading, searchFieldFrame.minX)
+                .padding(.top, top)
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .animation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion), value: showsSuggestions)
+    }
+
+    /// A suggestion row tap. Focus goes first, so `cameraChangedWhileSearching` ignores the programmatic move.
+    private func selectSuggestion(_ id: UUID) {
+        isSearchFocused = false
+        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
+            viewModel.selectSuggestion(id)
+        }
     }
 
     // MARK: Panel
@@ -451,6 +506,7 @@ private struct HangingExploreRepository: ExploreRepository {
         try await Task.sleep(for: .seconds(3600))
         return []
     }
+    func search(_ query: ExploreSearchQuery) async throws -> [ExploreEvent] { [] }
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {}
     func friendsGoing(eventID: UUID) async throws -> [PersonResult] { [] }
     func myCity() async throws -> String? { nil }
@@ -548,6 +604,12 @@ private struct HangingExploreRepository: ExploreRepository {
     let viewModel = previewViewModel()
     viewModel.searchText = "zzz"
     return NavigationStack { ExploreView(viewModel: viewModel) }
+}
+
+#Preview("Explore · search suggestions") {
+    let viewModel = previewViewModel()
+    viewModel.searchText = "fe"
+    return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
 }
 
 #Preview("Explore · empty") {

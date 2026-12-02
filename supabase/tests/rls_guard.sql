@@ -2541,3 +2541,183 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- Explore search suggestions (20261202120000_explore_search.sql, issue #171): explore_search is
+-- SECURITY INVOKER, executable by authenticated only, matches like explore_events, ranks by
+-- distance, and returns the same row as explore_events. Same sentinel pattern as the block above:
+-- the inner block ends by raising WBPRB, so every insert rolls back. Probe events sit at open sea
+-- (lng 20..30 / lat -40..-30) and every assertion filters on 'Probe Anywhere%' names, so the seed
+-- rows can't interfere. a follows b.
+do $$
+declare
+  v_a  uuid := 'a5000000-0000-4000-8000-00000000000a';
+  v_b  uuid := 'b5000000-0000-4000-8000-00000000000b';
+  v_e1 uuid;
+  v_e3 uuid;
+  v_n1      int;
+  v_n2      int;
+  v_n3      int;
+  v_n4      int;
+  v_n5      int;
+  v_n6      int;
+  v_names   text[];
+  v_text    text;
+  v_ok1     bool;
+  v_json1   jsonb;
+  v_json2   jsonb;
+  v_fn      text := 'public.explore_search(text,text[],timestamptz,timestamptz,double precision,double precision,int)';
+begin
+  begin
+    -- 1. catalog: SECURITY INVOKER, empty search_path, grants.
+    if exists (select 1 from pg_proc where oid = v_fn::regprocedure and prosecdef) then
+      raise exception 'explore_search must be SECURITY INVOKER (explore search)';
+    end if;
+    if not exists (select 1 from pg_proc where oid = v_fn::regprocedure
+                   and proconfig @> array['search_path=""']) then
+      raise exception 'explore_search must set search_path = empty (explore search)';
+    end if;
+    if has_function_privilege('anon', v_fn, 'execute') or not has_function_privilege('authenticated', v_fn, 'execute') then
+      raise exception 'explore_search grants are wrong (explore search)';
+    end if;
+    -- search_events (Feed search) must still resolve with one argument: no overload ambiguity.
+    if (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'search_events') <> 1 then
+      raise exception 'search_events has more than one overload (explore search)';
+    end if;
+
+    -- 2. seed.
+    insert into auth.users (id, aud, role, email)
+      values (v_a, 'authenticated', 'authenticated', 'rls-probe-as-a@example.invalid'),
+             (v_b, 'authenticated', 'authenticated', 'rls-probe-as-b@example.invalid');
+    insert into public.follows (follower_id, followee_id) values (v_a, v_b);
+
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng,
+                               category, artist_name, price_min_cents, price_currency, source_url)
+      values ('Probe Anywhere Near', 'Zebra Arena', 'Probe Bay', now() + interval '2 days', 'probe-as', 'probe-as-1',
+              -40.00, 20.00, 'club', 'Probe Anywhere Artist', 2500, 'CAD', 'https://example.com/near')
+      returning id into v_e1;
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng)
+      values ('Probe Anywhere Far', 'Hall Q', 'Probe Far', now() + interval '3 days', 'probe-as', 'probe-as-2',
+              -30.00, 30.00);
+    insert into public.events (name, venue_name, venue_city, starts_at, ends_at, source, source_id, venue_lat, venue_lng, category)
+      values ('Probe Anywhere Fest', 'Hall Q', 'Probe Bay', now() + interval '1 day', now() + interval '4 days',
+              'probe-as', 'probe-as-3', -40.00, 21.00, 'festival')
+      returning id into v_e3;
+    insert into public.events (name, venue_name, starts_at, source, source_id, venue_lat, venue_lng)
+      values ('Probe Anywhere Past', 'Hall Q', now() - interval '3 days', 'probe-as', 'probe-as-4', -40.03, 20.03);
+    insert into public.events (name, venue_name, starts_at, source, source_id)
+      values ('Probe Anywhere NoGeo', 'Hall Q', now() + interval '2 days', 'probe-as', 'probe-as-5');
+    insert into public.events (name, venue_name, starts_at, source, source_id, venue_lat, venue_lng)
+      values ('Probe Anywhere Now', 'Hall Q', now() - interval '1 hour', 'probe-as', 'probe-as-6', -40.09, 20.00);
+
+    insert into public.event_rsvps (user_id, event_id, status, created_at) values
+      (v_b, v_e1, 'going', now() - interval '1 hour'),
+      (v_a, v_e1, 'interested', now());
+    insert into public.saved_events (user_id, event_id) values (v_a, v_e1);
+
+    -- 3. as anon: no access.
+    set local role anon;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    v_ok1 := false;
+    begin
+      perform 1 from public.explore_search('probe anywhere');
+    exception when insufficient_privilege then
+      v_ok1 := true;
+    end;
+    reset role;
+    if not v_ok1 then raise exception 'anon can run explore_search (explore search)'; end if;
+
+    -- 4. as a: ranking, filters, matching, limit.
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+
+    -- near (20, -40): Near, Now, Fest, Far; the past and the coordinate-less events are excluded
+    select array_agg(name order by ord) into v_names
+      from (select name, row_number() over () as ord
+            from public.explore_search('probe anywhere', near_lng => 20, near_lat => -40) where name like 'Probe Anywhere%') t;
+    if v_names is distinct from array['Probe Anywhere Near', 'Probe Anywhere Now', 'Probe Anywhere Fest', 'Probe Anywhere Far'] then
+      reset role;
+      raise exception 'explore_search: distance order was % (explore search)', v_names;
+    end if;
+    -- no point: soonest start first, and no distance
+    select array_agg(name order by ord) into v_names
+      from (select name, row_number() over () as ord from public.explore_search('probe anywhere')) t;
+    select count(*) into v_n1 from public.explore_search('probe anywhere') where distance_m is not null;
+    select count(*) into v_n2
+      from public.explore_search('probe anywhere', near_lng => 20, near_lat => -40) where distance_m is null;
+    reset role;
+    if v_names is distinct from array['Probe Anywhere Now', 'Probe Anywhere Fest', 'Probe Anywhere Near', 'Probe Anywhere Far'] then
+      raise exception 'explore_search: start order without a point was % (explore search)', v_names;
+    end if;
+    if v_n1 <> 0 or v_n2 <> 0 then
+      raise exception 'explore_search: distance_m wrong without / with a point (% / %) (explore search)', v_n1, v_n2;
+    end if;
+
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    -- near (30, -30): Far first
+    select name into v_text
+      from public.explore_search('probe anywhere', near_lng => 30, near_lat => -30) limit 1;
+    -- blank, wildcard and literal-underscore terms; case-insensitive; trimmed
+    select count(*) into v_n1 from public.explore_search('');
+    select count(*) into v_n2 from public.explore_search('   ');
+    select count(*) into v_n3 from public.explore_search(null);
+    select count(*) into v_n4 from public.explore_search('%');
+    select count(*) into v_n5 from public.explore_search('Probe_Anywhere');
+    select count(*) into v_n6 from public.explore_search('  PROBE ANYWHERE NEAR ');
+    if (v_n1, v_n2, v_n3, v_n4, v_n5, v_n6) is distinct from (0, 0, 0, 0, 0, 1) then
+      reset role;
+      raise exception 'explore_search: blank/wildcard/underscore/case gave %, %, %, %, %, % (expected 0, 0, 0, 0, 0, 1) (explore search)',
+        v_n1, v_n2, v_n3, v_n4, v_n5, v_n6;
+    end if;
+    if v_text is distinct from 'Probe Anywhere Far' then
+      reset role;
+      raise exception 'explore_search: nearest to (30, -30) was % (explore search)', v_text;
+    end if;
+    -- venue, artist and category-prefix matches
+    select count(*) into v_n1 from public.explore_search('zebra arena');
+    select count(*) into v_n2 from public.explore_search('anywhere artist');
+    select count(*) into v_n3 from public.explore_search('festiv') where name like 'Probe Anywhere%';
+    if (v_n1, v_n2, v_n3) is distinct from (1, 1, 1) then
+      reset role;
+      raise exception 'explore_search: venue/artist/category gave %, %, % (expected 1, 1, 1) (explore search)', v_n1, v_n2, v_n3;
+    end if;
+    -- categories and the date window behave like explore_events
+    select count(*) into v_n1 from public.explore_search('probe anywhere', categories => array['festival']);
+    select count(*) into v_n2 from public.explore_search('probe anywhere', categories => array['concert']);
+    select count(*) into v_n3 from public.explore_search('probe anywhere', categories => array['club', 'festival']);
+    select count(*) into v_n4 from public.explore_search('probe anywhere', from_ts => now() + interval '3 days');
+    select count(*) into v_n5 from public.explore_search('probe anywhere', to_ts => now() + interval '36 hours');
+    if (v_n1, v_n2, v_n3, v_n4, v_n5) is distinct from (1, 2, 2, 2, 2) then
+      reset role;
+      raise exception 'explore_search: category/date filters gave %, %, %, %, % (expected 1, 2, 2, 2, 2) (explore search)',
+        v_n1, v_n2, v_n3, v_n4, v_n5;
+    end if;
+    -- limit: 1 stays 1, 0 is clamped to 1, a huge value is capped at 20
+    select count(*) into v_n1 from public.explore_search('probe anywhere', lim => 1);
+    select count(*) into v_n2 from public.explore_search('probe anywhere', lim => 0);
+    select count(*) into v_n3 from public.explore_search('probe anywhere', lim => 1000);
+    if (v_n1, v_n2) is distinct from (1, 1) or v_n3 not between 1 and 20 then
+      reset role;
+      raise exception 'explore_search: lim gave %, %, % (expected 1, 1, <= 20) (explore search)', v_n1, v_n2, v_n3;
+    end if;
+
+    -- 5. parity: the same event comes back with the same row from explore_events (distance aside).
+    select to_jsonb(t) - 'distance_m' into v_json1
+      from public.explore_search('probe anywhere near') t;
+    select to_jsonb(t) - 'distance_m' into v_json2
+      from public.explore_events(19.9, -40.1, 20.1, -39.9) t where t.name = 'Probe Anywhere Near';
+    reset role;
+    if v_json1 is distinct from v_json2 or v_json1 is null then
+      raise exception 'explore_search row differs from explore_events: % vs % (explore search)', v_json1, v_json2;
+    end if;
+    if jsonb_array_length(v_json1 -> 'friends_going') <> 1 or (v_json1 ->> 'my_status') <> 'interested'
+       or not (v_json1 ->> 'saved')::boolean then
+      raise exception 'explore_search: friends/status/saved wrong: % (explore search)', v_json1;
+    end if;
+
+    raise exception 'explore search probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;

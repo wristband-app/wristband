@@ -104,3 +104,20 @@ struct ExplorePanelLayoutTests {
         #expect(layout.maxHeight(keyboardLift: 900) == layout.peek)
     }
 }
+
+@Suite("ExploreSuggestionsLayout")
+struct ExploreSuggestionsLayoutTests {
+
+    @Test func maxHeightFillsTheSpaceBelowTheFieldMinusAGap() {
+        // 700 high, field bottom at 56 + 4 gap, no keyboard: 700 - 60 - 12.
+        #expect(ExploreSuggestionsLayout.maxHeight(top: 60, availableHeight: 700, keyboardLift: 0) == 628)
+    }
+
+    @Test func maxHeightStopsAboveTheKeyboard() {
+        #expect(ExploreSuggestionsLayout.maxHeight(top: 60, availableHeight: 700, keyboardLift: 300) == 328)
+    }
+
+    @Test func maxHeightNeverDropsBelowOneRow() {
+        #expect(ExploreSuggestionsLayout.maxHeight(top: 60, availableHeight: 700, keyboardLift: 690) == Spacing.touchTarget)
+    }
+}

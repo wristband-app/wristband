@@ -193,6 +193,19 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         return "\(category.title) · \(day) · \(pinTimeText(locale: locale, timeZone: timeZone))"
     }
 
+    /// The suggestions row subtitle: "Edmonton · Fri, Nov 27". The venue stands in when there is no city.
+    func suggestionSubtitle(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        let day = startsAt.formatted(calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day())
+        return "\(venueCity ?? venueName) · \(day)"
+    }
+
+    /// "Night Fever, Rogers Place, Edmonton, Friday, November 27, 8 PM".
+    func suggestionAccessibilityLabel(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        let day = startsAt.formatted(calendarFormat(locale, timeZone).weekday(.wide).month(.wide).day())
+        let place = [venueName, venueCity].compactMap { $0 }.joined(separator: ", ")
+        return "\(name), \(place), \(day), \(pinTimeText(locale: locale, timeZone: timeZone))"
+    }
+
     /// "NOV" on the card's date chip.
     func dateChipMonth(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         startsAt.formatted(calendarFormat(locale, timeZone).month(.abbreviated)).uppercased(with: locale)
@@ -317,6 +330,46 @@ struct ExploreQuery: Equatable, Sendable {
     static let defaultLimit = 100
 }
 
+// MARK: - ExploreSearchQuery
+
+/// A suggestions request and its cache key: upcoming events from anywhere matching `text`, nearest to
+/// the origin first. The origin is rounded to 0.01 degrees (as `ExploreBox` is), so the key is exact.
+struct ExploreSearchQuery: Hashable, Sendable {
+    static let minimumLength = 2
+    static let defaultLimit = 5
+
+    let text: String
+    let categories: Set<EventCategory>
+    let from: Date?
+    let to: Date?
+    let nearLatitude: Double?
+    let nearLongitude: Double?
+    let limit: Int
+
+    init(text: String, filters: ExploreFilters, window: (from: Date, to: Date)?, near: CLLocationCoordinate2D?, limit: Int = defaultLimit) {
+        self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        categories = filters.categories
+        from = window?.from
+        to = window?.to
+        nearLatitude = near.map { Self.rounded($0.latitude) }
+        nearLongitude = near.map { Self.rounded($0.longitude) }
+        self.limit = limit
+    }
+
+    /// Same scaled rounding as `ExploreBox`: the 1e-6 step absorbs binary noise.
+    private static func rounded(_ degrees: Double) -> Double {
+        ((degrees * 100 * 1e6).rounded() / 1e6).rounded() / 100
+    }
+}
+
+/// What the Explore suggestions dropdown shows.
+enum ExploreSuggestions: Equatable, Sendable {
+    case hidden
+    case results([ExploreEvent])
+    /// The term nothing matched.
+    case noMatches(String)
+}
+
 // MARK: - ExploreBox
 
 /// A map region rounded outward to 0.01 degrees. It is both the query box and the cache key, so
@@ -342,6 +395,10 @@ struct ExploreBox: Hashable, Sendable {
     var minLongitude: Double { Double(minLongitudeHundredths) / Self.hundredths }
     var maxLatitude: Double { Double(maxLatitudeHundredths) / Self.hundredths }
     var maxLongitude: Double { Double(maxLongitudeHundredths) / Self.hundredths }
+
+    func contains(latitude: Double, longitude: Double) -> Bool {
+        (minLatitude...maxLatitude).contains(latitude) && (minLongitude...maxLongitude).contains(longitude)
+    }
 
     var query: ExploreQuery {
         ExploreQuery(minLongitude: minLongitude, minLatitude: minLatitude, maxLongitude: maxLongitude, maxLatitude: maxLatitude)

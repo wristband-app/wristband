@@ -215,6 +215,38 @@ struct ExploreModelTests {
         #expect(card().cardWhenText(locale: english, timeZone: edmontonZone) == "Concert · Fri, Nov 27 · 8 PM")
     }
 
+    @Test func suggestionSubtitleIsCityAndDay() {
+        var withCity = card()
+        withCity.venueCity = "Edmonton"
+        #expect(withCity.suggestionSubtitle(locale: english, timeZone: edmontonZone) == "Edmonton · Fri, Nov 27")
+        #expect(card().suggestionSubtitle(locale: english, timeZone: edmontonZone) == "Rogers Place · Fri, Nov 27")
+    }
+
+    @Test func suggestionAccessibilityLabelNamesThePlaceAndTime() {
+        var withCity = card()
+        withCity.venueCity = "Edmonton"
+        #expect(withCity.suggestionAccessibilityLabel(locale: english, timeZone: edmontonZone)
+            == "Night Fever, Rogers Place, Edmonton, Friday, November 27, 8 PM")
+    }
+
+    @Test func searchQueryTrimsTheTextAndRoundsTheOriginToHundredths() {
+        let filters = ExploreFilters()
+        func query(_ latitude: Double, _ longitude: Double) -> ExploreSearchQuery {
+            ExploreSearchQuery(
+                text: "  fe ", filters: filters, window: nil,
+                near: CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+            )
+        }
+        let first = query(53.5412, -113.4938)
+        #expect(first.text == "fe")
+        #expect(first.nearLatitude == 53.54)
+        #expect(first.nearLongitude == -113.49)
+        let sameCell = query(53.5449, -113.4902)
+        #expect(first == sameCell)
+        #expect(first.hashValue == sameCell.hashValue)
+        #expect(first != query(53.5551, -113.4938))
+    }
+
     @Test func dateChipShowsMonthAndDay() {
         #expect(card().dateChipMonth(locale: english, timeZone: edmontonZone) == "NOV")
         #expect(card().dateChipDay(locale: english, timeZone: edmontonZone) == "27")

@@ -76,6 +76,7 @@ private struct PreviewFriendsRepository: ExploreRepository {
     let mode: Mode
 
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent] { [] }
+    func search(_ query: ExploreSearchQuery) async throws -> [ExploreEvent] { [] }
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {}
     func myCity() async throws -> String? { nil }
     func friendsGoing(eventID: UUID) async throws -> [PersonResult] {

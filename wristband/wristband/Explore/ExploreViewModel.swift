@@ -4,7 +4,9 @@
 //
 //  State for Explore (issues #154, #155): camera, selection, pins, the panel detent and filters,
 //  and the debounced, cancellable, 60 s cached refetch of `explore_events` for the visible
-//  region. A filter change refetches at once, so pins and cards change together.
+//  region. A filter change refetches at once, so pins and cards change together. The search
+//  suggestions (issue #171) have their own debounced, cached task, so camera moves never cancel them;
+//  a tapped suggestion outside the loaded area is pinned into `events` until the area catches up.
 //
 
 import CoreLocation
@@ -44,7 +46,11 @@ final class ExploreViewModel {
 
     var position: MapCameraPosition = .userLocation(fallback: .region(ExploreViewModel.edmontonRegion))
     var selectedEventID: UUID? {
-        didSet { if oldValue != selectedEventID { rebuildMapItems() } }
+        didSet {
+            guard oldValue != selectedEventID else { return }
+            if selectedEventID != pinnedEvent?.id { pinnedEvent = nil }
+            rebuildMapItems()
+        }
     }
     /// Bound to `.wbToast` in `ExploreView`.
     var toast: WBToastContent?
@@ -66,6 +72,12 @@ final class ExploreViewModel {
     private var announceNextResult = false
     /// True while a debounced fetch is waiting out its delay, so Return flushes only that.
     private var debouncePending = false
+    /// The dropdown under the search field. The view decides when it is on screen (field focused).
+    private(set) var suggestions: ExploreSuggestions = .hidden
+    /// Bumped each time suggestions apply; `ExploreView` announces `suggestionsAnnouncement` on it.
+    private(set) var suggestionsAnnouncementTrigger = 0
+    /// A tapped suggestion that the area results don't hold yet. Merged into `events` by `apply`.
+    private var pinnedEvent: ExploreEvent?
     /// The term the current `events` were fetched with; the empty copy names this, not the live field.
     private var resultsText = ""
 
@@ -142,8 +154,19 @@ final class ExploreViewModel {
     /// What VoiceOver hears once results for a changed term apply.
     var searchAnnouncement: String { status == .empty ? emptyTitle : countText }
 
+    /// "3 matching events", "1 matching event" or the no-match line. Empty while hidden.
+    var suggestionsAnnouncement: String {
+        switch suggestions {
+        case .hidden: ""
+        case .results(let rows): rows.count == 1 ? "1 matching event" : "\(rows.count) matching events"
+        case .noMatches(let term): "No events match “\(term)”"
+        }
+    }
+
     /// Read by tests to wait for a fetch to settle.
     private(set) var refetchTask: Task<Void, Never>?
+    /// The pending suggestions fetch. Read by tests.
+    private(set) var suggestTask: Task<Void, Never>?
     /// The latest RSVP or save write. Read by tests.
     private(set) var writeTask: Task<Void, Never>?
 
@@ -175,6 +198,7 @@ final class ExploreViewModel {
         didSet { rebuildMapItems() }
     }
     private var cache: [ExploreFetchKey: (fetchedAt: Date, events: [ExploreEvent])] = [:]
+    private var suggestionCache: [ExploreSearchQuery: (fetchedAt: Date, events: [ExploreEvent])] = [:]
     private var locationSession: AnyObject?
     /// Read by tests.
     var cachedRegionCount: Int { cache.count }
@@ -238,6 +262,7 @@ final class ExploreViewModel {
 
     func stop() {
         refetchTask?.cancel()
+        suggestTask?.cancel()
         isLoading = false
         locationSession = nil
     }
@@ -259,6 +284,28 @@ final class ExploreViewModel {
         selectedEventID = id
         panelDetent = .middle
         centre(on: id)
+    }
+
+    /// A suggestion tap: pins the event into `events` when the area doesn't hold it, selects it, opens
+    /// its detail at the middle height and flies the camera there. Injecting the full row means the
+    /// pin and detail don't depend on the area fetch (capped, and it can fail).
+    func selectSuggestion(_ id: UUID) {
+        guard case .results(let rows) = suggestions, let event = rows.first(where: { $0.id == id }) else { return }
+        stack = nil
+        if !events.contains(where: { $0.id == id }) {
+            pinnedEvent = event  // before selectedEventID: its didSet drops a pin that doesn't match
+            events.append(event)
+        }
+        selectedEventID = id
+        panelDetent = .middle
+        let span = lastRegion?.span ?? Self.edmontonRegion.span
+        position = .region(MKCoordinateRegion(
+            center: event.coordinate,
+            span: MKCoordinateSpan(
+                latitudeDelta: min(span.latitudeDelta, Self.cityLatitudeSpan),
+                longitudeDelta: min(span.longitudeDelta, Self.cityLongitudeSpan)
+            )
+        ))
     }
 
     /// The map's selection changed: a pin tap opens detail like a card tap; nil (empty map) closes
@@ -374,6 +421,11 @@ final class ExploreViewModel {
     /// Edits the event in the list and in every cached region, so panning back keeps the change.
     private func patch(_ id: UUID, _ change: (inout ExploreEvent) -> Void) {
         if let index = events.firstIndex(where: { $0.id == id }) { change(&events[index]) }
+        if pinnedEvent?.id == id { change(&pinnedEvent!) }
+        if case .results(var rows) = suggestions, let index = rows.firstIndex(where: { $0.id == id }) {
+            change(&rows[index])
+            suggestions = .results(rows)
+        }
         for key in Array(cache.keys) {
             guard var entry = cache[key], let index = entry.events.firstIndex(where: { $0.id == id }) else { continue }
             change(&entry.events[index])
@@ -464,6 +516,7 @@ final class ExploreViewModel {
         stack = nil
         announceNextResult = true
         if let lastBox { scheduleFetch(lastBox, debounce: !term.isEmpty) }
+        scheduleSuggestions(debounce: true)
     }
 
     /// A real change clears the selection and refetches the current box straight away.
@@ -473,6 +526,58 @@ final class ExploreViewModel {
         selectedEventID = nil
         stack = nil
         if let lastBox { scheduleFetch(lastBox, debounce: false) }
+        scheduleSuggestions(debounce: false)
+    }
+
+    // MARK: Suggestions
+
+    /// Its own task, so camera changes (which reschedule `refetchTask`) don't cancel it. Under the
+    /// minimum length there is nothing to suggest.
+    private func scheduleSuggestions(debounce shouldDebounce: Bool) {
+        suggestTask?.cancel()
+        guard filters.text.count >= ExploreSearchQuery.minimumLength else {
+            suggestions = .hidden
+            return
+        }
+        let wait = shouldDebounce ? debounce : .zero
+        suggestTask = Task { [weak self] in
+            if wait > .zero { try? await Task.sleep(for: wait) }
+            guard !Task.isCancelled, let self else { return }
+            await fetchSuggestions()
+        }
+    }
+
+    private func fetchSuggestions() async {
+        let userPoint = userLocation()
+        let query = ExploreSearchQuery(
+            text: filters.text, filters: filters, window: filters.dates?.window(calendar: calendar),
+            near: userPoint ?? lastRegion?.center
+        )
+        if let entry = suggestionCache[query], now().timeIntervalSince(entry.fetchedAt) < cacheLifetime {
+            applySuggestions(entry.events, term: query.text, hasUserOrigin: userPoint != nil)
+            return
+        }
+        do {
+            let rows = try await repository.search(query)
+            guard !Task.isCancelled else { return }
+            let current = now()
+            suggestionCache = suggestionCache.filter { current.timeIntervalSince($0.value.fetchedAt) < cacheLifetime }
+            suggestionCache[query] = (current, rows)
+            applySuggestions(rows, term: query.text, hasUserOrigin: userPoint != nil)
+        } catch is CancellationError {
+        } catch {
+            guard !Task.isCancelled else { return }
+            suggestions = .hidden
+            exploreLogger.error("Explore suggestions failed: \(error)")
+        }
+    }
+
+    /// A distance from the map centre would read as "km away" in the detail, so only a real fix keeps it.
+    private func applySuggestions(_ rows: [ExploreEvent], term: String, hasUserOrigin: Bool) {
+        var rows = overlayingPendingWrites(rows)
+        if !hasUserOrigin { rows = rows.map { var row = $0; row.distanceMeters = nil; return row } }
+        suggestions = rows.isEmpty ? .noMatches(term) : .results(rows)
+        suggestionsAnnouncementTrigger += 1
     }
 
     // MARK: Fetching
@@ -497,7 +602,7 @@ final class ExploreViewModel {
         if filters.sort == .closest && point == nil { filters.sort = .soonest }
         let key = ExploreFetchKey(box: box, filters: filters)
         if !bypassCache, let entry = cache[key], now().timeIntervalSince(entry.fetchedAt) < cacheLifetime {
-            apply(entry.events, text: key.filters.text)
+            apply(entry.events, text: key.filters.text, box: box)
             isLoading = false
             return
         }
@@ -520,7 +625,7 @@ final class ExploreViewModel {
             cache = cache.filter { current.timeIntervalSince($0.value.fetchedAt) < cacheLifetime }
             // After granting location the manager often has no fix yet; don't keep that point-less result.
             if point != nil || locationAccess != .allowed { cache[key] = (current, result) }
-            apply(result, text: key.filters.text)
+            apply(result, text: key.filters.text, box: box)
             dropPendingWrites(settledBefore: generation)
         } catch is CancellationError {
         } catch {
@@ -534,7 +639,17 @@ final class ExploreViewModel {
         if !Task.isCancelled { isLoading = false }
     }
 
-    private func apply(_ result: [ExploreEvent], text: String) {
+    /// `pinnedEvent` rides along while its place is inside the fetched box and the server doesn't
+    /// return it. Panned out of the box it drops, and the selection with it. The cache never sees it.
+    private func apply(_ fetched: [ExploreEvent], text: String, box: ExploreBox) {
+        var result = fetched
+        if let pinnedEvent {
+            if fetched.contains(where: { $0.id == pinnedEvent.id }) {
+                self.pinnedEvent = nil
+            } else if box.contains(latitude: pinnedEvent.latitude, longitude: pinnedEvent.longitude) {
+                result.append(pinnedEvent)
+            }
+        }
         events = result
         resultsText = text
         if announceNextResult {

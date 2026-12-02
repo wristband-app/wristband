@@ -7,6 +7,7 @@
 //
 
 import Testing
+import CoreLocation
 import Foundation
 @testable import wristband
 
@@ -204,11 +205,45 @@ struct ExploreRepositoryDecodingTests {
         #expect(try encode(query)["q"] == nil)
     }
 
+    // MARK: - Search params
+
+    private func encode(_ query: ExploreSearchQuery) throws -> [String: Any] {
+        let data = try JSONEncoder().encode(ExploreSearchRPCParams(query))
+        return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    @Test func searchParamsUseTheSQLArgumentNames() throws {
+        var filters = ExploreFilters()
+        filters.categories = [.festival, .club]
+        let window = (from: Date(timeIntervalSince1970: 1_796_263_200), to: Date(timeIntervalSince1970: 1_796_277_600))
+        let query = ExploreSearchQuery(
+            text: "  night ", filters: filters, window: window,
+            near: CLLocationCoordinate2D(latitude: 53.5, longitude: -113.5)
+        )
+        let json = try encode(query)
+        #expect(Set(json.keys) == ["q", "categories", "from_ts", "to_ts", "near_lng", "near_lat", "lim"])
+        #expect(json["q"] as? String == "night")
+        #expect(json["categories"] as? [String] == ["club", "festival"])
+        #expect(json["from_ts"] as? String == "2026-12-03T02:00:00Z")
+        #expect(json["to_ts"] as? String == "2026-12-03T06:00:00Z")
+        #expect(json["near_lng"] as? Double == -113.5)
+        #expect(json["near_lat"] as? Double == 53.5)
+        #expect(json["lim"] as? Int == 5)
+    }
+
+    @Test func searchParamsOmitEmptyCategoriesDatesAndMissingPoint() throws {
+        let json = try encode(ExploreSearchQuery(text: "ni", filters: ExploreFilters(), window: nil, near: nil))
+        #expect(Set(json.keys) == ["q", "lim"])
+    }
+
     // MARK: - Repository
 
     @Test func repositoryWithoutAClientThrowsNotConfigured() async {
         let repository = SupabaseExploreRepository(client: nil)
         await #expect(throws: ExploreRepositoryError.notConfigured) { try await repository.events(box) }
+        await #expect(throws: ExploreRepositoryError.notConfigured) {
+            try await repository.search(ExploreSearchQuery(text: "ni", filters: ExploreFilters(), window: nil, near: nil))
+        }
         await #expect(throws: ExploreRepositoryError.notConfigured) {
             try await repository.setRSVP(eventID: UUID(), status: .going)
         }
