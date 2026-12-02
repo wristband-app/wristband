@@ -177,3 +177,9 @@ Features/Explore/
 3. **Sheet list:** detents, search, chips, sort, cards, empty/loading states, Map button.
 4. **Detail:** detail mode, stats row, actions (RSVP, Directions, tickets, calendar), optimistic updates.
 5. **Polish:** clustering, location-denied state, accessibility, Reduce Motion, previews, tests.
+
+---
+
+## Progress
+
+- **Slice 1, data (#153, PR #159, merged 2026-12-01).** Done: repository decoding tests (part of the "Unit tests" criterion in §8). Differences from §3: saves stay in `saved_events` (`isSaved` flag, not an RSVP status); friends are `FriendRef`; files live in `wristband/wristband/Explore/`; `ticket_url` is `source_url` for Ticketmaster/SeatGeek/seed rows. Deferred: Ticketmaster doors times (`doors_at` is seed-only); SeatGeek prices are stored for US venues only (no currency in their API). Hosted `db push` still to do (user).
