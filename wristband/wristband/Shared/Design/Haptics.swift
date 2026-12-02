@@ -3,7 +3,7 @@
 //  wristband
 //
 //  Haptic feedback constants for the Wristband design system.
-//  Exactly four feedbacks; `selection` serves rating steps, Explore pin selection and chip toggles.
+//  Exactly four feedbacks; `selection` serves rating steps, Explore pin selection and chip toggles; light impact also marks "I'm going".
 //  Moment table: .claude/skills/wristband-ui/motion.md (Haptics section)
 //  Design spec:  design/v4/screens/V4Motion.dc.html ("Haptic" column)
 //
@@ -52,4 +52,8 @@ enum Haptics {
     ///
     /// V4Motion: "Warning on commit" — `SensoryFeedback.warning`.
     static func delete() -> SensoryFeedback { .warning }
+
+    /// Fires when "I'm going" turns on in Explore's event detail (approved 2026-12-02). Same light
+    /// impact as `sheetOpen`: still four kinds of feedback, with one more moment for the light impact.
+    static func going() -> SensoryFeedback { .impact(weight: .light) }
 }

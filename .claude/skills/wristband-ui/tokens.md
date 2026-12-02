@@ -68,6 +68,7 @@ Line height = leading; apply with `.lineSpacing(lineHeight - size)` or a text st
 | `.wbExploreDateMonth` | 12 / 16 | ExtraBold | +0.8 | `.caption` | Explore card date chip month, uppercase. |
 | `.wbExploreDateDay` | 15 / 20 | ExtraBold | 0 | `.body` | Explore card date chip day. |
 | `.wbExploreSort` | 15 / 20 | SemiBold | 0 | `.body` | Explore sort menu label. |
+| `.wbExploreRow` | 15 / 20 | SemiBold | 0 | `.body` | Explore event detail row titles. |
 
 The spec also uses SemiBold (600); bundle it. Check exact sizes/tracking against the
 spec file the ticket names: the spec wins.
