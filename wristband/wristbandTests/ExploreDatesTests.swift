@@ -181,13 +181,8 @@ struct ExploreFilterRowTests {
     private func rowHeight(_ configure: (ExploreViewModel) -> Void, size: DynamicTypeSize) -> CGFloat {
         let model = exploreFilterPreviewModel(configure)
         let row = ExploreFilterRow(viewModel: model, onOpenDates: {}).environment(\.dynamicTypeSize, size)
+        // The type tokens scale from the SwiftUI environment alone (see the probe test), so no window is needed.
         let host = UIHostingController(rootView: row)
-        // The type tokens scale through UIFontMetrics, which reads the trait collection.
-        host.traitOverrides.preferredContentSizeCategory = size.isAccessibilitySize ? .accessibilityExtraExtraLarge : .large
-        // Attached to a window so the trait collection reaches the fonts.
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
-        window.rootViewController = host
-        window.isHidden = false
         host.view.layoutIfNeeded()
         return host.sizeThatFits(in: CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude)).height
     }
