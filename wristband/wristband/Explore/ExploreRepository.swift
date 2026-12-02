@@ -301,7 +301,12 @@ struct PreviewExploreRepository: ExploreRepository {
     var result: Result<[ExploreEvent], Error> = .success(ExploreFixtures.events)
     var city: String? = nil
 
-    func events(_ query: ExploreQuery) async throws -> [ExploreEvent] { try result.get().filter { query.categories.isEmpty || query.categories.contains($0.category) }
+    func events(_ query: ExploreQuery) async throws -> [ExploreEvent] {
+        try result.get().filter { event in
+            (query.categories.isEmpty || query.categories.contains(event.category))
+                && (query.text.isEmpty || [event.name, event.venueName, event.artistName ?? ""]
+                    .contains { $0.localizedStandardContains(query.text) })
+        }
     }
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {}
     func friendsGoing(eventID: UUID) async throws -> [PersonResult] { PreviewPeopleSearch.people }

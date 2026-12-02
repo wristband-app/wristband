@@ -173,6 +173,19 @@ struct ExploreModelTests {
         #expect(ExploreFetchKey(box: box, filters: base) == ExploreFetchKey(box: box, filters: base))
     }
 
+    @Test func fetchKeysDifferByText() {
+        let box = ExploreBox(region: region(53.5, -113.5))
+        var searching = ExploreFilters()
+        searching.text = "fever"
+        #expect(ExploreFetchKey(box: box, filters: ExploreFilters()) != ExploreFetchKey(box: box, filters: searching))
+    }
+
+    @Test func chipSelectionIgnoresText() {
+        var searching = ExploreFilters()
+        searching.text = "fever"
+        #expect(ExploreFilters().chipSelection == searching.chipSelection)
+    }
+
     @Test func filtersDefaultToAnyDateAndSoonest() {
         let filters = ExploreFilters()
         #expect(filters.dateWindow == .any)

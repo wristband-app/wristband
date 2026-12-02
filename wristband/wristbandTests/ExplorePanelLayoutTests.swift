@@ -89,4 +89,18 @@ struct ExplorePanelLayoutTests {
         #expect(layout.detent(fromHeight: 250, predictedEndTranslation: 0) == .middle)
         #expect(layout.detent(fromHeight: 120, predictedEndTranslation: 0) == .peek)
     }
+
+    @Test func keyboardLiftIsZeroWhenTheKeyboardIsBelowTheContent() {
+        #expect(ExplorePanelLayout.keyboardLift(contentMaxY: 760, keyboardMinY: 852) == 0)
+    }
+
+    @Test func keyboardLiftIsTheOverlap() {
+        #expect(ExplorePanelLayout.keyboardLift(contentMaxY: 760, keyboardMinY: 560) == 200)
+    }
+
+    @Test func maxHeightClampsFullButNotBelowPeek() {
+        #expect(layout.maxHeight(keyboardLift: 0) == 632)
+        #expect(layout.maxHeight(keyboardLift: 200) == 432)
+        #expect(layout.maxHeight(keyboardLift: 900) == layout.peek)
+    }
 }

@@ -3,14 +3,17 @@
 //  wristband
 //
 //  The Explore tab root (issues #154, #155): a full-bleed Apple Maps map with one `EventPin` per
-//  event in the visible region, a search bar pinned at the top and the bottom panel (peek, middle,
-//  full) above the tab bar. The search bar is a top safe-area inset; the panel is an overlay above a
-//  fixed bottom margin at the middle height, so the map doesn't move while the panel is dragged and
-//  Apple's logo and Legal stay visible at peek and middle. State and fetching live in `ExploreViewModel`.
+//  event in the visible region, a search field pinned at the top (#168: typing filters the map in
+//  place) and the bottom panel (peek, middle, full) above the tab bar. The search field is a top
+//  safe-area inset; the panel is an overlay above a fixed bottom margin at the middle height, so the
+//  map doesn't move while the panel is dragged and Apple's logo and Legal stay visible at peek and
+//  middle. The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
+//  above the keyboard by hand. State and fetching live in `ExploreViewModel`.
 //
 
 import MapKit
 import SwiftUI
+import UIKit
 
 // MARK: - ExploreView
 
@@ -25,9 +28,12 @@ struct ExploreView: View {
     @State private var presented = PresentedHeight()
     @State private var availableHeight: CGFloat = 0
     @State private var searchBandHeight: CGFloat = 0
+    @State private var contentMaxY: CGFloat = 0
+    /// How far the keyboard covers the bottom of Explore. The panel sits above it.
+    @State private var keyboardLift: CGFloat = 0
+    @FocusState private var isSearchFocused: Bool
     @ScaledMetric(relativeTo: .body) private var scaledPeek: CGFloat = 96
 
-    @Environment(AppShell.self) private var shell: AppShell?
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
     @Environment(\.scenePhase) private var scenePhase
@@ -51,23 +57,48 @@ struct ExploreView: View {
     }
 
     private var liveHeight: CGFloat {
-        guard let dragOrigin else { return layout.height(for: viewModel.panelDetent, dragTranslation: dragTranslation) }
-        return layout.height(fromHeight: dragOrigin, dragTranslation: dragTranslation)
+        let height: CGFloat
+        if let dragOrigin {
+            height = layout.height(fromHeight: dragOrigin, dragTranslation: dragTranslation)
+        } else {
+            height = layout.height(for: viewModel.panelDetent, dragTranslation: dragTranslation)
+        }
+        // Only with the keyboard up, so the rubber band past full still works otherwise.
+        return keyboardLift > 0 ? min(height, layout.maxHeight(keyboardLift: keyboardLift)) : height
     }
 
     var body: some View {
         @Bindable var viewModel = viewModel
-        return ExploreMap(viewModel: viewModel, onSelect: { selectOnMap($0) }, onSelectCluster: { selectCluster($0) })
+        return ExploreMap(
+            viewModel: viewModel, onSelect: { selectOnMap($0) }, onSelectCluster: { selectCluster($0) },
+            onUserInteraction: { if isSearchFocused { isSearchFocused = false } }
+        )
         // A fixed bottom margin at the middle height, not the live panel height: a changing safe area
         // makes MapKit re-centre the camera on every drag frame, so the map slid under the finger.
         // The logo and Legal sit at the middle line, so they stay visible at peek and middle.
         .safeAreaPadding(.bottom, layout.height(for: .middle))
         .safeAreaInset(edge: .top, spacing: 0) { searchBand }
-        .overlay(alignment: .bottom) { panel }
+        .overlay(alignment: .bottom) { panel.padding(.bottom, keyboardLift) }
         .overlay(alignment: .bottom) { mapButton }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: {
+        // Neither the map's safe area nor the overlays move with the keyboard; the panel is lifted by hand.
+        .ignoresSafeArea(.keyboard)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
             availableHeight = $0.height
+            contentMaxY = $0.maxY
             viewModel.mapWidth = $0.width
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            setKeyboardLift(ExplorePanelLayout.keyboardLift(contentMaxY: contentMaxY, keyboardMinY: frame.minY))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            setKeyboardLift(0)
+        }
+        .onChange(of: viewModel.selectedEventID) { _, selected in
+            if selected != nil { isSearchFocused = false }
+        }
+        .onChange(of: viewModel.searchAnnouncementTrigger) {
+            AccessibilityNotification.Announcement(viewModel.searchAnnouncement).post()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { viewModel.refreshLocationAccess() }
@@ -83,8 +114,24 @@ struct ExploreView: View {
 
     // MARK: Search bar
 
+    private func setKeyboardLift(_ lift: CGFloat) {
+        guard lift != keyboardLift else { return }
+        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { keyboardLift = lift }
+    }
+
     private var searchBand: some View {
-        ExploreSearchBar { shell?.isSearchPresented = true }
+        ExploreSearchBar(
+            text: Bindable(viewModel).searchText,
+            isFocused: $isSearchFocused,
+            onSubmit: {
+                viewModel.submitSearch()
+                isSearchFocused = false
+            },
+            onCancel: {
+                viewModel.clearSearch()
+                isSearchFocused = false
+            }
+        )
             .padding(.horizontal, Spacing.lg)
             .padding(.vertical, Spacing.xs)
             .background {
@@ -106,6 +153,7 @@ struct ExploreView: View {
             height: liveHeight,
             onDragChanged: {
                 if dragOrigin == nil {
+                    isSearchFocused = false
                     dragOrigin = presented.height > 0 ? presented.height : layout.height(for: viewModel.panelDetent)
                 }
                 dragTranslation = $0
@@ -234,6 +282,8 @@ private struct ExploreMap: View {
     let viewModel: ExploreViewModel
     let onSelect: (UUID?) -> Void
     let onSelectCluster: (String) -> Void
+    /// A pan or zoom, so the keyboard can close.
+    let onUserInteraction: () -> Void
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
 
@@ -279,6 +329,7 @@ private struct ExploreMap: View {
             MapUserLocationButton()
             MapCompass()
         }
+        .onMapCameraChange(frequency: .continuous) { _ in onUserInteraction() }
         .onMapCameraChange(frequency: .onEnd) { context in
             viewModel.cameraDidChange(to: context.region)
         }
@@ -433,6 +484,12 @@ private struct HangingExploreRepository: ExploreRepository {
             locationAccess: { .allowed }
         ))
     }
+}
+
+#Preview("V6Explore · search, no matches") {
+    let viewModel = previewViewModel()
+    viewModel.searchText = "zzz"
+    return NavigationStack { ExploreView(viewModel: viewModel) }
 }
 
 #Preview("Explore · empty") {

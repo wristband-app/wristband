@@ -61,6 +61,14 @@ final class ExploreViewModel {
     private(set) var isLoading = false
     private(set) var hasLoaded = false
     private(set) var didFail = false
+    /// Bumped when the first result for a changed search term applies; `ExploreView` announces it.
+    private(set) var searchAnnouncementTrigger = 0
+    private var announceNextResult = false
+
+    /// Bound to the search field. Edits go to `filters.text` (trimmed) and refetch.
+    var searchText = "" {
+        didSet { if oldValue != searchText { searchTextChanged() } }
+    }
 
     /// The map view's width in points, set by `ExploreView`. Zero until measured.
     var mapWidth: CGFloat = 0 {
@@ -116,6 +124,19 @@ final class ExploreViewModel {
         if events.count >= ExploreQuery.defaultLimit { return "\(ExploreQuery.defaultLimit)+ events in this area" }
         return events.count == 1 ? "1 event in this area" : "\(events.count) events in this area"
     }
+
+    var emptyTitle: String {
+        filters.text.isEmpty ? "No events here yet" : "No matches for “\(filters.text)”"
+    }
+
+    var emptyMessage: String {
+        filters.text.isEmpty
+            ? "Try another filter, or zoom out on the map."
+            : "Check the spelling, try another filter, or zoom out on the map."
+    }
+
+    /// What VoiceOver hears once results for a changed term apply.
+    var searchAnnouncement: String { status == .empty ? emptyTitle : countText }
 
     /// Read by tests to wait for a fetch to settle.
     private(set) var refetchTask: Task<Void, Never>?
@@ -405,6 +426,26 @@ final class ExploreViewModel {
         update(filters: updated)
     }
 
+    /// Return: runs the pending debounced fetch now.
+    func submitSearch() {
+        if let lastBox { scheduleFetch(lastBox, debounce: false) }
+    }
+
+    func clearSearch() {
+        searchText = ""
+    }
+
+    /// Typing refetches after the debounce; clearing refetches at once (usually from the cache).
+    private func searchTextChanged() {
+        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term != filters.text else { return }
+        filters.text = term
+        selectedEventID = nil
+        stack = nil
+        announceNextResult = true
+        if let lastBox { scheduleFetch(lastBox, debounce: !term.isEmpty) }
+    }
+
     /// A real change clears the selection and refetches the current box straight away.
     private func update(filters updated: ExploreFilters) {
         guard updated != filters else { return }
@@ -448,6 +489,7 @@ final class ExploreViewModel {
             query.from = window.from
             query.to = window.to
             query.sort = key.filters.sort
+            query.text = key.filters.text
             query.userLatitude = point?.latitude
             query.userLongitude = point?.longitude
             let result = overlayingPendingWrites(try await repository.events(query))
@@ -471,6 +513,10 @@ final class ExploreViewModel {
 
     private func apply(_ result: [ExploreEvent]) {
         events = result
+        if announceNextResult {
+            announceNextResult = false
+            searchAnnouncementTrigger += 1
+        }
         hasLoaded = true
         didFail = false
         if let selectedEventID, !result.contains(where: { $0.id == selectedEventID }) {

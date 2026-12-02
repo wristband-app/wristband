@@ -121,13 +121,15 @@ struct ExploreFilters: Hashable, Sendable {
     var categories: Set<EventCategory> = []
     var dateWindow: ExploreDateWindow = .any
     var sort: ExploreSort = .soonest
+    /// The search term, trimmed. Empty means no text filter.
+    var text = ""
 
     /// What the selection haptic watches: the chips and the date, not the sort.
     struct ChipSelection: Hashable { let categories: Set<EventCategory>; let dateWindow: ExploreDateWindow }
     var chipSelection: ChipSelection { ChipSelection(categories: categories, dateWindow: dateWindow) }
 }
 
-/// The cache key: the fetched box and the filters it was fetched with.
+/// The cache key: the fetched box and the filters (chips, date, sort and search term) it was fetched with.
 struct ExploreFetchKey: Hashable, Sendable {
     let box: ExploreBox
     let filters: ExploreFilters

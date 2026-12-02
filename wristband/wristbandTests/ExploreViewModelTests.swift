@@ -138,11 +138,12 @@ struct ExploreViewModelTests {
         userLocation: @escaping () -> CLLocationCoordinate2D? = { nil },
         savedEvents: any SavedEventsClient = StubSavedEvents(),
         // Denied by default: allowed with no fix is the one state whose results aren't cached.
-        locationAccess: @escaping () -> ExploreLocationAccess = { .denied }
+        locationAccess: @escaping () -> ExploreLocationAccess = { .denied },
+        debounce: Duration = .zero
     ) -> ExploreViewModel {
         ExploreViewModel(
             repository: repository, geocode: geocode, makeLocationSession: makeLocationSession,
-            debounce: .zero, cacheLifetime: 60, now: { clock.date }, calendar: edmontonCalendar,
+            debounce: debounce, cacheLifetime: 60, now: { clock.date }, calendar: edmontonCalendar,
             userLocation: userLocation, savedEvents: savedEvents, locationAccess: locationAccess
         )
     }
@@ -1328,5 +1329,194 @@ struct ExploreViewModelTests {
         model.retry()
         await model.refetchTask?.value
         #expect(model.cachedRegionCount == 1)
+    }
+
+    // MARK: Search
+
+    @Test func typingFetchesTheBoxWithTheTrimmedTerm() async throws {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.searchText = "  fever "
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        let query = try #require(repository.queries.last)
+        #expect(query.text == "fever")
+        #expect(query.minLatitude == repository.queries[0].minLatitude)
+    }
+
+    @Test func twoQuickEditsFetchOnceWithTheLastTerm() async throws {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository, debounce: .milliseconds(50))
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.searchText = "f"
+        model.searchText = "fe"
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        #expect(repository.queries.last?.text == "fe")
+    }
+
+    @Test func whitespaceOnlyEditDoesNotRefetch() async {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.searchText = "fever"
+        await model.refetchTask?.value
+        model.searchText = "fever "
+        await model.refetchTask?.value
+        model.searchText = " "
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+    }
+
+    @Test func termChangeClearsSelectionAndStack() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.selectedEventID = event.id
+        model.searchText = "a"
+        #expect(model.selectedEventID == nil)
+        #expect(model.stack == nil)
+    }
+
+    @Test func clearingRestoresEventsFromTheCache() async {
+        let first = makeEvent("A")
+        let second = makeEvent("B")
+        let repository = StubExploreRepository([.success([first]), .success([second])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.searchText = "x"
+        await model.refetchTask?.value
+        #expect(model.events == [second])
+        model.clearSearch()
+        await model.refetchTask?.value
+        #expect(model.events == [first])
+        #expect(repository.queries.count == 2)
+        #expect(model.filters.text == "")
+    }
+
+    @Test func fetchKeyIncludesTheTerm() async {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.searchText = "a"
+        await model.refetchTask?.value
+        model.searchText = "b"
+        await model.refetchTask?.value
+        model.searchText = "a"
+        await model.refetchTask?.value
+        // Unfiltered, "a" and "b": the second "a" comes from the cache.
+        #expect(repository.queries.count == 3)
+    }
+
+    @Test func chipsKeepTheTermAndTheTermKeepsTheChips() async {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.searchText = "fever"
+        await model.refetchTask?.value
+        model.toggleCategory(.concert)
+        await model.refetchTask?.value
+        #expect(repository.queries.last?.text == "fever")
+        #expect(repository.queries.last?.categories == [.concert])
+        model.searchText = "fevers"
+        await model.refetchTask?.value
+        #expect(model.filters.categories == [.concert])
+        #expect(repository.queries.last?.categories == [.concert])
+        model.clearCategories()
+        #expect(model.filters.text == "fevers")
+    }
+
+    @Test func submitRunsThePendingFetchNow() async {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository, debounce: .seconds(60))
+        model.cameraDidChange(to: region())
+        model.submitSearch()
+        await model.refetchTask?.value
+        model.searchText = "fever"
+        model.submitSearch()
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        #expect(repository.queries.last?.text == "fever")
+    }
+
+    @Test func typingBeforeTheFirstCameraChangeDoesNotFetch() async {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository)
+        model.searchText = "fever"
+        await model.refetchTask?.value
+        #expect(repository.queries.isEmpty)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        #expect(repository.queries.first?.text == "fever")
+    }
+
+    @Test func cameraChangeKeepsTheTerm() async {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.searchText = "fever"
+        await model.refetchTask?.value
+        model.cameraDidChange(to: region(latitude: 54.5))
+        await model.refetchTask?.value
+        #expect(repository.queries.last?.text == "fever")
+        #expect(repository.queries.last?.minLatitude == 54.45)
+    }
+
+    @Test func emptyCopyNamesTheTerm() async {
+        let repository = StubExploreRepository([.success([])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        #expect(model.status == .empty)
+        #expect(model.emptyTitle == "No events here yet")
+        #expect(model.emptyMessage == "Try another filter, or zoom out on the map.")
+        model.searchText = "zzz"
+        await model.refetchTask?.value
+        #expect(model.emptyTitle == "No matches for “zzz”")
+        #expect(model.emptyMessage == "Check the spelling, try another filter, or zoom out on the map.")
+        #expect(model.searchAnnouncement == "No matches for “zzz”")
+    }
+
+    @Test func announcesOnceForATermResultButNotForCameraFetches() async {
+        let repository = StubExploreRepository([.success([makeEvent("A")])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        #expect(model.searchAnnouncementTrigger == 0)
+        model.searchText = "a"
+        await model.refetchTask?.value
+        #expect(model.searchAnnouncementTrigger == 1)
+        #expect(model.searchAnnouncement == "1 event in this area")
+        model.cameraDidChange(to: region(latitude: 54.5))
+        await model.refetchTask?.value
+        #expect(model.searchAnnouncementTrigger == 1)
+    }
+
+    @Test func lastTermWinsWhenAnEarlierFetchIsInFlight() async {
+        let first = makeEvent("A")
+        let second = makeEvent("B")
+        let repository = StubExploreRepository([.success([]), .success([first]), .success([second])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        repository.gateNextCalls(1)
+        model.searchText = "a"
+        await waitUntil { repository.queries.count == 2 }
+        model.searchText = "b"
+        await model.refetchTask?.value
+        repository.releaseAll()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(model.events == [second])
+        #expect(repository.queries.last?.text == "b")
     }
 }
