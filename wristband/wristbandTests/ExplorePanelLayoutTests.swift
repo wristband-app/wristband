@@ -1,0 +1,77 @@
+//
+//  ExplorePanelLayoutTests.swift
+//  wristbandTests
+//
+//  Pure geometry for the Explore bottom panel (issue #155).
+//
+
+import Testing
+import CoreGraphics
+@testable import wristband
+
+@Suite("ExplorePanelLayout")
+struct ExplorePanelLayoutTests {
+
+    // Safe-area height 700, a 60pt search band: full = 700 - 60 - 8 = 632, middle = 315.
+    private let layout = ExplorePanelLayout(availableHeight: 700, searchBandHeight: 60, scaledPeek: 96)
+
+    @Test func heightsComeFromTheAvailableHeight() {
+        #expect(layout.full == 632)
+        #expect(layout.middle == 315)
+        #expect(layout.peek == 96)
+    }
+
+    @Test func peekAndMiddleAreClampedOnSmallScreensAndLargeType() {
+        let large = ExplorePanelLayout(availableHeight: 700, searchBandHeight: 60, scaledPeek: 900)
+        #expect(large.peek == large.middle)
+        let tiny = ExplorePanelLayout(availableHeight: 100, searchBandHeight: 90, scaledPeek: 96)
+        #expect(tiny.peek <= tiny.middle)
+        #expect(tiny.middle <= tiny.full)
+    }
+
+    @Test func dragInsideTheRangeFollowsTheFinger() {
+        #expect(layout.height(for: .middle, dragTranslation: 50) == 265)
+        #expect(layout.height(for: .middle, dragTranslation: -50) == 365)
+    }
+
+    @Test func dragPastTheEndsRubberBandsAndGrowsMonotonically() {
+        let small = layout.height(for: .full, dragTranslation: -50)
+        let large = layout.height(for: .full, dragTranslation: -500)
+        #expect(small > layout.full && small < layout.full + 50)
+        #expect(large > small && large < layout.full + 500)
+        let below = layout.height(for: .peek, dragTranslation: 50)
+        #expect(below < layout.peek && below > layout.peek - 50)
+    }
+
+    @Test func aSmallDragSnapsBack() {
+        #expect(layout.detent(from: .middle, predictedEndTranslation: 20) == .middle)
+        #expect(layout.detent(from: .middle, predictedEndTranslation: -20) == .middle)
+    }
+
+    @Test func aSlowDragPastTheMidpointGoesToTheNeighbour() {
+        // middle 315 -> full 632: midpoint 473.5, so -170 projects to 485.
+        #expect(layout.detent(from: .middle, predictedEndTranslation: -170) == .full)
+        #expect(layout.detent(from: .middle, predictedEndTranslation: 120) == .peek)
+    }
+
+    @Test func aFlickFromPeekCanReachFullAndTheProjectionIsClamped() {
+        #expect(layout.detent(from: .peek, predictedEndTranslation: -800) == .full)
+        #expect(layout.detent(from: .full, predictedEndTranslation: 5000) == .peek)
+        #expect(layout.detent(from: .full, predictedEndTranslation: -5000) == .full)
+    }
+
+    @Test func flickStartsAbove500PointsPerSecond() {
+        #expect(!ExplorePanelLayout.usesFlick(velocity: 499))
+        #expect(ExplorePanelLayout.usesFlick(velocity: 501))
+        #expect(ExplorePanelLayout.usesFlick(velocity: -501))
+    }
+
+    @Test func fullProgressRunsFromMiddleToFull() {
+        #expect(layout.fullProgress(height: layout.peek) == 0)
+        #expect(layout.fullProgress(height: layout.middle) == 0)
+        #expect(layout.fullProgress(height: layout.full) == 1)
+        #expect(layout.fullProgress(height: layout.full + 40) == 1)
+        let half = layout.fullProgress(height: (layout.middle + layout.full) / 2)
+        #expect(abs(half - 0.5) < 0.0001)
+    }
+}

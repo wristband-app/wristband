@@ -14,6 +14,8 @@ import CoreGraphics
 enum Radius {
     /// 10pt — row-size wristband, date tile, stub.
     static let row: CGFloat = 10
+    /// 10pt — Explore filter chips and the Friends going badge (V6Explore).
+    static let chip: CGFloat = 10
     /// 12pt — text fields.
     static let field: CGFloat = 12
     /// 14pt — hero-size wristband.

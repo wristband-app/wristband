@@ -123,4 +123,126 @@ struct ExploreModelTests {
         #expect(box.maxLatitude == 90)
         #expect(box.maxLongitude == 180)
     }
+
+    // MARK: - Filters
+
+    private var edmonton: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = Self.mountain
+        return calendar
+    }
+
+    /// A fixed UTC-7 so the tests don't depend on the time-zone database (Alberta DST rules).
+    private static let mountain = TimeZone(secondsFromGMT: -7 * 3600) ?? .gmt
+
+    /// 2026-11-27 20:00 at UTC-7.
+    private var friday8PM: Date { Date(timeIntervalSince1970: 1_795_834_800) }
+
+    @Test func dateWindowsAreRollingFromNow() {
+        let now = friday8PM
+        let calendar = edmonton
+        let midnight = calendar.startOfDay(for: now)
+        #expect(ExploreDateWindow.tonight.range(now: now, calendar: calendar).to == calendar.date(byAdding: .day, value: 1, to: midnight))
+        #expect(ExploreDateWindow.thisWeek.range(now: now, calendar: calendar).to == calendar.date(byAdding: .day, value: 7, to: midnight))
+        #expect(ExploreDateWindow.thisMonth.range(now: now, calendar: calendar).to == calendar.date(byAdding: .day, value: 30, to: midnight))
+        #expect(ExploreDateWindow.thisWeek.range(now: now, calendar: calendar).from == now)
+        let any = ExploreDateWindow.any.range(now: now, calendar: calendar)
+        #expect(any.from == nil && any.to == nil)
+    }
+
+    @Test func tonightEndsAtTheNextLocalMidnight() throws {
+        let end = try #require(ExploreDateWindow.tonight.range(now: friday8PM, calendar: edmonton).to)
+        // Sat 2026-11-28 00:00 Edmonton = 07:00 UTC
+        #expect(end == Date(timeIntervalSince1970: 1_795_834_800 + 4 * 3600))
+    }
+
+    @Test func chipSelectionIgnoresSortAndTheKeyDoesNot() {
+        let base = ExploreFilters()
+        var sorted = base
+        sorted.sort = .friends
+        var club = base
+        club.categories = [.club]
+        var window = base
+        window.dateWindow = .tonight
+        #expect(base.chipSelection == sorted.chipSelection)
+        #expect(base.chipSelection != club.chipSelection)
+        #expect(base.chipSelection != window.chipSelection)
+        let box = ExploreBox(region: region(53.5, -113.5))
+        #expect(ExploreFetchKey(box: box, filters: base) != ExploreFetchKey(box: box, filters: club))
+        #expect(ExploreFetchKey(box: box, filters: base) != ExploreFetchKey(box: box, filters: window))
+        #expect(ExploreFetchKey(box: box, filters: base) == ExploreFetchKey(box: box, filters: base))
+    }
+
+    @Test func filtersDefaultToAnyDateAndSoonest() {
+        let filters = ExploreFilters()
+        #expect(filters.dateWindow == .any)
+        #expect(filters.sort == .soonest)
+        #expect(filters.categories.isEmpty)
+    }
+
+    @Test func chipsAndTitles() {
+        #expect(EventCategory.filterChips == [.concert, .festival, .club])
+        #expect(EventCategory.filterChips.map(\.chipTitle) == ["Concerts", "Festivals", "Club nights"])
+        #expect(ExploreSort.allCases.map(\.title) == ["Soonest", "Closest", "Most friends"])
+        #expect(ExploreDateWindow.allCases.map(\.title) == ["Tonight", "This week", "This month", "Any date"])
+    }
+
+    // MARK: - Card text
+
+    private let english = Locale(identifier: "en_US")
+    private var edmontonZone: TimeZone { Self.mountain }
+
+    private func card(
+        distance: Double? = nil, friends: [FriendRef] = [], count: Int = 0,
+        cents: Int? = 7900, saved: Bool = false, status: RSVPStatus? = nil
+    ) -> ExploreEvent {
+        ExploreEvent(
+            id: UUID(), name: "Night Fever", category: .concert, venueName: "Rogers Place",
+            latitude: 53.5, longitude: -113.5, startsAt: friday8PM,
+            priceMinCents: cents, priceCurrency: cents == nil ? nil : "CAD",
+            friendsGoing: friends, friendsGoingCount: count, distanceMeters: distance,
+            myStatus: status, isSaved: saved
+        )
+    }
+
+    private func friend(_ displayName: String?, username: String? = nil) -> FriendRef {
+        FriendRef(id: UUID(), displayName: displayName, username: username)
+    }
+
+    @Test func distanceTextUsesRoadUnitsAndIsNilWithoutDistance() {
+        #expect(card(distance: 1200).distanceText(locale: Locale(identifier: "en_CA")) == "1.2 km")
+        #expect(card().distanceText(locale: Locale(identifier: "en_CA")) == nil)
+    }
+
+    @Test func cardWhenTextJoinsCategoryDayAndTime() {
+        #expect(card().cardWhenText(locale: english, timeZone: edmontonZone) == "Concert · Fri, Nov 27 · 8 PM")
+    }
+
+    @Test func dateChipShowsMonthAndDay() {
+        #expect(card().dateChipMonth(locale: english, timeZone: edmontonZone) == "NOV")
+        #expect(card().dateChipDay(locale: english, timeZone: edmontonZone) == "27")
+    }
+
+    @Test func friendsGoingTextByCount() {
+        #expect(card().friendsGoingText == nil)
+        #expect(card(friends: [friend("Maya Chen")], count: 1).friendsGoingText == "Maya is going")
+        #expect(card(friends: [friend("Maya Chen")], count: 2).friendsGoingText == "Maya + 1 friend going")
+        #expect(card(friends: [friend("Maya Chen")], count: 3).friendsGoingText == "Maya + 2 friends going")
+    }
+
+    @Test func friendsGoingTextFallsBackToUsernameAndCounts() {
+        #expect(card(friends: [friend(nil, username: "maya")], count: 1).friendsGoingText == "maya is going")
+        #expect(card(count: 1).friendsGoingText == "1 friend going")
+        #expect(card(count: 4).friendsGoingText == "4 friends going")
+    }
+
+    @Test func cardAccessibilityLabelReadsEverythingThatIsKnown() {
+        let full = card(
+            distance: 1200, friends: [friend("Maya Chen")], count: 3, saved: true, status: .interested
+        ).cardAccessibilityLabel(locale: Locale(identifier: "en_CA"), timeZone: edmontonZone)
+        #expect(full.hasPrefix("Night Fever, Rogers Place, 1.2 kilometres, Concert, Friday, November 27, 8 PM"))
+        #expect(full.hasSuffix("Maya and 2 friends going, From $79, Saved, Interested"))
+        let bare = card(cents: nil).cardAccessibilityLabel(locale: english, timeZone: edmontonZone)
+        #expect(bare == "Night Fever, Rogers Place, Concert, Friday, November 27, 8 PM")
+    }
 }

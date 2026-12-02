@@ -61,6 +61,12 @@ private final class TestClock {
 
 // MARK: - Helpers
 
+private var edmontonCalendar: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/Edmonton") ?? .gmt
+    return calendar
+}
+
 private func makeEvent(_ name: String) -> ExploreEvent {
     ExploreEvent(
         id: UUID(), name: name, category: .concert, venueName: "Venue",
@@ -91,11 +97,13 @@ struct ExploreViewModelTests {
         _ repository: StubExploreRepository,
         clock: TestClock = TestClock(),
         geocode: @escaping @Sendable (String) async -> CLLocationCoordinate2D? = { _ in nil },
-        makeLocationSession: @escaping () -> AnyObject? = { nil }
+        makeLocationSession: @escaping () -> AnyObject? = { nil },
+        userLocation: @escaping () -> CLLocationCoordinate2D? = { nil }
     ) -> ExploreViewModel {
         ExploreViewModel(
             repository: repository, geocode: geocode, makeLocationSession: makeLocationSession,
-            debounce: .zero, cacheLifetime: 60, now: { clock.date }
+            debounce: .zero, cacheLifetime: 60, now: { clock.date }, calendar: edmontonCalendar,
+            userLocation: userLocation
         )
     }
 
@@ -384,5 +392,235 @@ struct ExploreViewModelTests {
         await model.refetchTask?.value
         #expect(model.events.count == 1)
         #expect(model.status == .none)
+    }
+
+    // MARK: Filters
+
+    /// A model that has fetched once, so filter changes have a box to refetch.
+    private func loadedModel(
+        _ repository: StubExploreRepository, clock: TestClock = TestClock(),
+        userLocation: @escaping () -> CLLocationCoordinate2D? = { nil }
+    ) async -> ExploreViewModel {
+        let model = makeModel(repository, clock: clock, userLocation: userLocation)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        return model
+    }
+
+    @Test func toggleCategoryRefetchesAtOnceWithTheCategoryAndClearsTheSelection() async throws {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event])])
+        let model = await loadedModel(repository)
+        model.select(event.id)
+        model.toggleCategory(.club)
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        #expect(repository.queries[1].categories == [.club])
+        #expect(model.selectedEventID == nil)
+    }
+
+    @Test func thisWeekSendsARollingRange() async throws {
+        let clock = TestClock()
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository, clock: clock)
+        model.setDateWindow(.thisWeek)
+        await model.refetchTask?.value
+        let query = try #require(repository.queries.last)
+        #expect(query.from == clock.date)
+        let end = try #require(query.to)
+        #expect(end > clock.date.addingTimeInterval(6 * 86_400))
+    }
+
+    @Test func anyDateSendsNoRangeAndANarrowerWindowSendsOne() async throws {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository)
+        let first = try #require(repository.queries.first)
+        #expect(first.from == nil)
+        #expect(first.to == nil)
+        model.setDateWindow(.tonight)
+        await model.refetchTask?.value
+        #expect(repository.queries.last?.from != nil)
+        #expect(repository.queries.last?.to != nil)
+    }
+
+    @Test func clearCategoriesWithNoneSelectedDoesNotFetch() async {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository)
+        model.clearCategories()
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 1)
+    }
+
+    @Test func setSortSendsTheSort() async throws {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository)
+        model.setSort(.friends)
+        await model.refetchTask?.value
+        #expect(repository.queries.last?.sort == .friends)
+    }
+
+    @Test func filtersAreInTheCacheKey() async {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository)
+        model.toggleCategory(.club)
+        await model.refetchTask?.value
+        model.toggleCategory(.club)
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        model.toggleCategory(.club)
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+    }
+
+    @Test func aLocationIsSentAndRemembered() async throws {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository, userLocation: { CLLocationCoordinate2D(latitude: 53.5, longitude: -113.5) })
+        let query = try #require(repository.queries.first)
+        #expect(query.userLatitude == 53.5)
+        #expect(query.userLongitude == -113.5)
+        #expect(model.hasUserLocation)
+    }
+
+    @Test func closestFallsBackToSoonestWithoutALocation() async throws {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository)
+        model.setSort(.closest)
+        await model.refetchTask?.value
+        #expect(repository.queries.last?.sort == .soonest)
+        #expect(model.filters.sort == .soonest)
+        #expect(!model.hasUserLocation)
+    }
+
+    @Test func dateAndSortChangesClearTheSelectionAndRepeatsDoNot() async {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event])])
+        let model = await loadedModel(repository, userLocation: { CLLocationCoordinate2D(latitude: 53.5, longitude: -113.5) })
+        model.select(event.id)
+        model.setDateWindow(.any)
+        #expect(model.selectedEventID == event.id)
+        #expect(repository.queries.count == 1)
+        model.setDateWindow(.thisMonth)
+        await model.refetchTask?.value
+        #expect(model.selectedEventID == nil)
+        model.select(event.id)
+        model.setSort(.friends)
+        await model.refetchTask?.value
+        #expect(model.selectedEventID == nil)
+        #expect(repository.queries.count == 3)
+        model.select(event.id)
+        model.setSort(.friends)
+        #expect(model.selectedEventID == event.id)
+    }
+
+    @Test func categoriesAreMultiSelectAndClearCategoriesEmptiesThem() async {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository)
+        model.toggleCategory(.concert)
+        await model.refetchTask?.value
+        model.toggleCategory(.club)
+        await model.refetchTask?.value
+        #expect(repository.queries.last?.categories == [.concert, .club])
+        model.clearCategories()
+        await model.refetchTask?.value
+        #expect(model.filters.categories.isEmpty)
+        // Back to the first key, so the 60 s cache answers and nothing is fetched again.
+        #expect(repository.queries.count == 3)
+    }
+
+    @Test func aFilterChangeBeforeAnyCameraReportDoesNotFetch() async {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository)
+        model.toggleCategory(.club)
+        await model.refetchTask?.value
+        #expect(repository.queries.isEmpty)
+        #expect(model.filters.categories == [.club])
+    }
+
+    @Test func closestStaysClosestWithALocation() async {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository, userLocation: { CLLocationCoordinate2D(latitude: 53.5, longitude: -113.5) })
+        model.setSort(.closest)
+        await model.refetchTask?.value
+        #expect(repository.queries.last?.sort == .closest)
+        #expect(model.filters.sort == .closest)
+    }
+
+    @Test func aDateWindowChangeIsAFreshCacheKey() async {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository)
+        model.setDateWindow(.tonight)
+        await model.refetchTask?.value
+        model.setDateWindow(.any)
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        model.setDateWindow(.tonight)
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+    }
+
+    // MARK: Panel
+
+    @Test func countTextFollowsTheState() async {
+        let repository = StubExploreRepository([.success([makeEvent("A")]), .success([makeEvent("A"), makeEvent("B")])])
+        let model = makeModel(repository)
+        #expect(model.countText == "Finding events…")
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        #expect(model.countText == "1 event in this area")
+        model.cameraDidChange(to: region(latitude: 54.5))
+        await model.refetchTask?.value
+        #expect(model.countText == "2 events in this area")
+    }
+
+    @Test func countTextWhenFailedAndAtTheLimit() async {
+        let failing = makeModel(StubExploreRepository([.failure(StubFailure())]))
+        failing.cameraDidChange(to: region())
+        await failing.refetchTask?.value
+        #expect(failing.countText == "Couldn't load events")
+
+        let many = (0..<ExploreQuery.defaultLimit).map { makeEvent("E\($0)") }
+        let full = makeModel(StubExploreRepository([.success(many)]))
+        full.cameraDidChange(to: region())
+        await full.refetchTask?.value
+        #expect(full.countText == "100+ events in this area")
+    }
+
+    @Test func selectFromListSelectsDropsToMiddleAndCentresTheMap() async throws {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event])])
+        let model = await loadedModel(repository)
+        model.panelDetent = .full
+        model.selectFromList(event.id)
+        #expect(model.selectedEventID == event.id)
+        #expect(model.panelDetent == .middle)
+        let centre = try #require(model.position.region?.center)
+        #expect(centre.latitude == event.latitude)
+        #expect(centre.longitude == event.longitude)
+    }
+
+    @Test func mapButtonShowsOnlyAtFullWithNothingSelected() {
+        let model = makeModel(StubExploreRepository())
+        #expect(model.panelDetent == .middle)
+        #expect(!model.showsMapButton)
+        model.panelDetent = .full
+        #expect(model.showsMapButton)
+        model.select(UUID())
+        #expect(!model.showsMapButton)
+        model.select(nil)
+        model.showMap()
+        #expect(model.panelDetent == .middle)
+    }
+
+    @Test func isRefreshingWhileLoadingWithEventsOnScreen() async {
+        let repository = StubExploreRepository([.success([makeEvent("A")])])
+        let model = await loadedModel(repository)
+        #expect(!model.isRefreshing)
+        repository.gateNextCalls(1)
+        model.toggleCategory(.club)
+        await waitUntil { repository.queries.count == 2 }
+        #expect(model.isRefreshing)
+        repository.releaseAll()
+        await model.refetchTask?.value
+        #expect(!model.isRefreshing)
     }
 }
