@@ -59,7 +59,7 @@ Read the reference file for the task you're doing:
   material on material. Reduce Transparency makes materials solid.
 - **Motion**: springs from `motion.md` only, interruptible, starting from the current
   on-screen value. Reduce Motion swaps them for 0.2s cross-fades.
-- **Haptics**: exactly four (land, rating step, sheet/stack open, delete committed). Nothing else.
+- **Haptics**: exactly four feedbacks (land, selection, sheet/stack open, delete committed). `.selection` is for rating steps, Explore pin selection and filter chip toggles. Nothing else.
 - **Disabled** = fill background + secondary text. Never lower opacity.
 - **Icons**: SF Symbols only.
 

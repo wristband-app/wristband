@@ -96,6 +96,8 @@ enum WBType: CaseIterable {
     case introNumeral, introRank, introScore
     // F9-03: Artists step (V4Artists): disc monogram 26/800 -0.5, label 13/700
     case artistMonogram, artistLabel
+    // Explore map pin time/name label (V6ExploreEvent line 162: 12px/800)
+    case pinLabel
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -175,6 +177,7 @@ enum WBType: CaseIterable {
         case .introScore:            return 17  // V4Intro2: score 17px
         case .artistMonogram:        return 26  // V4Artists: 26px
         case .artistLabel:           return 13  // V4Artists: 13px
+        case .pinLabel:              return 12  // V6ExploreEvent line 162
         }
     }
 
@@ -251,6 +254,7 @@ enum WBType: CaseIterable {
         case .introScore:            return 17
         case .artistMonogram:        return 26
         case .artistLabel:           return 16 // V4Artists: line-height 16px
+        case .pinLabel:              return 16
         }
     }
 
@@ -307,6 +311,7 @@ enum WBType: CaseIterable {
         case .introRank, .introScore: return 0
         case .artistMonogram: return -0.5 // V4Artists: letter-spacing -0.5px
         case .artistLabel:    return 0
+        case .pinLabel:       return 0
         }
     }
 
@@ -378,6 +383,7 @@ enum WBType: CaseIterable {
         case .introScore:            return .headline
         case .artistMonogram:        return .title2
         case .artistLabel:           return .footnote
+        case .pinLabel:              return .caption
         }
     }
 
@@ -399,7 +405,8 @@ enum WBType: CaseIterable {
              .metaStrong,    // F7-05: ExtraBold (800) per V4Friend score digits
              .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix,  // F8-01: ExtraBold (800) per V4Share
              .introNumeral, .introRank, .introScore,  // F9-01: ExtraBold (800) per V4Intro2/3
-             .artistMonogram:  // F9-03: ExtraBold (800) per V4Artists
+             .artistMonogram,  // F9-03: ExtraBold (800) per V4Artists
+             .pinLabel:  // ExtraBold (800) per V6ExploreEvent line 162
             return "PlusJakartaSans-ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,  // F0-05: Bold (700) per V4System lines 143–146
@@ -513,6 +520,7 @@ enum WBType: CaseIterable {
         case .introScore:     return ".wbIntroScore"
         case .artistMonogram: return ".wbArtistMonogram"
         case .artistLabel:    return ".wbArtistLabel"
+        case .pinLabel:       return ".wbPinLabel"
         }
     }
 
@@ -531,7 +539,8 @@ enum WBType: CaseIterable {
              .metaStrong,    // F7-05
              .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix,  // F8-01
              .introNumeral, .introRank, .introScore,  // F9-01
-             .artistMonogram:  // F9-03
+             .artistMonogram,  // F9-03
+             .pinLabel:
             return "ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,
@@ -642,6 +651,7 @@ extension Font {
     // F9-03: Artists step (V4Artists)
     static let wbArtistMonogram  = WBType.artistMonogram.font
     static let wbArtistLabel     = WBType.artistLabel.font
+    static let wbPinLabel        = WBType.pinLabel.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {
