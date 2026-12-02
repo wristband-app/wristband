@@ -26,6 +26,8 @@ struct ExploreSearchBar: View {
 
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
+    private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
+
     var body: some View {
         HStack(spacing: Spacing.xs) {
             field
