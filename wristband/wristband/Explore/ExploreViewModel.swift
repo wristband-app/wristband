@@ -43,7 +43,9 @@ final class ExploreViewModel {
     // MARK: State
 
     var position: MapCameraPosition = .userLocation(fallback: .region(ExploreViewModel.edmontonRegion))
-    var selectedEventID: UUID?
+    var selectedEventID: UUID? {
+        didSet { if oldValue != selectedEventID { rebuildMapItems() } }
+    }
     /// Bound to `.wbToast` in `ExploreView`.
     var toast: WBToastContent?
     /// The push target of the Friends going list.
@@ -53,20 +55,28 @@ final class ExploreViewModel {
     var panelDetent: ExplorePanelDetent = .middle
     private(set) var filters = ExploreFilters()
     private(set) var hasUserLocation = false
-    private(set) var events: [ExploreEvent] = []
+    private(set) var events: [ExploreEvent] = [] {
+        didSet { rebuildMapItems() }
+    }
     private(set) var isLoading = false
     private(set) var hasLoaded = false
     private(set) var didFail = false
 
     /// The map view's width in points, set by `ExploreView`. Zero until measured.
-    var mapWidth: CGFloat = 0
+    var mapWidth: CGFloat = 0 {
+        didSet { if oldValue != mapWidth { rebuildMapItems() } }
+    }
     /// The venue list for a stacked cluster, shown in the panel.
     private(set) var stack: ExploreStack?
     private(set) var locationAccess: ExploreLocationAccess
 
     /// Pins and clusters for the visible region. The selected event is never clustered: it is its own
     /// pin, last, so it draws on top. Without a region or a width every event is a plain pin.
-    var mapItems: [ExploreMapItem] {
+    /// Stored, not computed: clustering is too costly to rerun on every redraw (panel drags redraw
+    /// the map each frame), so it is rebuilt only when one of its inputs changes.
+    private(set) var mapItems: [ExploreMapItem] = []
+
+    private func rebuildMapItems() {
         let selected = selectedEvent
         let others = selected == nil ? events : events.filter { $0.id != selected?.id }
         var items: [ExploreMapItem]
@@ -76,7 +86,7 @@ final class ExploreViewModel {
             items = others.map { .event($0) }
         }
         if let selected { items.append(.event(selected)) }
-        return items
+        mapItems = items
     }
 
     /// The cards: the stack's events in stack order, or every event.
@@ -136,7 +146,9 @@ final class ExploreViewModel {
     private var fetchGeneration = 0
 
     private var lastBox: ExploreBox?
-    private var lastRegion: MKCoordinateRegion?
+    private var lastRegion: MKCoordinateRegion? {
+        didSet { rebuildMapItems() }
+    }
     private var cache: [ExploreFetchKey: (fetchedAt: Date, events: [ExploreEvent])] = [:]
     private var locationSession: AnyObject?
     /// Read by tests.
