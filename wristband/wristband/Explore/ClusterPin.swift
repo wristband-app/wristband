@@ -15,20 +15,41 @@ struct ClusterPin: View {
     let onSelect: () -> Void
 
     // V6Explore line 51: capsule 32 tall, 6 leading / 12 trailing, 6 gap, 22 count circle, shadow ink 0.18 / r10 / y3
-    private static let capsuleHeight: CGFloat = 32
-    private static let leadingPadding: CGFloat = 6
-    private static let trailingPadding: CGFloat = 12
-    private static let gap: CGFloat = 6
-    private static let shadowOpacity = 0.18
-    private static let shadowRadius: CGFloat = 10
-    private static let shadowY: CGFloat = 3
+    fileprivate static let capsuleHeight: CGFloat = 32
+    fileprivate static let leadingPadding: CGFloat = 6
+    fileprivate static let trailingPadding: CGFloat = 12
+    fileprivate static let gap: CGFloat = 6
+    fileprivate static let shadowOpacity = 0.18
+    fileprivate static let shadowRadius: CGFloat = 10
+    fileprivate static let shadowY: CGFloat = 3
     private static let hitAreaPadding = (Spacing.touchTarget - capsuleHeight) / 2
 
+    var body: some View {
+        // The cap wraps the capsule, so its @ScaledMetric reads the capped size too.
+        ClusterCapsule(count: cluster.count)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .padding(.vertical, Self.hitAreaPadding)
+            .contentShape(Capsule())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(cluster.accessibilityLabel())
+            .accessibilityHint(cluster.accessibilityHint())
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, onSelect)
+    }
+}
+
+// MARK: - ClusterCapsule
+
+private struct ClusterCapsule: View {
+
+    let count: Int
+
+    // V6Explore line 51: capsule 32 tall, 6 leading / 12 trailing, 6 gap, 22 count circle, shadow ink 0.18 / r10 / y3
     @ScaledMetric(relativeTo: .caption2) private var countDiameter: CGFloat = 22
 
     var body: some View {
-        HStack(spacing: Self.gap) {
-            Text("\(cluster.count)")
+        HStack(spacing: ClusterPin.gap) {
+            Text("\(count)")
                 .wbType(.clusterCount)
                 .foregroundStyle(Color.wbPaper)
                 .frame(minWidth: countDiameter, minHeight: countDiameter)
@@ -38,19 +59,11 @@ struct ClusterPin: View {
                 .foregroundStyle(Color.wbInk)
                 .lineLimit(1)
         }
-        .padding(.leading, Self.leadingPadding)
-        .padding(.trailing, Self.trailingPadding)
-        .frame(minHeight: Self.capsuleHeight)
+        .padding(.leading, ClusterPin.leadingPadding)
+        .padding(.trailing, ClusterPin.trailingPadding)
+        .frame(minHeight: ClusterPin.capsuleHeight)
         .background(Capsule().fill(Color.wbPaper))
-        .shadow(color: Color.wbInk.opacity(Self.shadowOpacity), radius: Self.shadowRadius, y: Self.shadowY)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(.vertical, Self.hitAreaPadding)
-        .contentShape(Capsule())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(cluster.accessibilityLabel())
-        .accessibilityHint(cluster.accessibilityHint())
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default, onSelect)
+        .shadow(color: Color.wbInk.opacity(ClusterPin.shadowOpacity), radius: ClusterPin.shadowRadius, y: ClusterPin.shadowY)
     }
 }
 

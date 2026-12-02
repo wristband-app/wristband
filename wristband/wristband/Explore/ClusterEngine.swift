@@ -56,7 +56,7 @@ struct ExploreCluster: Identifiable, Hashable, Sendable {
     /// "11 events", or the title when stacked.
     func accessibilityLabel() -> String { isStacked ? title : "\(count) events" }
 
-    func accessibilityHint() -> String { isStacked ? "Double-tap to list them" : "Double-tap to zoom" }
+    func accessibilityHint() -> String { isStacked ? "Lists these events" : "Zooms in" }
 }
 
 enum ExploreMapItem: Identifiable, Hashable, Sendable {
@@ -86,9 +86,9 @@ struct GridClusterEngine: ClusterEngine {
     static let minimumZoomWidthMeters = 400.0
     static let zoomPaddingShare = 0.5
     // On-screen footprints in points, so markers never overlap: the cluster capsule (87pt wide at the
-    // default type size, 96 leaves room for larger text), the pin (42pt disc plus ring, 62pt with its
+    // default type size, about 130pt at its accessibility1 cap, so sized for the cap), the pin (42pt disc plus ring, 62pt with its
     // tail, anchored at the bottom) and a margin between neighbours.
-    static let clusterFootprint = CGSize(width: 96, height: 44)
+    static let clusterFootprint = CGSize(width: 136, height: 44)
     static let pinFootprint = CGSize(width: 48, height: 62)
     static let footprintMargin: CGFloat = 4
 

@@ -110,7 +110,7 @@ private func previewModel(_ configure: (ExploreViewModel) -> Void = { _ in }) ->
     let model = ExploreViewModel(
         repository: PreviewExploreRepository(result: .success(ExploreFixtures.events)),
         geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
-            locationAccess: { .allowed }
+        locationAccess: { .allowed }
     )
     configure(model)
     return model

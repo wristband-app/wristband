@@ -227,7 +227,11 @@ final class ExploreViewModel {
     /// The map's selection changed: a pin tap opens detail like a card tap; nil (empty map) closes
     /// detail and the venue list.
     func mapSelectionChanged(to id: UUID?) {
-        if let id { selectFromList(id) } else {
+        if let id {
+            // A pin outside the open venue list leaves it, so × doesn't return to an unrelated list.
+            if stack?.eventIDs.contains(id) == false { stack = nil }
+            selectFromList(id)
+        } else {
             selectedEventID = nil
             stack = nil
         }
@@ -438,7 +442,8 @@ final class ExploreViewModel {
             guard !Task.isCancelled else { return }
             let current = now()
             cache = cache.filter { current.timeIntervalSince($0.value.fetchedAt) < cacheLifetime }
-            cache[key] = (current, result)
+            // After granting location the manager often has no fix yet; don't keep that point-less result.
+            if point != nil || locationAccess != .allowed { cache[key] = (current, result) }
             apply(result)
             dropPendingWrites(settledBefore: generation)
         } catch is CancellationError {

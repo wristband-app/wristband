@@ -137,7 +137,8 @@ struct ExploreViewModelTests {
         makeLocationSession: @escaping () -> AnyObject? = { nil },
         userLocation: @escaping () -> CLLocationCoordinate2D? = { nil },
         savedEvents: any SavedEventsClient = StubSavedEvents(),
-        locationAccess: @escaping () -> ExploreLocationAccess = { .allowed }
+        // Denied by default: allowed with no fix is the one state whose results aren't cached.
+        locationAccess: @escaping () -> ExploreLocationAccess = { .denied }
     ) -> ExploreViewModel {
         ExploreViewModel(
             repository: repository, geocode: geocode, makeLocationSession: makeLocationSession,
@@ -1303,5 +1304,29 @@ struct ExploreViewModelTests {
         await model.refetchTask?.value
         // The first region was cached before the permission changed; the cache was emptied, so it asks again.
         #expect(repository.queries.count == 4)
+    }
+
+    @Test func aPinOutsideTheVenueListClosesItAndOneInsideKeepsIt() async throws {
+        let (model, _, fixtures) = await clusteredModel()
+        model.selectCluster(try #require(cluster(in: model, stacked: true)).id)
+        model.mapSelectionChanged(to: fixtures.stacked[0].id)
+        #expect(model.stack != nil)
+        model.mapSelectionChanged(to: fixtures.lone.id)
+        #expect(model.stack == nil)
+        #expect(model.selectedEventID == fixtures.lone.id)
+    }
+
+    @Test func aResultFetchedWithoutAPointWhileAllowedIsNotCached() async {
+        let repository = StubExploreRepository([.success([makeEvent("A")])])
+        var point: CLLocationCoordinate2D?
+        let model = makeModel(repository, userLocation: { point }, locationAccess: { .allowed })
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        #expect(model.cachedRegionCount == 0)
+
+        point = CLLocationCoordinate2D(latitude: 53.5, longitude: -113.5)
+        model.retry()
+        await model.refetchTask?.value
+        #expect(model.cachedRegionCount == 1)
     }
 }

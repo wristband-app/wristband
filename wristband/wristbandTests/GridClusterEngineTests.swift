@@ -172,14 +172,14 @@ struct GridClusterEngineTests {
         )
         #expect(sameVenue.title == "2 events at Rogers Place")
         #expect(sameVenue.accessibilityLabel() == "2 events at Rogers Place")
-        #expect(sameVenue.accessibilityHint() == "Double-tap to list them")
+        #expect(sameVenue.accessibilityHint() == "Lists these events")
 
         let mixed = ExploreCluster(
             events: ["A", "B", "C"].map { event(at: MKMapPoint(), venue: $0) }, latitude: 0, longitude: 0, isStacked: false
         )
         #expect(mixed.title == "3 events here")
         #expect(mixed.accessibilityLabel() == "3 events")
-        #expect(mixed.accessibilityHint() == "Double-tap to zoom")
+        #expect(mixed.accessibilityHint() == "Zooms in")
     }
 
     // MARK: Zoom thresholds and edge cases (QA)
