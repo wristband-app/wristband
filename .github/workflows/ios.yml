@@ -79,6 +79,9 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             | tee build.log
 
+      # -parallel-testing-enabled NO: test on the booted simulator, not a fresh clone. A clone
+      # boots inside the UI test's ~60 s launch budget (passing runs took 40-52 s; #163 timed out).
+      # Same flag as scripts/xc.sh. Swift Testing still runs tests in parallel in-process.
       - name: Unit tests
         run: |
           xcodebuild test-without-building \
@@ -86,6 +89,7 @@ jobs:
             -scheme wristband \
             -destination "$DEST" \
             -only-testing:wristbandTests \
+            -parallel-testing-enabled NO \
             | tee tests.log
 
       # Launch smoke test: the app starts and shows its first screen. The template's
@@ -97,6 +101,7 @@ jobs:
             -scheme wristband \
             -destination "$DEST" \
             -only-testing:wristbandUITests/wristbandUITests/testExample \
+            -parallel-testing-enabled NO \
             | tee ui-tests.log
 
       # What ships: device SDK, arm64 only, optimized, no DEBUG. Catches #Preview / #if DEBUG breakage.
