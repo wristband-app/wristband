@@ -47,7 +47,12 @@ struct ExplorePanelLayout: Equatable {
     /// The live height while the finger has moved `dragTranslation` points down from `detent`
     /// (negative is up). Past peek or full it rubber-bands.
     func height(for detent: ExplorePanelDetent, dragTranslation: CGFloat) -> CGFloat {
-        let raw = height(for: detent) - dragTranslation
+        height(fromHeight: height(for: detent), dragTranslation: dragTranslation)
+    }
+
+    /// The same, from any starting height (the panel's on-screen height when grabbed mid-spring).
+    func height(fromHeight origin: CGFloat, dragTranslation: CGFloat) -> CGFloat {
+        let raw = origin - dragTranslation
         if raw > full { return full + Self.rubberBand(raw - full) }
         if raw < peek { return peek - Self.rubberBand(peek - raw) }
         return raw
@@ -55,10 +60,15 @@ struct ExplorePanelLayout: Equatable {
 
     /// The detent nearest to where the drag would end, projected with `predictedEndTranslation`.
     func detent(from detent: ExplorePanelDetent, predictedEndTranslation: CGFloat) -> ExplorePanelDetent {
-        let projected = min(max(height(for: detent) - predictedEndTranslation, peek), full)
+        self.detent(fromHeight: height(for: detent), predictedEndTranslation: predictedEndTranslation)
+    }
+
+    /// The same, from any starting height.
+    func detent(fromHeight origin: CGFloat, predictedEndTranslation: CGFloat) -> ExplorePanelDetent {
+        let projected = min(max(origin - predictedEndTranslation, peek), full)
         return ExplorePanelDetent.allCases.min {
             abs(height(for: $0) - projected) < abs(height(for: $1) - projected)
-        } ?? detent
+        } ?? .middle
     }
 
     /// 0 at the middle height or lower, 1 at full: how opaque the search-band backdrop is.

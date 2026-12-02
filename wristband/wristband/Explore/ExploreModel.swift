@@ -57,6 +57,32 @@ enum ExploreSort: String, CaseIterable, Sendable {
     }
 }
 
+// MARK: - ExploreLocationAccess
+
+/// Whether the app may read the user's location, as Explore cares about it.
+enum ExploreLocationAccess: Equatable, Sendable {
+    case allowed, notDetermined, denied
+
+    /// Restricted and denied (also reported when Location Services is off system-wide) are both `.denied`.
+    init(_ status: CLAuthorizationStatus) {
+        switch status {
+        case .authorizedWhenInUse, .authorizedAlways: self = .allowed
+        case .notDetermined: self = .notDetermined
+        case .denied, .restricted: self = .denied
+        @unknown default: self = .denied
+        }
+    }
+}
+
+// MARK: - ExploreStack
+
+/// The events at one spot that zooming can't separate, listed in the panel.
+struct ExploreStack: Equatable, Sendable {
+    /// In start order.
+    let eventIDs: [UUID]
+    let title: String
+}
+
 // MARK: - ExploreDateWindow
 
 /// A rolling date window for the Explore filter, resolved against the clock at fetch time.

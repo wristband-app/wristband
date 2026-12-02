@@ -98,6 +98,8 @@ enum WBType: CaseIterable {
     case artistMonogram, artistLabel
     // Explore map pin time/name label (V6ExploreEvent line 162: 12px/800)
     case pinLabel
+    // Explore cluster capsule count (V6Explore line 51: 11px/800, no tracking)
+    case clusterCount
     // Explore cards (V6Explore): card title, date chip month/day, sort menu label
     case exploreCardTitle, exploreDateMonth, exploreDateDay, exploreSort, exploreRow
 
@@ -180,6 +182,7 @@ enum WBType: CaseIterable {
         case .artistMonogram:        return 26  // V4Artists: 26px
         case .artistLabel:           return 13  // V4Artists: 13px
         case .pinLabel:              return 12  // V6ExploreEvent line 162
+        case .clusterCount:          return 11  // V6Explore line 51
         case .exploreCardTitle:      return 18  // V6Explore card title
         case .exploreDateMonth:      return 12  // V6Explore date chip month
         case .exploreDateDay:        return 15  // V6Explore date chip day
@@ -262,6 +265,7 @@ enum WBType: CaseIterable {
         case .artistMonogram:        return 26
         case .artistLabel:           return 16 // V4Artists: line-height 16px
         case .pinLabel:              return 16
+        case .clusterCount:          return 14
         case .exploreCardTitle:      return 24
         case .exploreDateMonth:      return 16
         case .exploreDateDay, .exploreSort, .exploreRow: return 20
@@ -321,7 +325,7 @@ enum WBType: CaseIterable {
         case .introRank, .introScore: return 0
         case .artistMonogram: return -0.5 // V4Artists: letter-spacing -0.5px
         case .artistLabel:    return 0
-        case .pinLabel:       return 0
+        case .pinLabel, .clusterCount: return 0
         case .exploreCardTitle: return -0.3
         case .exploreDateMonth: return 0.8
         case .exploreDateDay, .exploreSort, .exploreRow: return 0
@@ -397,6 +401,7 @@ enum WBType: CaseIterable {
         case .artistMonogram:        return .title2
         case .artistLabel:           return .footnote
         case .pinLabel:              return .caption
+        case .clusterCount:          return .caption2
         case .exploreCardTitle:      return .headline
         case .exploreDateMonth:      return .caption
         case .exploreDateDay, .exploreSort, .exploreRow: return .body
@@ -423,6 +428,7 @@ enum WBType: CaseIterable {
              .introNumeral, .introRank, .introScore,  // F9-01: ExtraBold (800) per V4Intro2/3
              .artistMonogram,  // F9-03: ExtraBold (800) per V4Artists
              .pinLabel,  // ExtraBold (800) per V6ExploreEvent line 162
+             .clusterCount,  // ExtraBold (800) per V6Explore line 51
              .exploreCardTitle, .exploreDateMonth, .exploreDateDay:  // ExtraBold (800) per V6Explore
             return "PlusJakartaSans-ExtraBold"
         case .headline,
@@ -539,6 +545,7 @@ enum WBType: CaseIterable {
         case .artistMonogram: return ".wbArtistMonogram"
         case .artistLabel:    return ".wbArtistLabel"
         case .pinLabel:       return ".wbPinLabel"
+        case .clusterCount:   return ".wbClusterCount"
         case .exploreCardTitle: return ".wbExploreCardTitle"
         case .exploreDateMonth: return ".wbExploreDateMonth"
         case .exploreDateDay:   return ".wbExploreDateDay"
@@ -563,7 +570,7 @@ enum WBType: CaseIterable {
              .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix,  // F8-01
              .introNumeral, .introRank, .introScore,  // F9-01
              .artistMonogram,  // F9-03
-             .pinLabel,
+             .pinLabel, .clusterCount,
              .exploreCardTitle, .exploreDateMonth, .exploreDateDay:
             return "ExtraBold"
         case .headline,
@@ -677,6 +684,7 @@ extension Font {
     static let wbArtistMonogram  = WBType.artistMonogram.font
     static let wbArtistLabel     = WBType.artistLabel.font
     static let wbPinLabel        = WBType.pinLabel.font
+    static let wbClusterCount    = WBType.clusterCount.font
     static let wbExploreCardTitle = WBType.exploreCardTitle.font
     static let wbExploreDateMonth = WBType.exploreDateMonth.font
     static let wbExploreDateDay  = WBType.exploreDateDay.font

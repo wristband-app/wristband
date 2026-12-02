@@ -136,12 +136,13 @@ struct ExploreViewModelTests {
         geocode: @escaping @Sendable (String) async -> CLLocationCoordinate2D? = { _ in nil },
         makeLocationSession: @escaping () -> AnyObject? = { nil },
         userLocation: @escaping () -> CLLocationCoordinate2D? = { nil },
-        savedEvents: any SavedEventsClient = StubSavedEvents()
+        savedEvents: any SavedEventsClient = StubSavedEvents(),
+        locationAccess: @escaping () -> ExploreLocationAccess = { .allowed }
     ) -> ExploreViewModel {
         ExploreViewModel(
             repository: repository, geocode: geocode, makeLocationSession: makeLocationSession,
             debounce: .zero, cacheLifetime: 60, now: { clock.date }, calendar: edmontonCalendar,
-            userLocation: userLocation, savedEvents: savedEvents
+            userLocation: userLocation, savedEvents: savedEvents, locationAccess: locationAccess
         )
     }
 
@@ -300,10 +301,10 @@ struct ExploreViewModelTests {
 
         model.selectedEventID = first.id
         #expect(model.selectedEventID == first.id)
-        #expect(model.pins.last?.id == first.id)
+        #expect(model.mapItems.last == .event(first))
         model.selectedEventID = nil
         #expect(model.selectedEventID == nil)
-        #expect(model.pins == [first, second])
+        #expect(model.mapItems == [.event(first), .event(second)])
     }
 
     @Test func aRefetchWithoutTheSelectedEventClearsItAndOneWithItKeepsIt() async {
@@ -999,5 +1000,171 @@ struct ExploreViewModelTests {
         await model.writeTask?.value
         #expect(model.events.first?.myStatus == .going)
         #expect(model.events.first?.isSaved == true)
+    }
+
+    // MARK: Clusters and the venue list
+
+    private func placed(_ name: String, venue: String, latitude: Double, longitude: Double, minutes: Int = 0) -> ExploreEvent {
+        ExploreEvent(
+            id: UUID(), name: name, category: .concert, venueName: venue, latitude: latitude, longitude: longitude,
+            startsAt: Date(timeIntervalSince1970: 1_800_100_000 + Double(minutes) * 60)
+        )
+    }
+
+    /// Two events at one venue (stacked), two 300 m apart (zoomable) and one alone, all in the Edmonton city view.
+    private func clusterFixtures() -> (stacked: [ExploreEvent], zoomable: [ExploreEvent], lone: ExploreEvent) {
+        let stacked = [
+            placed("Night Fever", venue: "Rogers Place", latitude: 53.5469, longitude: -113.4979, minutes: 0),
+            placed("Oilers vs Flames", venue: "Rogers Place", latitude: 53.5469, longitude: -113.4979, minutes: 60),
+        ]
+        let zoomable = [
+            placed("Early", venue: "North Hall", latitude: 53.60, longitude: -113.40),
+            placed("Late", venue: "North Barn", latitude: 53.6027, longitude: -113.40),
+        ]
+        return (stacked, zoomable, placed("Lone", venue: "Far Away", latitude: 53.49, longitude: -113.58))
+    }
+
+    private func clusteredModel(
+        selecting selected: UUID? = nil, locationAccess: @escaping () -> ExploreLocationAccess = { .allowed }
+    ) async -> (model: ExploreViewModel, repository: StubExploreRepository, fixtures: (stacked: [ExploreEvent], zoomable: [ExploreEvent], lone: ExploreEvent)) {
+        let fixtures = clusterFixtures()
+        let repository = StubExploreRepository([.success(fixtures.stacked + fixtures.zoomable + [fixtures.lone])])
+        let model = makeModel(repository, locationAccess: locationAccess)
+        model.mapWidth = 393
+        model.cameraDidChange(to: ExploreViewModel.edmontonRegion)
+        await model.refetchTask?.value
+        model.selectedEventID = selected
+        return (model, repository, fixtures)
+    }
+
+    private func cluster(in model: ExploreViewModel, stacked: Bool) -> ExploreCluster? {
+        model.mapItems.compactMap { item -> ExploreCluster? in
+            if case .cluster(let cluster) = item, cluster.isStacked == stacked { return cluster }
+            return nil
+        }.first
+    }
+
+    @Test func mapItemsHoldAStackedClusterForTheSharedVenue() async throws {
+        let (model, _, fixtures) = await clusteredModel()
+        let stacked = try #require(cluster(in: model, stacked: true))
+        #expect(Set(stacked.events.map(\.id)) == Set(fixtures.stacked.map(\.id)))
+        #expect(stacked.title == "2 events at Rogers Place")
+    }
+
+    @Test func theSelectedEventIsAPinDrawnLastAndItsClusterMateStaysAPin() async throws {
+        let (model, _, fixtures) = await clusteredModel()
+        model.selectedEventID = fixtures.stacked[0].id
+        #expect(model.mapItems.last == .event(fixtures.stacked[0]))
+        #expect(model.mapItems.contains(.event(fixtures.stacked[1])))
+        #expect(cluster(in: model, stacked: true) == nil)
+    }
+
+    @Test func withoutAMapWidthEveryItemIsAPin() async {
+        let (model, _, fixtures) = await clusteredModel()
+        model.mapWidth = 0
+        #expect(model.mapItems.count == fixtures.stacked.count + fixtures.zoomable.count + 1)
+        #expect(model.mapItems.allSatisfy { if case .event = $0 { true } else { false } })
+    }
+
+    @Test func tappingAZoomableClusterMovesTheCameraAndKeepsTheSelection() async throws {
+        let (model, _, fixtures) = await clusteredModel(selecting: nil)
+        model.selectedEventID = fixtures.lone.id
+        let zoomable = try #require(cluster(in: model, stacked: false))
+        let before = model.position
+        model.selectCluster(zoomable.id)
+        #expect(model.position.rect != nil)
+        #expect(model.position != before)
+        #expect(model.selectedEventID == fixtures.lone.id)
+        #expect(model.stack == nil)
+    }
+
+    @Test func tappingAStackedClusterOpensTheVenueListAndLeavesTheCamera() async throws {
+        let (model, _, fixtures) = await clusteredModel(selecting: nil)
+        model.selectedEventID = fixtures.lone.id
+        model.panelDetent = .full
+        let stacked = try #require(cluster(in: model, stacked: true))
+        let before = model.position
+        model.selectCluster(stacked.id)
+        #expect(model.stack?.title == "2 events at Rogers Place")
+        #expect(model.stack?.eventIDs == fixtures.stacked.map(\.id))
+        #expect(model.selectedEventID == nil)
+        #expect(model.panelDetent == .middle)
+        #expect(model.position == before)
+        #expect(model.listEvents.map(\.id) == fixtures.stacked.map(\.id))
+    }
+
+    @Test func theVenueListSurvivesDetailAndClosesOnX() async throws {
+        let (model, _, fixtures) = await clusteredModel()
+        model.selectCluster(try #require(cluster(in: model, stacked: true)).id)
+        model.selectFromList(fixtures.stacked[0].id)
+        model.closeDetail()
+        #expect(model.stack != nil)
+        model.closeStack()
+        #expect(model.stack == nil)
+        #expect(model.listEvents.count == 5)
+    }
+
+    @Test func anEmptyMapTapAndAFilterChangeClearTheVenueList() async throws {
+        let (model, _, _) = await clusteredModel()
+        model.selectCluster(try #require(cluster(in: model, stacked: true)).id)
+        model.mapSelectionChanged(to: nil)
+        #expect(model.stack == nil)
+
+        model.selectCluster(try #require(cluster(in: model, stacked: true)).id)
+        model.toggleCategory(.concert)
+        #expect(model.stack == nil)
+    }
+
+    @Test func aRefetchPrunesTheVenueListToTheMembersThatRemain() async throws {
+        let fixtures = clusterFixtures()
+        let all = fixtures.stacked + fixtures.zoomable + [fixtures.lone]
+        let repository = StubExploreRepository([.success(all), .success([fixtures.stacked[1], fixtures.lone]), .success([fixtures.lone])])
+        let model = makeModel(repository)
+        model.mapWidth = 393
+        model.cameraDidChange(to: ExploreViewModel.edmontonRegion)
+        await model.refetchTask?.value
+        model.selectCluster(try #require(cluster(in: model, stacked: true)).id)
+
+        model.retry()
+        await model.refetchTask?.value
+        #expect(model.stack?.eventIDs == [fixtures.stacked[1].id])
+        #expect(model.stack?.title == "1 event at Rogers Place")
+
+        model.retry()
+        await model.refetchTask?.value
+        #expect(model.stack == nil)
+    }
+
+    // MARK: Location
+
+    @Test func theLocationRowShowsUnlessLocationIsAllowedOrAVenueListIsOpen() async throws {
+        #expect(makeModel(StubExploreRepository(), locationAccess: { .denied }).showsLocationRow)
+        #expect(makeModel(StubExploreRepository(), locationAccess: { .notDetermined }).showsLocationRow)
+        #expect(!makeModel(StubExploreRepository(), locationAccess: { .allowed }).showsLocationRow)
+
+        let (model, _, _) = await clusteredModel(locationAccess: { .denied })
+        #expect(model.showsLocationRow)
+        model.selectCluster(try #require(cluster(in: model, stacked: true)).id)
+        #expect(!model.showsLocationRow)
+    }
+
+    @Test func gainingLocationRefetchesTheSameBoxPastTheCacheAndAllowedToAllowedDoesNot() async throws {
+        var access = ExploreLocationAccess.denied
+        let repository = StubExploreRepository([.success([makeEvent("A")])])
+        let model = makeModel(repository, locationAccess: { access })
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 1)
+
+        access = .allowed
+        model.refreshLocationAccess()
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
+        #expect(repository.queries[1].minLatitude == repository.queries[0].minLatitude)
+        #expect(!model.showsLocationRow)
+
+        model.refreshLocationAccess()
+        await model.refetchTask?.value
+        #expect(repository.queries.count == 2)
     }
 }

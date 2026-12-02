@@ -101,8 +101,9 @@ struct TypographyTests {
         // + 1 added for Explore pins: pinLabel
         // + 4 added for Explore cards: exploreCardTitle, exploreDateMonth, exploreDateDay, exploreSort
         // + 1 added for Explore detail: exploreRow
-        // = 70
-        #expect(WBType.allCases.count == 70)
+        // + 1 added for Explore clusters: clusterCount
+        // = 71
+        #expect(WBType.allCases.count == 71)
     }
 
     // MARK: - F0-04: allCases font loading

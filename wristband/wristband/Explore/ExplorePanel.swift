@@ -24,6 +24,8 @@ struct ExplorePanel: View {
     let onSelectEvent: (UUID) -> Void
     /// The × button; `ExploreView` animates it.
     let onClose: () -> Void
+    /// The venue list's × button.
+    let onCloseStack: () -> Void
 
     // V6Explore sheetStyle: top shadow ink 0.14 / r24 / y -4; handle 36x5 in a 20pt strip (line 70)
     private static let shadowOpacity = 0.14
@@ -66,11 +68,16 @@ struct ExplorePanel: View {
                 .frame(height: height + Self.tabBarOverhang)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(viewModel.selectedEvent == nil ? "Events in this area" : "Event details")
+        .accessibilityLabel(accessibilityTitle)
         // On the panel so it fires on the change to failed, not on appearing as failed.
         .onChange(of: viewModel.status) { _, new in
             if new == .failed { AccessibilityNotification.Announcement("Couldn't load events").post() }
         }
+    }
+
+    private var accessibilityTitle: String {
+        if viewModel.selectedEvent != nil { return "Event details" }
+        return viewModel.stack == nil ? "Events in this area" : "Events at this venue"
     }
 
     private var panelShape: UnevenRoundedRectangle {
@@ -84,6 +91,8 @@ struct ExplorePanel: View {
             handle
             if let event = viewModel.selectedEvent {
                 ExploreEventDetailHeader(event: event, onClose: onClose).id(event.id)
+            } else if let stack = viewModel.stack {
+                stackHeader(stack)
             } else {
                 header
             }
@@ -151,6 +160,22 @@ struct ExplorePanel: View {
         .frame(minHeight: Spacing.touchTarget)
     }
 
+    /// The venue list's title and ×. The title wraps at accessibility sizes.
+    private func stackHeader(_ stack: ExploreStack) -> some View {
+        HStack(alignment: .center, spacing: Spacing.sm) {
+            Text(stack.title)
+                .wbType(.importTitle)
+                .foregroundStyle(Color.wbInk)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            ExploreCloseButton(hint: "Back to all events", action: onCloseStack)
+        }
+        .padding(.horizontal, Spacing.md)
+        .frame(minHeight: Spacing.touchTarget)
+    }
+
     private var sortMenu: some View {
         let sort = viewModel.filters.sort
         return Menu {
@@ -186,7 +211,7 @@ struct ExplorePanel: View {
 
     private var list: some View {
         VStack(spacing: 0) {
-            ExploreFilterBar(viewModel: viewModel)
+            if viewModel.stack == nil { ExploreFilterBar(viewModel: viewModel) }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
@@ -205,6 +230,7 @@ struct ExplorePanel: View {
 
     @ViewBuilder
     private var listContent: some View {
+        if viewModel.showsLocationRow { ExploreLocationRow() }
         if viewModel.status == .failed { failedRow }
         switch viewModel.status {
         case .loading:
@@ -212,7 +238,7 @@ struct ExplorePanel: View {
         case .empty:
             emptyBlock
         case .none, .failed:
-            ForEach(viewModel.events) { event in
+            ForEach(viewModel.listEvents) { event in
                 ExploreEventCard(
                     event: event,
                     onSelect: { onSelectEvent(event.id) },
@@ -253,16 +279,59 @@ struct ExplorePanel: View {
     }
 }
 
+// MARK: - ExploreLocationRow
+
+/// Shown first in the list while location is off. Opens the app's page in Settings.
+private struct ExploreLocationRow: View {
+
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button {
+            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        } label: {
+            HStack(spacing: Spacing.sm) {
+                Image(systemName: "location")
+                    .wbType(.controlLabel)
+                    .foregroundStyle(Color.wbInk)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Turn on location")
+                        .wbType(.exploreRow)
+                        .foregroundStyle(Color.wbInk)
+                    Text("See distances and what's on near you")
+                        .wbType(.meta)
+                        .foregroundStyle(Color.wbSecondary)
+                }
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .wbType(.meta)
+                    .foregroundStyle(Color.wbSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(Spacing.sm)
+            .frame(minHeight: Spacing.touchTarget)
+            .background(Color.wbFill, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.wbPress)
+        .accessibilityHint("Opens Settings")
+    }
+}
+
 // MARK: - Previews
 
 #if DEBUG
 #Preview("Panel · detail, middle") {
     let model = ExploreViewModel(
-        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil }
+        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
+        locationAccess: { .allowed }
     )
     ExplorePanel(
         viewModel: model, height: 420, onDragChanged: { _ in }, onDragEnded: { _, _ in }, onDragCancelled: {},
-        onSelectDetent: { _ in }, onSelectEvent: { _ in }, onClose: {}
+        onSelectDetent: { _ in }, onSelectEvent: { _ in }, onClose: {}, onCloseStack: {}
     )
     .frame(maxHeight: .infinity, alignment: .bottom)
     .background(Color.wbFill)
@@ -275,11 +344,12 @@ struct ExplorePanel: View {
 
 #Preview("Panel · middle") {
     let model = ExploreViewModel(
-        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil }
+        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
+        locationAccess: { .allowed }
     )
     ExplorePanel(
         viewModel: model, height: 420, onDragChanged: { _ in }, onDragEnded: { _, _ in }, onDragCancelled: {},
-        onSelectDetent: { _ in }, onSelectEvent: { _ in }, onClose: {}
+        onSelectDetent: { _ in }, onSelectEvent: { _ in }, onClose: {}, onCloseStack: {}
     )
     .frame(maxHeight: .infinity, alignment: .bottom)
     .background(Color.wbFill)

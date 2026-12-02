@@ -36,7 +36,7 @@ struct ExploreEventDetailHeader: View {
                         .foregroundStyle(Color.wbSecondary)
                 }
                 Spacer(minLength: 0)
-                closeButton
+                ExploreCloseButton(hint: "Back to the event list", action: onClose)
             }
             // At accessibility sizes the stats scroll with the body so the middle height still shows content.
             if !dynamicTypeSize.isAccessibilitySize { ExploreEventStats(event: event).padding(.top, Spacing.md) }
@@ -49,9 +49,18 @@ struct ExploreEventDetailHeader: View {
             titleHasFocus = true
         }
     }
+}
 
-    private var closeButton: some View {
-        Button(action: onClose) {
+// MARK: - ExploreCloseButton
+
+/// The 36pt × with a 44pt hit area, shared by the detail header and the venue list header.
+struct ExploreCloseButton: View {
+
+    let hint: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
             Image(systemName: "xmark")
                 .wbType(.controlLabel)
                 .foregroundStyle(Color.wbInk)
@@ -62,7 +71,7 @@ struct ExploreEventDetailHeader: View {
         }
         .buttonStyle(.wbPress)
         .accessibilityLabel("Close")
-        .accessibilityHint("Back to the event list")
+        .accessibilityHint(hint)
     }
 }
 
@@ -386,7 +395,8 @@ private func previewDetail(_ event: ExploreEvent) -> some View {
     VStack(spacing: 0) {
         ExploreEventDetailHeader(event: event, onClose: {})
         ExploreEventDetailBody(event: event, viewModel: ExploreViewModel(
-            repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil }
+            repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
+            locationAccess: { .allowed }
         ))
     }
     .background(Color.wbPaper)

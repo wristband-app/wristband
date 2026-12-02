@@ -109,7 +109,8 @@ private struct ExploreChipLabel: View {
 private func previewModel(_ configure: (ExploreViewModel) -> Void = { _ in }) -> ExploreViewModel {
     let model = ExploreViewModel(
         repository: PreviewExploreRepository(result: .success(ExploreFixtures.events)),
-        geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil }
+        geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
+            locationAccess: { .allowed }
     )
     configure(model)
     return model

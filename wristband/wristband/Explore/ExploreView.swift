@@ -19,6 +19,9 @@ struct ExploreView: View {
     /// Finger movement from the settled detent. `@State`, not `@GestureState`, so the release
     /// resets it and changes the detent in one animation.
     @State private var dragTranslation: CGFloat = 0
+    /// The panel's on-screen height when the current drag began, so grabbing it mid-spring doesn't jump (#161).
+    @State private var dragOrigin: CGFloat?
+    @State private var presented = PresentedHeight()
     @State private var availableHeight: CGFloat = 0
     @State private var searchBandHeight: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var scaledPeek: CGFloat = 96
@@ -26,6 +29,7 @@ struct ExploreView: View {
     @Environment(AppShell.self) private var shell: AppShell?
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
+    @Environment(\.scenePhase) private var scenePhase
 
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
@@ -46,18 +50,25 @@ struct ExploreView: View {
     }
 
     private var liveHeight: CGFloat {
-        layout.height(for: viewModel.panelDetent, dragTranslation: dragTranslation)
+        guard let dragOrigin else { return layout.height(for: viewModel.panelDetent, dragTranslation: dragTranslation) }
+        return layout.height(fromHeight: dragOrigin, dragTranslation: dragTranslation)
     }
 
     var body: some View {
         @Bindable var viewModel = viewModel
-        return ExploreMap(viewModel: viewModel, onSelect: { selectOnMap($0) })
+        return ExploreMap(viewModel: viewModel, onSelect: { selectOnMap($0) }, onSelectCluster: { selectCluster($0) })
         // The map's own safe area follows the live panel height, so MapKit keeps its logo and Legal
         // just above the panel and its controls below the search bar.
         .safeAreaInset(edge: .top, spacing: 0) { searchBand }
         .safeAreaInset(edge: .bottom, spacing: 0) { panel }
         .overlay(alignment: .bottom) { mapButton }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { availableHeight = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: {
+            availableHeight = $0.height
+            viewModel.mapWidth = $0.width
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { viewModel.refreshLocationAccess() }
+        }
         .sensoryFeedback(Haptics.selection(), trigger: viewModel.selectedEventID) { _, selected in selected != nil }
         .sensoryFeedback(Haptics.going(), trigger: viewModel.goingHapticTrigger)
         .wbToast($viewModel.toast)
@@ -90,25 +101,37 @@ struct ExploreView: View {
         ExplorePanel(
             viewModel: viewModel,
             height: liveHeight,
-            onDragChanged: { dragTranslation = $0 },
+            onDragChanged: {
+                if dragOrigin == nil {
+                    dragOrigin = presented.height > 0 ? presented.height : layout.height(for: viewModel.panelDetent)
+                }
+                dragTranslation = $0
+            },
             onDragEnded: { predictedEnd, velocity in
-                let target = layout.detent(from: viewModel.panelDetent, predictedEndTranslation: predictedEnd)
+                let origin = dragOrigin ?? layout.height(for: viewModel.panelDetent)
+                let target = layout.detent(fromHeight: origin, predictedEndTranslation: predictedEnd)
                 let spring = ExplorePanelLayout.usesFlick(velocity: velocity) ? Motion.flick : Motion.standard
                 let changed = target != viewModel.panelDetent
                 withAnimation(Motion.resolved(spring, reduceMotion: reduceMotion)) {
                     dragTranslation = 0
+                    dragOrigin = nil
                     viewModel.panelDetent = target
                 }
                 if changed { AccessibilityNotification.LayoutChanged().post() }
             },
             onDragCancelled: {
-                guard dragTranslation != 0 else { return }
-                withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { dragTranslation = 0 }
+                guard dragTranslation != 0 || dragOrigin != nil else { return }
+                withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
+                    dragTranslation = 0
+                    dragOrigin = nil
+                }
             },
             onSelectDetent: { setDetent($0) },
             onSelectEvent: { selectFromList($0) },
-            onClose: { closeDetail() }
+            onClose: { closeDetail() },
+            onCloseStack: { closeStack() }
         )
+        .modifier(PresentedHeightReader(height: liveHeight, box: presented))
     }
 
     /// Every detent change that isn't a drag goes through here.
@@ -139,6 +162,21 @@ struct ExploreView: View {
         if viewModel.selectedEventID == nil ? selectionChanged : (!selectionChanged && before.1 != viewModel.panelDetent) {
             AccessibilityNotification.LayoutChanged().post()
         }
+    }
+
+    /// A cluster tap: a zoomable one flies the camera (it jumps under Reduce Motion); a stacked one opens the venue list.
+    private func selectCluster(_ id: String) {
+        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
+            viewModel.selectCluster(id)
+        }
+        if viewModel.stack != nil { AccessibilityNotification.LayoutChanged().post() }
+    }
+
+    private func closeStack() {
+        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
+            viewModel.closeStack()
+        }
+        AccessibilityNotification.LayoutChanged().post()
     }
 
     private func closeDetail() {
@@ -192,25 +230,45 @@ private struct ExploreMap: View {
 
     let viewModel: ExploreViewModel
     let onSelect: (UUID?) -> Void
+    let onSelectCluster: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
 
     var body: some View {
         @Bindable var viewModel = viewModel
-        let selection = Binding(get: { viewModel.selectedEventID }, set: { onSelect($0) })
+        let selection = Binding<ExploreMapSelection?>(
+            get: { viewModel.selectedEventID.map { .event($0) } },
+            set: { newValue in
+                switch newValue {
+                case .event(let id): onSelect(id)
+                case .cluster(let id): onSelectCluster(id)
+                case nil: onSelect(nil)
+                }
+            }
+        )
         Map(position: $viewModel.position, selection: selection) {
             UserAnnotation()
-            ForEach(viewModel.pins) { event in
-                let isSelected = event.id == viewModel.selectedEventID
-                Annotation(event.name, coordinate: event.coordinate, anchor: .bottom) {
-                    EventPin(event: event, isSelected: isSelected)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(event.pinAccessibilityLabel())
-                        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-                        .accessibilityAction { onSelect(event.id) }
+            ForEach(viewModel.mapItems) { item in
+                switch item {
+                case .event(let event):
+                    let isSelected = event.id == viewModel.selectedEventID
+                    Annotation(event.name, coordinate: event.coordinate, anchor: .bottom) {
+                        EventPin(event: event, isSelected: isSelected)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(event.pinAccessibilityLabel())
+                            .accessibilityHint("Shows details")
+                            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction { onSelect(event.id) }
+                    }
+                    .annotationTitles(.hidden)
+                    .tag(ExploreMapSelection.event(event.id))
+                case .cluster(let cluster):
+                    Annotation(cluster.title, coordinate: cluster.coordinate, anchor: .center) {
+                        ClusterPin(cluster: cluster, onSelect: { onSelectCluster(cluster.id) })
+                    }
+                    .annotationTitles(.hidden)
+                    .tag(ExploreMapSelection.cluster(cluster.id))
                 }
-                .annotationTitles(.hidden)
-                .tag(event.id)
             }
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
@@ -226,16 +284,44 @@ private struct ExploreMap: View {
     }
 }
 
+// MARK: - PresentedHeight
+
+/// Holds the panel height as it is drawn mid-animation. A plain class (not observable), so writing
+/// it doesn't redraw anything.
+private final class PresentedHeight {
+    var height: CGFloat = 0
+}
+
+/// Changes nothing on screen. `height` is animatable, so SwiftUI feeds it the interpolated value on
+/// every frame of a spring; it is copied into the box for the next drag to start from (#161).
+private struct PresentedHeightReader: ViewModifier, Animatable {
+
+    var height: CGFloat
+    let box: PresentedHeight
+
+    var animatableData: CGFloat {
+        get { height }
+        set { height = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        box.height = height
+        return content
+    }
+}
+
 // MARK: - Previews
 
 #if DEBUG
 private func previewViewModel(
-    _ result: Result<[ExploreEvent], Error> = .success(ExploreFixtures.events)
+    _ result: Result<[ExploreEvent], Error> = .success(ExploreFixtures.events),
+    locationAccess: ExploreLocationAccess = .allowed
 ) -> ExploreViewModel {
     ExploreViewModel(
         repository: PreviewExploreRepository(result: result),
         geocode: { _ in nil },
-        makeLocationSession: { nil }, userLocation: { nil }
+        makeLocationSession: { nil }, userLocation: { nil },
+        locationAccess: { locationAccess }
     )
 }
 
@@ -266,18 +352,18 @@ private struct HangingExploreRepository: ExploreRepository {
     func myCity() async throws -> String? { nil }
 }
 
-#Preview("Explore · middle") {
+#Preview("V6Explore · default (middle)") {
     NavigationStack { ExploreView(viewModel: previewViewModel()) }
 }
 
-#Preview("Explore · full, Concerts + Club nights") {
+#Preview("V6ExploreList · full, Concerts + Club nights") {
     let viewModel = detentViewModel(.full)
     viewModel.toggleCategory(.concert)
     viewModel.toggleCategory(.club)
     return NavigationStack { ExploreView(viewModel: viewModel) }
 }
 
-#Preview("Explore · V6ExploreEvent (detail)") {
+#Preview("V6ExploreEvent · selected") {
     NavigationStack { ExploreView(viewModel: selectedPreviewViewModel()) }
 }
 
@@ -286,7 +372,8 @@ private struct HangingExploreRepository: ExploreRepository {
     event.myStatus = .going
     let viewModel = ExploreViewModel(
         repository: PreviewExploreRepository(result: .success([event])),
-        geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil }
+        geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
+        locationAccess: { .allowed }
     )
     viewModel.selectedEventID = event.id
     return NavigationStack { ExploreView(viewModel: viewModel) }
@@ -308,6 +395,30 @@ private struct HangingExploreRepository: ExploreRepository {
         .environment(\.wbReduceMotion, true)
 }
 
+#Preview("Explore · location off") {
+    NavigationStack { ExploreView(viewModel: previewViewModel(locationAccess: .denied)) }
+}
+
+#Preview("Explore · venue list (stacked)") {
+    let viewModel = previewViewModel()
+    return NavigationStack { ExploreView(viewModel: viewModel) }
+        .task {
+            // The Rogers Place pair is a stacked cluster at city zoom.
+            viewModel.mapWidth = 393
+            viewModel.cameraDidChange(to: ExploreViewModel.edmontonRegion)
+            await viewModel.refetchTask?.value
+            for case .cluster(let cluster) in viewModel.mapItems where cluster.isStacked {
+                viewModel.selectCluster(cluster.id)
+                break
+            }
+        }
+}
+
+#Preview("Explore · location off · AX3") {
+    NavigationStack { ExploreView(viewModel: previewViewModel(locationAccess: .denied)) }
+        .environment(\.dynamicTypeSize, .accessibility3)
+}
+
 #Preview("Explore · peek") {
     NavigationStack { ExploreView(viewModel: detentViewModel(.peek)) }
 }
@@ -315,7 +426,8 @@ private struct HangingExploreRepository: ExploreRepository {
 #Preview("Explore · loading") {
     NavigationStack {
         ExploreView(viewModel: ExploreViewModel(
-            repository: HangingExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil }
+            repository: HangingExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil }, userLocation: { nil },
+            locationAccess: { .allowed }
         ))
     }
 }
