@@ -160,19 +160,40 @@ struct ExploreDatesTests {
         #expect(monday == Array(sunday[1...] + sunday[..<1]))
     }
 
-    // MARK: band height
+    // MARK: month paging
+
+    @Test func pagingStaysBetweenTodaysMonthAndTwelveMonthsAhead() {
+        let today = day(12, 2)
+        #expect(ExploreMonthGrid.month(day(12, 1), offset: 1) == day(1, 1, year: 2027))
+        #expect(ExploreMonthGrid.month(day(1, 1, year: 2027), offset: -1) == day(12, 1))
+        #expect(!ExploreMonthGrid.canPage(from: day(12, 1), offset: -1, today: today))
+        #expect(ExploreMonthGrid.canPage(from: day(12, 1), offset: 1, today: today))
+        #expect(ExploreMonthGrid.canPage(from: day(11, 1, year: 2027), offset: 1, today: today))
+        #expect(!ExploreMonthGrid.canPage(from: day(12, 1, year: 2027), offset: 1, today: today))
+    }
+}
+
+@MainActor
+@Suite("ExploreFilterRow")
+struct ExploreFilterRowTests {
 
     /// The filter row sits in the map's top safe-area inset, so its height may depend only on the text size.
     private func rowHeight(_ configure: (ExploreViewModel) -> Void, size: DynamicTypeSize) -> CGFloat {
         let model = exploreFilterPreviewModel(configure)
         let row = ExploreFilterRow(viewModel: model, onOpenDates: {}).environment(\.dynamicTypeSize, size)
         let host = UIHostingController(rootView: row)
+        // The type tokens scale through UIFontMetrics, which reads the trait collection.
+        host.traitOverrides.preferredContentSizeCategory = size.isAccessibilitySize ? .accessibilityExtraExtraLarge : .large
+        // Attached to a window so the trait collection reaches the fonts.
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.layoutIfNeeded()
         return host.sizeThatFits(in: CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude)).height
     }
 
-    @Test(arguments: [DynamicTypeSize.large, .accessibility3])
-    func theFilterRowHeightIgnoresTheLabels(size: DynamicTypeSize) {
-        let heights = [
+    private func heights(size: DynamicTypeSize) -> [CGFloat] {
+        [
             rowHeight({ _ in }, size: size),
             rowHeight({ $0.setDates($0.weekendRange) }, size: size),
             rowHeight({
@@ -182,7 +203,23 @@ struct ExploreDatesTests {
                 $0.toggleCategory(.club)
             }, size: size),
         ]
-        #expect(heights[0] > 0)
-        #expect(Set(heights).count == 1)
+    }
+
+    @Test(arguments: [DynamicTypeSize.large, .accessibility3])
+    func theFilterRowHeightIgnoresTheLabels(size: DynamicTypeSize) {
+        let sameSize = heights(size: size)
+        #expect(sameSize[0] > 0)
+        #expect(Set(sameSize).count == 1)
+    }
+
+    /// The 36pt minimum height covers the label's line height up to the AX2 cap, so the row is 44pt at every size.
+    /// The probe proves the size environment does reach the type token, so equal heights aren't a measuring artefact.
+    @Test func theTextSizeReachesTheTypeButTheRowStaysTheSameHeight() {
+        let probe = { (size: DynamicTypeSize) -> CGFloat in
+            let host = UIHostingController(rootView: Text("Any date").wbType(.pillLabel).environment(\.dynamicTypeSize, size))
+            return host.sizeThatFits(in: CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude)).height
+        }
+        #expect(probe(.accessibility2) > probe(.large))
+        #expect(heights(size: .accessibility3)[0] == heights(size: .large)[0])
     }
 }

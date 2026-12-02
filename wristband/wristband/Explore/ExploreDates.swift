@@ -115,12 +115,16 @@ enum ExploreDateLabel {
         if let named = namedLabel(range, now: now, calendar: calendar) { return named }
         guard let range else { return "Any date" }
         let includesYear = needsYear(range, now: now, calendar: calendar)
-        let days = [range.start, range.end].compactMap { $0.start(in: calendar) }.map { date -> String in
-            let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
-                .weekday(.wide).month(.wide).day()
-            return normalised(date.formatted(includesYear ? style.year() : style))
-        }
+        let days = [range.start, range.end].map { wideDay($0, includesYear: includesYear, calendar: calendar, locale: locale) }
         return range.isSingleDay ? days.first ?? "Any date" : days.joined(separator: " to ")
+    }
+
+    /// "Saturday, December 5": the spoken form of one day, shared with the calendar's day cells.
+    static func wideDay(_ day: ExploreDay, includesYear: Bool = false, calendar: Calendar, locale: Locale) -> String {
+        guard let date = day.start(in: calendar) else { return "" }
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            .weekday(.wide).month(.wide).day()
+        return normalised(date.formatted(includesYear ? style.year() : style))
     }
 
     /// Weekend is checked before Today, so on a Sunday "This weekend" (Sat to Sun) stays distinct from Sun to Sun.
@@ -159,6 +163,21 @@ enum ExploreMonthGrid {
         cells += days.map { ExploreDay(year: month.year, month: month.month, day: $0) }
         let trailing = (daysPerWeek - cells.count % daysPerWeek) % daysPerWeek
         return cells + Array(repeating: nil, count: trailing)
+    }
+
+    /// How far ahead the calendar can page.
+    static let monthsAhead = 12
+
+    /// The first day of the month `offset` months from the one containing `day`.
+    static func month(_ day: ExploreDay, offset: Int) -> ExploreDay {
+        let total = day.year * 12 + (day.month - 1) + offset
+        return ExploreDay(year: total / 12, month: total % 12 + 1, day: 1)
+    }
+
+    /// Paging back stops at today's month, forward at `monthsAhead` months after it.
+    static func canPage(from shown: ExploreDay, offset: Int, today: ExploreDay) -> Bool {
+        let target = month(shown, offset: offset)
+        return target >= month(today, offset: 0) && target <= month(today, offset: monthsAhead)
     }
 
     /// Very short weekday symbols, rotated to start at `calendar.firstWeekday`.

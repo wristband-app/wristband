@@ -5,10 +5,10 @@
 //  The Explore tab root (issues #154, #155): a full-bleed Apple Maps map with one `EventPin` per
 //  event in the visible region, a search field and the Dates / Type filter row pinned at the top (#168:
 //  typing filters the map in place; #170: the filters sit under the search field) and the bottom panel
-//  (peek, middle, full) above the tab bar. The search field and filter row are one top
-//  safe-area inset, whose height never depends on the filters; the panel is an overlay above a fixed bottom margin at the middle height, so the
-//  map doesn't move while the panel is dragged and Apple's logo and Legal stay visible at peek and
-//  middle. The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
+//  (peek, middle, full) above the tab bar. The search field and filter row are one top safe-area
+//  inset, whose height never depends on the filters; the panel is an overlay above a fixed bottom
+//  margin at the middle height, so the map doesn't move while the panel is dragged and Apple's logo
+//  and Legal stay visible at peek and middle. The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
 //  above the keyboard by hand. State and fetching live in `ExploreViewModel`.
 //
 
@@ -165,17 +165,17 @@ struct ExploreView: View {
                 showsDatePicker = true
             })
         }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.vertical, Spacing.xs)
-            .background {
-                // Covers the map under the status bar as the panel reaches full height, and behind the panel's
-                // rounded top corners (hence the extra `Radius.sheet`) so no map shows at the corners.
-                Color.wbPaper
-                    .opacity(layout.fullProgress(height: liveHeight))
-                    .padding(.bottom, -(ExplorePanelLayout.fullGap + 2 * Radius.sheet))
-                    .ignoresSafeArea(edges: .top)
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchBandHeight = $0 }
+        .padding(.horizontal, Spacing.lg)
+        .padding(.vertical, Spacing.xs)
+        .background {
+            // Covers the map under the status bar as the panel reaches full height, and behind the panel's
+            // rounded top corners (hence the extra `Radius.sheet`) so no map shows at the corners.
+            Color.wbPaper
+                .opacity(layout.fullProgress(height: liveHeight))
+                .padding(.bottom, -(ExplorePanelLayout.fullGap + 2 * Radius.sheet))
+                .ignoresSafeArea(edges: .top)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchBandHeight = $0 }
     }
 
     private var searchBar: some View {

@@ -20,7 +20,6 @@ struct ExploreDatePickerSheet: View {
     /// The first day of the month shown. One-time seed from the current selection, then the user's paging.
     @State private var month: ExploreDay
 
-    private static let monthsAhead = 12
     private static let columnCount = 7
     private static let todayRingWidth: CGFloat = 1
     private static let largestGridTextSize = DynamicTypeSize.accessibility2
@@ -75,20 +74,26 @@ struct ExploreDatePickerSheet: View {
     private var shortcuts: some View {
         let options: [(title: String, range: ExploreDateRange?)] =
             [("Any date", nil), ("Today", viewModel.todayRange)] + (viewModel.weekendRange.map { [("This weekend", $0)] } ?? [])
-        return HStack(spacing: Spacing.xs) {
-            ForEach(options, id: \.title) { option in
-                Button {
-                    anchor = nil
-                    viewModel.setDates(option.range)
-                    dismiss()
-                } label: {
-                    ExploreChipLabel(
-                        title: option.title, systemImage: nil, showsChevron: false, isSelected: selection == option.range
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selection == option.range ? .isSelected : [])
+        // One row when the pills fit whole; otherwise stacked, so nothing truncates at large text sizes.
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.xs) { shortcutButtons(options) }
+            VStack(alignment: .leading, spacing: Spacing.xs) { shortcutButtons(options) }
+        }
+    }
+
+    private func shortcutButtons(_ options: [(title: String, range: ExploreDateRange?)]) -> some View {
+        ForEach(options, id: \.title) { option in
+            Button {
+                anchor = nil
+                viewModel.setDates(option.range)
+                dismiss()
+            } label: {
+                ExploreChipLabel(
+                    title: option.title, systemImage: nil, showsChevron: false, isSelected: selection == option.range
+                )
             }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selection == option.range ? .isSelected : [])
         }
     }
 
@@ -100,28 +105,22 @@ struct ExploreDatePickerSheet: View {
             ?? ""
     }
 
-    private var canGoBack: Bool { month > monthStart(of: viewModel.today) }
-    private var canGoForward: Bool { month < (monthStart(of: viewModel.today, offset: Self.monthsAhead)) }
-
-    private func monthStart(of day: ExploreDay, offset: Int = 0) -> ExploreDay {
-        let total = day.year * 12 + (day.month - 1) + offset
-        return ExploreDay(year: total / 12, month: total % 12 + 1, day: 1)
-    }
+    private func canPage(_ offset: Int) -> Bool { ExploreMonthGrid.canPage(from: month, offset: offset, today: viewModel.today) }
 
     private var monthHeader: some View {
         HStack {
-            monthButton(systemImage: "chevron.left", label: "Previous month", enabled: canGoBack, offset: -1)
+            monthButton(systemImage: "chevron.left", label: "Previous month", enabled: canPage(-1), offset: -1)
             Spacer(minLength: Spacing.xs)
             Text(monthTitle)
                 .wbType(.groupTitle)
                 .foregroundStyle(Color.wbInk)
             Spacer(minLength: Spacing.xs)
-            monthButton(systemImage: "chevron.right", label: "Next month", enabled: canGoForward, offset: 1)
+            monthButton(systemImage: "chevron.right", label: "Next month", enabled: canPage(1), offset: 1)
         }
     }
 
     private func monthButton(systemImage: String, label: String, enabled: Bool, offset: Int) -> some View {
-        Button { month = monthStart(of: month, offset: offset) } label: {
+        Button { month = ExploreMonthGrid.month(month, offset: offset) } label: {
             Image(systemName: systemImage)
                 .foregroundStyle(enabled ? Color.wbInk : Color.wbSecondary)
                 .frame(width: Spacing.touchTarget, height: Spacing.touchTarget)
@@ -180,7 +179,7 @@ struct ExploreDatePickerSheet: View {
         .disabled(day < viewModel.today)
         .accessibilityLabel(spokenDay(day, isToday: isToday))
         .accessibilityValue(spokenState(day))
-        .accessibilityHint(anchor == nil ? "Starts a range here" : "Ends the range here")
+        .accessibilityHint(day < viewModel.today ? "" : anchor == nil ? "Starts a range here" : "Ends the range here")
         .accessibilityAddTraits(isInRange ? .isSelected : [])
     }
 
@@ -199,9 +198,7 @@ struct ExploreDatePickerSheet: View {
     }
 
     private func spokenDay(_ day: ExploreDay, isToday: Bool) -> String {
-        let text = day.start(in: calendar)?
-            .formatted(Date.FormatStyle(locale: .current, calendar: calendar, timeZone: calendar.timeZone).weekday(.wide).month(.wide).day())
-            ?? ""
+        let text = ExploreDateLabel.wideDay(day, calendar: calendar, locale: .current)
         return isToday ? "Today, \(text)" : text
     }
 

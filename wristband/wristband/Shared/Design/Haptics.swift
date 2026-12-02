@@ -25,7 +25,7 @@ import SwiftUI
 /// `.sensoryFeedback(_:trigger:)` on the view that owns the triggering state.
 ///
 /// **Exactly four feedbacks are allowed** (`selection` is shared by rating steps, Explore pin
-/// selection and filter changes, approved 2026-12-01). Do not add haptics for taps, toggles,
+/// selection and filter changes, approved 2026-12-01; date picks 2026-12-02, #170). Do not add haptics for taps, toggles,
 /// errors, or scrolling. See `.claude/skills/wristband-ui/motion.md` Haptics table.
 enum Haptics {
 
