@@ -64,6 +64,10 @@ Line height = leading; apply with `.lineSpacing(lineHeight - size)` or a text st
 | `.wbArtistMonogram` | 26 / 26 | ExtraBold | -0.5 | `.title2` | Artist disc monogram (white). Added F9-03 to match V4Artists. |
 | `.wbArtistLabel` | 13 / 16 | Bold | 0 | `.footnote` | Artist disc label. Added F9-03 to match V4Artists (13px weight 700). |
 | `.wbPinLabel` | 12 / 16 | ExtraBold | 0 | `.caption` | Explore map pin label (start time, selected name). Added for the Explore map to match V6ExploreEvent line 162 (12px weight 800). |
+| `.wbExploreCardTitle` | 18 / 24 | ExtraBold | -0.3 | `.headline` | Explore event card title (V6Explore). |
+| `.wbExploreDateMonth` | 12 / 16 | ExtraBold | +0.8 | `.caption` | Explore card date chip month, uppercase. |
+| `.wbExploreDateDay` | 15 / 20 | ExtraBold | 0 | `.body` | Explore card date chip day. |
+| `.wbExploreSort` | 15 / 20 | SemiBold | 0 | `.body` | Explore sort menu label. |
 
 The spec also uses SemiBold (600); bundle it. Check exact sizes/tracking against the
 spec file the ticket names: the spec wins.
@@ -92,6 +96,7 @@ Bagel Fat One: the wordmark only. Never for headings or numbers.
 | Token | Value | Use |
 |---|---|---|
 | `Radius.row` | 10 | Row-size wristband, date tile |
+| `Radius.chip` | 10 | Explore filter chips, Friends going badge |
 | `Radius.field` | 12 | Text fields |
 | `Radius.hero` | 14 | Hero-size wristband |
 | `Radius.poster` | 16 | Posters / artwork |

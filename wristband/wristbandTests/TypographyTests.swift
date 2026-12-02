@@ -76,7 +76,7 @@ struct TypographyTests {
 
     // MARK: - Smoke: case count
 
-    @Test("WBType has exactly 65 cases")
+    @Test("WBType has exactly 69 cases")
     func caseCount() {
         // 10 original tokens (display…meta)
         // + 10 added in F0-04: stubMonth, stubDay, tileDay, heroName (initial),
@@ -99,8 +99,9 @@ struct TypographyTests {
         // + 2 added in F9-03: artistMonogram, artistLabel
         // - 2 removed in NL-1: tabLabelSelected, tabLabel (native tab bar)
         // + 1 added for Explore pins: pinLabel
-        // = 65
-        #expect(WBType.allCases.count == 65)
+        // + 4 added for Explore cards: exploreCardTitle, exploreDateMonth, exploreDateDay, exploreSort
+        // = 69
+        #expect(WBType.allCases.count == 69)
     }
 
     // MARK: - F0-04: allCases font loading

@@ -98,6 +98,8 @@ enum WBType: CaseIterable {
     case artistMonogram, artistLabel
     // Explore map pin time/name label (V6ExploreEvent line 162: 12px/800)
     case pinLabel
+    // Explore cards (V6Explore): card title, date chip month/day, sort menu label
+    case exploreCardTitle, exploreDateMonth, exploreDateDay, exploreSort
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -178,6 +180,10 @@ enum WBType: CaseIterable {
         case .artistMonogram:        return 26  // V4Artists: 26px
         case .artistLabel:           return 13  // V4Artists: 13px
         case .pinLabel:              return 12  // V6ExploreEvent line 162
+        case .exploreCardTitle:      return 18  // V6Explore card title
+        case .exploreDateMonth:      return 12  // V6Explore date chip month
+        case .exploreDateDay:        return 15  // V6Explore date chip day
+        case .exploreSort:           return 15  // V6Explore sort label
         }
     }
 
@@ -255,6 +261,9 @@ enum WBType: CaseIterable {
         case .artistMonogram:        return 26
         case .artistLabel:           return 16 // V4Artists: line-height 16px
         case .pinLabel:              return 16
+        case .exploreCardTitle:      return 24
+        case .exploreDateMonth:      return 16
+        case .exploreDateDay, .exploreSort: return 20
         }
     }
 
@@ -312,6 +321,9 @@ enum WBType: CaseIterable {
         case .artistMonogram: return -0.5 // V4Artists: letter-spacing -0.5px
         case .artistLabel:    return 0
         case .pinLabel:       return 0
+        case .exploreCardTitle: return -0.3
+        case .exploreDateMonth: return 0.8
+        case .exploreDateDay, .exploreSort: return 0
         }
     }
 
@@ -384,6 +396,9 @@ enum WBType: CaseIterable {
         case .artistMonogram:        return .title2
         case .artistLabel:           return .footnote
         case .pinLabel:              return .caption
+        case .exploreCardTitle:      return .headline
+        case .exploreDateMonth:      return .caption
+        case .exploreDateDay, .exploreSort: return .body
         }
     }
 
@@ -406,7 +421,8 @@ enum WBType: CaseIterable {
              .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix,  // F8-01: ExtraBold (800) per V4Share
              .introNumeral, .introRank, .introScore,  // F9-01: ExtraBold (800) per V4Intro2/3
              .artistMonogram,  // F9-03: ExtraBold (800) per V4Artists
-             .pinLabel:  // ExtraBold (800) per V6ExploreEvent line 162
+             .pinLabel,  // ExtraBold (800) per V6ExploreEvent line 162
+             .exploreCardTitle, .exploreDateMonth, .exploreDateDay:  // ExtraBold (800) per V6Explore
             return "PlusJakartaSans-ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,  // F0-05: Bold (700) per V4System lines 143–146
@@ -421,7 +437,8 @@ enum WBType: CaseIterable {
              .fieldInput, // F1-04: SemiBold (600) per V4Username line 29 font-weight: 600
              .statLabel, .tasteLabel,  // F5-01
              .detailNames, .linkRow,  // F5-02: SemiBold (600) per V4Ticket
-             .shareMeta, .shareAction:  // F8-01: SemiBold (600) per V4Share
+             .shareMeta, .shareAction,  // F8-01: SemiBold (600) per V4Share
+             .exploreSort:  // SemiBold (600) per V6Explore
             return "PlusJakartaSans-SemiBold"
         case .body, .caption,
              .introBody, .finePrint,  // F1-02: Medium (500) per V4Welcome lines 39, 46
@@ -521,6 +538,10 @@ enum WBType: CaseIterable {
         case .artistMonogram: return ".wbArtistMonogram"
         case .artistLabel:    return ".wbArtistLabel"
         case .pinLabel:       return ".wbPinLabel"
+        case .exploreCardTitle: return ".wbExploreCardTitle"
+        case .exploreDateMonth: return ".wbExploreDateMonth"
+        case .exploreDateDay:   return ".wbExploreDateDay"
+        case .exploreSort:      return ".wbExploreSort"
         }
     }
 
@@ -540,7 +561,8 @@ enum WBType: CaseIterable {
              .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix,  // F8-01
              .introNumeral, .introRank, .introScore,  // F9-01
              .artistMonogram,  // F9-03
-             .pinLabel:
+             .pinLabel,
+             .exploreCardTitle, .exploreDateMonth, .exploreDateDay:
             return "ExtraBold"
         case .headline,
              .buttonLabel, .pillLabel,
@@ -554,7 +576,8 @@ enum WBType: CaseIterable {
         case .meta, .heroVenue, .rowVenue, .fieldInput,
              .statLabel, .tasteLabel,  // F5-01
              .detailNames, .linkRow,  // F5-02
-             .shareMeta, .shareAction:  // F8-01
+             .shareMeta, .shareAction,  // F8-01
+             .exploreSort:
             return "SemiBold"
         case .body, .caption,
              .introBody, .finePrint,  // F1-02
@@ -652,6 +675,10 @@ extension Font {
     static let wbArtistMonogram  = WBType.artistMonogram.font
     static let wbArtistLabel     = WBType.artistLabel.font
     static let wbPinLabel        = WBType.pinLabel.font
+    static let wbExploreCardTitle = WBType.exploreCardTitle.font
+    static let wbExploreDateMonth = WBType.exploreDateMonth.font
+    static let wbExploreDateDay  = WBType.exploreDateDay.font
+    static let wbExploreSort     = WBType.exploreSort.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {
