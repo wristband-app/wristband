@@ -328,6 +328,31 @@ struct GridClusterEngineTests {
 
     // MARK: Overlap
 
+    /// Clustering runs on the main actor whenever the map's inputs change; the RPC returns up to 200
+    /// events. The old merge pass rebuilt two footprints (with array allocations) for every pair it
+    /// compared, which froze the map in Debug builds.
+    @Test func clusteringTheLargestResultSetStaysFast() {
+        var seed: UInt64 = 7
+        func next() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 11) / Double(1 << 53)
+        }
+        let dense = (0..<200).map { _ in
+            event(at: MKMapPoint(
+                x: MKMapPoint(city.center).x + (next() - 0.5) * MKMapSize.world.width / 360 * 0.3,
+                y: MKMapPoint(city.center).y + (next() - 0.5) * MKMapSize.world.width / 360 * 0.3
+            ))
+        }
+        let clock = ContinuousClock()
+        let elapsed = clock.measure {
+            for span in [0.4, 0.2, 0.05, 0.01] {
+                let region = MKCoordinateRegion(center: city.center, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span))
+                _ = engine.items(for: dense, region: region, viewWidth: viewWidth)
+            }
+        }
+        #expect(elapsed < .milliseconds(250))
+    }
+
     @Test func noTwoMarkersOverlapOnScreenForADenseSetAtAnyZoom() {
         var seed: UInt64 = 42
         func next() -> Double {

@@ -112,20 +112,27 @@ struct GridClusterEngine: ClusterEngine {
         let mapPointsPerScreenPoint = visibleWidth / Double(viewWidth)
         var merged = order.compactMap { groups[$0] }
         // A cell is square but a capsule is wider than one, so fold any markers whose footprints overlap.
-        var changed = true
-        while changed {
-            changed = false
-            search: for first in merged.indices {
-                for second in merged.indices where second > first {
-                    if Self.footprint(of: merged[first], scale: mapPointsPerScreenPoint)
-                        .intersects(Self.footprint(of: merged[second], scale: mapPointsPerScreenPoint)) {
-                        merged[first] += merged[second]
-                        merged.remove(at: second)
-                        changed = true
-                        break search
-                    }
+        // Rects are computed once and only the grown marker's is recomputed: this runs on the main
+        // actor whenever the map's inputs change, so each comparison must not allocate.
+        var rects = merged.map { Self.footprint(of: $0, scale: mapPointsPerScreenPoint) }
+        var first = 0
+        while first < merged.count {
+            var grew = false
+            var second = first + 1
+            while second < merged.count {
+                if rects[first].intersects(rects[second]) {
+                    merged[first] += merged[second]
+                    merged.remove(at: second)
+                    rects.remove(at: second)
+                    rects[first] = Self.footprint(of: merged[first], scale: mapPointsPerScreenPoint)
+                    grew = true
+                    second = first + 1
+                } else {
+                    second += 1
                 }
             }
+            // A grown marker moved, so it may now overlap one already passed.
+            first = grew ? 0 : first + 1
         }
 
         return merged.map { members in
