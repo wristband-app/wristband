@@ -221,15 +221,16 @@ struct GridClusterEngineTests {
         #expect(clusters(engine.items(for: [a, b], region: wide, viewWidth: viewWidth)).count == 1)
     }
 
-    @Test func aPairStraddlingACellEdgeStaysSeparate() {
-        // Accepted grid behaviour (spec edge case 6): 2pt apart across an edge don't merge.
+    @Test func aPairStraddlingACellEdgeStillMergesBecauseTheirPinsWouldOverlap() {
+        // Changed from "stays separate": the grid edge no longer lets overlapping markers through.
         let edge = cellCentre(city)
         let cell = Double(GridClusterEngine.cellSize) * pointsPerScreenPoint(city)
         let boundary = MKMapPoint(x: edge.x + cell / 2, y: edge.y)
         let a = event(at: shifted(boundary, screenPoints: -1, in: city))
         let b = event(at: shifted(boundary, screenPoints: 1, in: city))
         let items = engine.items(for: [a, b], region: city, viewWidth: viewWidth)
-        #expect(plainEvents(items).count == 2)
+        #expect(plainEvents(items).isEmpty)
+        #expect(clusters(items).count == 1)
     }
 
     @Test func everyEventAppearsExactlyOnceAcrossPinsAndClusters() {
@@ -323,5 +324,44 @@ struct GridClusterEngineTests {
         #expect(many.title == "120 events here")
         #expect(many.accessibilityLabel() == "120 events")
         #expect(many.count == 120)
+    }
+
+    // MARK: Overlap
+
+    @Test func noTwoMarkersOverlapOnScreenForADenseSetAtAnyZoom() {
+        var seed: UInt64 = 42
+        func next() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 11) / Double(1 << 53)
+        }
+        let dense = (0..<100).map { _ in
+            event(at: MKMapPoint(
+                x: MKMapPoint(city.center).x + (next() - 0.5) * 0.15 * MKMapSize.world.width / 360 * 0.2 * 10,
+                y: MKMapPoint(city.center).y + (next() - 0.5) * 0.15 * MKMapSize.world.width / 360 * 0.2 * 10
+            ))
+        }
+        for span in [0.2, 0.05, 0.01, 0.002] {
+            let region = MKCoordinateRegion(center: city.center, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span))
+            let scale = pointsPerScreenPoint(region)
+            let rects: [CGRect] = engine.items(for: dense, region: region, viewWidth: viewWidth).map { item in
+                let coordinate: CLLocationCoordinate2D
+                let size: CGSize
+                switch item {
+                case .event(let event): coordinate = event.coordinate; size = GridClusterEngine.pinFootprint
+                case .cluster(let cluster): coordinate = cluster.coordinate; size = GridClusterEngine.clusterFootprint
+                }
+                let point = MKMapPoint(coordinate)
+                let isCluster = size == GridClusterEngine.clusterFootprint
+                return CGRect(
+                    x: point.x / scale - size.width / 2, y: point.y / scale - (isCluster ? size.height / 2 : size.height),
+                    width: size.width, height: size.height
+                )
+            }
+            for first in rects.indices {
+                for second in rects.indices where second > first {
+                    #expect(!rects[first].intersects(rects[second]), "span \(span): markers \(first) and \(second) overlap")
+                }
+            }
+        }
     }
 }

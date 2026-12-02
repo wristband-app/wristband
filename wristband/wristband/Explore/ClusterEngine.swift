@@ -85,6 +85,12 @@ struct GridClusterEngine: ClusterEngine {
     static let cellSize: CGFloat = 56
     static let minimumZoomWidthMeters = 400.0
     static let zoomPaddingShare = 0.5
+    // On-screen footprints in points, so markers never overlap: the cluster capsule (87pt wide at the
+    // default type size, 96 leaves room for larger text), the pin (42pt disc plus ring, 62pt with its
+    // tail, anchored at the bottom) and a margin between neighbours.
+    static let clusterFootprint = CGSize(width: 96, height: 44)
+    static let pinFootprint = CGSize(width: 48, height: 62)
+    static let footprintMargin: CGFloat = 4
 
     private struct Cell: Hashable { let column: Int; let row: Int }
 
@@ -93,8 +99,9 @@ struct GridClusterEngine: ClusterEngine {
         guard viewWidth > 0, visibleWidth > 0 else { return events.map { .event($0) } }
         let cellMapPoints = Double(Self.cellSize) * visibleWidth / Double(viewWidth)
 
+        typealias Member = (event: ExploreEvent, point: MKMapPoint)
         var order: [Cell] = []
-        var groups: [Cell: [(event: ExploreEvent, point: MKMapPoint)]] = [:]
+        var groups: [Cell: [Member]] = [:]
         for event in events {
             let point = MKMapPoint(event.coordinate)
             let cell = Cell(column: Int((point.x / cellMapPoints).rounded(.down)), row: Int((point.y / cellMapPoints).rounded(.down)))
@@ -102,14 +109,28 @@ struct GridClusterEngine: ClusterEngine {
             groups[cell, default: []].append((event, point))
         }
 
-        return order.compactMap { cell in
-            guard let members = groups[cell] else { return nil }
+        let mapPointsPerScreenPoint = visibleWidth / Double(viewWidth)
+        var merged = order.compactMap { groups[$0] }
+        // A cell is square but a capsule is wider than one, so fold any markers whose footprints overlap.
+        var changed = true
+        while changed {
+            changed = false
+            search: for first in merged.indices {
+                for second in merged.indices where second > first {
+                    if Self.footprint(of: merged[first], scale: mapPointsPerScreenPoint)
+                        .intersects(Self.footprint(of: merged[second], scale: mapPointsPerScreenPoint)) {
+                        merged[first] += merged[second]
+                        merged.remove(at: second)
+                        changed = true
+                        break search
+                    }
+                }
+            }
+        }
+
+        return merged.map { members in
             guard members.count > 1 else { return .event(members[0].event) }
-            let mean = MKMapPoint(
-                x: members.map(\.point.x).reduce(0, +) / Double(members.count),
-                y: members.map(\.point.y).reduce(0, +) / Double(members.count)
-            )
-            let center = mean.coordinate
+            let center = Self.mean(of: members.map(\.point)).coordinate
             return .cluster(ExploreCluster(
                 events: members.map(\.event), latitude: center.latitude, longitude: center.longitude,
                 isStacked: isStacked(members.map(\.point), viewWidth: viewWidth, latitude: center.latitude)
@@ -126,12 +147,30 @@ struct GridClusterEngine: ClusterEngine {
         return MKMapRect(x: padded.midX - width / 2, y: padded.midY - height / 2, width: width, height: height)
     }
 
-    /// Stacked when, at the closest zoom a tap produces, the members' larger dimension is still under one cell.
+    /// Stacked when, at the closest zoom a tap produces, the members would still share a capsule footprint.
+    // shortcut: a chain of members each under a footprint apart can keep merging after a zoom; fine for
+    // venue-sized spreads, revisit if a tap ever fails to split a long chain.
     private func isStacked(_ points: [MKMapPoint], viewWidth: CGFloat, latitude: Double) -> Bool {
         let closestVisibleWidth = Self.minimumZoomWidthMeters * MKMapPointsPerMeterAtLatitude(latitude)
-        let cellAtClosestZoom = Double(Self.cellSize) * closestVisibleWidth / Double(viewWidth)
+        let footprintWidth = Self.clusterFootprint.width + Self.footprintMargin
+        let mergeDistance = Double(footprintWidth) * closestVisibleWidth / Double(viewWidth)
         let bounds = Self.bounds(of: points)
-        return max(bounds.width, bounds.height) < cellAtClosestZoom
+        return max(bounds.width, bounds.height) < mergeDistance
+    }
+
+    private static func mean(of points: [MKMapPoint]) -> MKMapPoint {
+        MKMapPoint(x: points.map(\.x).reduce(0, +) / Double(points.count), y: points.map(\.y).reduce(0, +) / Double(points.count))
+    }
+
+    /// The marker's screen rectangle in points, grown by half the margin on each side.
+    private static func footprint(of members: [(event: ExploreEvent, point: MKMapPoint)], scale: Double) -> CGRect {
+        let center = mean(of: members.map(\.point))
+        let x = center.x / scale, y = center.y / scale
+        let size = members.count > 1 ? clusterFootprint : pinFootprint
+        // A capsule is centred on its coordinate; a pin hangs above it.
+        let top = members.count > 1 ? y - Double(size.height) / 2 : y - Double(size.height)
+        return CGRect(x: x - Double(size.width) / 2, y: top, width: Double(size.width), height: Double(size.height))
+            .insetBy(dx: -Double(footprintMargin) / 2, dy: -Double(footprintMargin) / 2)
     }
 
     private static func bounds(of points: [MKMapPoint]) -> MKMapRect {
