@@ -1,0 +1,223 @@
+//
+//  ExploreRepository.swift
+//  wristband
+//
+//  Protocol seam for the Explore map (issue #153). `SupabaseExploreRepository` reads the
+//  `explore_events` RPC and writes `event_rsvps`; inject a stub in tests. Saves are not here:
+//  `SavedEventsClient` already toggles them.
+//
+//  Only this file imports the Supabase SDK within the Explore feature.
+//
+
+import Foundation
+import Supabase
+
+// One formatter per format, not one per call: a fetch parses up to ~600 dates.
+private nonisolated let iso8601: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime]
+    return formatter
+}()
+
+private nonisolated let iso8601Fractional: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter
+}()
+
+// MARK: - Protocol
+
+protocol ExploreRepository: Sendable {
+    /// Upcoming events in the query's box, with friends going and the viewer's own RSVP.
+    func events(_ query: ExploreQuery) async throws -> [ExploreEvent]
+    /// Sets the viewer's RSVP; nil removes it.
+    func setRSVP(eventID: UUID, status: RSVPStatus?) async throws
+}
+
+/// Thrown when there is no Supabase client or no signed-in session.
+enum ExploreRepositoryError: Error, Equatable {
+    case notConfigured
+}
+
+// MARK: - Supabase implementation
+
+struct SupabaseExploreRepository: ExploreRepository {
+
+    private let client: SupabaseClient?
+
+    init(client: SupabaseClient?) {
+        self.client = client
+    }
+
+    /// The repository the app uses.
+    static var live: SupabaseExploreRepository {
+        SupabaseExploreRepository(client: SupabaseClientProvider.shared)
+    }
+
+    func events(_ query: ExploreQuery) async throws -> [ExploreEvent] {
+        guard let client else { throw ExploreRepositoryError.notConfigured }
+        let data = try await client
+            .rpc("explore_events", params: ExploreRPCParams(query))
+            .execute()
+            .data
+        return try ExploreRPCDecoding.decode(data)
+    }
+
+    func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {
+        guard let client, let userID = client.auth.currentUser?.id else {
+            throw ExploreRepositoryError.notConfigured
+        }
+        if let status {
+            struct Row: Encodable {
+                let user_id: UUID
+                let event_id: UUID
+                let status: String
+            }
+            try await client
+                .from("event_rsvps")
+                .upsert(Row(user_id: userID, event_id: eventID, status: status.rawValue), onConflict: "user_id,event_id")
+                .execute()
+        } else {
+            try await client
+                .from("event_rsvps")
+                .delete()
+                .eq("user_id", value: userID.uuidString)
+                .eq("event_id", value: eventID.uuidString)
+                .execute()
+        }
+    }
+}
+
+// MARK: - RPC params
+
+/// Keys match the SQL argument names of `explore_events`. Nil optionals are left out so the
+/// SQL defaults apply.
+struct ExploreRPCParams: Encodable, Equatable {
+    let min_lng: Double
+    let min_lat: Double
+    let max_lng: Double
+    let max_lat: Double
+    let categories: [String]?
+    let from_ts: String?
+    let to_ts: String?
+    let q: String?
+    let sort: String
+    let user_lng: Double?
+    let user_lat: Double?
+    let lim: Int
+
+    init(_ query: ExploreQuery) {
+        let text = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        min_lng = query.minLongitude
+        min_lat = query.minLatitude
+        max_lng = query.maxLongitude
+        max_lat = query.maxLatitude
+        categories = query.categories.isEmpty ? nil : query.categories.map(\.rawValue).sorted()
+        from_ts = query.from.map(iso8601.string(from:))
+        to_ts = query.to.map(iso8601.string(from:))
+        q = text.isEmpty ? nil : text
+        sort = query.sort.rawValue
+        // A point needs both halves.
+        let hasPoint = query.userLatitude != nil && query.userLongitude != nil
+        user_lng = hasPoint ? query.userLongitude : nil
+        user_lat = hasPoint ? query.userLatitude : nil
+        lim = query.limit
+    }
+}
+
+// MARK: - RPC decoding
+
+/// One `explore_events` row. Enum-like fields stay strings so a value this build doesn't know
+/// can't fail the whole array.
+nonisolated struct ExploreEventRow: Decodable {
+    struct Friend: Decodable {
+        let id: UUID
+        let username: String?
+        let displayName: String?
+        let avatarUrl: String?
+    }
+
+    let id: UUID
+    let name: String
+    let category: String?
+    let venueName: String
+    let venueCity: String?
+    let lat: Double
+    let lng: Double
+    let startsAt: Date
+    let doorsAt: Date?
+    let endsAt: Date?
+    let priceMinCents: Int?
+    let priceCurrency: String?
+    let ticketUrl: String?
+    let imageUrl: String?
+    let thumbUrl: String?
+    let artistName: String?
+    let isNew: Bool
+    let friendsGoing: [Friend]
+    let friendsGoingCount: Int
+    let friendsInterestedCount: Int
+    let distanceM: Double?
+    let myStatus: String?
+    let saved: Bool
+}
+
+enum ExploreRPCDecoding {
+
+    static func decode(_ data: Data, avatarBase: URL? = SupabaseClientProvider.projectURL) throws -> [ExploreEvent] {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let string = try container.decode(String.self)
+            guard let date = parseDate(string) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Cannot decode date string: \(string)")
+            }
+            return date
+        }
+        return try decoder.decode([ExploreEventRow].self, from: data).map { event($0, avatarBase: avatarBase) }
+    }
+
+    private static func event(_ row: ExploreEventRow, avatarBase: URL?) -> ExploreEvent {
+        ExploreEvent(
+            id: row.id,
+            name: row.name,
+            category: row.category.flatMap(EventCategory.init(rawValue:)) ?? .concert,
+            venueName: row.venueName,
+            venueCity: row.venueCity,
+            latitude: row.lat,
+            longitude: row.lng,
+            startsAt: row.startsAt,
+            doorsAt: row.doorsAt,
+            endsAt: row.endsAt,
+            priceMinCents: row.priceMinCents,
+            priceCurrency: row.priceCurrency,
+            ticketURL: httpsURL(row.ticketUrl),
+            imageURL: httpsURL(row.imageUrl),
+            thumbURL: httpsURL(row.thumbUrl),
+            artistName: row.artistName,
+            isNew: row.isNew,
+            friendsGoing: row.friendsGoing.map { friend in
+                FriendRef(
+                    id: friend.id, displayName: friend.displayName, username: friend.username,
+                    avatarURL: avatarBase.flatMap { AvatarStorage.publicURL(path: friend.avatarUrl, base: $0) }
+                )
+            },
+            friendsGoingCount: row.friendsGoingCount,
+            friendsInterestedCount: row.friendsInterestedCount,
+            distanceMeters: row.distanceM,
+            myStatus: row.myStatus.flatMap(RSVPStatus.init(rawValue:)),
+            isSaved: row.saved
+        )
+    }
+
+    private static func httpsURL(_ string: String?) -> URL? {
+        guard let string, let url = URL(string: string), url.scheme == "https" else { return nil }
+        return url
+    }
+
+    /// PostgREST sends fractional seconds only when the value has them.
+    private nonisolated static func parseDate(_ string: String) -> Date? {
+        iso8601Fractional.date(from: string) ?? iso8601.date(from: string)
+    }
+}

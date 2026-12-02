@@ -1,5 +1,6 @@
 -- Seed: 30 fictional live-event rows for local development and F2 Search screen.
--- All artist and venue names are invented; none are real trademarks.
+-- All artist and venue names are invented; none are real trademarks. Exception: the 8 Edmonton
+-- Explore rows at the end use real venue and team names (dev-only, from the Explore design).
 -- Dates span 2025–2027 to give a mix of past and future events.
 -- Idempotent: on conflict (source, source_id) do nothing, so running db reset
 -- a second time (or applying against an existing dev DB) does not duplicate rows.
@@ -78,3 +79,42 @@ from (values
   ('seed-030', 'Carbon Shore', null)
 ) as v(source_id, artist_name, tour_name)
 where e.source = 'seed' and e.source_id = v.source_id;
+
+-- Explore (issue #153): 8 Edmonton events matching the Explore design reference. Dates are relative
+-- to today (Edmonton time) so the rows stay upcoming; re-seeding refreshes them. Images stay null
+-- (the UI draws placeholders). location is generated from venue_lat / venue_lng.
+insert into public.events
+  (name, venue_name, venue_city, venue_region, venue_country, venue_lat, venue_lng, category,
+   starts_at, doors_at, ends_at, local_date, price_min_cents, price_currency,
+   source, source_id, source_url, image_url, thumb_url)
+select
+  s.name, s.venue_name, 'Edmonton', 'AB', 'CA', s.lat, s.lng, s.category,
+  (date_trunc('day', now() at time zone 'America/Edmonton') + make_interval(days => s.day) + s.start_time)
+    at time zone 'America/Edmonton',
+  case when s.doors_time is not null then
+    (date_trunc('day', now() at time zone 'America/Edmonton') + make_interval(days => s.day) + s.doors_time)
+      at time zone 'America/Edmonton' end,
+  case when s.end_day is not null then
+    (date_trunc('day', now() at time zone 'America/Edmonton') + make_interval(days => s.end_day) + s.end_time)
+      at time zone 'America/Edmonton' end,
+  (date_trunc('day', now() at time zone 'America/Edmonton') + make_interval(days => s.day))::date,
+  s.price, 'CAD',
+  'seed', s.source_id, 'https://example.com/tickets/' || s.slug, null, null
+from (values
+  ('seed-explore-01', 'night-fever',       'Night Fever',       'Rogers Place',      'concert',  53.5469, -113.4979,  2, time '20:00', time '19:00', null::int, null::time, 7900),
+  ('seed-explore-02', 'juniper-static',    'Juniper Static',    'The Starlite Room', 'club',     53.5437, -113.4936,  3, time '21:00', null::time,  null,      null,       2500),
+  ('seed-explore-03', 'winter-light-fest', 'Winter Light Fest', 'Borden Park',       'festival', 53.5713, -113.4626,  9, time '17:00', null,        11,        time '23:00', 4500),
+  ('seed-explore-04', 'glass-coast',       'Glass Coast',       'Midway',            'concert',  53.4985, -113.4970, 10, time '20:00', null,        null,      null,       3800),
+  ('seed-explore-05', 'field-notes',       'Field Notes',       'Winspear Centre',   'theatre',  53.5442, -113.4879,  1, time '19:30', null,        null,      null,       4200),
+  ('seed-explore-06', 'afterglow',         'Afterglow',         'Union Hall',        'club',     53.4995, -113.5135,  2, time '22:00', null,        null,      null,       2000),
+  ('seed-explore-07', 'folk-fest-social',  'Folk Fest Social',  'Gallagher Park',    'festival', 53.5329, -113.4676, 18, time '14:00', null,        null,      null,          0),
+  ('seed-explore-08', 'oilers-vs-flames',  'Oilers vs Flames',  'Rogers Place',      'sports',   53.5469, -113.4979,  3, time '19:00', null,        null,      null,       9500)
+) as s(source_id, slug, name, venue_name, category, lat, lng, day, start_time, doors_time, end_day, end_time, price)
+on conflict (source, source_id) do update set
+  name = excluded.name, venue_name = excluded.venue_name, venue_city = excluded.venue_city,
+  venue_region = excluded.venue_region, venue_country = excluded.venue_country,
+  venue_lat = excluded.venue_lat, venue_lng = excluded.venue_lng, category = excluded.category,
+  starts_at = excluded.starts_at, doors_at = excluded.doors_at, ends_at = excluded.ends_at,
+  local_date = excluded.local_date, price_min_cents = excluded.price_min_cents,
+  price_currency = excluded.price_currency, source_url = excluded.source_url,
+  image_url = excluded.image_url, thumb_url = excluded.thumb_url;

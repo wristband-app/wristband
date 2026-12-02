@@ -26,7 +26,15 @@ export type EventRow = {
   venue_lat: number | null;
   venue_lng: number | null;
   local_date: string | null; // YYYY-MM-DD where the show happened
+  category: EventCategory | null;
+  ends_at: string | null; // ISO 8601, UTC; only when parseable and not before starts_at
+  price_min_cents: number | null; // set together with price_currency
+  price_currency: string | null; // ISO 4217
+  image_url: string | null; // hotlinked, https only
+  thumb_url: string | null;
 };
+
+export type EventCategory = "concert" | "festival" | "club" | "theatre" | "sports";
 
 const MAX_NAME = 200;
 
@@ -70,6 +78,29 @@ function countryCode(value: unknown): string | null {
   const v = value.trim();
   if (/^[A-Za-z]{2}$/.test(v)) return v.toUpperCase();
   return COUNTRY_NAMES[v.toLowerCase()] ?? null;
+}
+
+const NO_EXPLORE_FIELDS = {
+  category: null,
+  ends_at: null,
+  price_min_cents: null,
+  price_currency: null,
+  image_url: null,
+  thumb_url: null,
+} as const;
+
+/** An end time is only kept when it parses and doesn't precede the start. */
+function endsAt(value: unknown, startsAt: string): string | null {
+  if (typeof value !== "string" || Number.isNaN(Date.parse(value))) return null;
+  const end = Date.parse(value);
+  return end >= Date.parse(startsAt) ? new Date(end).toISOString() : null;
+}
+
+/** Major-unit price to integer cents, or null when it isn't a plausible non-negative number. */
+function cents(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1_000_000
+    ? Math.round(value * 100)
+    : null;
 }
 
 /** Drops typo dates: only 1950 through next year are plausible concerts. */
@@ -118,11 +149,29 @@ export function ticketmasterURL(apiKey: string, query: TicketmasterQuery, page =
   return `${TICKETMASTER_BASE}?${params}`;
 }
 
+type TMImage = { url?: unknown; ratio?: unknown; width?: unknown; fallback?: unknown };
+type TMClassification = {
+  primary?: unknown;
+  segment?: { name?: unknown };
+  genre?: { name?: unknown };
+  subGenre?: { name?: unknown };
+  type?: { name?: unknown };
+  subType?: { name?: unknown };
+};
+type TMPriceRange = { min?: unknown; currency?: unknown };
+
 type TMEvent = {
   id?: unknown;
+  images?: TMImage[];
+  classifications?: TMClassification[];
+  priceRanges?: TMPriceRange[];
   name?: unknown;
   url?: unknown;
-  dates?: { start?: { dateTime?: unknown; localDate?: unknown }; status?: { code?: unknown } };
+  dates?: {
+    start?: { dateTime?: unknown; localDate?: unknown };
+    end?: { dateTime?: unknown };
+    status?: { code?: unknown };
+  };
   _embedded?: {
     venues?: {
       name?: unknown;
@@ -131,13 +180,74 @@ type TMEvent = {
       country?: { countryCode?: unknown };
       location?: { latitude?: unknown; longitude?: unknown };
     }[];
-    attractions?: { name?: unknown }[];
+    attractions?: { name?: unknown; images?: TMImage[] }[];
   };
 };
 
 export function ticketmasterTotal(body: unknown): number {
   const total = (body as { page?: { totalElements?: unknown } } | null)?.page?.totalElements;
   return typeof total === "number" ? total : 0;
+}
+
+function usableImages(images: unknown): { url: string; ratio: unknown; width: number }[] {
+  if (!Array.isArray(images)) return [];
+  const pool: { url: string; ratio: unknown; width: number }[] = [];
+  for (const image of images as TMImage[]) {
+    const url = httpsURL(image?.url);
+    if (!url || image.fallback === true) continue;
+    pool.push({ url, ratio: image.ratio, width: typeof image.width === "number" ? image.width : 0 });
+  }
+  return pool;
+}
+
+/**
+ * Hotlinked images for a Ticketmaster event. The pool is the event's own non-fallback images, or
+ * the first attraction's when there are none. `image_url` is the 16:9 closest to 1024 px wide
+ * (else the widest); `thumb_url` is the smallest one at least 200 px wide (else `image_url`).
+ */
+export function pickTicketmasterImages(
+  eventImages: unknown,
+  attractionImages?: unknown,
+): { image_url: string | null; thumb_url: string | null } {
+  let pool = usableImages(eventImages);
+  if (pool.length === 0) pool = usableImages(attractionImages);
+  const wide = pool.filter((i) => i.ratio === "16_9");
+  const image = wide.length > 0
+    ? wide.reduce((best, i) => Math.abs(i.width - 1024) < Math.abs(best.width - 1024) ? i : best)
+    : pool.reduce<typeof pool[number] | null>((best, i) => !best || i.width > best.width ? i : best, null);
+  if (!image) return { image_url: null, thumb_url: null };
+  const small = pool.filter((i) => i.width >= 200)
+    .reduce<typeof pool[number] | null>((best, i) => !best || i.width < best.width ? i : best, null);
+  return { image_url: image.url, thumb_url: small?.url ?? image.url };
+}
+
+/** The primary classification (else the first) decides: any "festival" name wins, then segment. */
+export function ticketmasterCategory(classifications: unknown): EventCategory | null {
+  if (!Array.isArray(classifications) || classifications.length === 0) return null;
+  const list = classifications as TMClassification[];
+  const c = list.find((x) => x?.primary === true) ?? list[0];
+  const names = [c?.segment, c?.genre, c?.subGenre, c?.type, c?.subType].map((n) => n?.name);
+  if (names.some((n) => typeof n === "string" && /festival/i.test(n))) return "festival";
+  switch (c?.segment?.name) {
+    case "Music": return "concert";
+    case "Sports": return "sports";
+    case "Arts & Theatre": return "theatre";
+    default: return null;
+  }
+}
+
+/** Lowest valid `min` across price ranges, in cents, with its currency. */
+export function ticketmasterPrice(priceRanges: unknown): { price_min_cents: number | null; price_currency: string | null } {
+  let best: { price_min_cents: number; price_currency: string } | null = null;
+  if (Array.isArray(priceRanges)) {
+    for (const range of priceRanges as TMPriceRange[]) {
+      const min = cents(range?.min);
+      const currency = range?.currency;
+      if (min === null || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) continue;
+      if (!best || min < best.price_min_cents) best = { price_min_cents: min, price_currency: currency };
+    }
+  }
+  return best ?? { price_min_cents: null, price_currency: null };
 }
 
 export function mapTicketmaster(body: unknown, now = new Date()): EventRow[] {
@@ -173,6 +283,10 @@ export function mapTicketmaster(body: unknown, now = new Date()): EventRow[] {
       venue_country: countryCode(venue?.country?.countryCode),
       ...coords(venue?.location?.latitude, venue?.location?.longitude),
       local_date: isoDate(start?.localDate) ?? isoDate(startsAt),
+      category: ticketmasterCategory(event.classifications),
+      ends_at: endsAt(event.dates?.end?.dateTime, startsAt),
+      ...ticketmasterPrice(event.priceRanges),
+      ...pickTicketmasterImages(event.images, attractions[0]?.images),
     });
   }
   return rows;
@@ -212,7 +326,10 @@ type SGEvent = {
   datetime_utc?: unknown;
   datetime_local?: unknown;
   datetime_tbd?: unknown;
-  performers?: { name?: unknown; primary?: unknown }[];
+  enddatetime_utc?: unknown;
+  taxonomies?: { name?: unknown }[];
+  stats?: { lowest_price?: unknown };
+  performers?: { name?: unknown; primary?: unknown; image?: unknown; images?: { huge?: unknown } }[];
   venue?: {
     name?: unknown;
     city?: unknown;
@@ -221,6 +338,18 @@ type SGEvent = {
     location?: { lat?: unknown; lon?: unknown };
   };
 };
+
+/** A type or taxonomy name decides; SeatGeek's taxonomy `sports` covers every league. */
+export function seatgeekCategory(type: unknown, taxonomies: unknown): EventCategory | null {
+  const names = [type, ...(Array.isArray(taxonomies) ? (taxonomies as { name?: unknown }[]).map((t) => t?.name) : [])]
+    .filter((n): n is string => typeof n === "string")
+    .map((n) => n.toLowerCase());
+  if (names.some((n) => /festival/.test(n))) return "festival";
+  if (names.includes("concert")) return "concert";
+  if (names.some((n) => n === "theater" || n === "broadway")) return "theatre";
+  if (names.includes("sports")) return "sports";
+  return null;
+}
 
 export function seatgeekTotal(body: unknown): number {
   const total = (body as { meta?: { total?: unknown } } | null)?.meta?.total;
@@ -233,7 +362,7 @@ export function mapSeatGeek(body: unknown, now = new Date()): EventRow[] {
   const rows: EventRow[] = [];
   for (const event of events) {
     const id = typeof event.id === "number" || typeof event.id === "string" ? String(event.id) : null;
-    if (!id || (event.type && event.type !== "concert")) continue;
+    if (!id || (event.type && event.type !== "concert" && !/festival/.test(String(event.type)))) continue;
     const venue = event.venue;
     const venueName = clean(venue?.name);
     const local = isoDate(event.datetime_local);
@@ -260,6 +389,14 @@ export function mapSeatGeek(body: unknown, now = new Date()): EventRow[] {
       venue_country: countryCode(venue?.country),
       ...coords(venue?.location?.lat, venue?.location?.lon),
       local_date: local ?? isoDate(startsAt),
+      category: seatgeekCategory(event.type, event.taxonomies),
+      ends_at: endsAt(typeof event.enddatetime_utc === "string" ? `${event.enddatetime_utc.replace(/Z$/, "")}Z` : null, startsAt),
+      // SeatGeek gives no currency; only US venues are known to be USD.
+      ...(countryCode(venue?.country) === "US" && cents(event.stats?.lowest_price) !== null
+        ? { price_min_cents: cents(event.stats?.lowest_price), price_currency: "USD" }
+        : { price_min_cents: null, price_currency: null }),
+      image_url: httpsURL(headliner?.images?.huge) ?? httpsURL(headliner?.image),
+      thumb_url: null,
     });
   }
   return rows;
@@ -355,6 +492,7 @@ export function mapSetlist(body: unknown, now = new Date()): EventRow[] {
       venue_country: countryCode(city?.country?.code),
       ...coords(city?.coords?.lat, city?.coords?.long),
       local_date: local,
+      ...NO_EXPLORE_FIELDS,
     });
   }
   return rows;
@@ -422,6 +560,7 @@ export function mapMusicBrainz(body: unknown, now = new Date()): EventRow[] {
       venue_lat: null,
       venue_lng: null,
       local_date: isoDate(begin),
+      ...NO_EXPLORE_FIELDS,
     });
   }
   return rows;

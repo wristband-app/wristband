@@ -2153,3 +2153,376 @@ exception when others then
   raise;
 end
 $$ language plpgsql;
+
+-- Explore data (20261201120000_explore_data.sql): PostGIS location, new event columns, ingest merge
+-- rules, event_rsvps RLS, explore_events and the export. Same sentinel pattern as DF-2a: the inner
+-- block ends by raising WBPRB and catches only that, so every insert rolls back. Any other error
+-- fails CI. Probe events sit at lng 20 / lat -40 (open sea), clear of the Edmonton seed rows.
+-- a follows b and d; c is a stranger; d blocks a (the block drops the follows) and a's follow of d
+-- is then re-inserted as postgres, so only the policy can hide d.
+do $$
+declare
+  v_a  uuid := 'a4000000-0000-4000-8000-00000000000a';
+  v_b  uuid := 'b4000000-0000-4000-8000-00000000000b';
+  v_c  uuid := 'c4000000-0000-4000-8000-00000000000c';
+  v_d  uuid := 'd4000000-0000-4000-8000-00000000000d';
+  v_e1 uuid;
+  v_e2 uuid;
+  v_e3 uuid;
+  v_e4 uuid;
+  v_e5 uuid;
+  v_e6 uuid;
+  v_e7 uuid;
+  v_count   int;
+  v_n1      int;
+  v_n2      int;
+  v_n3      int;
+  v_n4      int;
+  v_n5      int;
+  v_n6      int;
+  v_n7      int;
+  v_n8      int;
+  v_text    text;
+  v_names   text[];
+  v_ok1     bool;
+  v_ok2     bool;
+  v_ok3     bool;
+  v_row     record;
+  v_result  jsonb;
+  v_export  jsonb;
+  v_fn      text := 'public.explore_events(double precision,double precision,double precision,double precision,text[],timestamptz,timestamptz,text,text,double precision,double precision,int)';
+begin
+  begin
+    -- 0. catalog: extension, columns, generated location, index, constraints, RLS, grants, seed.
+    if not exists (select 1 from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+                   where e.extname = 'postgis' and n.nspname = 'extensions') then
+      raise exception 'postgis is not installed in schema extensions (explore data)';
+    end if;
+    select count(*) into v_count from information_schema.columns
+      where table_schema = 'public' and table_name = 'events' and is_nullable = 'YES'
+        and column_name in ('category', 'ends_at', 'doors_at', 'price_min_cents', 'price_currency',
+                            'image_url', 'thumb_url', 'location');
+    if v_count <> 8 then raise exception 'events: % of the 8 Explore columns found (explore data)', v_count; end if;
+    select count(*) into v_count from information_schema.columns
+      where table_schema = 'public' and table_name = 'events' and column_name = 'location'
+        and is_generated = 'ALWAYS';
+    if v_count <> 1 then raise exception 'events.location is not a generated column (explore data)'; end if;
+    select count(*) into v_count from pg_indexes
+      where schemaname = 'public' and indexname = 'events_location_gist' and indexdef like '%gist%';
+    if v_count <> 1 then raise exception 'events_location_gist missing (explore data)'; end if;
+    select count(*) into v_count from pg_constraint
+      where conrelid = 'public.events'::regclass and contype = 'c'
+        and conname in ('events_category_check', 'events_ends_at_check', 'events_price_min_cents_check',
+                        'events_price_currency_check', 'events_price_pair_check',
+                        'events_image_url_check', 'events_thumb_url_check');
+    if v_count <> 7 then raise exception 'events: % of the 7 Explore checks found (explore data)', v_count; end if;
+    select count(*) into v_count from pg_class where oid = 'public.event_rsvps'::regclass and relrowsecurity;
+    if v_count <> 1 then raise exception 'event_rsvps has no RLS (explore data)'; end if;
+    select string_agg(policyname || ':' || cmd, ',' order by policyname) into v_text
+      from pg_policies where schemaname = 'public' and tablename = 'event_rsvps';
+    if v_text is distinct from
+       'event_rsvps delete self:DELETE,event_rsvps insert self:INSERT,event_rsvps select visible:SELECT,event_rsvps update self:UPDATE' then
+      raise exception 'event_rsvps policies are not the 4 named ones: % (explore data)', v_text;
+    end if;
+    if has_table_privilege('anon', 'public.event_rsvps', 'select') then
+      raise exception 'anon can read event_rsvps (explore data)';
+    end if;
+    if has_function_privilege('anon', v_fn, 'execute') or not has_function_privilege('authenticated', v_fn, 'execute') then
+      raise exception 'explore_events grants are wrong (explore data)';
+    end if;
+    if exists (select 1 from pg_proc where oid = v_fn::regprocedure and prosecdef) then
+      raise exception 'explore_events must be SECURITY INVOKER (explore data)';
+    end if;
+    select count(*) into v_count from public.events
+      where source = 'seed' and source_id like 'seed-explore-%' and starts_at > now() and location is not null;
+    if v_count <> 8 then raise exception '% of the 8 seed-explore rows are upcoming and located (explore data)', v_count; end if;
+
+    -- 1. seed: users, follows, block, events, rsvps, a save.
+    insert into auth.users (id, aud, role, email)
+      values (v_a, 'authenticated', 'authenticated', 'rls-probe-ex-a@example.invalid'),
+             (v_b, 'authenticated', 'authenticated', 'rls-probe-ex-b@example.invalid'),
+             (v_c, 'authenticated', 'authenticated', 'rls-probe-ex-c@example.invalid'),
+             (v_d, 'authenticated', 'authenticated', 'rls-probe-ex-d@example.invalid');
+    insert into public.follows (follower_id, followee_id) values (v_a, v_b), (v_a, v_d);
+    insert into public.blocks (blocker_id, blocked_id) values (v_d, v_a);
+    insert into public.follows (follower_id, followee_id) values (v_a, v_d);
+
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng,
+                               category, price_min_cents, price_currency, source_url)
+      values ('Probe Explore One', 'Probe Hall', 'Probe Bay', now() + interval '2 days', 'probe-ex', 'probe-ex-1',
+              -40.00, 20.00, 'club', 2500, 'CAD', 'https://example.com/one')
+      returning id into v_e1;
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng)
+      values ('Probe Explore Two', 'Probe Hall', 'Probe Bay', now() + interval '5 days', 'probe-ex', 'probe-ex-2',
+              -40.01, 20.01)
+      returning id into v_e2;
+    insert into public.events (name, venue_name, venue_city, starts_at, ends_at, source, source_id, venue_lat, venue_lng, category)
+      values ('Probe Explore Fest', 'Probe Park', 'Probe Bay', now() + interval '1 day', now() + interval '4 days',
+              'probe-ex', 'probe-ex-3', -40.02, 20.02, 'festival')
+      returning id into v_e3;
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng)
+      values ('Probe Explore Past', 'Probe Hall', 'Probe Bay', now() - interval '3 days', 'probe-ex', 'probe-ex-4',
+              -40.03, 20.03)
+      returning id into v_e4;
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng)
+      values ('Probe Explore Far', 'Probe Hall', 'Probe Far', now() + interval '2 days', 'probe-ex', 'probe-ex-5',
+              -30.00, 30.00)
+      returning id into v_e5;
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng)
+      values ('Probe Explore Now', 'Probe Hall', 'Probe Bay', now() - interval '1 hour', 'probe-ex', 'probe-ex-6',
+              -40.09, 20.00)
+      returning id into v_e6;
+    insert into public.events (name, venue_name, starts_at, source, source_id)
+      values ('Probe Explore NoGeo', 'Probe Hall', now() + interval '2 days', 'probe-ex', 'probe-ex-7')
+      returning id into v_e7;
+
+    insert into public.event_rsvps (user_id, event_id, status, created_at) values
+      (v_b, v_e1, 'going', now() - interval '1 hour'),
+      (v_c, v_e1, 'going', now()),
+      (v_d, v_e1, 'going', now()),
+      (v_a, v_e1, 'interested', now()),
+      (v_b, v_e2, 'interested', now());
+    insert into public.saved_events (user_id, event_id) values (v_a, v_e3);
+
+    -- 2. location follows venue_lat / venue_lng and can't be written.
+    select count(*) into v_count from public.events
+      where id in (v_e1, v_e2, v_e3, v_e4, v_e5, v_e6) and location is not null;
+    if v_count <> 6 then raise exception 'location null for an event with coordinates (explore data)'; end if;
+    if (select location from public.events where id = v_e7) is not null then
+      raise exception 'location set for an event without coordinates (explore data)';
+    end if;
+    update public.events set venue_lat = -41.0 where id = v_e5;
+    if (select round(extensions.st_y(location::extensions.geometry)::numeric, 3) from public.events where id = v_e5) <> -41.000 then
+      raise exception 'location did not follow venue_lat (explore data)';
+    end if;
+    v_ok1 := false;
+    begin
+      update public.events set location = null where id = v_e5;
+    exception when sqlstate '428C9' then
+      v_ok1 := true;
+    end;
+    if not v_ok1 then raise exception 'events.location accepted a write (explore data)'; end if;
+    update public.events set venue_lat = -30.0 where id = v_e5;
+
+    -- 3. as a: rsvp policies.
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    insert into public.event_rsvps (user_id, event_id, status) values (v_a, v_e3, 'going');
+    update public.event_rsvps set status = 'interested' where user_id = v_a and event_id = v_e3;
+    get diagnostics v_n1 = row_count;
+    delete from public.event_rsvps where user_id = v_a and event_id = v_e3;
+    get diagnostics v_n2 = row_count;
+    v_ok1 := false;
+    begin
+      insert into public.event_rsvps (user_id, event_id, status) values (v_b, v_e3, 'going');
+    exception when insufficient_privilege then
+      v_ok1 := true;
+    end;
+    update public.event_rsvps set status = 'going' where user_id = v_b and event_id = v_e2;
+    get diagnostics v_n3 = row_count;
+    v_ok2 := false;
+    begin
+      insert into public.event_rsvps (user_id, event_id, status) values (v_a, v_e2, 'maybe');
+    exception when check_violation then
+      v_ok2 := true;
+    end;
+    select count(*) filter (where user_id in (v_a, v_b)), count(*) filter (where user_id in (v_c, v_d))
+      into v_n4, v_n5
+      from public.event_rsvps where event_id in (v_e1, v_e2);
+    reset role;
+    if v_n1 <> 1 then raise exception 'event_rsvps: a could not update their own rsvp (explore data)'; end if;
+    if v_n2 <> 1 then raise exception 'event_rsvps: a could not delete their own rsvp (explore data)'; end if;
+    if not v_ok1 then raise exception 'event_rsvps: a inserted a row for b (explore data)'; end if;
+    if v_n3 <> 0 then raise exception 'event_rsvps: a updated b''s row (explore data)'; end if;
+    if not v_ok2 then raise exception 'event_rsvps: an invalid status was accepted (explore data)'; end if;
+    if v_n4 <> 3 or v_n5 <> 0 then
+      raise exception 'event_rsvps: a sees % own/friend rows (expected 3) and % stranger/blocked rows (expected 0) (explore data)', v_n4, v_n5;
+    end if;
+
+    set local role anon;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    begin
+      select count(*) into v_n1 from public.event_rsvps;
+    exception when insufficient_privilege then
+      v_n1 := 0;
+    end;
+    v_ok1 := false;
+    begin
+      perform 1 from public.explore_events(19.9, -40.1, 20.1, -39.9);
+    exception when insufficient_privilege then
+      v_ok1 := true;
+    end;
+    reset role;
+    if v_n1 <> 0 then raise exception 'anon sees event_rsvps (explore data)'; end if;
+    if not v_ok1 then raise exception 'anon can run explore_events (explore data)'; end if;
+
+    -- 4. as a: explore_events.
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    -- box: e1, e2, e3 and e6 (started an hour ago, no end: still within 4 hours); not the past or far events
+    select count(*), count(*) filter (where name in ('Probe Explore Past', 'Probe Explore Far', 'Probe Explore NoGeo'))
+      into v_n1, v_n2 from public.explore_events(19.9, -40.1, 20.1, -39.9);
+    -- categories (null category counts as concert), dates (overlap semantics), text
+    select count(*) into v_n3 from public.explore_events(19.9, -40.1, 20.1, -39.9, categories => array['festival']);
+    select count(*) into v_n4 from public.explore_events(19.9, -40.1, 20.1, -39.9, categories => array['concert']);
+    select count(*) into v_n5 from public.explore_events(19.9, -40.1, 20.1, -39.9, categories => array['club', 'festival']);
+    select count(*) into v_n6 from public.explore_events(19.9, -40.1, 20.1, -39.9, from_ts => now() + interval '3 days');
+    select count(*) into v_n7 from public.explore_events(19.9, -40.1, 20.1, -39.9, to_ts => now() + interval '36 hours');
+    select count(*) into v_n8 from public.explore_events(19.9, -40.1, 20.1, -39.9, q => '  explore two ');
+    select count(*) into v_count from public.explore_events(19.9, -40.1, 20.1, -39.9, q => 'club');
+    if v_n1 <> 4 or v_n2 <> 0 then
+      reset role;
+      raise exception 'explore_events: % rows in the box (expected 4), % unwanted (explore data)', v_n1, v_n2;
+    end if;
+    if (v_n3, v_n4, v_n5) is distinct from (1, 2, 2) then
+      reset role;
+      raise exception 'explore_events: category filter gave %, %, % (expected 1, 2, 2) (explore data)', v_n3, v_n4, v_n5;
+    end if;
+    if (v_n6, v_n7, v_n8, v_count) is distinct from (2, 2, 1, 1) then
+      reset role;
+      raise exception 'explore_events: from/to/q gave %, %, %, % (expected 2, 2, 1, 1) (explore data)', v_n6, v_n7, v_n8, v_count;
+    end if;
+    select count(*) into v_n1 from public.explore_events(19.9, -40.1, 20.1, -39.9, q => '%');
+    if v_n1 <> 0 then reset role; raise exception 'explore_events: a LIKE wildcard matched (explore data)'; end if;
+
+    -- friends, counts, my_status, saved
+    select * into v_row from public.explore_events(19.9, -40.1, 20.1, -39.9) where name = 'Probe Explore One';
+    if jsonb_array_length(v_row.friends_going) <> 1 or (v_row.friends_going -> 0 ->> 'id') <> v_b::text
+       or v_row.friends_going_count <> 1 or v_row.friends_interested_count <> 0
+       or v_row.my_status is distinct from 'interested' or v_row.saved
+       or v_row.category <> 'club' or v_row.price_min_cents <> 2500 or v_row.price_currency <> 'CAD'
+       or v_row.ticket_url is not null then
+      reset role;
+      raise exception 'explore_events: friends/counts/status wrong for event one: % (explore data)', to_jsonb(v_row);
+    end if;
+    select * into v_row from public.explore_events(19.9, -40.1, 20.1, -39.9) where name = 'Probe Explore Two';
+    if v_row.friends_going <> '[]'::jsonb or v_row.friends_going_count <> 0 or v_row.friends_interested_count <> 1
+       or v_row.my_status is not null or v_row.category <> 'concert' then
+      reset role;
+      raise exception 'explore_events: friends/counts wrong for event two: % (explore data)', to_jsonb(v_row);
+    end if;
+    select * into v_row from public.explore_events(19.9, -40.1, 20.1, -39.9) where name = 'Probe Explore Fest';
+    if not v_row.saved or v_row.category <> 'festival' then
+      reset role;
+      raise exception 'explore_events: saved flag wrong for the festival: % (explore data)', to_jsonb(v_row);
+    end if;
+
+    -- distance, sort, limit
+    select count(*) into v_n1 from public.explore_events(19.9, -40.1, 20.1, -39.9) where distance_m is not null;
+    select count(*) into v_n2 from public.explore_events(19.9, -40.1, 20.1, -39.9, user_lng => 20.0, user_lat => -40.1)
+      where distance_m > 0;
+    select array_agg(name) into v_names
+      from (select name from public.explore_events(19.9, -40.1, 20.1, -39.9, sort => 'closest', user_lng => 20.0, user_lat => -40.1)) t;
+    select name into v_text
+      from public.explore_events(19.9, -40.1, 20.1, -39.9, sort => 'friends') limit 1;
+    select count(*) into v_n3 from public.explore_events(19.9, -40.1, 20.1, -39.9, lim => 2);
+    -- the Edmonton seed rows show up in an Edmonton box
+    select count(*) into v_n4 from public.explore_events(-113.7, 53.4, -113.3, 53.7)
+      where name in ('Night Fever', 'Juniper Static', 'Winter Light Fest', 'Glass Coast', 'Field Notes',
+                     'Afterglow', 'Folk Fest Social', 'Oilers vs Flames');
+    -- export: only a's rsvp
+    v_export := public.export_my_data() -> 'event_rsvps';
+    reset role;
+    if v_n1 <> 0 then raise exception 'explore_events: distance_m set without a user point (explore data)'; end if;
+    if v_n2 <> 4 then raise exception 'explore_events: % positive distances (expected 4) (explore data)', v_n2; end if;
+    if v_names is distinct from array['Probe Explore Now', 'Probe Explore Fest', 'Probe Explore Two', 'Probe Explore One'] then
+      raise exception 'explore_events: closest order was % (explore data)', v_names;
+    end if;
+    if v_text <> 'Probe Explore One' then raise exception 'explore_events: friends sort started with % (explore data)', v_text; end if;
+    if v_n3 <> 2 then raise exception 'explore_events: lim => 2 returned % rows (explore data)', v_n3; end if;
+    if v_n4 <> 8 then raise exception 'explore_events: % of the 8 Edmonton seed events in the Edmonton box (explore data)', v_n4; end if;
+    if jsonb_array_length(v_export) <> 1 or (v_export -> 0 ->> 'status') <> 'interested'
+       or (v_export -> 0 ->> 'event') <> 'Probe Explore One' then
+      raise exception 'export_my_data: event_rsvps for a was % (explore data)', v_export;
+    end if;
+
+    -- 5. ingest_events: same-source refresh keeps old values, merges are first non-null wins.
+    v_result := public.ingest_events('[
+      {"source":"ticketmaster","source_id":"probe-ing-1","name":"Probe Ingest","venue_name":"Ingest Hall","venue_city":"Ingestville","starts_at":"2027-03-02T02:00:00Z","local_date":"2027-03-01","artist_name":"Probe Ingest","category":"club","image_url":"https://img.example/a.jpg","thumb_url":"https://img.example/a-small.jpg","price_min_cents":3000,"price_currency":"CAD","ends_at":"2027-03-02T05:00:00Z"}
+    ]'::jsonb);
+    if (v_result ->> 'inserted')::int <> 1 then raise exception 'ingest: first row not inserted: % (explore data)', v_result; end if;
+
+    -- refresh with nothing new: everything stays
+    perform public.ingest_events('[
+      {"source":"ticketmaster","source_id":"probe-ing-1","name":"Probe Ingest","venue_name":"Ingest Hall","venue_city":"Ingestville","starts_at":"2027-03-02T02:00:00Z","local_date":"2027-03-01","artist_name":"Probe Ingest"}
+    ]'::jsonb);
+    select * into v_row from public.events where source_id = 'probe-ing-1';
+    if v_row.image_url <> 'https://img.example/a.jpg' or v_row.thumb_url <> 'https://img.example/a-small.jpg'
+       or v_row.category <> 'club' or v_row.price_min_cents <> 3000 or v_row.price_currency <> 'CAD'
+       or v_row.ends_at <> '2027-03-02T05:00:00Z' then
+      raise exception 'ingest: a null refresh overwrote stored values: % (explore data)', to_jsonb(v_row);
+    end if;
+
+    -- price and currency move as a pair
+    perform public.ingest_events('[
+      {"source":"ticketmaster","source_id":"probe-ing-1","name":"Probe Ingest","venue_name":"Ingest Hall","venue_city":"Ingestville","starts_at":"2027-03-02T02:00:00Z","price_min_cents":4500,"price_currency":"USD"}
+    ]'::jsonb);
+    select * into v_row from public.events where source_id = 'probe-ing-1';
+    if v_row.price_min_cents <> 4500 or v_row.price_currency <> 'USD' then
+      raise exception 'ingest: price and currency did not move together: % (explore data)', to_jsonb(v_row);
+    end if;
+
+    -- bad values are dropped one by one and the row is still refreshed (not skipped)
+    v_result := public.ingest_events('[
+      {"source":"ticketmaster","source_id":"probe-ing-1","name":"Probe Ingest Renamed","venue_name":"Ingest Hall","venue_city":"Ingestville","starts_at":"2027-03-02T02:00:00Z","category":"opera","image_url":"http://insecure.example/x.jpg","thumb_url":"not a url","price_min_cents":5000,"price_currency":"cad","ends_at":"2027-03-01T00:00:00Z"}
+    ]'::jsonb);
+    select * into v_row from public.events where source_id = 'probe-ing-1';
+    if (v_result ->> 'updated')::int <> 1 or (v_result ->> 'skipped')::int <> 0 or v_row.name <> 'Probe Ingest Renamed' then
+      raise exception 'ingest: a row with bad Explore values was skipped: % (explore data)', v_result;
+    end if;
+    if v_row.category <> 'club' or v_row.image_url <> 'https://img.example/a.jpg'
+       or v_row.price_min_cents <> 4500 or v_row.price_currency <> 'USD'
+       or v_row.ends_at <> '2027-03-02T05:00:00Z' then
+      raise exception 'ingest: bad values replaced good ones: % (explore data)', to_jsonb(v_row);
+    end if;
+
+    -- a start moved past the stored end drops that end instead of failing the check
+    v_result := public.ingest_events('[
+      {"source":"ticketmaster","source_id":"probe-ing-1","name":"Probe Ingest","venue_name":"Ingest Hall","venue_city":"Ingestville","starts_at":"2027-03-03T02:00:00Z"}
+    ]'::jsonb);
+    select * into v_row from public.events where source_id = 'probe-ing-1';
+    if (v_result ->> 'updated')::int <> 1 or v_row.ends_at is not null then
+      raise exception 'ingest: a stale ends_at survived a later start: % (explore data)', to_jsonb(v_row);
+    end if;
+
+    -- cross-source merge: the first non-null value stays
+    v_result := public.ingest_events('[
+      {"source":"seatgeek","source_id":"probe-ing-2","name":"Probe Ingest","venue_name":"Ingest Hall","venue_city":"Ingestville","starts_at":"2027-03-03T02:00:00Z","local_date":"2027-03-01","artist_name":"Probe Ingest","category":"festival","image_url":"https://img.example/sg.jpg","price_min_cents":100,"price_currency":"USD"}
+    ]'::jsonb);
+    select * into v_row from public.events where source_id = 'probe-ing-1';
+    if (v_result ->> 'merged')::int <> 1 or v_row.category <> 'club' or v_row.image_url <> 'https://img.example/a.jpg'
+       or v_row.price_min_cents <> 4500 or v_row.price_currency <> 'USD' then
+      raise exception 'ingest: a merge replaced the first values: % / % (explore data)', v_result, to_jsonb(v_row);
+    end if;
+
+    -- cross-source merge: fills what the first row lacked, price and currency together
+    perform public.ingest_events('[
+      {"source":"ticketmaster","source_id":"probe-ing-3","name":"Probe Fill","venue_name":"Fill Hall","venue_city":"Fillton","starts_at":"2027-04-02T02:00:00Z","local_date":"2027-04-01","artist_name":"Probe Fill"}
+    ]'::jsonb);
+    v_result := public.ingest_events('[
+      {"source":"seatgeek","source_id":"probe-ing-4","name":"Probe Fill","venue_name":"Fill Hall","venue_city":"Fillton","starts_at":"2027-04-02T02:00:00Z","local_date":"2027-04-01","artist_name":"Probe Fill","category":"concert","image_url":"https://img.example/fill.jpg","thumb_url":"https://img.example/fill-s.jpg","price_min_cents":2000,"price_currency":"USD","ends_at":"2027-04-02T05:00:00Z"}
+    ]'::jsonb);
+    select * into v_row from public.events where source_id = 'probe-ing-3';
+    if (v_result ->> 'merged')::int <> 1 or v_row.category <> 'concert' or v_row.image_url <> 'https://img.example/fill.jpg'
+       or v_row.thumb_url <> 'https://img.example/fill-s.jpg'
+       or v_row.price_min_cents <> 2000 or v_row.price_currency <> 'USD'
+       or v_row.ends_at <> '2027-04-02T05:00:00Z' then
+      raise exception 'ingest: a merge did not fill the empty fields: % / % (explore data)', v_result, to_jsonb(v_row);
+    end if;
+
+    -- a brand-new row with bad values is inserted with those fields null
+    v_result := public.ingest_events('[
+      {"source":"ticketmaster","source_id":"probe-ing-5","name":"Probe Bad","venue_name":"Bad Hall","starts_at":"2027-05-02T02:00:00Z","category":"opera","image_url":"http://x.example/i.jpg","price_min_cents":5,"price_currency":"XX","ends_at":"2027-05-01T00:00:00Z"}
+    ]'::jsonb);
+    select * into v_row from public.events where source_id = 'probe-ing-5';
+    if (v_result ->> 'inserted')::int <> 1 or v_row.category is not null or v_row.image_url is not null
+       or v_row.price_min_cents is not null or v_row.price_currency is not null or v_row.ends_at is not null then
+      raise exception 'ingest: bad values on a new row: % / % (explore data)', v_result, to_jsonb(v_row);
+    end if;
+
+    raise exception 'explore data probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;

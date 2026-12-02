@@ -1,0 +1,179 @@
+# F-EXPLORE — Explore map (v6)
+
+Map-first discovery of upcoming events near the user. Pattern follows AllTrails Explore. The map is **Apple Maps through SwiftUI `Map` (MapKit)**.
+
+Visual reference: `design/v6/explore/*.dc.html`. Open them in a browser to see layout and spacing. The map in those files is an illustration. The real map tiles come from MapKit, so don't recreate the drawing.
+
+| Reference file | State |
+|---|---|
+| `V6Explore.dc.html` | Default: map + sheet at medium height with search, filters and event cards |
+| `V6ExploreEvent.dc.html` | A pin is selected: the pin grows with an orange ring, and the sheet shows event detail |
+| `V6ExploreList.dc.html` | Sheet at full height, two type filters on, floating **Map** button |
+
+Target: iOS 17+, SwiftUI, Supabase. Follow the existing v4 design tokens and components already in the codebase. Don't add new colours.
+
+---
+
+## 1. Screen anatomy
+
+**Map layer (full bleed, edge to edge, behind everything)**
+- `Map(position:selection:)` uses `.mapStyle(.standard(pointsOfInterest: .excludingAll))`, so venue pins aren't fighting Apple's POIs.
+- `UserAnnotation()` shows the blue location dot.
+- Each event is an `Annotation(anchor: .bottom)` drawn with a custom `EventPin` view, `.tag(event.id)`:
+  - Unselected: 42pt photo circle with a 3pt white ring and shadow, a small triangle tail, and a white capsule label showing the **start time** ("8 PM").
+  - Selected: 56pt circle with a 3pt **orange** ring (#E4410A), an orange tail, and an ink capsule label showing the **event name** in white. It draws above the other pins and animates with a spring (response 0.35, damping 1).
+- Clusters: a white capsule with an ink count circle, e.g. "(11) events". Tapping one zooms in to fit its events (see §5).
+- Controls sit top-right in Apple's standard group: `MapUserLocationButton()` and `MapCompass()`. Use `.mapControls { }`. If a design tweak needs custom placement, use `.mapScope` + scoped controls.
+- Top-left: a 44pt circular back button (white at 94%, with shadow).
+- Apple draws its own logo and "Legal" link. **Don't hide or cover them.** Keep the bottom-left corner of the visible map clear at every sheet height.
+
+**Bottom sheet (always present)**
+- Use the native sheet, kept open and non-dismissable:
+  - `.presentationDetents([.height(96), .fraction(0.45), .large], selection: $detent)`
+  - `.presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))`
+  - `.interactiveDismissDisabled()`
+  - `.presentationDragIndicator(.visible)`
+- The native sheet gives the Apple Maps feel for free (springs, rubber-banding). Don't hand-roll a sheet.
+- **List mode** (nothing selected):
+  1. Search field: 44pt high, fill #F4F4F7, radius 12, placeholder "Artists, venues, festivals", clear button when text is present. Matches name, venue or type.
+  2. Filter chips in a horizontal scroll, 36pt high, radius 10:
+     - `All` (sliders icon) clears the type filters.
+     - `This week ▾` is a menu: Tonight / This week / This month / Any date.
+     - Type chips (multi-select): Concerts, Festivals, Club nights, Theatre, Sports.
+     - Selected chips are ink with white text; the rest are #F4F4F7 with ink text.
+  3. Header row: "N events in this area" (15/700) on the left, `Soonest ▾` sort menu on the right (Soonest / Closest / Most friends).
+  4. Event cards, with 24pt between cards:
+     - 200pt photo, radius 16.
+     - Top-left badge "Friends going" (white, radius 10) when relevant.
+     - Top-right: Save and Interested circular 36pt buttons.
+     - Bottom-left: date chip "NOV 27" (ink at 60%).
+     - Under the photo: name 18/800; "Venue · 1.2 km" 14/500 secondary; "● Concert · Fri, Nov 27 · 8 PM" 14/600; friend avatars (24pt, overlapping by 6pt) plus "Maya + 2 friends going"; price on the right.
+  5. Empty state: "No events here yet" / "Try another filter, or zoom out on the map."
+- **Detail mode** (an event is selected):
+  - Title 28/800, subtitle "Concert · Rogers Place", 36pt close button.
+  - Stats row in 4 columns with hairline dividers: DATE · DOORS · AWAY · TICKETS.
+  - Two 50pt capsule buttons: **I'm going** (orange, check icon) and **Directions** (fill).
+  - 220pt photo carousel with a "1 / 12" pager capsule.
+  - 56pt rows: friends going › · venue + travel time › · price + "Get tickets" (orange text) · Add to calendar ›.
+- **Floating Map button**: an ink capsule with a map icon, 48pt high, 40pt above the bottom. It shows only when the sheet is `.large` and nothing is selected. Tapping it sets the detent to `.fraction(0.45)`.
+
+## 2. Interactions
+
+| Action | Result |
+|---|---|
+| Tap pin | Select it. The sheet shows detail at `.fraction(0.45)`. The camera eases so the pin sits in the visible area above the sheet. |
+| Tap card | Same as tapping its pin. |
+| Close (×) or tap empty map | Deselect; back to list mode. |
+| Pan / zoom map | `onMapCameraChange(frequency: .onEnd)` refetches for the visible region (debounce 300 ms). Keep the current results visible while loading; no flashing. |
+| Filter / search change | Refilter the pins and list together; clear the selection. |
+| Locate button | Recentre on the user (Apple's control). |
+| Directions | Open Apple Maps: `MKMapItem(placemark:).openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault])`. |
+| I'm going | Optimistic RSVP `going`. The button becomes "Going ✓" with a light haptic. |
+| Save / Interested | Optimistic toggles (`saved`, `interested`). |
+| Get tickets | Open `ticket_url` in `SFSafariViewController`. |
+| Add to calendar | `EKEventEditViewController`, prefilled (write-only access, iOS 17 key). |
+| Friends going › | Push a list of friends attending. |
+
+Haptics: `.selection` on pin select and on chip toggle.
+
+## 3. Data
+
+**Event (client model)**
+```swift
+struct ExploreEvent: Identifiable, Hashable {
+  let id: UUID
+  let name: String
+  let category: EventCategory      // concert, festival, club, theatre, sports
+  let venueName: String
+  let coordinate: CLLocationCoordinate2D
+  let startsAt: Date
+  let doorsAt: Date?
+  let endsAt: Date?
+  let priceMinCents: Int?
+  let priceLabel: String?          // "From $79", "Day pass $45", "Free"
+  let ticketURL: URL?
+  let photoURLs: [URL]
+  let isNew: Bool
+  let friendsGoing: [FriendLite]   // first 3 for avatars
+  let friendsGoingCount: Int
+  let friendsInterestedCount: Int
+  var myStatus: RSVPStatus?        // going, interested, saved
+}
+```
+
+**Supabase**
+- Turn on PostGIS. `events.location geography(Point,4326)` with a GiST index.
+- RPC `explore_events(min_lng, min_lat, max_lng, max_lat, categories text[], from_ts, to_ts, q text, sort text, lim int default 100)` returns events inside the box plus:
+  - `friends_going` (json array of up to 3 friends, by follow graph)
+  - `friends_going_count`, `friends_interested_count`
+  - `distance_m` from the user's location (pass `user_lng`, `user_lat`, nullable)
+  - the caller's `my_status`
+- `event_rsvps(user_id, event_id, status)` with a unique key on (user_id, event_id). RLS: users write only their own rows; reads follow the existing friends-visibility rules.
+- Seed data: 8 Edmonton events matching the reference files (Night Fever at Rogers Place, Juniper Static at The Starlite Room, Winter Light Fest at Borden Park, and so on).
+
+## 4. Location and permissions
+
+- When-in-use only. The onboarding primer (V5Location) already explains why.
+- Denied or not determined: centre on the user's home city from their profile (Edmonton fallback), hide "AWAY" distances, and show a small "Turn on location" row at the top of the list that opens Settings.
+- Info.plist: `NSLocationWhenInUseUsageDescription`, `NSCalendarsWriteOnlyAccessUsageDescription`.
+
+## 5. Clustering
+
+SwiftUI `Map` has no built-in annotation clustering. For v1, cluster on the client:
+1. Project events to screen-space using the camera region and a grid cell of about 56pt.
+2. Merge cells with 2 or more events into one cluster annotation.
+3. Tap a cluster: `position = .rect(boundingMapRect of its events, padded)`.
+4. Recompute on camera change (end).
+
+Keep this behind a `ClusterEngine` protocol so you can swap in an `MKMapView` representable with `clusteringIdentifier` later if needed.
+
+## 6. Accessibility
+
+- Pins are buttons with labels like "Night Fever, Friday November 27, 8 PM, Rogers Place".
+- Clusters are labelled like "11 events, double-tap to zoom".
+- Chips expose `.isSelected` traits.
+- Everything supports Dynamic Type up to AX3; card text wraps without truncating the name.
+- Tap targets are at least 44pt (circular card buttons get 44pt hit areas).
+- Reduce Motion: replace springs with a 0.2s fade and skip camera fly-tos (jump instead).
+- Contrast: white on orange is used only at 16pt bold and up. Body text uses #C43507 for orange text.
+
+## 7. Architecture
+
+```
+Features/Explore/
+  ExploreView.swift            // Map + overlays + sheet host
+  ExploreSheet.swift           // list/detail switch
+  ExploreListView.swift, ExploreDetailView.swift
+  EventPin.swift, ClusterPin.swift, EventCard.swift, FilterChips.swift
+  ExploreViewModel.swift       // @Observable: region, filters, query, sort, selection, detent, results, loading
+  ExploreRepository.swift      // Supabase RPC + RSVP mutations
+  ClusterEngine.swift
+```
+- `ExploreViewModel` owns all state; views are dumb.
+- Fetches are cancellable (`Task` per region, cancel the previous one).
+- Results are cached per rounded region key for 60 s.
+
+## 8. Acceptance criteria
+
+- [ ] The map shows Apple Maps with the user dot. Apple's logo and Legal stay visible at all three sheet heights.
+- [ ] Pins show the photo plus start time. The selected pin shows the orange ring plus the name.
+- [ ] The sheet has 3 heights. The map stays interactive at the small and medium heights.
+- [ ] Search, the date menu and multi-select type chips filter pins and list together. "All" clears the types.
+- [ ] Panning refetches for the visible region (debounced, cancellable, no flicker).
+- [ ] Tapping a pin or card opens detail. × or tapping the map returns to the list.
+- [ ] I'm going / Save / Interested are optimistic and roll back on error with a toast.
+- [ ] Directions opens Apple Maps; Get tickets opens Safari; Add to calendar works with write-only access.
+- [ ] Clusters appear when pins overlap and zoom in on tap.
+- [ ] The Map button appears only when the sheet is at full height in list mode.
+- [ ] Empty, loading (skeleton cards) and location-denied states are all implemented.
+- [ ] VoiceOver, Dynamic Type AX3 and Reduce Motion pass a manual check.
+- [ ] Unit tests: filter/search logic, ClusterEngine grouping, view-model selection/detent transitions, repository decoding. Snapshot or preview for each reference state.
+- [ ] SwiftUI previews exist for the 3 reference states using seed data.
+
+## 9. Suggested slices (one PR each)
+
+1. **Data:** PostGIS migration, `event_rsvps`, `explore_events` RPC, seed, repository + decoding tests.
+2. **Map:** ExploreView with Map, user location, EventPin, selection, camera-change refetch.
+3. **Sheet list:** detents, search, chips, sort, cards, empty/loading states, Map button.
+4. **Detail:** detail mode, stats row, actions (RSVP, Directions, tickets, calendar), optimistic updates.
+5. **Polish:** clustering, location-denied state, accessibility, Reduce Motion, previews, tests.
