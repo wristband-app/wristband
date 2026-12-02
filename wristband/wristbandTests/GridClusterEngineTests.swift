@@ -329,8 +329,8 @@ struct GridClusterEngineTests {
     // MARK: Overlap
 
     /// Clustering runs on the main actor whenever the map's inputs change; the RPC returns up to 200
-    /// events. The old merge pass restarted and recomputed every footprint after each merge (cubic),
-    /// which froze the map in Debug builds.
+    /// events. The old merge pass rebuilt two footprints (with array allocations) for every pair it
+    /// compared, which froze the map in Debug builds.
     @Test func clusteringTheLargestResultSetStaysFast() {
         var seed: UInt64 = 7
         func next() -> Double {
