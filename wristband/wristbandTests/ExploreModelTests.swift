@@ -187,6 +187,8 @@ struct ExploreModelTests {
     // MARK: - Card text
 
     private let english = Locale(identifier: "en_US")
+    /// A clock before the card fixture, so it reads as upcoming whatever the real date is.
+    private var beforeTheShow: Date { friday8PM.addingTimeInterval(-86_400) }
     private var edmontonZone: TimeZone { Self.mountain }
 
     private func card(
@@ -212,20 +214,20 @@ struct ExploreModelTests {
     }
 
     @Test func cardWhenTextJoinsCategoryDayAndTime() {
-        #expect(card().cardWhenText(locale: english, timeZone: edmontonZone) == "Concert · Fri, Nov 27 · 8 PM")
+        #expect(card().cardWhenText(locale: english, timeZone: edmontonZone, now: beforeTheShow) == "Concert · Fri, Nov 27 · 8 PM")
     }
 
     @Test func suggestionSubtitleIsCityAndDay() {
         var withCity = card()
         withCity.venueCity = "Edmonton"
-        #expect(withCity.suggestionSubtitle(locale: english, timeZone: edmontonZone) == "Edmonton · Fri, Nov 27")
-        #expect(card().suggestionSubtitle(locale: english, timeZone: edmontonZone) == "Rogers Place · Fri, Nov 27")
+        #expect(withCity.suggestionSubtitle(locale: english, timeZone: edmontonZone, now: beforeTheShow) == "Edmonton · Fri, Nov 27")
+        #expect(card().suggestionSubtitle(locale: english, timeZone: edmontonZone, now: beforeTheShow) == "Rogers Place · Fri, Nov 27")
     }
 
     @Test func suggestionAccessibilityLabelNamesThePlaceAndTime() {
         var withCity = card()
         withCity.venueCity = "Edmonton"
-        #expect(withCity.suggestionAccessibilityLabel(locale: english, timeZone: edmontonZone)
+        #expect(withCity.suggestionAccessibilityLabel(locale: english, timeZone: edmontonZone, now: beforeTheShow)
             == "Night Fever, Rogers Place, Edmonton, Friday, November 27, 8 PM")
     }
 
@@ -245,6 +247,36 @@ struct ExploreModelTests {
         #expect(first == sameCell)
         #expect(first.hashValue == sameCell.hashValue)
         #expect(first != query(53.5551, -113.4938))
+    }
+
+    @Test func isPastUsesTheEndOrFourHoursAfterTheStart() {
+        let start = card().startsAt
+        #expect(!card().isPast(now: start))
+        #expect(!card().isPast(now: start.addingTimeInterval(4 * 3600 - 1)))
+        #expect(card().isPast(now: start.addingTimeInterval(4 * 3600)))
+        var withEnd = card()
+        withEnd.endsAt = start.addingTimeInterval(8 * 3600)
+        #expect(!withEnd.isPast(now: start.addingTimeInterval(5 * 3600)))
+        #expect(withEnd.isPast(now: start.addingTimeInterval(8 * 3600)))
+    }
+
+    @Test func aPastSuggestionLeadsWithPastAndCarriesItsYear() {
+        var past = card()
+        past.venueCity = "Edmonton"
+        let later = past.startsAt.addingTimeInterval(86_400 * 30)
+        #expect(past.suggestionSubtitle(locale: english, timeZone: edmontonZone, now: later) == "Past · Edmonton · Fri, Nov 27, 2026")
+        #expect(past.suggestionAccessibilityLabel(locale: english, timeZone: edmontonZone, now: later)
+            == "Night Fever, Rogers Place, Edmonton, Friday, November 27, 2026, 8 PM, past show")
+        #expect(past.cardWhenText(locale: english, timeZone: edmontonZone, now: later) == "Concert · Fri, Nov 27, 2026 · 8 PM")
+        #expect(past.dateStatText(locale: english, timeZone: edmontonZone, now: later) == "NOV 27 2026")
+        #expect(past.dateStatAccessibilityText(locale: english, timeZone: edmontonZone, now: later) == "Date, November 27, 2026")
+    }
+
+    @Test func aPastShowWithoutPriceOrImageHasNoMadeUpPrice() {
+        let past = card(cents: nil)
+        #expect(past.priceLabel == nil)
+        #expect(past.ticketsStatText == "—")
+        #expect(past.imageURL == nil && past.pinImageURL == nil)
     }
 
     @Test func dateChipShowsMonthAndDay() {

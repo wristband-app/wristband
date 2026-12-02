@@ -142,6 +142,14 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
+    /// Whether the show is over: it ended, or started more than four hours ago with no listed end (the
+    /// same line the server uses for "upcoming"). Past shows have no tickets, RSVP or calendar entry.
+    func isPast(now: Date = Date()) -> Bool {
+        (endsAt ?? startsAt.addingTimeInterval(Self.assumedDuration)) <= now
+    }
+
+    private static let assumedDuration: TimeInterval = 4 * 60 * 60
+
     /// The start time on a map pin: "8 PM", or "7:30 PM" with minutes.
     func pinTimeText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         Self.timeText(startsAt, locale: locale, timeZone: timeZone)
@@ -187,23 +195,30 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         )
     }
 
-    /// "Concert · Fri, Nov 27 · 8 PM".
-    func cardWhenText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        let day = startsAt.formatted(calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day())
+    /// "Concert · Fri, Nov 27 · 8 PM"; a past show carries its year.
+    func cardWhenText(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let style = calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day()
+        let day = startsAt.formatted(isPast(now: now) ? style.year() : style)
         return "\(category.title) · \(day) · \(pinTimeText(locale: locale, timeZone: timeZone))"
     }
 
     /// The suggestions row subtitle: "Edmonton · Fri, Nov 27". The venue stands in when there is no city.
-    func suggestionSubtitle(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        let day = startsAt.formatted(calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day())
-        return "\(venueCity ?? venueName) · \(day)"
+    /// A past show leads with "Past" (text, not colour) and carries its year: "Past · Edmonton · Fri, Nov 27, 2019".
+    func suggestionSubtitle(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let style = calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day()
+        let past = isPast(now: now)
+        let day = startsAt.formatted(past ? style.year() : style)
+        return (past ? "Past · " : "") + "\(venueCity ?? venueName) · \(day)"
     }
 
-    /// "Night Fever, Rogers Place, Edmonton, Friday, November 27, 8 PM".
-    func suggestionAccessibilityLabel(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        let day = startsAt.formatted(calendarFormat(locale, timeZone).weekday(.wide).month(.wide).day())
+    /// "Night Fever, Rogers Place, Edmonton, Friday, November 27, 8 PM"; a past show adds its year and "past show".
+    func suggestionAccessibilityLabel(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let style = calendarFormat(locale, timeZone).weekday(.wide).month(.wide).day()
+        let past = isPast(now: now)
+        let day = startsAt.formatted(past ? style.year() : style)
         let place = [venueName, venueCity].compactMap { $0 }.joined(separator: ", ")
-        return "\(name), \(place), \(day), \(pinTimeText(locale: locale, timeZone: timeZone))"
+        let label = "\(name), \(place), \(day), \(pinTimeText(locale: locale, timeZone: timeZone))"
+        return past ? label + ", past show" : label
     }
 
     /// "NOV" on the card's date chip.
@@ -257,14 +272,16 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         doorsAt == nil ? "Doors, not listed" : "Doors, \(doorsText(locale: locale, timeZone: timeZone))"
     }
 
-    /// "NOV 27" in the stats row.
-    func dateStatText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        "\(dateChipMonth(locale: locale, timeZone: timeZone)) \(dateChipDay(locale: locale, timeZone: timeZone))"
+    /// "NOV 27" in the stats row; a past show adds its year: "NOV 27 2019".
+    func dateStatText(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let text = "\(dateChipMonth(locale: locale, timeZone: timeZone)) \(dateChipDay(locale: locale, timeZone: timeZone))"
+        return isPast(now: now) ? text + " " + startsAt.formatted(calendarFormat(locale, timeZone).year()) : text
     }
 
-    /// "Date, November 27".
-    func dateStatAccessibilityText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        "Date, " + startsAt.formatted(calendarFormat(locale, timeZone).month(.wide).day())
+    /// "Date, November 27" ("Date, November 27, 2019" for a past show).
+    func dateStatAccessibilityText(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let style = calendarFormat(locale, timeZone).month(.wide).day()
+        return "Date, " + startsAt.formatted(isPast(now: now) ? style.year() : style)
     }
 
     /// The TICKETS stat: "Free", "$79", "See tickets" (link only) or "—".

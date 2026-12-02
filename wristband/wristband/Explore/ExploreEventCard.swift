@@ -88,10 +88,11 @@ struct ExploreEventCard: View {
             stateCircle(
                 event.isSaved ? "bookmark.fill" : "bookmark", label: "Save", isOn: event.isSaved, action: onToggleSaved
             )
-            stateCircle(
+            // No "interested" in a show that's over.
+            if !event.isPast() { stateCircle(
                 event.myStatus == .interested ? "heart.fill" : "heart", label: "Interested",
                 isOn: event.myStatus == .interested, action: onToggleInterested
-            )
+            ) }
         }
     }
 

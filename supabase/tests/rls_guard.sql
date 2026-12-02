@@ -2542,7 +2542,7 @@ begin
 end
 $$ language plpgsql;
 
--- Explore search suggestions (20261202120000_explore_search.sql, issue #171): explore_search is
+-- Explore search and past events (20261202120000_explore_search.sql, issues #171 and #173): explore_search is
 -- SECURITY INVOKER, executable by authenticated only, matches like explore_events, ranks by
 -- distance, and returns the same row as explore_events. Same sentinel pattern as the block above:
 -- the inner block ends by raising WBPRB, so every insert rolls back. Probe events sit at open sea
@@ -2630,11 +2630,11 @@ begin
     set local role authenticated;
     perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
 
-    -- near (20, -40): Near, Now, Fest, Far; the past and the coordinate-less events are excluded
+    -- near (20, -40): upcoming nearest first (Near, Now, Fest, Far), then the past one; no coordinates: excluded
     select array_agg(name order by ord) into v_names
       from (select name, row_number() over () as ord
             from public.explore_search('probe anywhere', near_lng => 20, near_lat => -40) where name like 'Probe Anywhere%') t;
-    if v_names is distinct from array['Probe Anywhere Near', 'Probe Anywhere Now', 'Probe Anywhere Fest', 'Probe Anywhere Far'] then
+    if v_names is distinct from array['Probe Anywhere Near', 'Probe Anywhere Now', 'Probe Anywhere Fest', 'Probe Anywhere Far', 'Probe Anywhere Past'] then
       reset role;
       raise exception 'explore_search: distance order was % (explore search)', v_names;
     end if;
@@ -2645,7 +2645,7 @@ begin
     select count(*) into v_n2
       from public.explore_search('probe anywhere', near_lng => 20, near_lat => -40) where distance_m is null;
     reset role;
-    if v_names is distinct from array['Probe Anywhere Now', 'Probe Anywhere Fest', 'Probe Anywhere Near', 'Probe Anywhere Far'] then
+    if v_names is distinct from array['Probe Anywhere Now', 'Probe Anywhere Fest', 'Probe Anywhere Near', 'Probe Anywhere Far', 'Probe Anywhere Past'] then
       raise exception 'explore_search: start order without a point was % (explore search)', v_names;
     end if;
     if v_n1 <> 0 or v_n2 <> 0 then
@@ -2687,10 +2687,24 @@ begin
     select count(*) into v_n3 from public.explore_search('probe anywhere', categories => array['club', 'festival']);
     select count(*) into v_n4 from public.explore_search('probe anywhere', from_ts => now() + interval '3 days');
     select count(*) into v_n5 from public.explore_search('probe anywhere', to_ts => now() + interval '36 hours');
-    if (v_n1, v_n2, v_n3, v_n4, v_n5) is distinct from (1, 2, 2, 2, 2) then
+    if (v_n1, v_n2, v_n3, v_n4, v_n5) is distinct from (1, 3, 2, 2, 3) then
       reset role;
-      raise exception 'explore_search: category/date filters gave %, %, %, %, % (expected 1, 2, 2, 2, 2) (explore search)',
+      raise exception 'explore_search: category/date filters gave %, %, %, %, % (expected 1, 3, 2, 2, 3) (explore search)',
         v_n1, v_n2, v_n3, v_n4, v_n5;
+    end if;
+    -- #173: a window in the past finds only the past event; explore_events honours it, and without a
+    -- window it stays upcoming-only
+    select count(*), min(name) into v_n1, v_text
+      from public.explore_search('probe anywhere', from_ts => now() - interval '5 days', to_ts => now() - interval '2 days');
+    select count(*) into v_n2 from public.explore_events(19.9, -40.1, 20.1, -39.9,
+      from_ts => now() - interval '5 days', to_ts => now() - interval '2 days') where name = 'Probe Anywhere Past';
+    select count(*) into v_n3 from public.explore_events(19.9, -40.1, 20.1, -39.9) where name = 'Probe Anywhere Past';
+    select count(*) into v_n4 from public.explore_events(19.9, -40.1, 20.1, -39.9,
+      from_ts => now() - interval '5 days', to_ts => now() - interval '2 days') where name <> 'Probe Anywhere Past' and name like 'Probe Anywhere%';
+    if (v_n1, v_n2, v_n3, v_n4) is distinct from (1, 1, 0, 0) or v_text is distinct from 'Probe Anywhere Past' then
+      reset role;
+      raise exception 'explore past window gave %, %, %, % / % (expected 1, 1, 0, 0 / Probe Anywhere Past) (explore search)',
+        v_n1, v_n2, v_n3, v_n4, v_text;
     end if;
     -- limit: 1 stays 1, 0 is clamped to 1, a huge value is capped at 20
     select count(*) into v_n1 from public.explore_search('probe anywhere', lim => 1);

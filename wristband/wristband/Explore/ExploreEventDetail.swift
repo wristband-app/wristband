@@ -98,10 +98,13 @@ struct ExploreEventStats: View {
         if let distance = event.distanceText() {
             stats.append(Stat(label: "AWAY", value: distance, spoken: "Away, \(event.distanceText(spoken: true) ?? distance)"))
         }
-        stats.append(Stat(
-            label: "TICKETS", value: event.ticketsStatText,
-            spoken: "Tickets, \(event.priceLabel?.lowercasedFirst ?? (event.ticketURL == nil ? "not listed" : "see tickets"))"
-        ))
+        // A show that's over has no tickets to sell.
+        if !event.isPast() {
+            stats.append(Stat(
+                label: "TICKETS", value: event.ticketsStatText,
+                spoken: "Tickets, \(event.priceLabel?.lowercasedFirst ?? (event.ticketURL == nil ? "not listed" : "see tickets"))"
+            ))
+        }
         return stats
     }
 
@@ -230,14 +233,16 @@ struct ExploreEventDetailBody: View {
             ? AnyLayout(VStackLayout(spacing: Spacing.xs))
             : AnyLayout(HStackLayout(spacing: Spacing.xs))
         return layout {
-            Button { viewModel.toggleGoing(event.id) } label: {
-                capsuleLabel(
-                    isGoing ? "Going" : "I'm going", symbol: isGoing ? "checkmark.circle.fill" : "checkmark",
-                    foreground: .wbPaper, background: .wbOrange
-                )
+            if !event.isPast() {
+                Button { viewModel.toggleGoing(event.id) } label: {
+                    capsuleLabel(
+                        isGoing ? "Going" : "I'm going", symbol: isGoing ? "checkmark.circle.fill" : "checkmark",
+                        foreground: .wbPaper, background: .wbOrange
+                    )
+                }
+                .buttonStyle(.wbPress)
+                .accessibilityAddTraits(isGoing ? [.isToggle, .isSelected] : .isToggle)
             }
-            .buttonStyle(.wbPress)
-            .accessibilityAddTraits(isGoing ? [.isToggle, .isSelected] : .isToggle)
             Button { openDirections() } label: {
                 capsuleLabel("Directions", symbol: "location.north.fill", foreground: .wbInk, background: .wbFill)
             }
@@ -284,8 +289,10 @@ struct ExploreEventDetailBody: View {
         VStack(spacing: 0) {
             if let friendsText = event.friendsGoingText { friendsRow(friendsText) }
             venueRow
-            if event.priceLabel != nil || event.ticketURL != nil { ticketsRow }
-            calendarRow
+            if !event.isPast() {
+                if event.priceLabel != nil || event.ticketURL != nil { ticketsRow }
+                calendarRow
+            }
         }
     }
 
@@ -432,6 +439,13 @@ private var previewSparse: ExploreEvent {
 }
 
 #Preview("Detail · no price, no link") { previewDetail(previewSparse) }
+
+#Preview("Detail · past show (no image, price or tickets)") {
+    previewDetail(ExploreEvent(
+        id: UUID(), name: "Glass Coast", category: .concert, venueName: "Midway", venueCity: "Edmonton",
+        latitude: 53.5, longitude: -113.5, startsAt: Date(timeIntervalSince1970: 1_570_000_000)
+    ))
+}
 
 #Preview("Detail · AX5") {
     previewDetail(ExploreFixtures.nightFever).environment(\.dynamicTypeSize, .accessibility5)

@@ -70,8 +70,8 @@ struct ExploreDetailTests {
     }
 
     @Test func dateStatText() {
-        #expect(event().dateStatText(locale: locale, timeZone: zone) == "NOV 27")
-        #expect(event().dateStatAccessibilityText(locale: locale, timeZone: zone) == "Date, November 27")
+        #expect(event().dateStatText(locale: locale, timeZone: zone, now: friday8PM.addingTimeInterval(-86_400)) == "NOV 27")
+        #expect(event().dateStatAccessibilityText(locale: locale, timeZone: zone, now: friday8PM.addingTimeInterval(-86_400)) == "Date, November 27")
     }
 
     @Test func calendarEndDateDefaultsToThreeHours() {
