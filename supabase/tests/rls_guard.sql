@@ -2737,3 +2737,417 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- F-SEARCH slice 1 (20261203120000_artists.sql, 20261203120100_search_rpcs.sql, issue #177): the artists table, the
+-- triggers that add new artists, and search_suggest / suggested_artists / artist_shows / follow_artist /
+-- search_anchor. Same sentinel pattern as the blocks above: the inner block ends by raising WBPRB, so every
+-- insert rolls back. Probe events sit at open sea (lng 40..44 / lat -46..-42) and every assertion filters on
+-- 'Probe Zq%' artist names. a follows b, d, e and f; c is a stranger; d blocks a (a's follow of d is inserted
+-- after the block, so only the policies can hide d). a's profile city is 'Probe Zq City'.
+do $$
+declare
+  v_a uuid := 'a6000000-0000-4000-8000-00000000000a';
+  v_b uuid := 'b6000000-0000-4000-8000-00000000000b';
+  v_c uuid := 'c6000000-0000-4000-8000-00000000000c';
+  v_d uuid := 'd6000000-0000-4000-8000-00000000000d';
+  v_e uuid := 'e6000000-0000-4000-8000-00000000000e';
+  v_f uuid := 'f6000000-0000-4000-8000-00000000000f';
+  v_t1 timestamptz := date_trunc('day', now()) - interval '10 days' + interval '20 hours';
+  v_t4 timestamptz := date_trunc('day', now()) - interval '400 days' + interval '20 hours';
+  v_t5 timestamptz := date_trunc('day', now()) + interval '5 days' + interval '20 hours';
+  v_t6 timestamptz := date_trunc('day', now()) + interval '20 days' + interval '20 hours';
+  v_c1 uuid; v_c2 uuid; v_c3 uuid; v_c4 uuid; v_c5 uuid; v_c6 uuid;
+  v_ev uuid;
+  v_art uuid;
+  v_foll uuid;
+  v_n int; v_n2 int; v_n3 int; v_n4 int;
+  v_ok bool;
+  v_text text;
+  v_texts text[];
+  v_days date[];
+  v_row record;
+  v_fn text;
+  v_fns text[] := array[
+    'public.search_anchor(double precision,double precision)',
+    'public.search_suggest(text,int,text[],double precision,double precision)',
+    'public.suggested_artists(int,double precision,double precision)',
+    'public.artist_shows(uuid,int,text,boolean,text,double precision,double precision)',
+    'public.follow_artist(uuid,boolean)'];
+begin
+  begin
+    -- 1. catalog.
+    if not (select relrowsecurity from pg_class where oid = 'public.artists'::regclass) then
+      raise exception 'artists has RLS off (f-search)';
+    end if;
+    if (select count(*) from pg_policies where schemaname = 'public' and tablename = 'artists') <> 1
+       or not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'artists'
+                      and policyname = 'artists select authenticated' and cmd = 'SELECT') then
+      raise exception 'artists must have exactly the policy "artists select authenticated" (f-search)';
+    end if;
+    if not exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'artists_name_key_idx'
+                   and indexdef ilike 'create unique index%')
+       or not exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'artists_name_key_trgm_idx'
+                      and indexdef ilike '%gin%gin_trgm_ops%') then
+      raise exception 'artists indexes are missing or wrong (f-search)';
+    end if;
+    if not exists (select 1 from pg_attribute where attrelid = 'public.artists'::regclass and attname = 'name_key'
+                   and attgenerated = 's') then
+      raise exception 'artists.name_key must be a stored generated column (f-search)';
+    end if;
+    if exists (select 1 from pg_attribute where attrelid = 'public.events'::regclass and attname = 'artist_id' and not attisdropped) then
+      raise exception 'events must not have an artist_id column (f-search)';
+    end if;
+    if (select count(*) from pg_trigger where tgrelid = 'public.events'::regclass
+          and tgname in ('events_sync_artist_insert', 'events_sync_artist_update')) <> 2 then
+      raise exception 'the events artist triggers are missing (f-search)';
+    end if;
+    if not exists (select 1 from pg_proc where oid = 'public.sync_event_artist()'::regprocedure and prosecdef)
+       or has_function_privilege('anon', 'public.sync_event_artist()', 'execute')
+       or has_function_privilege('authenticated', 'public.sync_event_artist()', 'execute') then
+      raise exception 'sync_event_artist must be SECURITY DEFINER with no client execute (f-search)';
+    end if;
+    foreach v_fn in array v_fns loop
+      if exists (select 1 from pg_proc where oid = v_fn::regprocedure and prosecdef) then
+        raise exception '% must be SECURITY INVOKER (f-search)', v_fn;
+      end if;
+      if not exists (select 1 from pg_proc where oid = v_fn::regprocedure and proconfig @> array['search_path=""']) then
+        raise exception '% must set search_path = empty (f-search)', v_fn;
+      end if;
+      if has_function_privilege('anon', v_fn, 'execute') or not has_function_privilege('authenticated', v_fn, 'execute') then
+        raise exception '% grants are wrong (f-search)', v_fn;
+      end if;
+    end loop;
+    if (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'search_events') <> 1 then
+      raise exception 'search_events has more than one overload (f-search)';
+    end if;
+
+    -- 2. backfill invariants (over all rows, seed included).
+    if exists (select 1 from public.events e where e.artist_name is not null
+               and not exists (select 1 from public.artists a where a.name_key = lower(e.artist_name))) then
+      raise exception 'an event has an artist_name with no artists row (f-search)';
+    end if;
+    if (select count(*) from public.events e join public.artists a on a.name_key = lower(e.artist_name)
+         where e.source = 'seed' and e.source_id like 'seed-dc-%' and a.name = 'Daniel Caesar') <> 5 then
+      raise exception 'the 5 seed-dc rows are not all linked to Daniel Caesar (f-search)';
+    end if;
+
+    -- 3. seed users and data.
+    insert into auth.users (id, aud, role, email)
+      values (v_a, 'authenticated', 'authenticated', 'rls-probe-zq-a@example.invalid'),
+             (v_b, 'authenticated', 'authenticated', 'rls-probe-zq-b@example.invalid'),
+             (v_c, 'authenticated', 'authenticated', 'rls-probe-zq-c@example.invalid'),
+             (v_d, 'authenticated', 'authenticated', 'rls-probe-zq-d@example.invalid'),
+             (v_e, 'authenticated', 'authenticated', 'rls-probe-zq-e@example.invalid'),
+             (v_f, 'authenticated', 'authenticated', 'rls-probe-zq-f@example.invalid');
+    update public.profiles set city = 'Probe Zq City' where id = v_a;
+    update public.profiles set display_name = 'Probe Zq Bee' where id = v_b;
+    insert into public.follows (follower_id, followee_id) values (v_a, v_b), (v_a, v_e), (v_a, v_f);
+    insert into public.blocks (blocker_id, blocked_id) values (v_d, v_a);
+    insert into public.follows (follower_id, followee_id) values (v_a, v_d);
+
+    -- Probe Zq Caesar: three source rows on one past day, an older show, a near upcoming and a far (400 km) upcoming.
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng, artist_name)
+      values ('Probe Zq Caesar', 'Probe Zq Hall', 'Probe Zq City', v_t1, 'ticketmaster', 'probe-zq-c1', -43.0, 41.0, 'Probe Zq Caesar')
+      returning id into v_c1;
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng, artist_name)
+      values ('Probe Zq Caesar', 'Probe Zq Hall', 'Probe Zq City', v_t1, 'seatgeek', 'probe-zq-c2', -43.0, 41.0, 'PROBE ZQ CAESAR')
+      returning id into v_c2;
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng, artist_name)
+      values ('Probe Zq Caesar', 'Probe Zq Hall', 'Probe Zq City', v_t1, 'setlistfm', 'probe-zq-c3', -43.0, 41.0, 'Probe Zq Caesar')
+      returning id into v_c3;
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng, artist_name)
+      values ('Probe Zq Caesar', 'Probe Zq Hall', 'Probe Zq City', v_t4, 'setlistfm', 'probe-zq-c4', -43.0, 41.0, 'Probe Zq Caesar')
+      returning id into v_c4;
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng, artist_name)
+      values ('Probe Zq Caesar', 'Probe Zq Hall', 'Probe Zq City', v_t5, 'ticketmaster', 'probe-zq-c5', -43.0, 41.5, 'Probe Zq Caesar')
+      returning id into v_c5;
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng, artist_name)
+      values ('Probe Zq Caesar', 'Probe Zq Far Hall', 'Probe Zq Far', v_t6, 'ticketmaster', 'probe-zq-c6', -46.6, 41.0, 'Probe Zq Caesar')
+      returning id into v_c6;
+    insert into public.wristbands (user_id, event_id, score, visibility) values
+      (v_a, v_c3, 7, 'friends'), (v_b, v_c1, 9, 'friends'), (v_e, v_c2, 6, 'friends'), (v_f, v_c3, 5, 'friends'),
+      (v_c, v_c1, 8, 'everyone'), (v_d, v_c2, 8, 'everyone');
+
+    -- Other artists: friend_loves (Xray by b), blocked friend (Whiskey by d), stranger (Victor by c), near_you (Yankee),
+    -- on_tour (Zulu, followed, upcoming 330 km away); a stranger-only show and a blocked-only show for search_suggest.
+    insert into public.events (name, venue_name, venue_city, starts_at, source, source_id, venue_lat, venue_lng, artist_name) values
+      ('Probe Zq Xray', 'Probe Zq Hall', 'Probe Zq City', v_t1 - interval '30 days', 'probe-zq', 'probe-zq-x1', -43.0, 41.0, 'Probe Zq Xray'),
+      ('Probe Zq Xray', 'Probe Zq Hall', 'Probe Zq City', v_t5, 'probe-zq', 'probe-zq-x2', -43.0, 41.1, 'Probe Zq Xray'),
+      ('Probe Zq Whiskey', 'Probe Zq Hall', 'Probe Zq City', v_t1 - interval '31 days', 'probe-zq', 'probe-zq-w1', -43.0, 41.0, 'Probe Zq Whiskey'),
+      ('Probe Zq Victor', 'Probe Zq Hall', 'Probe Zq City', v_t1 - interval '32 days', 'probe-zq', 'probe-zq-v1', -43.0, 41.0, 'Probe Zq Victor'),
+      ('Probe Zq Yankee', 'Probe Zq Hall', 'Probe Zq City', v_t5, 'probe-zq', 'probe-zq-y1', -43.0, 41.2, 'Probe Zq Yankee'),
+      ('Probe Zq Zulu', 'Probe Zq Far Hall', 'Probe Zq Far', v_t6, 'probe-zq', 'probe-zq-z1', -46.0, 41.0, 'Probe Zq Zulu'),
+      ('Big Probe Zq', 'Probe Zq Hall', 'Probe Zq City', v_t1 - interval '33 days', 'probe-zq', 'probe-zq-big', -43.0, 41.0, 'Big Probe Zq'),
+      ('Xprobe Zq', 'Probe Zq Hall', 'Probe Zq City', v_t1 - interval '34 days', 'probe-zq', 'probe-zq-xp', -43.0, 41.0, 'Xprobe Zq');
+    insert into public.wristbands (user_id, event_id, score, visibility)
+      select v.u, e.id, v.s, v.vis
+      from (values (v_b, 'probe-zq-x1', 9, 'friends'), (v_d, 'probe-zq-w1', 10, 'everyone'),
+                   (v_c, 'probe-zq-v1', 10, 'everyone')) as v(u, sid, s, vis)
+      join public.events e on e.source = 'probe-zq' and e.source_id = v.sid;
+    insert into public.favourite_artists (user_id, artist_name) values (v_a, 'Probe Zq Zulu');
+
+    -- 4. triggers: any casing gives one artist; photo rules; clearing or setting artist_name.
+    select count(*) into v_n from public.artists where name_key = 'probe zq caesar';
+    if v_n <> 1 then raise exception 'two casings of one artist gave % artists (f-search)', v_n; end if;
+    insert into public.events (name, venue_name, starts_at, source, source_id, artist_name, image_url, thumb_url)
+      values ('Probe Zq Single', 'Probe Zq Hall', v_t1, 'probe-zq', 'probe-zq-s1', 'Probe Zq Single',
+              'https://example.com/one.jpg', 'https://example.com/one-t.jpg');
+    insert into public.events (name, venue_name, starts_at, source, source_id, artist_name, image_url)
+      values ('PROBE ZQ SINGLE', 'Probe Zq Hall', v_t1, 'probe-zq', 'probe-zq-s2', 'probe zq single', 'https://example.com/two.jpg');
+    insert into public.events (name, venue_name, starts_at, source, source_id, artist_name, image_url)
+      values ('Probe Zq Festival', 'Probe Zq Hall', v_t1, 'probe-zq', 'probe-zq-m1', 'Probe Zq Multi', 'https://example.com/poster.jpg');
+    select image_url into v_text from public.artists where name_key = 'probe zq single';
+    if v_text is distinct from 'https://example.com/one.jpg' then
+      raise exception 'single-act photo was % (f-search)', v_text;
+    end if;
+    if (select image_url from public.artists where name_key = 'probe zq multi') is not null then
+      raise exception 'a multi-act bill gave an artist a photo (f-search)';
+    end if;
+    insert into public.events (name, venue_name, starts_at, source, source_id)
+      values ('Probe Zq Late', 'Probe Zq Hall', v_t1, 'probe-zq', 'probe-zq-late') returning id into v_ev;
+    update public.events set artist_name = 'Probe Zq Late' where id = v_ev;
+    if not exists (select 1 from public.artists where name_key = 'probe zq late') then
+      raise exception 'a merge that fills artist_name did not create the artist (f-search)';
+    end if;
+    update public.events set artist_name = null where id = v_ev;   -- must not fail
+    insert into public.events (name, venue_name, starts_at, source, source_id, artist_name)
+      values ('Probe Zq Foll', 'Probe Zq Hall', v_t1, 'probe-zq', 'probe-zq-f1', 'Probe Zq Foll');
+    -- ingest_events path: a new artist arrives through the real ingest function.
+    perform public.ingest_events(jsonb_build_array(jsonb_build_object(
+      'source', 'ticketmaster', 'source_id', 'tm-probe-zq-ing', 'name', 'Probe Zq Ingest', 'artist_name', 'Probe Zq Ingest',
+      'venue_name', 'Probe Zq Hall', 'venue_city', 'Probe Zq City', 'venue_country', 'CA', 'venue_lat', -43.0, 'venue_lng', 41.0,
+      'starts_at', '2027-03-02T03:00:00Z', 'local_date', '2027-03-01', 'source_url', 'https://www.ticketmaster.ca/probe-zq')));
+    if not exists (select 1 from public.artists where name_key = 'probe zq ingest') then
+      raise exception 'ingest_events with a new artist did not create it (f-search)';
+    end if;
+
+    -- 5. as anon: no access to artists or any function.
+    set local role anon;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+    v_ok := false;
+    begin perform 1 from public.artists limit 1; exception when insufficient_privilege then v_ok := true; end;
+    if not v_ok then raise exception 'anon can read artists (f-search)'; end if;
+    v_ok := false;
+    begin perform 1 from public.search_suggest('probe'); exception when insufficient_privilege then v_ok := true; end;
+    if not v_ok then raise exception 'anon can run search_suggest (f-search)'; end if;
+    v_ok := false;
+    begin perform 1 from public.suggested_artists(); exception when insufficient_privilege then v_ok := true; end;
+    if not v_ok then raise exception 'anon can run suggested_artists (f-search)'; end if;
+    v_ok := false;
+    begin perform 1 from public.artist_shows(gen_random_uuid()); exception when insufficient_privilege then v_ok := true; end;
+    if not v_ok then raise exception 'anon can run artist_shows (f-search)'; end if;
+    v_ok := false;
+    begin perform public.follow_artist(gen_random_uuid()); exception when insufficient_privilege then v_ok := true; end;
+    if not v_ok then raise exception 'anon can run follow_artist (f-search)'; end if;
+    v_ok := false;
+    begin perform public.search_anchor(); exception when insufficient_privilege then v_ok := true; end;
+    if not v_ok then raise exception 'anon can run search_anchor (f-search)'; end if;
+    reset role;
+
+    -- 6. as a.
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+
+    perform 1 from public.artists limit 1;   -- authenticated may read
+    v_ok := false;
+    begin insert into public.artists (name) values ('Probe Zq Client'); exception when insufficient_privilege then v_ok := true; end;
+    if not v_ok then raise exception 'a client can insert into artists (f-search)'; end if;
+    v_ok := false;
+    begin update public.artists set name = 'Probe Zq Client' where name_key = 'probe zq caesar'; exception when insufficient_privilege then v_ok := true; end;
+    if not v_ok then raise exception 'a client can update artists (f-search)'; end if;
+    v_ok := false;
+    begin delete from public.artists where name_key = 'probe zq caesar'; exception when insufficient_privilege then v_ok := true; end;
+    if not v_ok then raise exception 'a client can delete from artists (f-search)'; end if;
+
+    -- search_suggest: blank, short and wildcard queries give nothing; % and _ are literal.
+    select count(*) into v_n from public.search_suggest('') ;
+    select count(*) into v_n2 from public.search_suggest('   ');
+    select count(*) into v_n3 from public.search_suggest(null);
+    select count(*) into v_n4 from public.search_suggest('p');
+    if (v_n, v_n2, v_n3, v_n4) is distinct from (0, 0, 0, 0) then
+      raise exception 'search_suggest: blank/short queries gave %, %, %, % rows (f-search)', v_n, v_n2, v_n3, v_n4;
+    end if;
+    select count(*) into v_n from public.search_suggest('%%', 20);
+    select count(*) into v_n2 from public.search_suggest('probe_zq', 20);
+    if (v_n, v_n2) is distinct from (0, 0) then
+      raise exception 'search_suggest: wildcards matched (% / %) (f-search)', v_n, v_n2;
+    end if;
+
+    -- tiers and popularity: prefix artists (the 6-event Caesar before the 1-event Xray), then the word-prefix, then the substring.
+    select array_agg(title order by ord) into v_texts
+      from (select title, row_number() over () as ord
+              from public.search_suggest('probe zq', 20, array['artist'], 41.0, -43.0)) t;
+    if array_position(v_texts, 'Probe Zq Caesar') is null or array_position(v_texts, 'Big Probe Zq') is null
+       or array_position(v_texts, 'Xprobe Zq') is null then
+      raise exception 'search_suggest: artists missing: % (f-search)', v_texts;
+    end if;
+    if not (array_position(v_texts, 'Probe Zq Caesar') < array_position(v_texts, 'Probe Zq Xray')
+            and array_position(v_texts, 'Probe Zq Xray') < array_position(v_texts, 'Big Probe Zq')
+            and array_position(v_texts, 'Big Probe Zq') < array_position(v_texts, 'Xprobe Zq')) then
+      raise exception 'search_suggest: tier or popularity order was % (f-search)', v_texts;
+    end if;
+    -- fuzzy: a misspelling still finds the artist.
+    select count(*) into v_n from public.search_suggest('probe zq ceasar', 20, array['artist']) where title = 'Probe Zq Caesar';
+    if v_n <> 1 then raise exception 'search_suggest: fuzzy match found % rows (f-search)', v_n; end if;
+
+    -- kind order: artists, then shows, then venues; kinds filter; lim clamp.
+    select array_agg(kind order by ord) into v_texts
+      from (select kind, row_number() over () as ord from public.search_suggest('probe zq', 20, null, 41.0, -43.0)) t;
+    if not (array_position(v_texts, 'artist') < array_position(v_texts, 'show')
+            and array_position(v_texts, 'show') < array_position(v_texts, 'venue')) then
+      raise exception 'search_suggest: kind order was % (f-search)', v_texts;
+    end if;
+    select count(*) into v_n from public.search_suggest('probe zq', 20, array['venue'], 41.0, -43.0) where kind <> 'venue';
+    select count(*) into v_n2 from public.search_suggest('probe zq', 20, array['venue'], 41.0, -43.0);
+    if v_n <> 0 or v_n2 = 0 then raise exception 'search_suggest: kinds => venue gave % other and % venue rows (f-search)', v_n, v_n2; end if;
+    select count(*) into v_n from public.search_suggest('probe zq', 0, array['artist']);
+    select count(*) into v_n2 from public.search_suggest('probe zq', 1000, array['artist']);
+    if v_n <> 1 or v_n2 > 20 then raise exception 'search_suggest: lim gave %, % (f-search)', v_n, v_n2; end if;
+
+    -- shows: mine or a followed friend's past show, a near upcoming show; not a stranger's, a blocked friend's or a far one.
+    select count(*) into v_n from public.search_suggest('probe zq caesar', 20, array['show'], 41.0, -43.0);   -- the past day (one row for 3 sources) + near upcoming
+    select count(*) into v_n2 from public.search_suggest('probe zq caesar', 20, array['show'], 41.0, -43.0) where not is_past;
+    if (v_n, v_n2) is distinct from (2, 1) then
+      raise exception 'search_suggest: Caesar show rows % / upcoming % (expected 2 / 1) (f-search)', v_n, v_n2;
+    end if;
+    select count(*) into v_n from public.search_suggest('probe zq xray', 20, array['show'], 41.0, -43.0);
+    if v_n <> 2 then raise exception 'search_suggest: a friend''s past show and a near upcoming show gave % rows (f-search)', v_n; end if;
+    select count(*) into v_n from public.search_suggest('probe zq victor', 20, array['show'], 41.0, -43.0);
+    select count(*) into v_n2 from public.search_suggest('probe zq whiskey', 20, array['show'], 41.0, -43.0);
+    if (v_n, v_n2) is distinct from (0, 0) then
+      raise exception 'search_suggest: a stranger or blocked show leaked (% / %) (f-search)', v_n, v_n2;
+    end if;
+    select my_score into v_row from public.search_suggest('probe zq caesar', 20, array['show'], 41.0, -43.0) where is_past;
+    if v_row.my_score is distinct from 7 then raise exception 'search_suggest: my_score was % (f-search)', v_row.my_score; end if;
+    -- no point: the home city anchor still finds the near upcoming show; without a city there are no upcoming shows.
+    select count(*) into v_n from public.search_suggest('probe zq caesar', 20, array['show']) where not is_past;
+    reset role;
+    update public.profiles set city = null where id = v_a;
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    select count(*) into v_n2 from public.search_suggest('probe zq caesar', 20, array['show']) where not is_past;
+    reset role;
+    update public.profiles set city = 'Probe Zq City' where id = v_a;
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    if (v_n, v_n2) is distinct from (1, 0) then
+      raise exception 'search_suggest: home city anchor gave % upcoming, none gave % (f-search)', v_n, v_n2;
+    end if;
+
+    -- suggested_artists.
+    select count(*) into v_n from public.suggested_artists(20, 41.0, -43.0) where name in ('Probe Zq Whiskey', 'Probe Zq Victor');
+    if v_n <> 0 then raise exception 'suggested_artists: a blocked friend or stranger leaked (f-search)'; end if;
+    select * into v_row from public.suggested_artists(20, 41.0, -43.0) where name = 'Probe Zq Xray';
+    if v_row.reason is distinct from 'friend_loves' or v_row.friend_name is distinct from 'Probe Zq Bee' or v_row.friend_id is distinct from v_b then
+      raise exception 'suggested_artists: Xray was % / % (f-search)', v_row.reason, v_row.friend_name;
+    end if;
+    select * into v_row from public.suggested_artists(20, 41.0, -43.0) where name = 'Probe Zq Yankee';
+    if v_row.reason is distinct from 'near_you' or not v_row.on_tour then
+      raise exception 'suggested_artists: Yankee was % on_tour % (f-search)', v_row.reason, v_row.on_tour;
+    end if;
+    select * into v_row from public.suggested_artists(20, 41.0, -43.0) where name = 'Probe Zq Zulu';
+    if v_row.reason is distinct from 'on_tour' or not v_row.on_tour or not v_row.following then
+      raise exception 'suggested_artists: Zulu was % on_tour % following % (f-search)', v_row.reason, v_row.on_tour, v_row.following;
+    end if;
+    select count(*) into v_n from public.suggested_artists(20, 41.0, -43.0) where name = 'Probe Zq Xray';
+    if v_n <> 1 then raise exception 'suggested_artists: Xray appeared % times (f-search)', v_n; end if;
+    -- friends' favourites stay private: b sees nothing of a's Zulu follow.
+    reset role;
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_b), true);
+    select count(*) into v_n from public.suggested_artists(20, 41.0, -43.0) where name = 'Probe Zq Zulu' and reason = 'friend_loves';
+    if v_n <> 0 then raise exception 'suggested_artists: a friend''s favourites leaked (f-search)'; end if;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+
+    -- artist_shows.
+    select id into v_art from public.artists where name_key = 'probe zq caesar';
+    select count(*) into v_n from public.artist_shows(v_art, near_lng => 41.0, near_lat => -43.0);   -- 4 dates, not 6 rows
+    if v_n <> 4 then raise exception 'artist_shows: % rows (expected 4 dates) (f-search)', v_n; end if;
+    select * into v_row from public.artist_shows(v_art, near_lng => 41.0, near_lat => -43.0) where day = (v_t1 at time zone 'UTC')::date;
+    if v_row.event_id is distinct from v_c3 or v_row.my_score is distinct from 7
+       or v_row.friends_there_count <> 3 or jsonb_array_length(v_row.friends_there) <> 2
+       or v_row.lat is distinct from -43.0 or v_row.lng is distinct from 41.0 then
+      raise exception 'artist_shows: day row was % score % friends % (% shown) (f-search)',
+        v_row.event_id, v_row.my_score, v_row.friends_there_count, jsonb_array_length(v_row.friends_there);
+    end if;
+    if exists (select 1 from public.artist_shows(v_art) s, jsonb_array_elements(s.friends_there) j
+               where (j ->> 'id')::uuid in (v_c, v_d)) then
+      raise exception 'artist_shows: a stranger or blocked user appeared (f-search)';
+    end if;
+    select count(*) into v_n from public.artist_shows(v_art, period => 'upcoming');
+    select count(*) into v_n2 from public.artist_shows(v_art, period => 'past');
+    select count(*) into v_n3 from public.artist_shows(v_art, period => 'bogus');
+    if (v_n, v_n2, v_n3) is distinct from (2, 2, 4) then
+      raise exception 'artist_shows: upcoming % past % unknown % (f-search)', v_n, v_n2, v_n3;
+    end if;
+    select count(*) into v_n from public.artist_shows(v_art, show_year => extract(year from v_t4 at time zone 'UTC')::int);
+    if v_n <> 1 then raise exception 'artist_shows: year filter gave % rows (f-search)', v_n; end if;
+    select count(*) into v_n from public.artist_shows(v_art, near => true, near_lng => 41.0, near_lat => -43.0);
+    if v_n <> 3 then raise exception 'artist_shows: near gave % rows (expected 3) (f-search)', v_n; end if;
+    select array_agg(day order by ord) into v_days
+      from (select day, row_number() over () as ord from public.artist_shows(v_art, sort => 'bogus')) t;
+    if v_days is distinct from array[(v_t6 at time zone 'UTC')::date, (v_t5 at time zone 'UTC')::date,
+                                     (v_t1 at time zone 'UTC')::date, (v_t4 at time zone 'UTC')::date] then
+      raise exception 'artist_shows: newest order was % (f-search)', v_days;
+    end if;
+    select array_agg(day order by ord) into v_days
+      from (select day, row_number() over () as ord from public.artist_shows(v_art, sort => 'oldest')) t;
+    if v_days[1] is distinct from (v_t4 at time zone 'UTC')::date or v_days[4] is distinct from (v_t6 at time zone 'UTC')::date then
+      raise exception 'artist_shows: oldest order was % (f-search)', v_days;
+    end if;
+    select array_agg(day order by ord) into v_days
+      from (select day, row_number() over () as ord
+              from public.artist_shows(v_art, sort => 'closest', near_lng => 41.0, near_lat => -43.0)) t;
+    if v_days[4] is distinct from (v_t6 at time zone 'UTC')::date or v_days[3] is distinct from (v_t5 at time zone 'UTC')::date then
+      raise exception 'artist_shows: closest order was % (f-search)', v_days;
+    end if;
+    -- near with no point and no home city gives nothing, and distance is null.
+    reset role;
+    update public.profiles set city = null where id = v_a;
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    select count(*) into v_n from public.artist_shows(v_art, near => true);
+    select count(*) into v_n2 from public.artist_shows(v_art) where distance_m is not null;
+    reset role;
+    update public.profiles set city = 'Probe Zq City' where id = v_a;
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    if (v_n, v_n2) is distinct from (0, 0) then
+      raise exception 'artist_shows: no anchor gave % near rows and % distances (f-search)', v_n, v_n2;
+    end if;
+    select count(*) into v_n from public.artist_shows(gen_random_uuid());
+    if v_n <> 0 then raise exception 'artist_shows: an unknown artist gave % rows (f-search)', v_n; end if;
+
+    -- follow_artist: idempotent, case-insensitive, unknown artist is P0002; search_suggest.following follows.
+    perform public.follow_artist(v_art, true);
+    perform public.follow_artist(v_art, true);
+    select count(*) into v_n from public.favourite_artists where user_id = v_a and lower(artist_name) = 'probe zq caesar';
+    select following into v_ok from public.search_suggest('probe zq caesar', 5, array['artist']);
+    if v_n <> 1 or not v_ok then raise exception 'follow_artist twice gave % rows, following %  (f-search)', v_n, v_ok; end if;
+    perform public.follow_artist(v_art, false);
+    select count(*) into v_n from public.favourite_artists where user_id = v_a and lower(artist_name) = 'probe zq caesar';
+    select following into v_ok from public.search_suggest('probe zq caesar', 5, array['artist']);
+    if v_n <> 0 or v_ok then raise exception 'unfollow left % rows, following % (f-search)', v_n, v_ok; end if;
+    select id into v_foll from public.artists where name_key = 'probe zq foll';
+    reset role;
+    insert into public.favourite_artists (user_id, artist_name) values (v_a, 'probe zq foll'), (v_a, 'PROBE ZQ FOLL');
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    perform public.follow_artist(v_foll, true);
+    select count(*) into v_n from public.favourite_artists where user_id = v_a and lower(artist_name) = 'probe zq foll';
+    perform public.follow_artist(v_foll, false);
+    select count(*) into v_n2 from public.favourite_artists where user_id = v_a and lower(artist_name) = 'probe zq foll';
+    if (v_n, v_n2) is distinct from (2, 0) then
+      raise exception 'follow_artist with case variants gave % then % rows (f-search)', v_n, v_n2;
+    end if;
+    v_ok := false;
+    begin perform public.follow_artist(gen_random_uuid(), true); exception when sqlstate 'P0002' then v_ok := true; end;
+    if not v_ok then raise exception 'follow_artist accepted an unknown artist (f-search)'; end if;
+    reset role;
+
+    raise exception 'f-search probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;
