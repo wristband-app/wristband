@@ -2,7 +2,8 @@
 //  SearchFixtures.swift
 //  wristband
 //
-//  Daniel Caesar and his five August 2026 dates, with the same ids and coordinates as `supabase/seed.sql`
+//  Daniel Caesar and his five August 2026 dates, with the same cities, venues, coordinates and dates as `supabase/seed.sql`
+//  (event ids here are made up; the seed keys its rows by `seed-dc-01..05`)
 //  (the seed has no users, so the score and friends exist only here). For previews and tests.
 //
 

@@ -48,21 +48,28 @@ as $$
            public.search_anchor(near_lng, near_lat) as anchor,
            least(greatest(coalesce(lim, 5), 1), 20) as n
   ),
+  -- Prefix tiers rank by popularity BEFORE the 200 cap, so a popular "da..." artist is never cut.
+  -- Cost: one index-only count on events_artist_name_lower_idx per prefix match (about 2.7k for 'the',
+  -- 170 for 'dan'); substring and fuzzy rows skip it and rank by similarity.
   art as materialized (
     select x.k, x.tier, x.sim
     from (
-      select a.name_key as k,
-             case when a.name_key like replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%' then 0 when a.name_key like '% ' || replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%' then 1 else 2 end as tier,
-             public.similarity(a.name_key, lower(btrim(q))) as sim
-      from public.artists a
-      where char_length(coalesce(btrim(q), '')) >= 2 and (kinds is null or cardinality(kinds) = 0 or 'artist' = any (kinds))
-        and (a.name_key like replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%'
-             or a.name_key like '% ' || replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%'
-             or (char_length(btrim(q)) >= 3
-                 and (a.name_key like '%' || replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%'
-                      or a.name_key operator(public.%) lower(btrim(q)))))
+      select y.k, y.tier, y.sim,
+             case when y.tier < 2 then (select count(*) from public.events e where lower(e.artist_name) = y.k) end as pop
+      from (
+        select a.name_key as k,
+               case when a.name_key like replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%' then 0 when a.name_key like '% ' || replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%' then 1 else 2 end as tier,
+               public.similarity(a.name_key, lower(btrim(q))) as sim
+        from public.artists a
+        where char_length(coalesce(btrim(q), '')) >= 2 and (kinds is null or cardinality(kinds) = 0 or 'artist' = any (kinds))
+          and (a.name_key like replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%'
+               or a.name_key like '% ' || replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%'
+               or (char_length(btrim(q)) >= 3
+                   and (a.name_key like '%' || replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%'
+                        or a.name_key operator(public.%) lower(btrim(q)))))
+      ) y
     ) x
-    order by x.tier, x.sim desc, x.k
+    order by x.tier, x.pop desc nulls last, x.sim desc, x.k
     limit 200
   ),
   past_hit as (
@@ -147,6 +154,7 @@ as $$
            case when s.k like replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%' then 0 when s.k like '% ' || replace(replace(replace(lower(btrim(q)), '\', '\\'), '%', '\%'), '_', '\_') || '%' then 1 else 2 end,
            public.similarity(s.k, lower(btrim(q))), s.pop, false
     from shows s
+    join public.artists sa on sa.name_key = s.k   -- inner: a show without an artist row can't get a null title
     union all
     select 'venue', 2, null, null, v.vname, null, null, null,
            v.vname, v.vcity, v.lat, v.lng, null,
@@ -390,7 +398,7 @@ as $$
     from ev
     left join mine m on m.event_id = ev.id
     order by ev.day,
-             (m.event_id is not null) desc,                        -- the row I logged
+             coalesce(m.nth = 1, false) desc,                      -- the row I logged (the one my_score comes from)
              case ev.source when 'ticketmaster' then 0 when 'seatgeek' then 1
                             when 'setlistfm' then 2 when 'musicbrainz' then 3 else 4 end,
              (ev.venue_lat is not null) desc,                      -- placeable on the map

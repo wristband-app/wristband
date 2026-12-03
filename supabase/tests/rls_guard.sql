@@ -2881,7 +2881,7 @@ begin
       ('Xprobe Zq', 'Probe Zq Hall', 'Probe Zq City', v_t1 - interval '34 days', 'probe-zq', 'probe-zq-xp', -43.0, 41.0, 'Xprobe Zq');
     insert into public.wristbands (user_id, event_id, score, visibility)
       select v.u, e.id, v.s, v.vis
-      from (values (v_b, 'probe-zq-x1', 9, 'friends'), (v_d, 'probe-zq-w1', 10, 'everyone'),
+      from (values (v_b, 'probe-zq-x1', 10, 'friends'), (v_d, 'probe-zq-w1', 10, 'everyone'),
                    (v_c, 'probe-zq-v1', 10, 'everyone')) as v(u, sid, s, vis)
       join public.events e on e.source = 'probe-zq' and e.source_id = v.sid;
     insert into public.favourite_artists (user_id, artist_name) values (v_a, 'Probe Zq Zulu');
@@ -2968,7 +2968,8 @@ begin
       raise exception 'search_suggest: blank/short queries gave %, %, %, % rows (f-search)', v_n, v_n2, v_n3, v_n4;
     end if;
     select count(*) into v_n from public.search_suggest('%%', 20);
-    select count(*) into v_n2 from public.search_suggest('probe_zq', 20);
+    -- the fuzzy artist arm treats _ as a word break, so check the literal _ on shows and venues (escaped ILIKE only)
+    select count(*) into v_n2 from public.search_suggest('probe_zq', 20, array['show', 'venue'], 41.0, -43.0);
     if (v_n, v_n2) is distinct from (0, 0) then
       raise exception 'search_suggest: wildcards matched (% / %) (f-search)', v_n, v_n2;
     end if;

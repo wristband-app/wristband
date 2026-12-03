@@ -12,8 +12,6 @@ import Foundation
 // MARK: - Constants
 
 enum SearchConstants {
-    /// The "Near me" radius from the search spec; the server uses the same 300 km.
-    static let nearRadiusMeters: Double = 300_000
     static let suggestLimit = 5
 }
 
