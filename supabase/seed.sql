@@ -1,6 +1,7 @@
 -- Seed: 30 fictional live-event rows for local development and F2 Search screen.
 -- All artist and venue names are invented; none are real trademarks. Exception: the 8 Edmonton
--- Explore rows at the end use real venue and team names (dev-only, from the Explore design).
+-- Explore rows use real venue and team names (dev-only, from the Explore design), as do Daniel Caesar's
+-- 5 August 2026 dates (dev-only, from the v7 search design); both blocks are at the end.
 -- Dates span 2025–2027 to give a mix of past and future events.
 -- Idempotent: on conflict (source, source_id) do nothing, so running db reset
 -- a second time (or applying against an existing dev DB) does not duplicate rows.
@@ -118,3 +119,21 @@ on conflict (source, source_id) do update set
   local_date = excluded.local_date, price_min_cents = excluded.price_min_cents,
   price_currency = excluded.price_currency, source_url = excluded.source_url,
   image_url = excluded.image_url, thumb_url = excluded.thumb_url;
+
+-- F-SEARCH (issue #177): Daniel Caesar's five August 2026 dates from the v7 search design. All 8 pm local,
+-- all past as of Dec 2026 (so on_tour is false and Upcoming is empty). Images stay null (placeholders).
+-- The events_sync_artist_insert trigger creates the artist. Re-seeding refreshes the rows.
+insert into public.events
+  (name, artist_name, venue_name, venue_city, venue_region, venue_country, venue_lat, venue_lng, category,
+   starts_at, local_date, source, source_id)
+values
+  ('Daniel Caesar', 'Daniel Caesar', 'Scotiabank Arena',      'Toronto',   'ON', 'CA', 43.6435,  -79.3791,  'concert', '2026-08-04 00:00:00+00', '2026-08-03', 'seed', 'seed-dc-01'),
+  ('Daniel Caesar', 'Daniel Caesar', 'Rogers Place',          'Edmonton',  'AB', 'CA', 53.5469,  -113.4979, 'concert', '2026-08-14 02:00:00+00', '2026-08-13', 'seed', 'seed-dc-02'),
+  ('Daniel Caesar', 'Daniel Caesar', 'Scotiabank Saddledome', 'Calgary',   'AB', 'CA', 51.0374,  -114.0519, 'concert', '2026-08-15 02:00:00+00', '2026-08-14', 'seed', 'seed-dc-03'),
+  ('Daniel Caesar', 'Daniel Caesar', 'Rogers Arena',          'Vancouver', 'BC', 'CA', 49.2778,  -123.1089, 'concert', '2026-08-17 03:00:00+00', '2026-08-16', 'seed', 'seed-dc-04'),
+  ('Daniel Caesar', 'Daniel Caesar', 'Rogers Arena',          'Vancouver', 'BC', 'CA', 49.2778,  -123.1089, 'concert', '2026-08-18 03:00:00+00', '2026-08-17', 'seed', 'seed-dc-05')
+on conflict (source, source_id) do update set
+  name = excluded.name, artist_name = excluded.artist_name, venue_name = excluded.venue_name,
+  venue_city = excluded.venue_city, venue_region = excluded.venue_region, venue_country = excluded.venue_country,
+  venue_lat = excluded.venue_lat, venue_lng = excluded.venue_lng, category = excluded.category,
+  starts_at = excluded.starts_at, local_date = excluded.local_date;
