@@ -48,7 +48,9 @@ struct ExplorePanel: View {
         VStack(spacing: 0) {
             dragZone
             Group {
-                if let event = viewModel.selectedEvent {
+                if let results = viewModel.search.artistResults {
+                    ArtistResultsList(results: results, isScrollDisabled: isPeek)
+                } else if let event = viewModel.selectedEvent {
                     ExploreEventDetailBody(event: event, now: viewModel.currentDate, viewModel: viewModel).id(event.id)
                 } else {
                     list
@@ -76,6 +78,7 @@ struct ExplorePanel: View {
     }
 
     private var accessibilityTitle: String {
+        if viewModel.search.artistResults != nil { return "Search results" }
         if viewModel.selectedEvent != nil { return "Event details" }
         return viewModel.stack == nil ? "Events in this area" : "Events at this venue"
     }
@@ -89,7 +92,9 @@ struct ExplorePanel: View {
     private var dragZone: some View {
         VStack(spacing: 0) {
             handle
-            if let event = viewModel.selectedEvent {
+            if let results = viewModel.search.artistResults {
+                ArtistResultsHeader(results: results)
+            } else if let event = viewModel.selectedEvent {
                 ExploreEventDetailHeader(event: event, now: viewModel.currentDate, onClose: onClose).id(event.id)
             } else if let stack = viewModel.stack {
                 stackHeader(stack)
@@ -117,7 +122,7 @@ struct ExplorePanel: View {
             .frame(width: Self.handleSize.width, height: Self.handleSize.height)
             .frame(maxWidth: .infinity, minHeight: Self.handleStripHeight)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Event list")
+            .accessibilityLabel(viewModel.search.artistResults == nil ? "Event list" : "Results list")
             .accessibilityValue(detentDescription)
             .accessibilityAdjustableAction { direction in
                 let details = ExplorePanelDetent.allCases

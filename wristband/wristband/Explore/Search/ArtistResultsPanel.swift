@@ -1,0 +1,254 @@
+//
+//  ArtistResultsPanel.swift
+//  wristband
+//
+//  What the Explore panel shows in artist results (V7SearchResults): the header (artist, Follow, When / Near me / Year
+//  filters, the count and sort) inside the panel's drag zone, and the list of dates under it with its loading,
+//  error and empty states.
+//
+
+import SwiftUI
+
+// MARK: - ArtistResultsHeader
+
+struct ArtistResultsHeader: View {
+
+    @Bindable var results: ArtistResultsViewModel
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The segments have no padding of their own, so the control is given room for "All / Upcoming 0 / Past 5".
+    @ScaledMetric(relativeTo: .body) private var segmentedWidth: CGFloat = 264
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            artistRow
+            if results.loadState == .loaded {
+                filters
+                countRow
+            }
+        }
+    }
+
+    private var artistRow: some View {
+        HStack(spacing: Spacing.sm) {
+            AvatarView(
+                url: results.artist.imageURL ?? results.artist.thumbURL, initial: String(results.artist.name.prefix(1)),
+                seed: results.artist.id, diameter: 56, type: .artistMonogram
+            )
+            VStack(alignment: .leading, spacing: 0) {
+                Text(results.artist.name)
+                    .wbType(.title)
+                    .foregroundStyle(Color.wbInk)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .accessibilityAddTraits(.isHeader)
+                Text(results.headerMeta)
+                    .wbType(.profileHandle)
+                    .foregroundStyle(Color.wbSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            followButton
+        }
+        .padding(.horizontal, Spacing.md)
+        .padding(.top, Spacing.xxs)
+    }
+
+    private var followButton: some View {
+        Button(results.isFollowing ? "Following" : "Follow") { results.toggleFollow() }
+            .buttonStyle(WBPillButtonStyle(results.isFollowing ? .fill : .ink))
+            .fixedSize()
+            .accessibilityLabel("\(results.isFollowing ? "Following" : "Follow") \(results.artist.name)")
+            .accessibilityHint(results.isFollowing ? "Double tap to unfollow" : "")
+    }
+
+    private var filters: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Spacing.xs) {
+                WBSegmentedControl(
+                    selection: $results.period, options: ShowPeriod.allCases, title: results.segmentTitle, accessibilityLabel: "When"
+                )
+                .frame(width: segmentedWidth)
+                if results.hasAnchor {
+                    Button { results.nearMe.toggle() } label: {
+                        ExploreChipLabel(title: "Near me", systemImage: "location.north.fill", showsChevron: false, isSelected: results.nearMe)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(results.nearMe ? .isSelected : [])
+                    .accessibilityHint("Dates within 300 km")
+                }
+                yearMenu
+            }
+            .padding(.horizontal, Spacing.md)
+        }
+        .padding(.top, Spacing.md)
+        .sensoryFeedback(Haptics.selection(), trigger: results.period)
+        .sensoryFeedback(Haptics.selection(), trigger: results.nearMe)
+        .sensoryFeedback(Haptics.selection(), trigger: results.year)
+    }
+
+    private var yearMenu: some View {
+        Menu {
+            Picker("Year", selection: Binding(get: { results.year }, set: { results.selectYear($0) })) {
+                ForEach(results.yearOptions, id: \.self) { option in
+                    Text(option.map(String.init) ?? "All years").tag(option)
+                }
+            }
+        } label: {
+            ExploreChipLabel(title: results.yearTitle, systemImage: nil, showsChevron: true, isSelected: false)
+        }
+        .accessibilityLabel("Year")
+        .accessibilityValue(results.yearTitle)
+    }
+
+    private var countRow: some View {
+        HStack {
+            Text(results.countLabel).wbType(.controlLabel).foregroundStyle(Color.wbSecondary)
+            Spacer(minLength: Spacing.xs)
+            sortMenu
+        }
+        .padding(.horizontal, Spacing.md)
+        .padding(.top, Spacing.xs)
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("Sort", selection: $results.sort) {
+                ForEach(ShowSort.allCases, id: \.self) { option in
+                    if option == .closest && !results.hasAnchor {
+                        VStack {
+                            Text(option.title)
+                            Text("Needs your location or home city")
+                        }
+                        .disabled(true)
+                    } else {
+                        Text(option.title)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: Spacing.xxs) {
+                Text(results.sort.title)
+                Image(systemName: "chevron.down").accessibilityHidden(true)
+            }
+            .wbType(.exploreSort)
+            .foregroundStyle(Color.wbInkMuted)
+            .frame(minHeight: Spacing.touchTarget)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Sort")
+        .accessibilityValue(results.sort.title)
+    }
+}
+
+// MARK: - ArtistResultsList
+
+struct ArtistResultsList: View {
+
+    let results: ArtistResultsViewModel
+    let isScrollDisabled: Bool
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) { content }
+                    .padding(.horizontal, Spacing.md)
+                    .padding(.bottom, Spacing.md)
+            }
+            .scrollDisabled(isScrollDisabled)
+            .scrollDismissesKeyboard(.immediately)
+            .onChange(of: results.scrollTarget) { _, target in
+                guard let target else { return }
+                withAnimation(Motion.standard) { proxy.scrollTo(target, anchor: .top) }
+                results.scrollTarget = nil
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch results.loadState {
+        case .idle, .loading:
+            ForEach(0..<3, id: \.self) { _ in ArtistShowRowSkeleton() }
+        case .failed:
+            VStack(spacing: Spacing.sm) {
+                Text("Couldn't load dates").wbType(.groupTitle).foregroundStyle(Color.wbInk)
+                Button("Try again") { results.retry() }.buttonStyle(.wbPill)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Spacing.xxl)
+        case .loaded:
+            if let empty = results.emptyState {
+                emptyBlock(empty)
+            } else {
+                ForEach(results.visibleShows) { show in
+                    ArtistShowRow(
+                        show: show, isOpening: results.openingShowID == show.id,
+                        onOpen: { results.open(show, log: false) }, onLog: { results.open(show, log: true) }
+                    )
+                    .id(show.id)
+                }
+            }
+        }
+    }
+
+    private func emptyBlock(_ empty: ArtistResultsEmpty) -> some View {
+        let copy: (title: String, body: String) = switch empty {
+        case .noUpcoming: ("No upcoming dates yet", "Follow \(results.artist.name) to keep their new dates close.")
+        case .nothingNear: ("Nothing near you", "Turn off Near me to see every date.")
+        case .noPast: ("No past dates", "Shows they've played will appear here.")
+        }
+        return VStack(spacing: Spacing.xxs) {
+            Text(copy.title).wbType(.groupTitle).foregroundStyle(Color.wbInk)
+            Text(copy.body).wbType(.profileHandle).foregroundStyle(Color.wbSecondary).frame(maxWidth: 280)
+            if empty == .noUpcoming {
+                Button { results.toggleFollow() } label: {
+                    Label(results.isFollowing ? "Following" : "Notify me", systemImage: "bell")
+                }
+                .buttonStyle(WBPillButtonStyle(.ink))
+                .padding(.top, Spacing.sm)
+                .disabled(results.isFollowing)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Spacing.md)
+    }
+}
+
+#if DEBUG
+@MainActor
+private func previewResults(repository: any SearchRepository = PreviewSearchRepository()) -> ArtistResultsViewModel {
+    ArtistResultsViewModel(artist: SearchFixtures.danielCaesar, repository: repository, now: { ExploreFixtures.reference })
+}
+
+private struct ResultsPanelPreview: View {
+    @State var results: ArtistResultsViewModel
+    let configure: (ArtistResultsViewModel) -> Void
+    var body: some View {
+        VStack(spacing: 0) {
+            ArtistResultsHeader(results: results)
+            ArtistResultsList(results: results, isScrollDisabled: false)
+        }
+        .background(Color.wbPaper)
+        .task {
+            await results.load()
+            configure(results)
+        }
+    }
+}
+
+#Preview("Results · reference") { ResultsPanelPreview(results: previewResults(), configure: { _ in }) }
+#Preview("Results · Upcoming empty") { ResultsPanelPreview(results: previewResults(), configure: { $0.period = .upcoming }) }
+#Preview("Results · Near me empty") {
+    ResultsPanelPreview(
+        results: previewResults(repository: FixedShowsSearchRepository(shows: SearchFixtures.danielCaesarShowsFarAway)),
+        configure: { $0.nearMe = true }
+    )
+}
+#Preview("Results · loading") { ResultsPanelPreview(results: previewResults(repository: HangingSearchRepository()), configure: { _ in }) }
+#Preview("Results · failed") { ResultsPanelPreview(results: previewResults(repository: FailingSearchRepository()), configure: { _ in }) }
+#Preview("Results · AX3") {
+    ResultsPanelPreview(results: previewResults(), configure: { _ in }).environment(\.dynamicTypeSize, .accessibility3)
+}
+#endif

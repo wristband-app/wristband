@@ -19,6 +19,8 @@ struct EventPin: View {
 
     let event: ExploreEvent
     let isSelected: Bool
+    /// Replaces the name in the selected label (artist results: "Aug 13 · You were there").
+    var label: String? = nil
 
     // V6ExploreEvent line 160: disc 42 / 56
     private static let discDiameter: CGFloat = 42
@@ -53,7 +55,7 @@ struct EventPin: View {
         }
         .overlay(alignment: .bottom) {
             if isSelected {
-                label
+                labelView
                     .alignmentGuide(.bottom) { $0[.top] - Self.labelGap }
             }
         }
@@ -91,8 +93,8 @@ struct EventPin: View {
         }
     }
 
-    private var label: some View {
-        Text(event.name)
+    private var labelView: some View {
+        Text(label ?? event.name)
             .wbType(.pinLabel)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .foregroundStyle(Color.wbPaper)
@@ -163,6 +165,17 @@ private func previewPins(thumbURL: URL?, name: String = "Night Fever") -> some V
 
 #Preview("EventPin · long name") {
     previewPins(thumbURL: nil, name: "The Very Long Named Winter Light Festival Opening Night")
+}
+
+#Preview("EventPin · results label") {
+    HStack(alignment: .top, spacing: Spacing.xxl) {
+        EventPin(event: ExploreFixtures.nightFever, isSelected: true, label: "Aug 13 · You were there")
+        EventPin(event: ExploreFixtures.nightFever, isSelected: true, label: "Aug 16")
+    }
+    .padding(.top, Spacing.xl)
+    .padding(.bottom, Spacing.xxl)
+    .padding(.horizontal, Spacing.lg)
+    .background(Color.wbPaper)
 }
 
 #Preview("EventPin · AX3") {

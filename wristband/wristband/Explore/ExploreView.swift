@@ -112,6 +112,9 @@ struct ExploreView: View {
         .safeAreaInset(edge: .top, spacing: 0) { searchBand }
         .overlay(alignment: .bottom) { panel.padding(.bottom, keyboardLift) }
         .overlay(alignment: .bottom) { mapButton }
+        // An overlay under the bar, over the hidden Dates / Type row: never part of the band, so it can't change the
+        // band's height or move the camera.
+        .overlay(alignment: .top) { areaCapsule }
         // Last, so it draws over the band, the panel at every detent and the Map button. It is an overlay,
         // never part of the band, so it can't change the band's height or move the map.
         .overlay(alignment: .top) { searchCard }
@@ -152,6 +155,9 @@ struct ExploreView: View {
                 .presentationBackground(Color.wbPaper)
         }
         .wbToast($viewModel.toast)
+        .navigationDestination(item: resultsPushBinding) {
+            EventDetailView(event: $0, openLogOnLoad: viewModel.search.artistResults?.logOnOpen ?? false)
+        }
         .navigationDestination(item: $viewModel.friendsGoingEvent) { ExploreFriendsGoingView(event: $0, repository: viewModel.repository) }
         .toolbar(.hidden, for: .navigationBar)
         .task { await viewModel.start() }
@@ -238,6 +244,32 @@ struct ExploreView: View {
             }
     }
 
+    // MARK: Artist results
+
+    private var resultsPushBinding: Binding<Event?> {
+        Binding(
+            get: { viewModel.search.artistResults?.pushedEvent },
+            set: { newValue in
+                guard let results = viewModel.search.artistResults else { return }
+                let wasPushed = results.pushedEvent != nil
+                results.pushedEvent = newValue
+                // Back from the show: refresh quietly, so a date just logged shows its ring.
+                if wasPushed, newValue == nil { results.reload() }
+            }
+        )
+    }
+
+    @ViewBuilder
+    private var areaCapsule: some View {
+        if viewModel.showsAreaCapsule {
+            ArtistResultsAreaCapsule(count: viewModel.outsideAreaCount) {
+                withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) { viewModel.fitAllResultDates() }
+            }
+            .padding(.top, SearchCardLayout.top(barHeight: searchBarHeight))
+            .transition(.opacity)
+        }
+    }
+
     // MARK: Search cards
 
     private var searchCardKind: Int {
@@ -254,7 +286,7 @@ struct ExploreView: View {
             if viewModel.search.showsSuggestCard {
                 SearchSuggestCard(
                     search: viewModel.search, weekendAvailable: viewModel.weekendRange != nil, maxHeight: maxHeight,
-                    onChip: { applyQuickFilter($0) }, onPickArtist: { viewModel.search.pickArtist($0) }
+                    onChip: { applyQuickFilter($0) }, onPickArtist: { pickArtist($0) }
                 )
                 .transition(.opacity)
             } else if viewModel.search.showsTypeaheadCard {
@@ -274,6 +306,12 @@ struct ExploreView: View {
         isSearchFocused = false
         withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
             viewModel.applyQuickFilter(chip)
+        }
+    }
+
+    private func pickArtist(_ artist: ArtistRef) {
+        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
+            viewModel.search.pickArtist(artist)
         }
     }
 
@@ -447,12 +485,13 @@ private struct ExploreMap: View {
             ForEach(viewModel.mapItems) { item in
                 switch item {
                 case .event(let event):
-                    let isSelected = event.id == viewModel.selectedEventID
+                    let resultShow = viewModel.search.artistResults.flatMap { results in results.show(id: event.id).map { (results.artist, $0) } }
+                    let isSelected = resultShow != nil || event.id == viewModel.selectedEventID
                     Annotation(event.name, coordinate: event.coordinate, anchor: .bottom) {
-                        EventPin(event: event, isSelected: isSelected)
+                        EventPin(event: event, isSelected: isSelected, label: resultShow?.1.pinLabel())
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(event.pinAccessibilityLabel())
-                            .accessibilityHint("Shows details")
+                            .accessibilityLabel(resultShow.map { $0.1.pinAccessibilityLabel(artist: $0.0) } ?? event.pinAccessibilityLabel())
+                            .accessibilityHint(resultShow == nil ? "Shows details" : "Opens the show")
                             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                             .accessibilityAction { onSelect(event.id) }
                     }
@@ -655,10 +694,62 @@ private struct HangingExploreRepository: ExploreRepository {
     return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
 }
 
+/// Results for Daniel Caesar with the camera on Edmonton, as the reference shows them.
+private func resultsViewModel(
+    searchRepository: any SearchRepository = PreviewSearchRepository(), configure: @escaping @MainActor (ArtistResultsViewModel) -> Void = { _ in }
+) -> (ExploreViewModel, @MainActor () async -> Void) {
+    let viewModel = ExploreViewModel(
+        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil },
+        now: { ExploreFixtures.reference }, userLocation: { nil }, locationAccess: { .allowed },
+        searchRepository: searchRepository, recentSearches: SearchFixtures.previewRecents(), searchDebounce: .zero
+    )
+    let settle: @MainActor () async -> Void = {
+        viewModel.mapWidth = 393
+        viewModel.cameraDidChange(to: ExploreViewModel.edmontonRegion)
+        viewModel.search.pickArtist(SearchFixtures.danielCaesar)
+        await viewModel.resultsTask?.value
+        if let results = viewModel.search.artistResults { configure(results) }
+    }
+    return (viewModel, settle)
+}
+
 #Preview("Search · results (Daniel Caesar)") {
-    let viewModel = previewViewModel()
-    viewModel.search.pickArtist(SearchFixtures.danielCaesar)
-    return NavigationStack { ExploreView(viewModel: viewModel) }
+    let (viewModel, settle) = resultsViewModel()
+    return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
+}
+
+#Preview("Search · results · Upcoming empty") {
+    let (viewModel, settle) = resultsViewModel(configure: { $0.period = .upcoming })
+    return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
+}
+
+#Preview("Search · results · Near me empty") {
+    let (viewModel, settle) = resultsViewModel(
+        searchRepository: FixedShowsSearchRepository(shows: SearchFixtures.danielCaesarShowsFarAway), configure: { $0.nearMe = true }
+    )
+    return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
+}
+
+#Preview("Search · results · loading") {
+    let (viewModel, settle) = resultsViewModel(searchRepository: HangingSearchRepository())
+    return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
+}
+
+#Preview("Search · results · failed") {
+    let (viewModel, settle) = resultsViewModel(searchRepository: FailingSearchRepository())
+    return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
+}
+
+#Preview("Search · results · AX3") {
+    let (viewModel, settle) = resultsViewModel()
+    return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
+        .environment(\.dynamicTypeSize, .accessibility3)
+}
+
+#Preview("Search · results · Reduce Motion") {
+    let (viewModel, settle) = resultsViewModel()
+    return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
+        .environment(\.wbReduceMotion, true)
 }
 
 #Preview("Search · suggest · tab bar hidden") {
