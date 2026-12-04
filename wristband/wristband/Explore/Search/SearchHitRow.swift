@@ -116,6 +116,14 @@ struct SearchHitRow: View {
     .padding(.horizontal, Spacing.md)
 }
 
+#Preview("SearchHitRow · AX5") {
+    VStack(spacing: 0) {
+        ForEach(SearchFixtures.hits) { SearchHitRow(hit: $0, query: "dan", onPick: { _ in }) }
+    }
+    .padding(.horizontal, Spacing.md)
+    .environment(\.dynamicTypeSize, .accessibility5)
+}
+
 #Preview("SearchHitRow · AX3") {
     VStack(spacing: 0) {
         ForEach(SearchFixtures.hits) { SearchHitRow(hit: $0, query: "dan", onPick: { _ in }) }

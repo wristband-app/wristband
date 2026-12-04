@@ -115,12 +115,15 @@ final class ArtistResultsViewModel {
 
     var emptyState: ArtistResultsEmpty? {
         guard loadState == .loaded, visibleShows.isEmpty else { return nil }
-        // Say what is actually in the way: Near me, then the year, before claiming the artist has nothing.
-        var relaxed = filter
-        relaxed.nearMe = false
-        if nearMe, !ArtistResults.apply(shows, relaxed).isEmpty { return .nothingNear }
-        relaxed.year = nil
-        if year != nil, !ArtistResults.apply(shows, relaxed).isEmpty { return .noneInYear }
+        // Say what is actually in the way: Near me, the year, or both together, before claiming the artist has nothing.
+        func hasRows(_ relax: (inout ArtistShowFilter) -> Void) -> Bool {
+            var relaxed = filter
+            relax(&relaxed)
+            return !ArtistResults.apply(shows, relaxed).isEmpty
+        }
+        if nearMe, hasRows({ $0.nearMe = false }) { return .nothingNear }
+        if year != nil, hasRows({ $0.year = nil }) { return .noneInYear }
+        if nearMe, year != nil, hasRows({ $0.nearMe = false; $0.year = nil }) { return .nothingNearInYear }
         if period == .upcoming || shows.isEmpty { return .noUpcoming }
         if period == .past { return .noPast }
         return nearMe ? .nothingNear : nil
@@ -174,14 +177,21 @@ final class ArtistResultsViewModel {
         }
     }
 
-    func retry() {
+    /// What Try again loads: the failed year for a capped artist, else the whole first load. Awaitable, so Explore can fit after it.
+    func retryLoad() async {
         if isTruncated, let year {
             yearCache[year] = nil
-            return selectYear(year, force: true)
+            selectYear(year, force: true)
+            await yearTask?.value
+        } else {
+            await load()
         }
+    }
+
+    func retry() {
         guard let onRetry else {
             loadTask?.cancel()
-            loadTask = Task { await load() }
+            loadTask = Task { await retryLoad() }
             return
         }
         onRetry()

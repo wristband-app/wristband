@@ -207,6 +207,11 @@ extension SuggestedArtist {
         case .onTour: return "On tour"
         }
     }
+
+    /// "Daniel Caesar, On tour, playing live soon".
+    var accessibilityLabel: String {
+        "\(artist.name), \(reasonText)" + (artist.onTour ? ", playing live soon" : "")
+    }
 }
 
 struct SearchSuggestQuery: Hashable, Sendable {

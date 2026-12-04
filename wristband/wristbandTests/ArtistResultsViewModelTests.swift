@@ -294,4 +294,52 @@ struct ArtistResultsViewModelTests {
         results.period = .past
         #expect(results.emptyState == .noPast)
     }
+
+    private func datedShow(_ iso: String, past: Bool, distance: Double) throws -> ArtistShow {
+        try ArtistShow(
+            id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay.require(iso), isPast: past, distanceMeters: distance
+        )
+    }
+
+    @Test func nearMeAndYearSaysNoneInYearWhenAnotherYearHasNearDates() async throws {
+        let results = make(stub([try datedShow("2027-03-01", past: false, distance: 1_000), try datedShow("2026-08-01", past: true, distance: 900_000)]))
+        await results.load()
+        results.selectYear(2026)
+        results.period = .upcoming
+        results.nearMe = true
+        #expect(results.visibleShows.isEmpty && results.emptyState == .noneInYear)
+    }
+
+    @Test func nearMeAndYearSaysNothingNearInYearWhenOnlyBothRelaxedHaveDates() async throws {
+        let results = make(stub([try datedShow("2027-03-01", past: false, distance: 900_000)]))
+        await results.load()
+        results.selectYear(2026)
+        results.period = .upcoming
+        results.nearMe = true
+        #expect(results.visibleShows.isEmpty && results.emptyState == .nothingNearInYear)
+    }
+
+    @Test func nearMeAndYearStillSaysNothingNearWhenThisYearHasFarDates() async throws {
+        let results = make(stub([try datedShow("2026-12-20", past: false, distance: 900_000)]))
+        await results.load()
+        results.selectYear(2026)
+        results.period = .upcoming
+        results.nearMe = true
+        #expect(results.visibleShows.isEmpty && results.emptyState == .nothingNear)
+    }
+
+    @Test func cappedRetryRefetchesTheFailedYear() async throws {
+        let rows = try cappedRows(daysPerYear: 300)
+        let older = try ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay.require("2025-03-03"))
+        let repository = StubSearchRepository()
+        repository.artistShowsResults = [.success(rows), .failure(StubSearchRepository.Failure()), .success([older])]
+        let results = make(repository)
+        await results.load()
+        results.selectYear(2025)
+        await results.yearTask?.value
+        #expect(results.loadState == .failed)
+        await results.retryLoad()
+        #expect(repository.showQueries.last?.year == 2025 && repository.showQueries.count == 3)
+        #expect(results.loadState == .loaded && results.shows.map(\.id) == [older.id])
+    }
 }

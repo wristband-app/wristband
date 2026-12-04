@@ -10,8 +10,8 @@
 //  margin at the middle height, so the map doesn't move while the panel is dragged and Apple's logo
 //  and Legal stay visible at peek and middle. While the search field is focused a card (suggestions, or the
 //  typeahead once there is text) floats under the bar as an overlay; it never changes the band's height or
-//  moves the camera. While the field is focused a wash covers the map and the tab bar hides; the bottom inset is kept so the camera never moves
-//  (`ExploreTabBarInset`). The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
+//  moves the camera. While the field is focused a wash covers the map and the tab bar hides (measured in slice 5: the camera doesn't move, so
+//  there is no inset compensation). The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
 //  above the keyboard by hand. State and fetching live in `ExploreViewModel`.
 //
 
@@ -39,11 +39,6 @@ struct ExploreView: View {
     /// they place the card's bottom whether Explore resizes for the keyboard or not.
     @State private var keyboardTop: CGFloat?
     @State private var searchRegion: CGRect = .zero
-    /// The bottom safe-area inset last seen with the tab bar showing, and the live one. Hiding the bar must not
-    /// move the map, so `ExploreTabBarInset` puts the difference back.
-    @State private var stableBottomInset: CGFloat = 0
-    @State private var liveBottomInset: CGFloat = 0
-    @State private var probeWidth: CGFloat = 0
     @FocusState private var isSearchFocused: Bool
     @State private var showsDatePicker = false
     /// The camera when the first camera change after focusing arrived; later changes that differ are the user's.
@@ -125,8 +120,6 @@ struct ExploreView: View {
             contentMaxY = $0.maxY
             viewModel.mapWidth = $0.width
         }
-        .safeAreaPadding(.bottom, viewModel.search.hidesTabBar ? ExploreTabBarInset.compensation(stable: stableBottomInset, live: liveBottomInset) : 0)
-        .background { tabBarInsetProbe }
         .toolbarVisibility(viewModel.search.hidesTabBar ? .hidden : .visible, for: .tabBar)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
@@ -225,24 +218,6 @@ struct ExploreView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .animation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion), value: viewModel.search.showsWash)
-    }
-
-    /// Reads the bottom safe-area inset outside the compensation padding, ignoring the keyboard.
-    private var tabBarInsetProbe: some View {
-        Color.clear
-            .ignoresSafeArea(.keyboard)
-            .onGeometryChange(for: ExploreTabBarInset.Sample.self) {
-                ExploreTabBarInset.Sample(bottom: $0.safeAreaInsets.bottom, width: $0.size.width)
-            } action: { sample in
-                // A reading above the stable inset, at the same width, is the keyboard leaking in (the probe can't
-                // fully ignore it): the tab bar and home indicator never grow on their own.
-                if stableBottomInset > 0, sample.width == probeWidth, sample.bottom > stableBottomInset { return }
-                stableBottomInset = ExploreTabBarInset.nextStable(
-                    stable: stableBottomInset, live: sample, previousWidth: probeWidth, tabBarHidden: viewModel.search.hidesTabBar
-                )
-                probeWidth = sample.width
-                liveBottomInset = sample.bottom
-            }
     }
 
     // MARK: Artist results
@@ -680,13 +655,11 @@ private struct HangingExploreRepository: ExploreRepository {
 }
 
 #Preview("Search · suggest") {
-    NavigationStack { ExploreView(viewModel: previewViewModel(), focusesSearchOnAppear: true) }
+    NavigationStack { ExploreView(viewModel: SearchFixtures.explore(), focusesSearchOnAppear: true) }
 }
 
 #Preview("Search · typing “dan”") {
-    let viewModel = previewViewModel()
-    viewModel.search.query = "dan"
-    return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
+    NavigationStack { ExploreView(viewModel: SearchFixtures.exploreTyping(), focusesSearchOnAppear: true) }
 }
 
 #Preview("Search · typing · no matches") {
@@ -695,60 +668,41 @@ private struct HangingExploreRepository: ExploreRepository {
     return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
 }
 
-/// Results for Daniel Caesar with the camera on Edmonton, as the reference shows them.
-private func resultsViewModel(
-    searchRepository: any SearchRepository = PreviewSearchRepository(), configure: @escaping @MainActor (ArtistResultsViewModel) -> Void = { _ in }
-) -> (ExploreViewModel, @MainActor () async -> Void) {
-    let viewModel = ExploreViewModel(
-        repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil },
-        now: { ExploreFixtures.reference }, userLocation: { nil }, locationAccess: { .allowed },
-        searchRepository: searchRepository, recentSearches: SearchFixtures.previewRecents(), searchDebounce: .zero
-    )
-    let settle: @MainActor () async -> Void = {
-        viewModel.mapWidth = 393
-        viewModel.cameraDidChange(to: ExploreViewModel.edmontonRegion)
-        viewModel.search.pickArtist(SearchFixtures.danielCaesar)
-        await viewModel.resultsTask?.value
-        if let results = viewModel.search.artistResults { configure(results) }
-    }
-    return (viewModel, settle)
-}
-
 #Preview("Search · results (Daniel Caesar)") {
-    let (viewModel, settle) = resultsViewModel()
+    let (viewModel, settle) = SearchFixtures.exploreResults()
     return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
 }
 
 #Preview("Search · results · Upcoming empty") {
-    let (viewModel, settle) = resultsViewModel(configure: { $0.period = .upcoming })
+    let (viewModel, settle) = SearchFixtures.exploreResults(configure: { $0.period = .upcoming })
     return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
 }
 
 #Preview("Search · results · Near me empty") {
-    let (viewModel, settle) = resultsViewModel(
+    let (viewModel, settle) = SearchFixtures.exploreResults(
         searchRepository: FixedShowsSearchRepository(shows: SearchFixtures.danielCaesarShowsFarAway), configure: { $0.nearMe = true }
     )
     return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
 }
 
 #Preview("Search · results · loading") {
-    let (viewModel, settle) = resultsViewModel(searchRepository: HangingSearchRepository())
+    let (viewModel, settle) = SearchFixtures.exploreResults(searchRepository: HangingSearchRepository())
     return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
 }
 
 #Preview("Search · results · failed") {
-    let (viewModel, settle) = resultsViewModel(searchRepository: FailingSearchRepository())
+    let (viewModel, settle) = SearchFixtures.exploreResults(searchRepository: FailingSearchRepository())
     return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
 }
 
 #Preview("Search · results · AX3") {
-    let (viewModel, settle) = resultsViewModel()
+    let (viewModel, settle) = SearchFixtures.exploreResults()
     return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
         .environment(\.dynamicTypeSize, .accessibility3)
 }
 
 #Preview("Search · results · Reduce Motion") {
-    let (viewModel, settle) = resultsViewModel()
+    let (viewModel, settle) = SearchFixtures.exploreResults()
     return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
         .environment(\.wbReduceMotion, true)
 }

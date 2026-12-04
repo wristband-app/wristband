@@ -109,13 +109,17 @@ private struct ScoreRing: View {
 /// A placeholder row while the dates load.
 struct ArtistShowRowSkeleton: View {
 
+    private static let titleBarWidth: CGFloat = 128
+    private static let metaBarWidth: CGFloat = 192
+    private static let barHeight: CGFloat = 12
+
     var body: some View {
         HStack(spacing: Spacing.sm) {
             RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Color.wbFill)
                 .frame(width: ArtistShowRow.stubSize.width, height: ArtistShowRow.stubSize.height)
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                Capsule().fill(Color.wbFill).frame(width: Spacing.xxl * 4, height: Spacing.sm)
-                Capsule().fill(Color.wbFill).frame(width: Spacing.xxl * 6, height: Spacing.sm)
+                Capsule().fill(Color.wbFill).frame(width: Self.titleBarWidth, height: Self.barHeight)
+                Capsule().fill(Color.wbFill).frame(width: Self.metaBarWidth, height: Self.barHeight)
             }
             Spacer(minLength: 0)
         }
@@ -136,6 +140,16 @@ struct ArtistShowRowSkeleton: View {
     }
     .padding(.horizontal, Spacing.md)
     .background(Color.wbPaper)
+}
+
+#Preview("Rows · AX5") {
+    VStack(spacing: 0) {
+        ArtistShowRow(show: SearchFixtures.danielCaesarShows[1], isOpening: false, onOpen: {}, onLog: {})
+        ArtistShowRow(show: SearchFixtures.danielCaesarShows[0], isOpening: false, onOpen: {}, onLog: {})
+    }
+    .padding(.horizontal, Spacing.md)
+    .background(Color.wbPaper)
+    .environment(\.dynamicTypeSize, .accessibility5)
 }
 
 #Preview("Rows · AX3") {
