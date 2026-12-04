@@ -121,6 +121,18 @@ struct SearchCardLayoutTests {
         #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 546, keyboardTop: 546) == 404)
     }
 
+    @Test func accessibilitySizesAllowATallerCardWithoutTheKeyboard() {
+        // 0.85 of 710 = 603.5, so the 560 cap applies; default sizes stay at 420.
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 840, keyboardTop: nil, isAccessibilitySize: true) == 560)
+        // Short region: the larger fraction (0.85 of 400 = 340) rather than 0.75 (300).
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 530, keyboardTop: nil, isAccessibilitySize: true) == 340)
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 530, keyboardTop: nil) == 300)
+    }
+
+    @Test func accessibilitySizesStillStopAboveTheKeyboard() {
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 840, keyboardTop: 546, isAccessibilitySize: true) == 404)
+    }
+
     @Test func maxHeightNeverDropsBelowOneRow() {
         #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 840, keyboardTop: 160) == Spacing.touchTarget)
     }

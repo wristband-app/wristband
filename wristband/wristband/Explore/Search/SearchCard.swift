@@ -19,6 +19,10 @@ enum SearchCardLayout {
     static let sideInset = Spacing.md
     /// Without the keyboard: never more than 3/4 of the space below its top, so landscape keeps some map.
     static let maxFraction: CGFloat = 0.75
+    /// At accessibility sizes the rows are tall, so 420 pt shows about one hit. The card may grow to this and to
+    /// `accessibilityMaxFraction` of the space below it, which still leaves the map visible below the card.
+    static let accessibilityCap: CGFloat = 560
+    static let accessibilityMaxFraction: CGFloat = 0.85
 
     /// From the top of the Explore content to the card's top edge.
     static func top(barHeight: CGFloat) -> CGFloat {
@@ -29,14 +33,14 @@ enum SearchCardLayout {
     /// space (global). With the keyboard up the card stops `Spacing.sm` above it, however Explore reacted to the
     /// keyboard (it can resize or stay put). Without it, at most `maxFraction` of the space below the card, so
     /// landscape keeps some map. Never more than `cap`, never under one row.
-    static func maxHeight(cardTop: CGFloat, regionBottom: CGFloat, keyboardTop: CGFloat?) -> CGFloat {
+    static func maxHeight(cardTop: CGFloat, regionBottom: CGFloat, keyboardTop: CGFloat?, isAccessibilitySize: Bool = false) -> CGFloat {
         let limit: CGFloat
         if let keyboardTop {
             limit = min(regionBottom, keyboardTop - Spacing.sm) - cardTop
         } else {
-            limit = (regionBottom - cardTop) * maxFraction
+            limit = (regionBottom - cardTop) * (isAccessibilitySize ? accessibilityMaxFraction : maxFraction)
         }
-        return max(Spacing.touchTarget, min(cap, limit))
+        return max(Spacing.touchTarget, min(isAccessibilitySize ? accessibilityCap : cap, limit))
     }
 }
 
