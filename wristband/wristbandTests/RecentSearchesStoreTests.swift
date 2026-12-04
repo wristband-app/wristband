@@ -112,4 +112,16 @@ struct RecentSearchesStoreTests {
         #expect(storeB.recent == ["Folk Fest 2026", "Night Fever"],
                 "New instance must read back terms added by the previous instance, newest first")
     }
+
+    @Test("a custom key is separate from the Feed key")
+    func aCustomKeyIsSeparateFromTheFeedKey() {
+        let defaults = freshDefaults(name: "tests.rss.keys")
+        let feed = RecentSearchesStore(defaults: defaults)
+        let map = RecentSearchesStore(defaults: defaults, key: RecentSearchesStore.mapDefaultsKey)
+        feed.add("feed term")
+        map.add("map term")
+        #expect(RecentSearchesStore(defaults: defaults).recent == ["feed term"])
+        #expect(RecentSearchesStore(defaults: defaults, key: RecentSearchesStore.mapDefaultsKey).recent == ["map term"])
+        #expect(RecentSearchesStore.defaultsKey == "wb.recentSearches.v1")
+    }
 }

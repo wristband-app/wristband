@@ -163,12 +163,16 @@ struct ExploreViewModelTests {
         savedEvents: any SavedEventsClient = StubSavedEvents(),
         // Denied by default: allowed with no fix is the one state whose results aren't cached.
         locationAccess: @escaping () -> ExploreLocationAccess = { .denied },
-        debounce: Duration = .zero
+        debounce: Duration = .zero,
+        searchRepository: StubSearchRepository = StubSearchRepository()
     ) -> ExploreViewModel {
         ExploreViewModel(
             repository: repository, geocode: geocode, makeLocationSession: makeLocationSession,
             debounce: debounce, cacheLifetime: 60, now: { clock.date }, calendar: edmontonCalendar,
-            userLocation: userLocation, savedEvents: savedEvents, locationAccess: locationAccess
+            userLocation: userLocation, savedEvents: savedEvents, locationAccess: locationAccess,
+            searchRepository: searchRepository,
+            recentSearches: RecentSearchesStore(defaults: UserDefaults(suiteName: "ExploreVMTests.\(UUID())") ?? .standard, key: RecentSearchesStore.mapDefaultsKey),
+            searchDebounce: .zero
         )
     }
 
@@ -524,15 +528,13 @@ struct ExploreViewModelTests {
         #expect(repository.queries.count == 2)
     }
 
-    @Test func searchTextDatesAndTypesLandInOneQuery() async throws {
+    @Test func datesAndTypesLandInOneQuery() async throws {
         let repository = StubExploreRepository()
         let model = await loadedModel(repository)
         model.setDates(model.todayRange)
         model.toggleCategory(.concert)
-        model.searchText = "night"
         await model.refetchTask?.value
         let query = try #require(repository.queries.last)
-        #expect(query.text == "night")
         #expect(query.categories == [.concert])
         #expect(query.from == edmontonCalendar.startOfDay(for: TestClock().date))
     }
@@ -1425,234 +1427,6 @@ struct ExploreViewModelTests {
         #expect(repository.queries.count == queryCount)
     }
 
-    // MARK: Search
-
-    @Test func typingFetchesTheBoxWithTheTrimmedTerm() async throws {
-        let repository = StubExploreRepository()
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        model.searchText = "  fever "
-        await model.refetchTask?.value
-        #expect(repository.queries.count == 2)
-        let query = try #require(repository.queries.last)
-        #expect(query.text == "fever")
-        #expect(query.minLatitude == repository.queries[0].minLatitude)
-    }
-
-    @Test func twoQuickEditsFetchOnceWithTheLastTerm() async throws {
-        let repository = StubExploreRepository()
-        let model = makeModel(repository, debounce: .milliseconds(50))
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        model.searchText = "f"
-        model.searchText = "fe"
-        await model.refetchTask?.value
-        #expect(repository.queries.count == 2)
-        #expect(repository.queries.last?.text == "fe")
-    }
-
-    @Test func whitespaceOnlyEditDoesNotRefetch() async {
-        let repository = StubExploreRepository()
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        model.searchText = "fever"
-        await model.refetchTask?.value
-        model.searchText = "fever "
-        await model.refetchTask?.value
-        model.searchText = " "
-        await model.refetchTask?.value
-        #expect(repository.queries.count == 2)
-    }
-
-    @Test func termChangeClearsSelectionAndStack() async {
-        let event = makeEvent("A")
-        let repository = StubExploreRepository([.success([event])])
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        model.selectedEventID = event.id
-        model.searchText = "a"
-        #expect(model.selectedEventID == nil)
-        #expect(model.stack == nil)
-    }
-
-    @Test func clearingRestoresEventsFromTheCache() async {
-        let first = makeEvent("A")
-        let second = makeEvent("B")
-        let repository = StubExploreRepository([.success([first]), .success([second])])
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        model.searchText = "x"
-        await model.refetchTask?.value
-        #expect(model.events == [second])
-        model.clearSearch()
-        await model.refetchTask?.value
-        #expect(model.events == [first])
-        #expect(repository.queries.count == 2)
-        #expect(model.filters.text == "")
-    }
-
-    @Test func fetchKeyIncludesTheTerm() async {
-        let repository = StubExploreRepository()
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        model.searchText = "a"
-        await model.refetchTask?.value
-        model.searchText = "b"
-        await model.refetchTask?.value
-        model.searchText = "a"
-        await model.refetchTask?.value
-        // Unfiltered, "a" and "b": the second "a" comes from the cache.
-        #expect(repository.queries.count == 3)
-    }
-
-    @Test func chipsKeepTheTermAndTheTermKeepsTheChips() async {
-        let repository = StubExploreRepository()
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        model.searchText = "fever"
-        await model.refetchTask?.value
-        model.toggleCategory(.concert)
-        await model.refetchTask?.value
-        #expect(repository.queries.last?.text == "fever")
-        #expect(repository.queries.last?.categories == [.concert])
-        model.searchText = "fevers"
-        await model.refetchTask?.value
-        #expect(model.filters.categories == [.concert])
-        #expect(repository.queries.last?.categories == [.concert])
-        model.clearCategories()
-        #expect(model.filters.text == "fevers")
-    }
-
-    @Test func submitRunsThePendingFetchNow() async {
-        let repository = StubExploreRepository()
-        let model = makeModel(repository, debounce: .seconds(60))
-        model.cameraDidChange(to: region())
-        model.submitSearch()
-        await model.refetchTask?.value
-        model.searchText = "fever"
-        model.submitSearch()
-        await model.refetchTask?.value
-        #expect(repository.queries.count == 2)
-        #expect(repository.queries.last?.text == "fever")
-    }
-
-    @Test func typingBeforeTheFirstCameraChangeDoesNotFetch() async {
-        let repository = StubExploreRepository()
-        let model = makeModel(repository)
-        model.searchText = "fever"
-        await model.refetchTask?.value
-        #expect(repository.queries.isEmpty)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        #expect(repository.queries.first?.text == "fever")
-    }
-
-    @Test func cameraChangeKeepsTheTerm() async {
-        let repository = StubExploreRepository()
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        model.searchText = "fever"
-        await model.refetchTask?.value
-        model.cameraDidChange(to: region(latitude: 54.5))
-        await model.refetchTask?.value
-        #expect(repository.queries.last?.text == "fever")
-        #expect(repository.queries.last?.minLatitude == 54.45)
-    }
-
-    @Test func emptyCopyNamesTheTerm() async {
-        let repository = StubExploreRepository([.success([])])
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        #expect(model.status == .empty)
-        #expect(model.emptyTitle == "No events here yet")
-        #expect(model.emptyMessage == "Try another filter, or zoom out on the map.")
-        model.searchText = "zzz"
-        await model.refetchTask?.value
-        #expect(model.emptyTitle == "No matches for “zzz”")
-        #expect(model.emptyMessage == "Check the spelling, try another filter, or zoom out on the map.")
-        #expect(model.searchAnnouncement == "No matches for “zzz”")
-    }
-
-    @Test func announcesOnceForATermResultButNotForCameraFetches() async {
-        let repository = StubExploreRepository([.success([makeEvent("A")])])
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        #expect(model.searchAnnouncementTrigger == 0)
-        model.searchText = "a"
-        await model.refetchTask?.value
-        #expect(model.searchAnnouncementTrigger == 1)
-        #expect(model.searchAnnouncement == "1 event in this area")
-        model.cameraDidChange(to: region(latitude: 54.5))
-        await model.refetchTask?.value
-        #expect(model.searchAnnouncementTrigger == 1)
-    }
-
-    @Test func lastTermWinsWhenAnEarlierFetchIsInFlight() async {
-        let first = makeEvent("A")
-        let second = makeEvent("B")
-        let repository = StubExploreRepository([.success([]), .success([first]), .success([second])])
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        repository.gateNextCalls(1)
-        model.searchText = "a"
-        await waitUntil { repository.queries.count == 2 }
-        model.searchText = "b"
-        await model.refetchTask?.value
-        repository.releaseAll()
-        for _ in 0..<20 { await Task.yield() }
-        #expect(model.events == [second])
-        #expect(repository.queries.last?.text == "b")
-    }
-
-    @Test func submitWithNothingPendingDoesNotResendTheRequest() async {
-        let repository = StubExploreRepository()
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        model.submitSearch()
-        await model.refetchTask?.value
-        #expect(repository.queries.count == 1)
-    }
-
-    @Test func aFailedTermFetchDoesNotAnnounceTheNextCameraResult() async {
-        let repository = StubExploreRepository([.success([]), .failure(StubFailure()), .success([makeEvent("A")])])
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        model.searchText = "a"
-        await model.refetchTask?.value
-        #expect(model.status == .failed)
-        model.cameraDidChange(to: region(latitude: 54.5))
-        await model.refetchTask?.value
-        #expect(model.searchAnnouncementTrigger == 0)
-    }
-
-    @Test func emptyCopyNamesTheTermTheResultsWereFetchedWith() async {
-        let repository = StubExploreRepository([.success([])])
-        let model = makeModel(repository)
-        model.cameraDidChange(to: region())
-        await model.refetchTask?.value
-        repository.gateNextCalls(1)
-        model.searchText = "zzz"
-        await waitUntil { repository.queries.count == 2 }
-        #expect(model.emptyTitle == "No events here yet")
-        repository.releaseAll()
-        await model.refetchTask?.value
-        #expect(model.emptyTitle == "No matches for “zzz”")
-    }
-
-    // MARK: Suggestions
-
     private func makeSuggestingModel(
         _ repository: StubExploreRepository, clock: TestClock = TestClock(),
         userLocation: @escaping () -> CLLocationCoordinate2D? = { nil }
@@ -1660,198 +1434,16 @@ struct ExploreViewModelTests {
         makeModel(repository, clock: clock, userLocation: userLocation)
     }
 
-    @Test func aTermUnderThreeCharactersMakesNoSuggestionRequest() async {
-        let repository = StubExploreRepository()
-        let model = makeSuggestingModel(repository)
-        model.searchText = "ni"
-        await model.suggestTask?.value
-        #expect(repository.searchQueries.isEmpty)
-        #expect(model.suggestions == .hidden)
-    }
-
-    @Test func threeCharactersSearchWithTheTrimmedTermFiltersOriginAndLimit() async throws {
-        let repository = StubExploreRepository()
-        repository.searchResults = [.success([makeEvent("Night Fever")])]
-        let model = makeSuggestingModel(repository, userLocation: { CLLocationCoordinate2D(latitude: 53.5412, longitude: -113.4938) })
-        model.toggleCategory(.club)
-        model.setDates(model.todayRange)
-        model.searchText = " nig "
-        await model.suggestTask?.value
-        let query = try #require(repository.searchQueries.last)
-        #expect(repository.searchQueries.count == 1)
-        #expect(query.text == "nig")
-        #expect(query.categories == [.club])
-        #expect(query.from != nil && query.to != nil)
-        #expect(query.nearLatitude == 53.54)
-        #expect(query.nearLongitude == -113.49)
-        #expect(query.limit == 5)
-        guard case .results(let rows) = model.suggestions else { Issue.record("expected results"); return }
-        #expect(rows.map(\.name) == ["Night Fever"])
-    }
-
-    @Test func typingFastSearchesOnlyForTheLastTerm() async throws {
-        let repository = StubExploreRepository()
-        let model = makeSuggestingModel(repository)
-        model.searchText = "nig"
-        model.searchText = "nigh"
-        model.searchText = "night"
-        await model.suggestTask?.value
-        #expect(repository.searchQueries.map(\.text) == ["night"])
-    }
-
-    @Test func aStaleSuggestionResponseIsDiscarded() async {
-        let repository = StubExploreRepository()
-        repository.searchResults = [.success([makeEvent("Old")]), .success([makeEvent("New")])]
-        repository.gateNextSearches(1)
-        let model = makeSuggestingModel(repository)
-        model.searchText = "old"
-        await waitUntil { repository.searchQueries.count == 1 }
-        model.searchText = "new"
-        await model.suggestTask?.value
-        repository.releaseSearches()
-        for _ in 0..<20 { await Task.yield() }
-        guard case .results(let rows) = model.suggestions else { Issue.record("expected results"); return }
-        #expect(rows.map(\.name) == ["New"])
-    }
-
-    @Test func withoutAUserLocationTheMapCentreIsTheOriginAndDistancesAreDropped() async throws {
-        var near = makeEvent("Near")
-        near.distanceMeters = 900
-        let repository = StubExploreRepository()
-        repository.searchResults = [.success([near])]
-        let model = makeSuggestingModel(repository)
-        model.cameraDidChange(to: region(latitude: 53.5, longitude: -113.5))
-        model.searchText = "new"
-        await model.suggestTask?.value
-        let query = try #require(repository.searchQueries.first)
-        #expect(query.nearLatitude == 53.5)
-        #expect(query.nearLongitude == -113.5)
-        guard case .results(let rows) = model.suggestions else { Issue.record("expected results"); return }
-        #expect(rows.first?.distanceMeters == nil)
-    }
-
-    @Test func aUserLocationKeepsTheServerDistances() async {
-        var near = makeEvent("Near")
-        near.distanceMeters = 900
-        let repository = StubExploreRepository()
-        repository.searchResults = [.success([near])]
-        let model = makeSuggestingModel(repository, userLocation: { CLLocationCoordinate2D(latitude: 53.5, longitude: -113.5) })
-        model.searchText = "new"
-        await model.suggestTask?.value
-        guard case .results(let rows) = model.suggestions else { Issue.record("expected results"); return }
-        #expect(rows.first?.distanceMeters == 900)
-    }
-
-    @Test func noRowsMeansNoMatchesAndAnErrorHidesTheDropdownQuietly() async {
-        let repository = StubExploreRepository()
-        repository.searchResults = [.success([]), .failure(StubFailure())]
-        let model = makeSuggestingModel(repository)
-        model.searchText = "zzz"
-        await model.suggestTask?.value
-        #expect(model.suggestions == .noMatches("zzz"))
-
-        model.searchText = "zzzz"
-        await model.suggestTask?.value
-        #expect(model.suggestions == .hidden)
-        #expect(model.toast == nil)
-        #expect(model.status != .failed)
-    }
-
-    @Test func theSuggestionCacheServesBackspacingAndExpiresAfterSixtySeconds() async {
-        let repository = StubExploreRepository()
-        repository.searchResults = [.success([makeEvent("A")])]
-        let clock = TestClock()
-        let model = makeSuggestingModel(repository, clock: clock)
-        model.searchText = "nig"
-        await model.suggestTask?.value
-        model.searchText = "nigh"
-        await model.suggestTask?.value
-        model.searchText = "nig"
-        await model.suggestTask?.value
-        #expect(repository.searchQueries.map(\.text) == ["nig", "nigh"])
-
-        clock.date.addTimeInterval(61)
-        model.searchText = "nigh"
-        await model.suggestTask?.value
-        #expect(repository.searchQueries.count == 3)
-    }
-
-    @Test func aFilterChangeRefetchesSuggestionsWithTheNewFilters() async throws {
-        let repository = StubExploreRepository()
-        let model = makeSuggestingModel(repository)
-        model.searchText = "nig"
-        await model.suggestTask?.value
-        model.toggleCategory(.festival)
-        await model.suggestTask?.value
-        #expect(repository.searchQueries.count == 2)
-        #expect(try #require(repository.searchQueries.last).categories == [.festival])
-    }
-
-    @Test func shortOrClearedTextHidesAndCancelsTheSuggestions() async {
-        let repository = StubExploreRepository()
-        repository.searchResults = [.success([makeEvent("A")])]
-        repository.gateNextSearches(1)
-        let model = makeSuggestingModel(repository)
-        model.searchText = "nig"
-        await waitUntil { repository.searchQueries.count == 1 }
-        model.searchText = "ni"
-        #expect(model.suggestions == .hidden)
-        repository.releaseSearches()
-        for _ in 0..<20 { await Task.yield() }
-        #expect(model.suggestions == .hidden)
-
-        model.searchText = "nig"
-        await model.suggestTask?.value
-        model.clearSearch()
-        #expect(model.suggestions == .hidden)
-    }
-
-    @Test func aCameraChangeDoesNotCancelPendingSuggestions() async {
-        let repository = StubExploreRepository()
-        repository.searchResults = [.success([makeEvent("A")])]
-        repository.gateNextSearches(1)
-        let model = makeSuggestingModel(repository)
-        model.searchText = "nig"
-        await waitUntil { repository.searchQueries.count == 1 }
-        model.cameraDidChange(to: region(latitude: 54.5))
-        repository.releaseSearches()
-        await model.suggestTask?.value
-        guard case .results(let rows) = model.suggestions else { Issue.record("expected results"); return }
-        #expect(rows.count == 1)
-    }
-
-    @Test func theAnnouncementBumpsOncePerAppliedResultAndCountsRows() async {
-        let repository = StubExploreRepository()
-        repository.searchResults = [
-            .success([makeEvent("A")]), .success([makeEvent("A"), makeEvent("B"), makeEvent("C")]), .success([]),
-        ]
-        let model = makeSuggestingModel(repository)
-        model.searchText = "nig"
-        await model.suggestTask?.value
-        #expect(model.suggestionsAnnouncementTrigger == 1)
-        #expect(model.suggestionsAnnouncement == "1 matching event")
-        model.searchText = "nigh"
-        await model.suggestTask?.value
-        #expect(model.suggestionsAnnouncementTrigger == 2)
-        #expect(model.suggestionsAnnouncement == "3 matching events")
-        model.searchText = "night"
-        await model.suggestTask?.value
-        #expect(model.suggestionsAnnouncement == "No events match “night”")
-    }
-
     // MARK: Selecting a suggestion
 
-    /// A model with suggestions showing `far` (outside the loaded area, which holds `local`).
+    /// A model whose loaded area holds `local`; `far` is a full-search show outside it.
     private func modelWithFarSuggestion(
         local: ExploreEvent, far: ExploreEvent
     ) async -> (ExploreViewModel, StubExploreRepository) {
         let repository = StubExploreRepository([.success([local])])
-        repository.searchResults = [.success([far])]
         let model = makeSuggestingModel(repository)
         model.cameraDidChange(to: region())
         await model.refetchTask?.value
-        model.searchText = "far"
-        await model.suggestTask?.value
         return (model, repository)
     }
 
@@ -1867,7 +1459,7 @@ struct ExploreViewModelTests {
     @Test func selectingAnOutOfAreaSuggestionInjectsSelectsAndFliesThere() async throws {
         let far = farEvent()
         let (model, _) = await modelWithFarSuggestion(local: makeEvent("Local"), far: far)
-        model.selectSuggestion(far.id)
+        model.selectFarShow(far)
         #expect(model.events.filter { $0.id == far.id }.count == 1)
         #expect(model.selectedEventID == far.id)
         #expect(model.stack == nil)
@@ -1882,7 +1474,7 @@ struct ExploreViewModelTests {
     @Test func theInjectedEventSurvivesAnAreaResultWhoseBoxContainsIt() async {
         let far = farEvent()
         let (model, repository) = await modelWithFarSuggestion(local: makeEvent("Local"), far: far)
-        model.selectSuggestion(far.id)
+        model.selectFarShow(far)
         repository.results = [.success([makeEvent("Elsewhere")])]
         model.cameraDidChange(to: region(latitude: 60.0, longitude: -100.0))
         await model.refetchTask?.value
@@ -1893,7 +1485,7 @@ struct ExploreViewModelTests {
     @Test func panningAwayFromTheInjectedEventClosesItsDetail() async {
         let far = farEvent()
         let (model, repository) = await modelWithFarSuggestion(local: makeEvent("Local"), far: far)
-        model.selectSuggestion(far.id)
+        model.selectFarShow(far)
         repository.results = [.success([makeEvent("Elsewhere")])]
         model.cameraDidChange(to: region(latitude: 40.0, longitude: -100.0))
         await model.refetchTask?.value
@@ -1904,7 +1496,7 @@ struct ExploreViewModelTests {
     @Test func aServerRowForTheInjectedEventWinsWithoutDuplicating() async {
         let far = farEvent()
         let (model, repository) = await modelWithFarSuggestion(local: makeEvent("Local"), far: far)
-        model.selectSuggestion(far.id)
+        model.selectFarShow(far)
         var server = far
         server.friendsGoingCount = 2
         repository.results = [.success([server])]
@@ -1917,7 +1509,7 @@ struct ExploreViewModelTests {
     @Test func closingTheDetailDropsTheInjectedRowAtTheNextResult() async {
         let far = farEvent()
         let (model, repository) = await modelWithFarSuggestion(local: makeEvent("Local"), far: far)
-        model.selectSuggestion(far.id)
+        model.selectFarShow(far)
         model.closeDetail()
         repository.results = [.success([makeEvent("Elsewhere")])]
         model.cameraDidChange(to: region(latitude: 60.0, longitude: -100.0))
@@ -1928,7 +1520,7 @@ struct ExploreViewModelTests {
     @Test func selectingASuggestionAlreadyInTheAreaDoesNotDuplicateIt() async {
         let local = makeEvent("Local")
         let (model, _) = await modelWithFarSuggestion(local: local, far: local)
-        model.selectSuggestion(local.id)
+        model.selectFarShow(local)
         #expect(model.events.filter { $0.id == local.id }.count == 1)
         #expect(model.selectedEventID == local.id)
     }
@@ -1936,12 +1528,10 @@ struct ExploreViewModelTests {
     @Test func goingOnAnInjectedEventPatchesItAndSurvivesTheMerge() async {
         let far = farEvent()
         let (model, repository) = await modelWithFarSuggestion(local: makeEvent("Local"), far: far)
-        model.selectSuggestion(far.id)
+        model.selectFarShow(far)
         model.toggleGoing(far.id)
         await model.writeTask?.value
         #expect(model.selectedEvent?.myStatus == .going)
-        guard case .results(let rows) = model.suggestions else { Issue.record("expected results"); return }
-        #expect(rows.first?.myStatus == .going)
 
         repository.results = [.success([makeEvent("Elsewhere")])]
         model.cameraDidChange(to: region(latitude: 60.0, longitude: -100.0))
@@ -1952,17 +1542,14 @@ struct ExploreViewModelTests {
     @Test func tappingASuggestionWhileAnAreaFetchIsInFlightKeepsTheSelection() async {
         let far = farEvent()
         let repository = StubExploreRepository([.success([makeEvent("Local")])])
-        repository.searchResults = [.success([far])]
         let model = makeSuggestingModel(repository)
         model.cameraDidChange(to: region())
         await model.refetchTask?.value
-        model.searchText = "far"
-        await model.suggestTask?.value
         // an area fetch for the old box is held
         repository.gateNextCalls(1)
         model.cameraDidChange(to: region(latitude: 53.6))
         await waitUntil { repository.queries.count == 2 }
-        model.selectSuggestion(far.id)
+        model.selectFarShow(far)
         repository.releaseAll()
         for _ in 0..<20 { await Task.yield() }
         #expect(model.selectedEventID == far.id)
@@ -1970,19 +1557,267 @@ struct ExploreViewModelTests {
         #expect(!model.isLoading)
     }
 
-    @Test func aPatchReachesTheSuggestionCacheSoRefocusingShowsIt() async {
+    // MARK: Search cards
+
+    private func searchHits(_ hits: [SearchHit]) -> StubSearchRepository { StubSearchRepository([.success(hits)]) }
+
+    private func showHit(id: UUID = UUID(), latitude: Double? = 60.0, longitude: Double? = -100.0, startsAt: Date? = nil, past: Bool = true) -> SearchHit {
+        SearchHit(
+            id: "show:\(id.uuidString.lowercased())", kind: .show, entityID: id, title: "Far Fest · Elsewhere", meta: "Hall · Past show",
+            artistID: UUID(), startsAt: startsAt ?? Date(timeIntervalSince1970: 1_700_000_000), day: ShowDay(isoDate: "2023-11-14"),
+            isPast: past, latitude: latitude, longitude: longitude
+        )
+    }
+
+    @Test(arguments: SearchQuickFilter.allCases)
+    func quickFiltersSetOnlyTheirDimensionFetchOnceAndCancelSearch(chip: SearchQuickFilter) async throws {
+        let repository = StubExploreRepository()
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.setSort(.closest)
+        model.setDates(nil)
+        model.toggleCategory(.concert)
+        await model.refetchTask?.value
+        let before = model.filters
+        let count = repository.queries.count
+        model.search.isFieldFocused = true
+        model.applyQuickFilter(chip)
+        await model.refetchTask?.value
+        var expected = before
+        switch chip {
+        case .tonight: expected.dates = model.todayRange
+        case .thisWeekend: expected.dates = model.weekendRange
+        case .festivals: expected.categories = [.festival]
+        case .clubNights: expected.categories = [.club]
+        }
+        #expect(model.filters.categories == expected.categories)
+        #expect(model.filters.dates == expected.dates)
+        #expect(model.filters.sort == before.sort || before.sort == .closest)
+        #expect(repository.queries.count == count + 1)
+        #expect(model.search.mode == .idle)
+        #expect(model.search.query == "")
+    }
+
+    @Test func typingNeverTouchesTheMap() async throws {
+        let repository = StubExploreRepository([.success([makeEvent("A")])])
+        let search = searchHits(SearchFixtures.hits)
+        let model = makeModel(repository, searchRepository: search)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        let (events, items, selected, count) = (model.events, model.mapItems, model.selectedEventID, repository.queries.count)
+        model.search.isFieldFocused = true
+        model.search.query = "dan"
+        await model.search.typeaheadTask?.value
+        #expect(search.queries.count == 1)
+        #expect(model.events == events)
+        #expect(model.mapItems == items)
+        #expect(model.selectedEventID == selected)
+        #expect(repository.queries.count == count)
+    }
+
+    @Test func aShowHitOutsideTheFilterSetsItsDayClearsTypesAndSelectsWhenItsBoxArrives() async throws {
+        let id = UUID()
+        let repository = StubExploreRepository([.success([makeEvent("Local")])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.toggleCategory(.concert)
+        await model.refetchTask?.value
+        model.search.isFieldFocused = true
+        let hit = showHit(id: id)
+        model.pickSearchHit(hit)
+        let day = ExploreDay(try #require(hit.startsAt), calendar: edmontonCalendar)
+        #expect(model.filters.dates == ExploreDateRange(day: day))
+        #expect(model.filters.categories.isEmpty)
+        #expect(model.search.mode == .idle)
+        let target = try #require(model.position.region)
+        #expect(target.center.latitude == 60.0)
+        var shown = makeEvent("Far Fest")
+        shown = ExploreEvent(id: id, name: "Far Fest", category: .concert, venueName: "Hall", latitude: 60.0, longitude: -100.0, startsAt: shown.startsAt)
+        repository.results = [.success([shown])]
+        model.cameraDidChange(to: region(latitude: 60.0, longitude: -100.0))
+        await model.refetchTask?.value
+        #expect(model.selectedEventID == id)
+        #expect(model.panelDetent == .middle)
+    }
+
+    @Test func aShowAlreadyLoadedIsSelectedWithoutChangingFilters() async throws {
+        let local = makeEvent("Local")
+        let repository = StubExploreRepository([.success([local])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        let before = model.filters
+        model.pickSearchHit(showHit(id: local.id, latitude: 53.5, longitude: -113.5, past: false))
+        #expect(model.selectedEventID == local.id)
+        #expect(model.filters == before)
+    }
+
+    @Test func anUpcomingShowUnderAnyDateKeepsTheDateFilter() async {
+        let model = makeModel(StubExploreRepository())
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.pickSearchHit(showHit(past: false))
+        #expect(model.filters.dates == nil)
+    }
+
+    @Test func aShowMissingFromItsBoxShowsTheToast() async {
+        let repository = StubExploreRepository([.success([makeEvent("Local")])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.pickSearchHit(showHit())
+        repository.results = [.success([makeEvent("Elsewhere")])]
+        model.cameraDidChange(to: region(latitude: 60.0, longitude: -100.0))
+        await model.refetchTask?.value
+        #expect(model.toast?.message == "We couldn't find that show on the map.")
+        #expect(model.selectedEventID == nil)
+    }
+
+    @Test func aPendingShowIsDroppedByAnotherSelection() async {
+        let id = UUID()
+        let other = makeEvent("Other")
+        let repository = StubExploreRepository([.success([other])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.pickSearchHit(showHit(id: id))
+        model.mapSelectionChanged(to: other.id)
+        var shown = ExploreEvent(id: id, name: "Far", category: .concert, venueName: "Hall", latitude: 60.0, longitude: -100.0, startsAt: other.startsAt)
+        shown.friendsGoingCount = 0
+        repository.results = [.success([shown, other])]
+        model.cameraDidChange(to: region(latitude: 60.0, longitude: -100.0))
+        await model.refetchTask?.value
+        #expect(model.selectedEventID == other.id)
+    }
+
+    @Test func aVenueHitMovesTheCameraAndLeavesFilters() async throws {
+        let model = makeModel(StubExploreRepository())
+        model.toggleCategory(.club)
+        let before = model.filters
+        model.search.isFieldFocused = true
+        model.pickSearchHit(SearchHit(id: "venue:x|y", kind: .venue, title: "Hall", latitude: 43.6, longitude: -79.3))
+        #expect(model.filters == before)
+        #expect(model.search.mode == .idle)
+        let target = try #require(model.position.region)
+        #expect(target.center.latitude == 43.6)
+        #expect(target.span.latitudeDelta <= 0.12)
+    }
+
+    @Test func anArtistHitEntersResults() {
+        let model = makeModel(StubExploreRepository())
+        model.pickSearchHit(SearchFixtures.hits[0])
+        #expect(model.search.mode == .results(artistID: SearchFixtures.danielCaesarID))
+    }
+
+    @Test func aShowHitWithoutCoordinatesOpensItsArtist() {
+        let model = makeModel(StubExploreRepository())
+        let hit = showHit(latitude: nil, longitude: nil)
+        model.pickSearchHit(hit)
+        #expect(model.search.mode == .results(artistID: hit.artistID ?? UUID()))
+    }
+
+    // The full search finds past and far-away shows through `explore_search` and pins them (user decision 2026-12-03).
+    @Test func theFullSearchAddsExploreSearchShowsAfterArtistsAndOpensOneOutsideTheArea() async throws {
         let far = farEvent()
-        let (model, repository) = await modelWithFarSuggestion(local: makeEvent("Local"), far: far)
-        model.selectSuggestion(far.id)
+        let repository = StubExploreRepository([.success([makeEvent("Local")])])
+        repository.searchResults = [.success([far])]
+        let search = searchHits([SearchFixtures.hits[4]])
+        let model = makeModel(repository, searchRepository: search)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.search.isFieldFocused = true
+        model.search.query = "far"
+        await model.search.typeaheadTask?.value
+        model.search.submit()
+        await model.search.typeaheadTask?.value
+        #expect(model.search.isExpanded)
+        #expect(repository.searchQueries.last?.limit == 20)
+        let visible = model.search.visibleHits
+        #expect(visible.map(\.kind) == [.venue, .show])
+        model.pickSearchHit(try #require(visible.last))
+        #expect(model.selectedEventID == far.id)
+        #expect(model.events.contains { $0.id == far.id })
+        #expect(model.filters.dates == nil)
+    }
+
+    // MARK: Full search (`explore_search`)
+
+    private func farModel(userLocation: CLLocationCoordinate2D? = nil, distance: Double? = nil) async -> (ExploreViewModel, StubExploreRepository, ExploreEvent) {
+        var far = farEvent()
+        far.distanceMeters = distance
+        let repository = StubExploreRepository([.success([makeEvent("Local")])])
+        repository.searchResults = [.success([far])]
+        let model = makeModel(repository, userLocation: { userLocation })
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        return (model, repository, far)
+    }
+
+    @Test func theFullSearchSendsTheTrimmedTermOriginAndLimit() async throws {
+        let (model, repository, _) = await farModel()
+        _ = try await model.fullSearchShows("  far ")
+        let query = try #require(repository.searchQueries.last)
+        #expect(query.text == "far")
+        #expect(query.limit == 20)
+        #expect(query.nearLatitude == 53.5)
+        #expect(query.nearLongitude == -113.5)
+    }
+
+    @Test func aTermUnderThreeCharactersMakesNoExploreSearchRequest() async throws {
+        let (model, repository, _) = await farModel()
+        #expect(try await model.fullSearchShows("fa") == nil)
+        #expect(repository.searchQueries.isEmpty)
+    }
+
+    @Test func withoutALocationFixDistancesAreDropped() async throws {
+        let (model, _, _) = await farModel(distance: 500)
+        let hit = try #require(try await model.fullSearchShows("far")?.first)
+        model.pickSearchHit(hit)
+        #expect(model.selectedEvent?.distanceMeters == nil)
+    }
+
+    @Test func aUserLocationKeepsTheServerDistancesAndOrigin() async throws {
+        let fix = CLLocationCoordinate2D(latitude: 53.6, longitude: -113.6)
+        let (model, repository, _) = await farModel(userLocation: fix, distance: 500)
+        let hit = try #require(try await model.fullSearchShows("far")?.first)
+        #expect(repository.searchQueries.last?.nearLatitude == 53.6)
+        model.pickSearchHit(hit)
+        #expect(model.selectedEvent?.distanceMeters == 500)
+    }
+
+    @Test func goingOnAFullSearchShowSurvivesPickingItAgain() async throws {
+        let (model, repository, far) = await farModel()
+        let hit = try #require(try await model.fullSearchShows("far")?.first)
+        model.pickSearchHit(hit)
         model.toggleGoing(far.id)
         await model.writeTask?.value
-        // type something else, then back to the same term: served from the cache, with the patch
-        model.searchText = "farm"
-        await model.suggestTask?.value
-        model.searchText = "far"
-        await model.suggestTask?.value
-        #expect(repository.searchQueries.map(\.text) == ["far", "farm"])
-        guard case .results(let rows) = model.suggestions else { Issue.record("expected results"); return }
-        #expect(rows.first?.myStatus == .going)
+        model.closeDetail()
+        repository.results = [.success([makeEvent("Elsewhere")])]
+        model.cameraDidChange(to: region(latitude: 40.0, longitude: -100.0))
+        await model.refetchTask?.value
+        #expect(!model.events.contains { $0.id == far.id })
+        model.pickSearchHit(hit)
+        #expect(model.selectedEvent?.myStatus == .going)
+    }
+
+    @Test func aShowAlreadyInTheBoxButNotLoadedResolvesWithAFetch() async {
+        let id = UUID()
+        let shown = ExploreEvent(id: id, name: "Here", category: .concert, venueName: "Hall", latitude: 53.5, longitude: -113.5, startsAt: Date(timeIntervalSince1970: 1_700_000_000))
+        let repository = StubExploreRepository([.success([makeEvent("Local")])])
+        let clock = TestClock()
+        let model = makeModel(repository, clock: clock)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.setDates(ExploreDateRange(day: ExploreDay(Date(timeIntervalSince1970: 1_700_000_000), calendar: edmontonCalendar)))
+        await model.refetchTask?.value
+        repository.results = [.success([shown])]
+        clock.date.addTimeInterval(120)  // the cache has expired, so the fetch reaches the repository
+        let count = repository.queries.count
+        model.pickSearchHit(showHit(id: id, latitude: 53.5, longitude: -113.5))
+        await model.refetchTask?.value
+        #expect(repository.queries.count == count + 1)
+        #expect(model.selectedEventID == id)
     }
 }

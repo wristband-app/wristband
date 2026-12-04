@@ -90,8 +90,6 @@ struct ExploreFilters: Hashable, Sendable {
     /// The chosen days; nil is Any date.
     var dates: ExploreDateRange?
     var sort: ExploreSort = .soonest
-    /// The search term, trimmed. Empty means no text filter.
-    var text = ""
 
     /// What the selection haptic watches: the types and the dates, not the sort.
     struct FilterSelection: Hashable { let categories: Set<EventCategory>; let dates: ExploreDateRange? }
@@ -104,7 +102,7 @@ struct ExploreFilters: Hashable, Sendable {
     }
 }
 
-/// The cache key: the fetched box and the filters (types, dates, sort and search term) it was fetched with.
+/// The cache key: the fetched box and the filters (types, dates and sort) it was fetched with.
 struct ExploreFetchKey: Hashable, Sendable {
     let box: ExploreBox
     let filters: ExploreFilters
@@ -202,7 +200,7 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         return "\(category.title) · \(day) · \(pinTimeText(locale: locale, timeZone: timeZone))"
     }
 
-    /// The suggestions row subtitle: "Edmonton · Fri, Nov 27". The venue stands in when there is no city.
+    /// The full-search row subtitle: "Edmonton · Fri, Nov 27". The venue stands in when there is no city.
     /// A past show leads with "Past" (text, not colour) and carries its year: "Past · Edmonton · Nov 27, 2019".
     func suggestionSubtitle(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
         let past = isPast(now: now)
@@ -210,16 +208,6 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         let style = calendarFormat(locale, timeZone).month(.abbreviated).day()
         let day = startsAt.formatted(past ? style.year() : calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day())
         return (past ? "Past · " : "") + "\(venueCity ?? venueName) · \(day)"
-    }
-
-    /// "Night Fever, Rogers Place, Edmonton, Friday, November 27, 8 PM"; a past show adds its year and "past show".
-    func suggestionAccessibilityLabel(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
-        let style = calendarFormat(locale, timeZone).weekday(.wide).month(.wide).day()
-        let past = isPast(now: now)
-        let day = startsAt.formatted(past ? style.year() : style)
-        let place = [venueName, venueCity].compactMap { $0 }.joined(separator: ", ")
-        let label = "\(name), \(place), \(day), \(pinTimeText(locale: locale, timeZone: timeZone))"
-        return past ? label + ", past show" : label
     }
 
     /// "NOV" on the card's date chip.
@@ -341,7 +329,6 @@ struct ExploreQuery: Equatable, Sendable {
     var categories: Set<EventCategory> = []
     var from: Date? = nil
     var to: Date? = nil
-    var text = ""
     var sort: ExploreSort = .soonest
     var userLatitude: Double? = nil
     var userLongitude: Double? = nil
@@ -352,7 +339,7 @@ struct ExploreQuery: Equatable, Sendable {
 
 // MARK: - ExploreSearchQuery
 
-/// A suggestions request and its cache key: events from anywhere (upcoming first, then past) matching `text`, nearest to
+/// The full search's request: events from anywhere (upcoming first, then past) matching `text`, nearest to
 /// the origin first. The origin is rounded to 0.01 degrees (as `ExploreBox` is), so the key is exact.
 struct ExploreSearchQuery: Hashable, Sendable {
     /// Three: trigram indexes cannot serve shorter patterns, so a 2-character rare term would scan the table.
@@ -381,14 +368,6 @@ struct ExploreSearchQuery: Hashable, Sendable {
     private static func rounded(_ degrees: Double) -> Double {
         ((degrees * 100 * 1e6).rounded() / 1e6).rounded() / 100
     }
-}
-
-/// What the Explore suggestions dropdown shows.
-enum ExploreSuggestions: Equatable, Sendable {
-    case hidden
-    case results([ExploreEvent])
-    /// The term nothing matched.
-    case noMatches(String)
 }
 
 // MARK: - ExploreBox

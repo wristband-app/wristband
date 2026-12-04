@@ -3,14 +3,14 @@
 //  wristband
 //
 //  The Explore tab root (issues #154, #155): a full-bleed Apple Maps map with one `EventPin` per
-//  event in the visible region, the F-SEARCH search bar and the Dates / Type filter row pinned at the top (#168:
-//  typing filters the map in place; #170: the filters sit under the search bar) and the bottom panel
+//  event in the visible region, the F-SEARCH search bar and the Dates / Type filter row pinned at the top (#170:
+//  the filters sit under the search bar) and the bottom panel
 //  (peek, middle, full) above the tab bar. The search field and filter row are one top safe-area
 //  inset, whose height never depends on the filters; the panel is an overlay above a fixed bottom
 //  margin at the middle height, so the map doesn't move while the panel is dragged and Apple's logo
-//  and Legal stay visible at peek and middle. While the search field is focused with 3+ characters,
-//  a suggestions dropdown (#171) overlays the band; it never changes the band's height. While the field is
-//  focused a wash covers the map and the tab bar hides; the bottom inset is kept so the camera never moves
+//  and Legal stay visible at peek and middle. While the search field is focused a card (suggestions, or the
+//  typeahead once there is text) floats under the bar as an overlay; it never changes the band's height or
+//  moves the camera. While the field is focused a wash covers the map and the tab bar hides; the bottom inset is kept so the camera never moves
 //  (`ExploreTabBarInset`). The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
 //  above the keyboard by hand. State and fetching live in `ExploreViewModel`.
 //
@@ -33,10 +33,12 @@ struct ExploreView: View {
     @State private var availableHeight: CGFloat = 0
     @State private var searchBandHeight: CGFloat = 0
     @State private var contentMaxY: CGFloat = 0
-    /// The search field's frame in `rootSpace`; the suggestions hang under it.
-    @State private var searchFieldFrame: CGRect = .zero
     /// How far the keyboard covers the bottom of Explore. The panel sits above it.
     @State private var keyboardLift: CGFloat = 0
+    /// The keyboard's top edge in global coordinates while it is up, and the search card region's frame. Together
+    /// they place the card's bottom whether Explore resizes for the keyboard or not.
+    @State private var keyboardTop: CGFloat?
+    @State private var searchRegion: CGRect = .zero
     /// The bottom safe-area inset last seen with the tab bar showing, and the live one. Hiding the bar must not
     /// move the map, so `ExploreTabBarInset` puts the difference back.
     @State private var stableBottomInset: CGFloat = 0
@@ -47,6 +49,8 @@ struct ExploreView: View {
     /// The camera when the first camera change after focusing arrived; later changes that differ are the user's.
     @State private var focusCamera: MKCoordinateRegion?
     @ScaledMetric(relativeTo: .body) private var scaledPeek: CGFloat = 96
+    /// The same metric as the bar's own height, so the card's top is the bar's bottom plus the gap at every size.
+    @ScaledMetric(relativeTo: .body) private var searchBarHeight: CGFloat = SearchBar.baseHeight
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
@@ -56,9 +60,6 @@ struct ExploreView: View {
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
     // V6Explore: the Map button's size and shadow (ink 0.3 / r18 / y6)
-    /// The coordinate space of the whole Explore view: the suggestions overlay and the field measure in it.
-    static let rootSpace = "exploreRoot"
-
     private static let mapButtonHeight: CGFloat = 48
     private static let mapButtonShadowOpacity = 0.3
     private static let mapButtonShadowRadius: CGFloat = 18
@@ -111,10 +112,9 @@ struct ExploreView: View {
         .safeAreaInset(edge: .top, spacing: 0) { searchBand }
         .overlay(alignment: .bottom) { panel.padding(.bottom, keyboardLift) }
         .overlay(alignment: .bottom) { mapButton }
-        .coordinateSpace(.named(Self.rootSpace))
         // Last, so it draws over the band, the panel at every detent and the Map button. It is an overlay,
         // never part of the band, so it can't change the band's height or move the map.
-        .overlay(alignment: .topLeading) { suggestionsOverlay }
+        .overlay(alignment: .top) { searchCard }
         // Neither the map's safe area nor the overlays move with the keyboard; the panel is lifted by hand.
         .ignoresSafeArea(.keyboard)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
@@ -127,32 +127,17 @@ struct ExploreView: View {
         .toolbarVisibility(viewModel.search.hidesTabBar ? .hidden : .visible, for: .tabBar)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            keyboardTop = frame.minY
             setKeyboardLift(ExplorePanelLayout.keyboardLift(contentMaxY: contentMaxY, keyboardMinY: frame.minY))
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardTop = nil
             setKeyboardLift(0)
         }
-        .onChange(of: isSearchFocused) { _, focused in
-            focusCamera = nil
-            viewModel.search.isFieldFocused = focused
-        }
-        .onChange(of: viewModel.search.isFieldFocused) { _, focused in
-            if isSearchFocused != focused { isSearchFocused = focused }
-        }
-        // The old in-place filter and suggestions (#168, #171) still run off the new bar's text until the
-        // typeahead cards replace them.
-        .onChange(of: viewModel.search.query, initial: true) { _, query in viewModel.searchText = query }
+        // The band mirrors focus to the search view model; this only resets the camera baseline.
+        .onChange(of: isSearchFocused) { focusCamera = nil }
         .onChange(of: viewModel.selectedEventID) { _, selected in
             if selected != nil { isSearchFocused = false }
-        }
-        .onChange(of: viewModel.searchAnnouncementTrigger) {
-            // The suggestions announce their own count; two announcements would talk over each other.
-            guard !showsSuggestions else { return }
-            AccessibilityNotification.Announcement(viewModel.searchAnnouncement).post()
-        }
-        .onChange(of: viewModel.suggestionsAnnouncementTrigger) {
-            guard showsSuggestions else { return }
-            AccessibilityNotification.Announcement(viewModel.suggestionsAnnouncement).post()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { viewModel.refreshLocationAccess() }
@@ -209,15 +194,10 @@ struct ExploreView: View {
     private var searchBand: some View {
         ExploreSearchBand(
             viewModel: viewModel, isFocused: $isSearchFocused,
-            onSubmit: {
-                viewModel.submitSearch()
-                isSearchFocused = false
-            },
             onOpenDates: {
                 isSearchFocused = false
                 showsDatePicker = true
-            },
-            onFieldFrameChange: { searchFieldFrame = $0 }
+            }
         )
         .background {
             // Covers the map under the status bar as the panel reaches full height, and behind the panel's
@@ -258,38 +238,52 @@ struct ExploreView: View {
             }
     }
 
-    // MARK: Suggestions
+    // MARK: Search cards
 
-    private var showsSuggestions: Bool {
-        isSearchFocused && viewModel.suggestions != .hidden && searchFieldFrame.width > 0
+    private var searchCardKind: Int {
+        viewModel.search.showsSuggestCard ? 1 : viewModel.search.showsTypeaheadCard ? 2 : 0
     }
 
-    private var suggestionsOverlay: some View {
-        let top = searchFieldFrame.maxY + ExploreSuggestionsLayout.gap
-        return ZStack {
-            if showsSuggestions {
-                ExploreSuggestionsDropdown(
-                    suggestions: viewModel.suggestions,
-                    now: viewModel.currentDate,
-                    maxHeight: ExploreSuggestionsLayout.maxHeight(top: top, availableHeight: availableHeight, keyboardLift: keyboardLift),
-                    onSelect: { selectSuggestion($0) }
+    /// The suggest or typeahead card, under the bar. An overlay, so it never changes the band's height.
+    private var searchCard: some View {
+        let top = SearchCardLayout.top(barHeight: searchBarHeight)
+        let maxHeight = SearchCardLayout.maxHeight(
+            cardTop: searchRegion.minY + top, regionBottom: searchRegion.maxY, keyboardTop: keyboardTop
+        )
+        return ZStack(alignment: .top) {
+            if viewModel.search.showsSuggestCard {
+                SearchSuggestCard(
+                    search: viewModel.search, weekendAvailable: viewModel.weekendRange != nil, maxHeight: maxHeight,
+                    onChip: { applyQuickFilter($0) }, onPickArtist: { viewModel.search.pickArtist($0) }
                 )
-                .frame(width: searchFieldFrame.width)
-                .padding(.leading, searchFieldFrame.minX)
-                .padding(.top, top)
                 .transition(.opacity)
+            } else if viewModel.search.showsTypeaheadCard {
+                SearchTypeaheadCard(search: viewModel.search, maxHeight: maxHeight, onPick: { pickHit($0) })
+                    .transition(.opacity)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .animation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion), value: showsSuggestions)
+        .padding(.horizontal, SearchCardLayout.sideInset)
+        .padding(.top, top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion), value: searchCardKind)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { searchRegion = $0 }
     }
 
-    /// A suggestion row tap. Focus goes first, so `cameraChangedWhileSearching` ignores the programmatic move.
-    private func selectSuggestion(_ id: UUID) {
+    /// A quick chip. Focus goes first, so `cameraChangedWhileSearching` ignores anything the filter change does.
+    private func applyQuickFilter(_ chip: SearchQuickFilter) {
         isSearchFocused = false
         withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
-            viewModel.selectSuggestion(id)
+            viewModel.applyQuickFilter(chip)
         }
+    }
+
+    /// A hit row. Focus goes first, so `cameraChangedWhileSearching` ignores the programmatic camera move.
+    private func pickHit(_ hit: SearchHit) {
+        if hit.kind != .artist { isSearchFocused = false }
+        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
+            viewModel.pickSearchHit(hit)
+        }
+        AccessibilityNotification.LayoutChanged().post()
     }
 
     // MARK: Panel
@@ -524,7 +518,8 @@ private func previewViewModel(
         repository: PreviewExploreRepository(result: result),
         geocode: { _ in nil },
         makeLocationSession: { nil }, now: { ExploreFixtures.reference }, userLocation: { nil },
-        locationAccess: { locationAccess }
+        locationAccess: { locationAccess },
+        searchRepository: PreviewSearchRepository(), recentSearches: SearchFixtures.previewRecents(), searchDebounce: .zero
     )
 }
 
@@ -644,18 +639,6 @@ private struct HangingExploreRepository: ExploreRepository {
     }
 }
 
-#Preview("V6Explore · search, no matches") {
-    let viewModel = previewViewModel()
-    viewModel.search.query = "zzz"
-    return NavigationStack { ExploreView(viewModel: viewModel) }
-}
-
-#Preview("Explore · search suggestions") {
-    let viewModel = previewViewModel()
-    viewModel.search.query = "fes"
-    return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
-}
-
 #Preview("Search · suggest") {
     NavigationStack { ExploreView(viewModel: previewViewModel(), focusesSearchOnAppear: true) }
 }
@@ -663,6 +646,12 @@ private struct HangingExploreRepository: ExploreRepository {
 #Preview("Search · typing “dan”") {
     let viewModel = previewViewModel()
     viewModel.search.query = "dan"
+    return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
+}
+
+#Preview("Search · typing · no matches") {
+    let viewModel = previewViewModel()
+    viewModel.search.query = "zzz"
     return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
 }
 

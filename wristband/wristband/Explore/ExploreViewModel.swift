@@ -4,9 +4,11 @@
 //
 //  State for Explore (issues #154, #155): camera, selection, pins, the panel detent and filters,
 //  and the debounced, cancellable, 60 s cached refetch of `explore_events` for the visible
-//  region. A filter change refetches at once, so pins and cards change together. The search
-//  suggestions (issue #171) have their own debounced, cached task, so camera moves never cancel them;
-//  a tapped suggestion outside the loaded area is pinned into `events` until the area catches up.
+//  region. A filter change refetches at once, so pins and cards change together. Search lives in
+//  `SearchViewModel` and never touches the pins; the picks come back here: the quick chips set a filter, a
+//  venue flies the camera, and a show flies there and opens (a pending show waits for the area fetch that
+//  contains it). A show found by the full search (`explore_search`, any date and place) is pinned into
+//  `events` until the area catches up.
 //
 
 import CoreLocation
@@ -67,31 +69,20 @@ final class ExploreViewModel {
     private(set) var isLoading = false
     private(set) var hasLoaded = false
     private(set) var didFail = false
-    /// Bumped when the first result for a changed search term applies; `ExploreView` announces it.
-    private(set) var searchAnnouncementTrigger = 0
-    private var announceNextResult = false
-    /// True while a debounced fetch is waiting out its delay, so Return flushes only that.
-    private var debouncePending = false
-    /// The dropdown under the search field. The view decides when it is on screen (field focused).
-    private(set) var suggestions: ExploreSuggestions = .hidden
-    /// Bumped each time suggestions apply; `ExploreView` announces `suggestionsAnnouncement` on it.
-    private(set) var suggestionsAnnouncementTrigger = 0
-    /// A tapped suggestion that the area results don't hold yet. Merged into `events` by `apply`.
+    /// A show picked from the full search that the area results don't hold yet. Merged into `events` by `apply`.
     private var pinnedEvent: ExploreEvent?
-    /// The term the current `events` were fetched with; the empty copy names this, not the live field.
-    private var resultsText = ""
+    /// A show picked from the typeahead: selected once a fetch whose box contains it applies.
+    private var pendingShow: (id: UUID, latitude: Double, longitude: Double)?
+    /// The shows the full search returned, by id, so tapping one can pin the whole event.
+    private var fullSearchEvents: [UUID: ExploreEvent] = [:]
 
-    /// The search bar's mode, query and focus. `ExploreView` forwards its query to `searchText`.
-    let search = SearchViewModel()
+    /// The search bar's mode, query, focus and cards.
+    let search: SearchViewModel
 
     /// Cancel: back to idle with the query cleared. The Explore pins are untouched.
     func cancelSearch() {
+        pendingShow = nil
         search.cancel()
-    }
-
-    /// Bound to the search field. Edits go to `filters.text` (trimmed) and refetch.
-    var searchText = "" {
-        didSet { if oldValue != searchText { searchTextChanged() } }
     }
 
     /// The map view's width in points, set by `ExploreView`. Zero until measured.
@@ -149,32 +140,11 @@ final class ExploreViewModel {
         return events.count == 1 ? "1 event in this area" : "\(events.count) events in this area"
     }
 
-    var emptyTitle: String {
-        resultsText.isEmpty ? "No events here yet" : "No matches for “\(resultsText)”"
-    }
-
-    var emptyMessage: String {
-        resultsText.isEmpty
-            ? "Try another filter, or zoom out on the map."
-            : "Check the spelling, try another filter, or zoom out on the map."
-    }
-
-    /// What VoiceOver hears once results for a changed term apply.
-    var searchAnnouncement: String { status == .empty ? emptyTitle : countText }
-
-    /// "3 matching events", "1 matching event" or the no-match line. Empty while hidden.
-    var suggestionsAnnouncement: String {
-        switch suggestions {
-        case .hidden: ""
-        case .results(let rows): rows.count == 1 ? "1 matching event" : "\(rows.count) matching events"
-        case .noMatches(let term): "No events match “\(term)”"
-        }
-    }
+    let emptyTitle = "No events here yet"
+    let emptyMessage = "Try another filter, or zoom out on the map."
 
     /// Read by tests to wait for a fetch to settle.
     private(set) var refetchTask: Task<Void, Never>?
-    /// The pending suggestions fetch. Read by tests.
-    private(set) var suggestTask: Task<Void, Never>?
     /// The latest RSVP or save write. Read by tests.
     private(set) var writeTask: Task<Void, Never>?
 
@@ -206,7 +176,6 @@ final class ExploreViewModel {
         didSet { rebuildMapItems() }
     }
     private var cache: [ExploreFetchKey: (fetchedAt: Date, events: [ExploreEvent])] = [:]
-    private var suggestionCache: [ExploreSearchQuery: (fetchedAt: Date, events: [ExploreEvent])] = [:]
     private var locationSession: AnyObject?
     /// Read by tests.
     var cachedRegionCount: Int { cache.count }
@@ -223,7 +192,10 @@ final class ExploreViewModel {
         userLocation: (() -> CLLocationCoordinate2D?)? = nil,
         savedEvents: any SavedEventsClient = SupabaseSavedEventsClient(client: SupabaseClientProvider.shared),
         clusterEngine: any ClusterEngine = GridClusterEngine(),
-        locationAccess: (() -> ExploreLocationAccess)? = nil
+        locationAccess: (() -> ExploreLocationAccess)? = nil,
+        searchRepository: any SearchRepository = SupabaseSearchRepository.live,
+        recentSearches: RecentSearchesStore? = nil,
+        searchDebounce: Duration = .milliseconds(200)
     ) {
         self.savedEvents = savedEvents
         self.repository = repository
@@ -236,10 +208,16 @@ final class ExploreViewModel {
         self.clusterEngine = clusterEngine
         // The defaults share one manager, so the point and the permission come from the same place.
         let manager = userLocation == nil || locationAccess == nil ? CLLocationManager() : nil
-        self.userLocation = userLocation ?? { manager?.location?.coordinate }
+        let resolvedLocation = userLocation ?? { manager?.location?.coordinate }
+        self.userLocation = resolvedLocation
         let readAccess = locationAccess ?? { manager.map { ExploreLocationAccess($0.authorizationStatus) } ?? .denied }
         readLocationAccess = readAccess
         self.locationAccess = readAccess()
+        search = SearchViewModel(
+            repository: searchRepository, recents: recentSearches, debounce: searchDebounce,
+            nearPoint: { resolvedLocation() }
+        )
+        search.extraShows = { [weak self] text in try await self?.fullSearchShows(text) }
     }
 
     // MARK: Lifecycle
@@ -270,7 +248,6 @@ final class ExploreViewModel {
 
     func stop() {
         refetchTask?.cancel()
-        suggestTask?.cancel()
         isLoading = false
         locationSession = nil
     }
@@ -289,31 +266,36 @@ final class ExploreViewModel {
 
     /// A card tap: selects the pin, drops the panel to middle and centres the map on the event.
     func selectFromList(_ id: UUID) {
+        pendingShow = nil
         selectedEventID = id
         panelDetent = .middle
         centre(on: id)
     }
 
-    /// A suggestion tap: pins the event into `events` when the area doesn't hold it, selects it, opens
+    /// A show from the full search: pins the event into `events` when the area doesn't hold it, selects it, opens
     /// its detail at the middle height and flies the camera there. Injecting the full row means the
-    /// pin and detail don't depend on the area fetch (capped, and it can fail).
-    func selectSuggestion(_ id: UUID) {
-        guard case .results(let rows) = suggestions, let event = rows.first(where: { $0.id == id }) else { return }
+    /// pin and detail don't depend on the area fetch (capped, and it can fail), or on the date filter.
+    func selectFarShow(_ event: ExploreEvent) {
+        pendingShow = nil
         // An area fetch for the old box must not land after this and clear the injected selection; the
         // camera move below schedules the fetch for the new box.
         refetchTask?.cancel()
-        debouncePending = false
         isLoading = false
         stack = nil
-        if !events.contains(where: { $0.id == id }) {
+        if !events.contains(where: { $0.id == event.id }) {
             pinnedEvent = event  // before selectedEventID: its didSet drops a pin that doesn't match
             events.append(event)
         }
-        selectedEventID = id
+        selectedEventID = event.id
         panelDetent = .middle
+        fly(to: event.coordinate)
+    }
+
+    /// Centres the camera, never wider than city zoom.
+    private func fly(to coordinate: CLLocationCoordinate2D) {
         let span = lastRegion?.span ?? Self.edmontonRegion.span
         position = .region(MKCoordinateRegion(
-            center: event.coordinate,
+            center: coordinate,
             span: MKCoordinateSpan(
                 latitudeDelta: min(span.latitudeDelta, Self.cityLatitudeSpan),
                 longitudeDelta: min(span.longitudeDelta, Self.cityLongitudeSpan)
@@ -324,6 +306,7 @@ final class ExploreViewModel {
     /// The map's selection changed: a pin tap opens detail like a card tap; nil (empty map) closes
     /// detail and the venue list.
     func mapSelectionChanged(to id: UUID?) {
+        pendingShow = nil
         if let id {
             // A pin outside the open venue list leaves it, so × doesn't return to an unrelated list.
             if stack?.eventIDs.contains(id) == false { stack = nil }
@@ -337,6 +320,7 @@ final class ExploreViewModel {
     /// A cluster tap. A zoomable cluster flies the camera to fit its events; a stacked one (it can't
     /// separate any further) lists its events in the panel and leaves the camera alone.
     func selectCluster(_ id: String) {
+        pendingShow = nil
         let cluster = mapItems.lazy.compactMap { item -> ExploreCluster? in
             if case .cluster(let cluster) = item, cluster.id == id { return cluster }
             return nil
@@ -435,15 +419,7 @@ final class ExploreViewModel {
     private func patch(_ id: UUID, _ change: (inout ExploreEvent) -> Void) {
         if let index = events.firstIndex(where: { $0.id == id }) { change(&events[index]) }
         if pinnedEvent?.id == id { change(&pinnedEvent!) }
-        if case .results(var rows) = suggestions, let index = rows.firstIndex(where: { $0.id == id }) {
-            change(&rows[index])
-            suggestions = .results(rows)
-        }
-        for key in Array(suggestionCache.keys) {
-            guard var entry = suggestionCache[key], let index = entry.events.firstIndex(where: { $0.id == id }) else { continue }
-            change(&entry.events[index])
-            suggestionCache[key] = entry
-        }
+        if fullSearchEvents[id] != nil { change(&fullSearchEvents[id]!) }
         for key in Array(cache.keys) {
             guard var entry = cache[key], let index = entry.events.firstIndex(where: { $0.id == id }) else { continue }
             change(&entry.events[index])
@@ -519,86 +495,104 @@ final class ExploreViewModel {
         update(filters: updated)
     }
 
-    /// Return: runs the pending debounced fetch now.
-    func submitSearch() {
-        if debouncePending, let lastBox { scheduleFetch(lastBox, debounce: false) }
-    }
-
-    func clearSearch() {
-        searchText = ""
-    }
-
-    /// Typing refetches after the debounce; clearing refetches at once (usually from the cache).
-    private func searchTextChanged() {
-        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard term != filters.text else { return }
-        filters.text = term
-        selectedEventID = nil
-        stack = nil
-        announceNextResult = true
-        if let lastBox { scheduleFetch(lastBox, debounce: !term.isEmpty) }
-        scheduleSuggestions(debounce: true)
-    }
-
     /// A real change clears the selection and refetches the current box straight away.
     private func update(filters updated: ExploreFilters) {
         guard updated != filters else { return }
+        pendingShow = nil
         filters = updated
         selectedEventID = nil
         stack = nil
         if let lastBox { scheduleFetch(lastBox, debounce: false) }
-        scheduleSuggestions(debounce: false)
     }
 
-    // MARK: Suggestions
+    // MARK: Search picks
 
-    /// Its own task, so camera changes (which reschedule `refetchTask`) don't cancel it. Under the
-    /// minimum length there is nothing to suggest.
-    private func scheduleSuggestions(debounce shouldDebounce: Bool) {
-        suggestTask?.cancel()
-        guard filters.text.count >= ExploreSearchQuery.minimumLength else {
-            suggestions = .hidden
+    /// A quick chip: changes only its own filter dimension, then search returns to idle.
+    func applyQuickFilter(_ chip: SearchQuickFilter) {
+        var updated = filters
+        switch chip {
+        case .tonight: updated.dates = todayRange
+        case .thisWeekend: if let weekend = weekendRange { updated.dates = weekend }
+        case .festivals: updated.categories = [.festival]
+        case .clubNights: updated.categories = [.club]
+        }
+        update(filters: updated)
+        cancelSearch()
+    }
+
+    /// A typeahead or full-search row. An artist enters results; a show flies there and opens; a venue flies there.
+    func pickSearchHit(_ hit: SearchHit) {
+        switch hit.kind {
+        case .artist:
+            if let artist = hit.artistRef { search.pickArtist(artist) }
+        case .show:
+            if let event = hit.entityID.flatMap({ fullSearchEvents[$0] }) {
+                cancelSearch()
+                selectFarShow(event)
+            } else if hit.coordinate != nil {
+                cancelSearch()
+                focusOnShow(hit)
+            } else if let artist = hit.artistRef {
+                // No place to fly to: open the artist, as the reference design does.
+                search.pickArtist(artist)
+            }
+        case .venue:
+            guard let coordinate = hit.coordinate else { return }
+            cancelSearch()
+            fly(to: coordinate)
+        }
+    }
+
+    /// Opens a show the typeahead found, using only the area fetch: widens the dates to the show's own day when the
+    /// filter doesn't already cover it, clears the types (a type filter could hide it), flies there, and selects it
+    /// once a fetch whose box contains it applies. If that fetch doesn't hold it, a toast says so.
+    private func focusOnShow(_ hit: SearchHit) {
+        guard let coordinate = hit.coordinate else { return }
+        let day = hit.startsAt.map { ExploreDay($0, calendar: calendar) }
+            ?? hit.day.map { ExploreDay(year: $0.year, month: $0.month, day: $0.day) }
+        guard let day else { return }
+        var updated = filters
+        if !(filters.dates?.contains(day) ?? !hit.isPast) { updated.dates = ExploreDateRange(day: day) }
+        updated.categories = []
+        if updated == filters, let id = hit.entityID, events.contains(where: { $0.id == id }) {
+            selectFromList(id)
             return
         }
-        let wait = shouldDebounce ? debounce : .zero
-        suggestTask = Task { [weak self] in
-            if wait > .zero { try? await Task.sleep(for: wait) }
-            guard !Task.isCancelled, let self else { return }
-            await fetchSuggestions()
+        let filtersChanged = updated != filters
+        update(filters: updated)
+        pendingShow = hit.entityID.map { ($0, coordinate.latitude, coordinate.longitude) }
+        // Unchanged filters mean `update` fetched nothing; the show may already be inside the current box.
+        if !filtersChanged, let lastBox { scheduleFetch(lastBox, debounce: false) }
+        fly(to: coordinate)
+    }
+
+    /// The full search's extra rows: shows from anywhere, past or upcoming, by name. `search_suggest` only reaches
+    /// shows near you and past ones you or your friends logged.
+    func fullSearchShows(_ text: String) async throws -> [SearchHit]? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count >= ExploreSearchQuery.minimumLength else { return nil }
+        let point = userLocation()
+        let rows = try await repository.search(ExploreSearchQuery(
+            text: text, filters: ExploreFilters(), window: nil, near: point ?? lastRegion?.center,
+            limit: SearchConstants.expandedLimit
+        ))
+        return overlayingPendingWrites(rows).map { row in
+            var row = row
+            // A distance from the map centre would read as "km away" in the detail, so only a real fix keeps it.
+            if point == nil { row.distanceMeters = nil }
+            fullSearchEvents[row.id] = row
+            return SearchHit(
+                id: "show:\(row.id.uuidString.lowercased())", kind: .show, entityID: row.id, title: row.name,
+                meta: row.suggestionSubtitle(now: now()), startsAt: row.startsAt, day: showDay(of: row.startsAt),
+                isPast: row.isPast(now: now()), venueName: row.venueName, city: row.venueCity,
+                latitude: row.latitude, longitude: row.longitude
+            )
         }
     }
 
-    private func fetchSuggestions() async {
-        let userPoint = userLocation()
-        let query = ExploreSearchQuery(
-            text: filters.text, filters: filters, window: filters.dates?.window(calendar: calendar),
-            near: userPoint ?? lastRegion?.center
-        )
-        if let entry = suggestionCache[query], now().timeIntervalSince(entry.fetchedAt) < cacheLifetime {
-            applySuggestions(entry.events, term: query.text, hasUserOrigin: userPoint != nil)
-            return
-        }
-        do {
-            let rows = try await repository.search(query)
-            guard !Task.isCancelled else { return }
-            let current = now()
-            suggestionCache = suggestionCache.filter { current.timeIntervalSince($0.value.fetchedAt) < cacheLifetime }
-            suggestionCache[query] = (current, rows)
-            applySuggestions(rows, term: query.text, hasUserOrigin: userPoint != nil)
-        } catch is CancellationError {
-        } catch {
-            guard !Task.isCancelled else { return }
-            suggestions = .hidden
-            exploreLogger.error("Explore suggestions failed: \(error)")
-        }
-    }
-
-    /// A distance from the map centre would read as "km away" in the detail, so only a real fix keeps it.
-    private func applySuggestions(_ rows: [ExploreEvent], term: String, hasUserOrigin: Bool) {
-        var rows = overlayingPendingWrites(rows)
-        if !hasUserOrigin { rows = rows.map { var row = $0; row.distanceMeters = nil; return row } }
-        suggestions = rows.isEmpty ? .noMatches(term) : .results(rows)
-        suggestionsAnnouncementTrigger += 1
+    private func showDay(of date: Date) -> ShowDay? {
+        let day = ExploreDay(date, calendar: calendar)
+        return ShowDay(isoDate: String(format: "%04d-%02d-%02d", day.year, day.month, day.day))
     }
 
     // MARK: Fetching
@@ -607,11 +601,9 @@ final class ExploreViewModel {
         lastBox = box
         refetchTask?.cancel()
         let wait = shouldDebounce ? debounce : .zero
-        debouncePending = wait > .zero
         refetchTask = Task { [weak self] in
             if wait > .zero { try? await Task.sleep(for: wait) }
             guard !Task.isCancelled, let self else { return }
-            debouncePending = false
             await fetch(box, bypassCache: bypassCache)
         }
     }
@@ -623,7 +615,7 @@ final class ExploreViewModel {
         if filters.sort == .closest && point == nil { filters.sort = .soonest }
         let key = ExploreFetchKey(box: box, filters: filters)
         if !bypassCache, let entry = cache[key], now().timeIntervalSince(entry.fetchedAt) < cacheLifetime {
-            apply(entry.events, text: key.filters.text, box: box)
+            apply(entry.events, box: box)
             isLoading = false
             return
         }
@@ -637,7 +629,6 @@ final class ExploreViewModel {
             query.from = window?.from
             query.to = window?.to
             query.sort = key.filters.sort
-            query.text = key.filters.text
             query.userLatitude = point?.latitude
             query.userLongitude = point?.longitude
             let result = overlayingPendingWrites(try await repository.events(query))
@@ -646,13 +637,12 @@ final class ExploreViewModel {
             cache = cache.filter { current.timeIntervalSince($0.value.fetchedAt) < cacheLifetime }
             // After granting location the manager often has no fix yet; don't keep that point-less result.
             if point != nil || locationAccess != .allowed { cache[key] = (current, result) }
-            apply(result, text: key.filters.text, box: box)
+            apply(result, box: box)
             dropPendingWrites(settledBefore: generation)
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled {
                 didFail = true
-                announceNextResult = false
                 exploreLogger.error("Explore fetch failed: \(error)")
             }
         }
@@ -662,7 +652,7 @@ final class ExploreViewModel {
 
     /// `pinnedEvent` rides along while its place is inside the fetched box and the server doesn't
     /// return it. Panned out of the box it drops, and the selection with it. The cache never sees it.
-    private func apply(_ fetched: [ExploreEvent], text: String, box: ExploreBox) {
+    private func apply(_ fetched: [ExploreEvent], box: ExploreBox) {
         var result = fetched
         if let pinnedEvent {
             if fetched.contains(where: { $0.id == pinnedEvent.id }) {
@@ -672,11 +662,6 @@ final class ExploreViewModel {
             }
         }
         events = result
-        resultsText = text
-        if announceNextResult {
-            announceNextResult = false
-            searchAnnouncementTrigger += 1
-        }
         hasLoaded = true
         didFail = false
         if let selectedEventID, !result.contains(where: { $0.id == selectedEventID }) {
@@ -691,6 +676,15 @@ final class ExploreViewModel {
                     eventIDs: remaining,
                     title: ExploreCluster.title(for: result.filter { remaining.contains($0.id) })
                 )
+            }
+        }
+        if let pending = pendingShow, box.contains(latitude: pending.latitude, longitude: pending.longitude) {
+            pendingShow = nil
+            if result.contains(where: { $0.id == pending.id }) {
+                selectedEventID = pending.id
+                panelDetent = .middle
+            } else {
+                toast = WBToastContent(message: "We couldn't find that show on the map.", variant: .error)
             }
         }
     }

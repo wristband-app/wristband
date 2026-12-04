@@ -3,7 +3,7 @@
 //  wristband
 //
 //  Protocol seam for the Explore map (issue #153). `SupabaseExploreRepository` reads the
-//  `explore_events` RPC (and `explore_search` for the suggestions dropdown, issue #171) and writes `event_rsvps`; inject a stub in tests. Saves are not here:
+//  `explore_events` RPC (and `explore_search` for the full search, which finds shows from anywhere) and writes `event_rsvps`; inject a stub in tests. Saves are not here:
 //  `SavedEventsClient` already toggles them.
 //
 //  Only this file imports the Supabase SDK within the Explore feature.
@@ -152,14 +152,12 @@ struct ExploreRPCParams: Encodable, Equatable {
     let categories: [String]?
     let from_ts: String?
     let to_ts: String?
-    let q: String?
     let sort: String
     let user_lng: Double?
     let user_lat: Double?
     let lim: Int
 
     init(_ query: ExploreQuery) {
-        let text = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
         min_lng = query.minLongitude
         min_lat = query.minLatitude
         max_lng = query.maxLongitude
@@ -167,7 +165,6 @@ struct ExploreRPCParams: Encodable, Equatable {
         categories = query.categories.isEmpty ? nil : query.categories.map(\.rawValue).sorted()
         from_ts = query.from.map(iso8601.string(from:))
         to_ts = query.to.map(iso8601.string(from:))
-        q = text.isEmpty ? nil : text
         sort = query.sort.rawValue
         // A point needs both halves.
         let hasPoint = query.userLatitude != nil && query.userLongitude != nil
@@ -339,8 +336,6 @@ struct PreviewExploreRepository: ExploreRepository {
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent] {
         try result.get().filter { event in
             (query.categories.isEmpty || query.categories.contains(event.category))
-                && (query.text.isEmpty || [event.name, event.venueName, event.artistName ?? ""]
-                    .contains { $0.localizedStandardContains(query.text) })
         }
     }
     func search(_ query: ExploreSearchQuery) async throws -> [ExploreEvent] {

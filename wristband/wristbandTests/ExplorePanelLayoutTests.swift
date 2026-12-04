@@ -105,20 +105,36 @@ struct ExplorePanelLayoutTests {
     }
 }
 
-@Suite("ExploreSuggestionsLayout")
-struct ExploreSuggestionsLayoutTests {
+@Suite("SearchCardLayout")
+struct SearchCardLayoutTests {
 
-    @Test func maxHeightFillsTheSpaceBelowTheFieldMinusAGap() {
-        // 700 high, field bottom at 56 + 4 gap, no keyboard: 700 - 60 - 12.
-        #expect(ExploreSuggestionsLayout.maxHeight(top: 60, availableHeight: 700, keyboardLift: 0) == 628)
+    // Device numbers (402 x 874 phone, measured on the simulator): the card's top is 130 (62 safe area + 68), the
+    // region ends at 840 without the keyboard, and the keyboard's top is 546 with it.
+
+    @Test func maxHeightIsCappedAt420() {
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 840, keyboardTop: nil) == 420)
     }
 
-    @Test func maxHeightStopsAboveTheKeyboard() {
-        #expect(ExploreSuggestionsLayout.maxHeight(top: 60, availableHeight: 700, keyboardLift: 300) == 328)
+    @Test func withTheKeyboardTheCardStopsTwelveAboveIt() {
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 840, keyboardTop: 546) == 404)
+        // Explore resized for the keyboard: the region already ends at the keyboard's top.
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 546, keyboardTop: 546) == 404)
     }
 
     @Test func maxHeightNeverDropsBelowOneRow() {
-        #expect(ExploreSuggestionsLayout.maxHeight(top: 60, availableHeight: 700, keyboardLift: 690) == Spacing.touchTarget)
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 840, keyboardTop: 160) == Spacing.touchTarget)
+    }
+
+    @Test func maxHeightLeavesAQuarterOfTheMapInLandscape() {
+        #expect(SearchCardLayout.maxHeight(cardTop: 100, regionBottom: 370, keyboardTop: nil) == 202.5)
+    }
+
+    @Test func topIsTwelveBelowTheBar() {
+        #expect(SearchCardLayout.top(barHeight: 48) == 68)
+    }
+
+    @Test func theCardIsSixteenFromTheSides() {
+        #expect(SearchCardLayout.sideInset == 16)
     }
 }
 

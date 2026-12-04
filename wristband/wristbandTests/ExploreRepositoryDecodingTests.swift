@@ -164,20 +164,18 @@ struct ExploreRepositoryDecodingTests {
         query.categories = [.festival, .club]
         query.from = Date(timeIntervalSince1970: 1_796_263_200)
         query.to = Date(timeIntervalSince1970: 1_796_277_600)
-        query.text = "  night "
         query.sort = .closest
         query.userLatitude = 53.5
         query.userLongitude = -113.5
         query.limit = 50
         let json = try encode(query)
         #expect(Set(json.keys) == ["min_lng", "min_lat", "max_lng", "max_lat", "categories", "from_ts", "to_ts",
-                                   "q", "sort", "user_lng", "user_lat", "lim"])
+                                   "sort", "user_lng", "user_lat", "lim"])
         #expect(json["min_lng"] as? Double == -113.7)
         #expect(json["max_lat"] as? Double == 53.7)
         #expect(json["categories"] as? [String] == ["club", "festival"])
         #expect(json["from_ts"] as? String == "2026-12-03T02:00:00Z")
         #expect(json["to_ts"] as? String == "2026-12-03T06:00:00Z")
-        #expect(json["q"] as? String == "night")
         #expect(json["sort"] as? String == "closest")
         #expect(json["user_lng"] as? Double == -113.5)
         #expect(json["user_lat"] as? Double == 53.5)
@@ -199,10 +197,8 @@ struct ExploreRepositoryDecodingTests {
         #expect(json["user_lng"] == nil)
     }
 
-    @Test func blankTextIsOmitted() throws {
-        var query = box
-        query.text = "   \n"
-        #expect(try encode(query)["q"] == nil)
+    @Test func noTextIsSent() throws {
+        #expect(try encode(box)["q"] == nil)
     }
 
     // MARK: - Search params
