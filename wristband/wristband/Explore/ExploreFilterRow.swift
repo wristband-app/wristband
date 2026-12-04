@@ -84,7 +84,7 @@ struct ExploreChipLabel: View {
     var floats = false
 
     private static let iconSpacing = Spacing.xxs
-    // Same soft shadow as the EventPin label (ink 0.18 / r3 / y2); the suggestions dropdown shares it.
+    // Same soft shadow as the EventPin label (ink 0.18 / r3 / y2).
     static let floatShadowOpacity = 0.18
     static let floatShadowRadius: CGFloat = 3
     static let floatShadowY: CGFloat = 2

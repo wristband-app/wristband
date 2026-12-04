@@ -149,19 +149,6 @@ struct ExploreModelTests {
         #expect(ExploreFetchKey(box: box, filters: base) == ExploreFetchKey(box: box, filters: base))
     }
 
-    @Test func fetchKeysDifferByText() {
-        let box = ExploreBox(region: region(53.5, -113.5))
-        var searching = ExploreFilters()
-        searching.text = "fever"
-        #expect(ExploreFetchKey(box: box, filters: ExploreFilters()) != ExploreFetchKey(box: box, filters: searching))
-    }
-
-    @Test func filterSelectionIgnoresText() {
-        var searching = ExploreFilters()
-        searching.text = "fever"
-        #expect(ExploreFilters().filterSelection == searching.filterSelection)
-    }
-
     @Test func filtersDefaultToAnyDateAndSoonest() {
         let filters = ExploreFilters()
         #expect(filters.dates == nil)
@@ -224,13 +211,6 @@ struct ExploreModelTests {
         #expect(card().suggestionSubtitle(locale: english, timeZone: edmontonZone, now: beforeTheShow) == "Rogers Place · Fri, Nov 27")
     }
 
-    @Test func suggestionAccessibilityLabelNamesThePlaceAndTime() {
-        var withCity = card()
-        withCity.venueCity = "Edmonton"
-        #expect(withCity.suggestionAccessibilityLabel(locale: english, timeZone: edmontonZone, now: beforeTheShow)
-            == "Night Fever, Rogers Place, Edmonton, Friday, November 27, 8 PM")
-    }
-
     @Test func searchQueryTrimsTheTextAndRoundsTheOriginToHundredths() {
         let filters = ExploreFilters()
         func query(_ latitude: Double, _ longitude: Double) -> ExploreSearchQuery {
@@ -260,13 +240,11 @@ struct ExploreModelTests {
         #expect(withEnd.isPast(now: start.addingTimeInterval(8 * 3600)))
     }
 
-    @Test func aPastSuggestionLeadsWithPastAndCarriesItsYear() {
+    @Test func aPastShowCarriesItsYear() {
         var past = card()
         past.venueCity = "Edmonton"
         let later = past.startsAt.addingTimeInterval(86_400 * 30)
         #expect(past.suggestionSubtitle(locale: english, timeZone: edmontonZone, now: later) == "Past · Edmonton · Nov 27, 2026")
-        #expect(past.suggestionAccessibilityLabel(locale: english, timeZone: edmontonZone, now: later)
-            == "Night Fever, Rogers Place, Edmonton, Friday, November 27, 2026, 8 PM, past show")
         #expect(past.cardWhenText(locale: english, timeZone: edmontonZone, now: later) == "Concert · Fri, Nov 27, 2026 · 8 PM")
         #expect(past.dateStatText(locale: english, timeZone: edmontonZone, now: later) == "NOV 27 2026")
         #expect(past.dateStatAccessibilityText(locale: english, timeZone: edmontonZone, now: later) == "Date, November 27, 2026")

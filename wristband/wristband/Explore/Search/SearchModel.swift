@@ -7,12 +7,66 @@
 //  RPC rows onto these.
 //
 
+import CoreLocation
 import Foundation
 
 // MARK: - Constants
 
 enum SearchConstants {
     static let suggestLimit = 5
+    /// `search_suggest` needs two characters.
+    static let minimumQueryLength = 2
+    /// The most rows the full search shows (the RPC's cap).
+    static let expandedLimit = 20
+    static let suggestedArtistsLimit = 10
+}
+
+enum LoadState: Equatable, Sendable {
+    case idle, loading, loaded, failed
+}
+
+/// The typeahead card's All / Artists / Shows / Venues picker.
+enum SearchScope: String, CaseIterable, Identifiable, Sendable {
+    case all, artists, shows, venues
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .artists: "Artists"
+        case .shows: "Shows"
+        case .venues: "Venues"
+        }
+    }
+
+    /// What the RPC is asked for. All sends none.
+    var kinds: Set<SearchHitKind> {
+        switch self {
+        case .all: []
+        case .artists: [.artist]
+        case .shows: [.show]
+        case .venues: [.venue]
+        }
+    }
+
+    func matches(_ hit: SearchHit) -> Bool { kinds.isEmpty || kinds.contains(hit.kind) }
+}
+
+/// The quick chips on the suggest card. Each changes one Explore filter dimension.
+enum SearchQuickFilter: CaseIterable, Identifiable, Sendable {
+    case tonight, thisWeekend, festivals, clubNights
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .tonight: "Tonight"
+        case .thisWeekend: "This weekend"
+        case .festivals: "Festivals"
+        case .clubNights: "Club nights"
+        }
+    }
 }
 
 // MARK: - Calendar date
@@ -51,6 +105,24 @@ struct ShowDay: Hashable, Comparable, Sendable {
     static func < (lhs: ShowDay, rhs: ShowDay) -> Bool {
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }
+
+    private var date: Date {
+        Self.calendar.date(from: DateComponents(year: year, month: month, day: day)) ?? .distantPast
+    }
+
+    /// "AUG". Formatted in UTC so the show's own day never shifts with the device time zone.
+    func monthAbbreviation(locale: Locale = .current) -> String {
+        date.formatted(Date.FormatStyle(timeZone: Self.calendar.timeZone).locale(locale).month(.abbreviated))
+            .uppercased(with: locale)
+    }
+
+    /// "13", zero-padded: "03".
+    var dayText: String { String(format: "%02d", day) }
+
+    /// "Thursday, August 13, 2026".
+    func spokenText(locale: Locale = .current) -> String {
+        date.formatted(Date.FormatStyle(timeZone: Self.calendar.timeZone).locale(locale).weekday(.wide).month(.wide).day().year())
+    }
 }
 
 // MARK: - Typeahead
@@ -80,6 +152,51 @@ struct SearchHit: Identifiable, Equatable, Sendable {
     var onTour = false
     var isFollowing = false
     var myScore: Int? = nil
+}
+
+extension SearchHit {
+
+    /// The artist this hit opens: the artist itself, or the artist behind a show. A venue has none.
+    var artistRef: ArtistRef? {
+        switch kind {
+        case .artist:
+            guard let id = artistID ?? entityID else { return nil }
+            return ArtistRef(id: id, name: title, imageURL: imageURL, onTour: onTour, isFollowing: isFollowing)
+        case .show:
+            guard let id = artistID else { return nil }
+            // "Daniel Caesar · Edmonton" names the artist before the last " · ".
+            let name = title.range(of: " · ", options: .backwards).map { String(title[..<$0.lowerBound]) } ?? title
+            return ArtistRef(id: id, name: name, imageURL: imageURL, onTour: onTour, isFollowing: isFollowing)
+        case .venue:
+            return nil
+        }
+    }
+
+    var coordinate: CLLocationCoordinate2D? {
+        guard let latitude, let longitude else { return nil }
+        return CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+
+    /// "Daniel Caesar, Edmonton, Rogers Place, Past show, Thursday, August 13, 2026".
+    func accessibilityLabel(locale: Locale = .current) -> String {
+        var parts = [title, meta].filter { !$0.isEmpty }.map { $0.replacingOccurrences(of: " · ", with: ", ") }
+        if kind == .show, let day { parts.append(day.spokenText(locale: locale)) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+extension SuggestedArtist {
+
+    /// "Maya loves", "Near you" or "On tour".
+    var reasonText: String {
+        switch reason {
+        case .friendLoves(let friend):
+            let name = friend.displayName?.split(separator: " ").first.map(String.init) ?? friend.username ?? "A friend"
+            return "\(name) loves"
+        case .nearYou: return "Near you"
+        case .onTour: return "On tour"
+        }
+    }
 }
 
 struct SearchSuggestQuery: Hashable, Sendable {

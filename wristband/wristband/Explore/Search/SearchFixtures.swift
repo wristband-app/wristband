@@ -32,19 +32,57 @@ enum SearchFixtures {
         SuggestedArtist(artist: ArtistRef(id: danielCaesarID, name: "Daniel Caesar", onTour: true), reason: .onTour),
         SuggestedArtist(artist: ArtistRef(id: UUID(uuidString: "dc000000-0000-4000-8000-000000000002")!, name: "Dijon"),
                         reason: .friendLoves(friend: maya)),
-        SuggestedArtist(artist: ArtistRef(id: UUID(uuidString: "dc000000-0000-4000-8000-000000000003")!, name: "Charlotte Day Wilson", onTour: true),
+        SuggestedArtist(artist: ArtistRef(id: UUID(uuidString: "dc000000-0000-4000-8000-000000000004")!, name: "Giveon", onTour: true),
+                        reason: .onTour),
+        SuggestedArtist(artist: ArtistRef(id: UUID(uuidString: "dc000000-0000-4000-8000-000000000003")!, name: "Charlotte Day Wilson"),
                         reason: .nearYou),
     ]
 
-    /// Typeahead hits for "dan": the artist, then one of his shows.
+    static let recents = ["daniel caesar", "Folk Fest", "Rogers Place"]
+
+    /// A map-search recents store on its own suite, seeded with `recents` (or empty).
+    @MainActor
+    static func previewRecents(seeded: Bool = true) -> RecentSearchesStore {
+        let defaults = UserDefaults(suiteName: "preview.mapRecents") ?? .standard
+        defaults.removeObject(forKey: RecentSearchesStore.mapDefaultsKey)
+        let store = RecentSearchesStore(defaults: defaults, key: RecentSearchesStore.mapDefaultsKey)
+        if seeded { recents.reversed().forEach(store.add) }
+        return store
+    }
+
+    /// A search view model on canned data with no debounce, in the state a preview asks for.
+    @MainActor
+    static func previewSearch(
+        focused: Bool = false, query: String = "", scope: SearchScope = .all, expanded: Bool = false,
+        repository: any SearchRepository = PreviewSearchRepository(), recents seeded: Bool = true
+    ) -> SearchViewModel {
+        let search = SearchViewModel(repository: repository, recents: previewRecents(seeded: seeded), debounce: .zero)
+        if focused { search.isFieldFocused = true }
+        search.scope = scope
+        search.query = query
+        if expanded { search.submit() }
+        return search
+    }
+
+    /// Typeahead hits for "dan", in the reference's order.
     static let hits: [SearchHit] = [
         SearchHit(id: "artist:\(danielCaesarID.uuidString.lowercased())", kind: .artist, entityID: danielCaesarID,
-                  title: "Daniel Caesar", meta: "Artist", artistID: danielCaesarID),
-        SearchHit(id: "show:\(danielCaesarShows[1].id.uuidString.lowercased())", kind: .show, entityID: danielCaesarShows[1].id,
-                  title: "Daniel Caesar · Edmonton", meta: "Rogers Place · Past show", artistID: danielCaesarID,
-                  startsAt: danielCaesarShows[1].startsAt, day: danielCaesarShows[1].day, isPast: true,
-                  venueName: "Rogers Place", city: "Edmonton", latitude: 53.5469, longitude: -113.4979, myScore: 9),
+                  title: "Daniel Caesar", meta: "Artist · On tour", artistID: danielCaesarID, onTour: true),
+        SearchHit(id: "artist:dc000000-0000-4000-8000-000000000005", kind: .artist,
+                  entityID: UUID(uuidString: "dc000000-0000-4000-8000-000000000005"), title: "Danny Brown", meta: "Artist",
+                  artistID: UUID(uuidString: "dc000000-0000-4000-8000-000000000005")),
+        showHit(danielCaesarShows[2], city: "Calgary"),
+        showHit(danielCaesarShows[1], city: "Edmonton"),
+        SearchHit(id: "venue:danforth music hall|toronto", kind: .venue, title: "Danforth Music Hall", meta: "Venue · Toronto",
+                  city: "Toronto", latitude: 43.6765, longitude: -79.3571),
     ]
+
+    private static func showHit(_ show: ArtistShow, city: String) -> SearchHit {
+        SearchHit(id: "show:\(show.id.uuidString.lowercased())", kind: .show, entityID: show.id,
+                  title: "Daniel Caesar · \(city)", meta: "\(show.venueName) · Past show", artistID: danielCaesarID,
+                  startsAt: show.startsAt, day: show.day, isPast: true, venueName: show.venueName, city: city,
+                  latitude: show.latitude, longitude: show.longitude, myScore: show.myScore)
+    }
 
     private static func show(
         _ number: Int, _ city: String, _ region: String, _ venue: String, _ latitude: Double, _ longitude: Double,
@@ -60,5 +98,26 @@ enum SearchFixtures {
             friendsThere: friends, friendsThereCount: friendCount
         )
     }
+}
+
+/// Never answers, for the loading states.
+struct HangingSearchRepository: SearchRepository {
+    func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { try await hang() }
+    func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { try await hang() }
+    func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { try await hang() }
+    func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { try await hang() }
+    private func hang<T>() async throws -> T {
+        try await Task.sleep(for: .seconds(3600))
+        throw CancellationError()
+    }
+}
+
+/// Always throws, for the error states (and the hosted database before the search migrations are pushed).
+struct FailingSearchRepository: SearchRepository {
+    struct Failure: Error {}
+    func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { throw Failure() }
+    func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { throw Failure() }
+    func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { throw Failure() }
+    func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { throw Failure() }
 }
 #endif

@@ -45,6 +45,7 @@ struct AccountDataResetTests {
     func resetsEverything() {
         let defaults = isolatedDefaults()
         defaults.set(["a"], forKey: RecentSearchesStore.defaultsKey)
+        defaults.set(["b"], forKey: RecentSearchesStore.mapDefaultsKey)
         defaults.set(true, forKey: ActivityViewModel.bannerDismissedKey)
         defaults.set("keep", forKey: "other")
         let userID = UUID()
@@ -54,6 +55,7 @@ struct AccountDataResetTests {
         AccountDataReset(defaults: defaults, pendingQueue: queue, urlCache: privateCache()).run(for: userID)
 
         #expect(defaults.object(forKey: RecentSearchesStore.defaultsKey) == nil)
+        #expect(defaults.object(forKey: RecentSearchesStore.mapDefaultsKey) == nil)
         #expect(defaults.object(forKey: ActivityViewModel.bannerDismissedKey) == nil)
         #expect(defaults.string(forKey: "other") == "keep")
         #expect(OnboardingProgressStore(defaults: defaults).pendingStep(for: userID) == nil)

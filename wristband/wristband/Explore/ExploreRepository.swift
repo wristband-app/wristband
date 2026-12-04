@@ -3,7 +3,7 @@
 //  wristband
 //
 //  Protocol seam for the Explore map (issue #153). `SupabaseExploreRepository` reads the
-//  `explore_events` RPC (and `explore_search` for the suggestions dropdown, issue #171) and writes `event_rsvps`; inject a stub in tests. Saves are not here:
+//  `explore_events` RPC (and `explore_search` for the full search, which finds shows from anywhere) and writes `event_rsvps`; inject a stub in tests. Saves are not here:
 //  `SavedEventsClient` already toggles them.
 //
 //  Only this file imports the Supabase SDK within the Explore feature.

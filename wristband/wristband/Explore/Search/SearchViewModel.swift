@@ -5,11 +5,15 @@
 //  The F-SEARCH mode machine behind the Explore search bar (design/v7/search/SEARCH_SPEC.md §1). The
 //  transition table is a pure function, so it is tested pair by pair. The view model owns the query and the
 //  field's focus, and exposes the flags the view needs: Cancel, the wash over the map, the hidden filter row
-//  and the hidden tab bar. Slice 2 has no cards; they arrive with the suggest and typeahead slices.
+//  and the hidden tab bar. It also owns what the two cards show: the typeahead (a 200 ms debounced, cancellable
+//  `search_suggest` request whose previous rows stay on screen until the next ones arrive), the suggested
+//  artists and the recents. Picking a show or venue is Explore's job, so this only enters results for an artist.
 //
 
+import CoreLocation
 import Foundation
 import Observation
+import OSLog
 
 enum SearchMode: Hashable, Sendable {
     case idle, suggest, typing
@@ -46,6 +50,13 @@ extension SearchMode {
     }
 }
 
+/// What a settled typeahead response answers: the trimmed text, the scope and whether it is the full search.
+struct TypeaheadKey: Hashable, Sendable {
+    let text: String
+    let scope: SearchScope
+    let expanded: Bool
+}
+
 @MainActor @Observable
 final class SearchViewModel {
 
@@ -55,6 +66,8 @@ final class SearchViewModel {
         didSet {
             guard oldValue != query else { return }
             send(.queryChanged(isEmpty: queryIsEmpty))
+            isExpanded = false
+            refreshTypeahead(debounce: true)
         }
     }
 
@@ -67,18 +80,91 @@ final class SearchViewModel {
         }
     }
 
+    var scope: SearchScope = .all {
+        didSet {
+            guard oldValue != scope else { return }
+            isExpanded = false
+            refreshTypeahead(debounce: false)
+        }
+    }
+
+    /// The last settled response, in server order.
+    private(set) var hits: [SearchHit] = []
+    /// What `hits` answers; nil until the first response.
+    private(set) var hitsKey: TypeaheadKey?
+    private(set) var typeaheadState: LoadState = .idle
+    /// "Search “q”" or Return ran the full search: up to 20 rows, and shows from anywhere.
+    private(set) var isExpanded = false
+    private(set) var suggested: [SuggestedArtist] = []
+    private(set) var suggestedState: LoadState = .idle
+    let recents: RecentSearchesStore
+    /// Read by tests to wait for a request to settle.
+    private(set) var typeaheadTask: Task<Void, Never>?
+    /// Bumped once per settled response for a new key; the card announces the count on it.
+    private(set) var hitsAnnouncementTrigger = 0
+    /// More shows for the full search (Explore's `explore_search`, which finds past and far-away shows).
+    /// A failure here only drops those rows.
+    var extraShows: (@MainActor (String) async throws -> [SearchHit])?
+
+    private let repository: any SearchRepository
+    private let debounce: Duration
+    private let nearPoint: () -> CLLocationCoordinate2D?
+    private var scheduledKey: TypeaheadKey?
+
+    init(
+        repository: any SearchRepository, recents: RecentSearchesStore? = nil,
+        debounce: Duration = .milliseconds(200), nearPoint: @escaping () -> CLLocationCoordinate2D? = { nil }
+    ) {
+        self.repository = repository
+        self.recents = recents ?? RecentSearchesStore(key: RecentSearchesStore.mapDefaultsKey)
+        self.debounce = debounce
+        self.nearPoint = nearPoint
+    }
+
     var showsCancel: Bool { mode != .idle }
     /// Hidden in every mode but idle. The row keeps its space, so the top band never changes height.
     var hidesFilterRow: Bool { mode != .idle }
     var showsWash: Bool { isFieldFocused }
     var hidesTabBar: Bool { isFieldFocused }
 
-    private var queryIsEmpty: Bool { query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    // MARK: Cards
+
+    var showsSuggestCard: Bool { mode == .suggest }
+    /// A pan or pin tap unfocuses the field and hides the card; tapping the field brings it back.
+    var showsTypeaheadCard: Bool { mode == .typing && (isFieldFocused || isExpanded) }
+
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var queryIsEmpty: Bool { trimmedQuery.isEmpty }
+    private var isLongEnough: Bool { trimmedQuery.count >= SearchConstants.minimumQueryLength }
+    private var currentKey: TypeaheadKey { TypeaheadKey(text: trimmedQuery, scope: scope, expanded: isExpanded) }
+
+    /// Server order, filtered by the scope at once. The full search lists shows after artists and venues.
+    var visibleHits: [SearchHit] {
+        let scoped = hits.filter(scope.matches)
+        guard isExpanded else { return Array(scoped.prefix(SearchConstants.suggestLimit)) }
+        let ordered = scoped.filter { $0.kind != .show } + scoped.filter { $0.kind == .show }
+        return Array(ordered.prefix(SearchConstants.expandedLimit))
+    }
+
+    var showsNoMatches: Bool {
+        // Switching scope hides the old rows of the other kinds; until the new answer arrives that is loading, not empty.
+        let waitingForScope = typeaheadState == .loading && hitsKey?.scope != scope
+        return hitsKey != nil && visibleHits.isEmpty && typeaheadState != .failed && isLongEnough && !waitingForScope
+    }
+
+    var isFirstLoad: Bool { typeaheadState == .loading && visibleHits.isEmpty && !showsNoMatches && isLongEnough }
+    var showsSearchRow: Bool { !isExpanded && isLongEnough && !showsNoMatches && typeaheadState != .failed }
+    var recentRows: [String] { Array(recents.recent.prefix(3)) }
+    var trimmedText: String { trimmedQuery }
+
+    // MARK: Actions
 
     func cancel() {
         send(.cancelled)
         query = ""
         isFieldFocused = false
+        resetTypeahead()
+        scope = .all
     }
 
     func clear() {
@@ -89,10 +175,156 @@ final class SearchViewModel {
     func pickArtist(_ artist: ArtistRef) {
         query = artist.name
         send(.artistPicked(artist.id))
+        resetTypeahead()
         isFieldFocused = false
+        recents.add(artist.name)
     }
 
+    /// A recent row: refills the field and keeps the keyboard up.
+    func useRecent(_ term: String) {
+        query = term
+        isFieldFocused = true
+    }
+
+    func clearRecents() {
+        recents.clear()
+    }
+
+    func retryTypeahead() {
+        scheduledKey = nil
+        refreshTypeahead(debounce: false)
+    }
+
+    /// Return or the "Search “q”" row. The first artist among the hits opens its results; without one, the
+    /// full search runs (20 rows, shows from anywhere) and the keyboard drops.
+    func submit() {
+        guard mode == .typing, isLongEnough else { return }
+        let key = currentKey
+        if hitsKey == key, typeaheadState == .loaded {
+            decideSubmit()
+            return
+        }
+        // A pending debounce or an older answer: fetch the current key now, then decide.
+        typeaheadTask?.cancel()
+        scheduledKey = key
+        typeaheadState = .loading
+        typeaheadTask = Task {
+            await fetch(key)
+            guard !Task.isCancelled, typeaheadState == .loaded else { return }
+            decideSubmit()
+        }
+    }
+
+    private func decideSubmit() {
+        if let artist = visibleHits.first(where: { $0.kind == .artist })?.artistRef {
+            pickArtist(artist)
+            return
+        }
+        isExpanded = true
+        isFieldFocused = false
+        refreshTypeahead(debounce: false)
+    }
+
+    func loadSuggestedArtists() async {
+        guard suggestedState == .idle || suggestedState == .failed else { return }
+        suggestedState = .loading
+        let point = nearPoint()
+        do {
+            suggested = try await repository.suggestedArtists(
+                limit: SearchConstants.suggestedArtistsLimit, nearLatitude: point?.latitude, nearLongitude: point?.longitude
+            )
+            suggestedState = .loaded
+        } catch {
+            // The card's task is cancelled when it goes away; that isn't a failure and should load again next time.
+            if Task.isCancelled || error is CancellationError {
+                suggestedState = .idle
+            } else {
+                suggestedState = .failed
+                exploreLogger.error("Suggested artists failed: \(error)")
+            }
+        }
+    }
+
+    // MARK: Typeahead
+
     private func send(_ event: SearchEvent) {
+        let previous = mode
         mode = mode.next(on: event)
+        // Focusing with text, refilling a recent or refocusing in results all land in typing and fetch at once.
+        if mode == .typing, previous != .typing { refreshTypeahead(debounce: false) }
+    }
+
+    private func resetTypeahead() {
+        typeaheadTask?.cancel()
+        typeaheadTask = nil
+        scheduledKey = nil
+        hits = []
+        hitsKey = nil
+        isExpanded = false
+        typeaheadState = .idle
+    }
+
+    /// Cancels what is in flight and schedules the current key. Under two characters nothing is requested.
+    /// The previous rows stay while the new request runs.
+    private func refreshTypeahead(debounce shouldDebounce: Bool) {
+        guard mode == .typing else {
+            typeaheadTask?.cancel()
+            scheduledKey = nil
+            return
+        }
+        let key = currentKey
+        guard key != scheduledKey else { return }
+        scheduledKey = key
+        typeaheadTask?.cancel()
+        guard isLongEnough else {
+            hits = []
+            hitsKey = nil
+            typeaheadState = .idle
+            return
+        }
+        typeaheadState = .loading
+        let wait = shouldDebounce ? debounce : .zero
+        typeaheadTask = Task {
+            if wait > .zero { try? await Task.sleep(for: wait) }
+            guard !Task.isCancelled else { return }
+            await fetch(key)
+        }
+    }
+
+    private func fetch(_ key: TypeaheadKey) async {
+        let point = nearPoint()
+        let query = SearchSuggestQuery(
+            text: key.text, limit: key.expanded ? SearchConstants.expandedLimit : SearchConstants.suggestLimit,
+            kinds: key.scope.kinds, nearLatitude: point?.latitude, nearLongitude: point?.longitude
+        )
+        var suggestError: Error?
+        var found: [SearchHit] = []
+        do {
+            found = try await repository.suggest(query)
+        } catch {
+            suggestError = error
+        }
+        guard !Task.isCancelled else { return }
+        var extra: [SearchHit]?
+        if key.expanded, key.scope == .all || key.scope == .shows, let extraShows {
+            do {
+                extra = try await extraShows(key.text)
+            } catch {
+                exploreLogger.error("Full search shows failed: \(error)")
+            }
+            guard !Task.isCancelled else { return }
+        }
+        // The full search still answers from `explore_search` when `search_suggest` isn't deployed.
+        if let suggestError, extra == nil {
+            typeaheadState = .failed
+            exploreLogger.error("Search suggestions failed: \(suggestError)")
+            return
+        }
+        let known = Set(found.map(\.id))
+        let merged = found + (extra ?? []).filter { !known.contains($0.id) }
+        if key != hitsKey { hitsAnnouncementTrigger += 1 }
+        hits = merged
+        hitsKey = key
+        typeaheadState = .loaded
     }
 }

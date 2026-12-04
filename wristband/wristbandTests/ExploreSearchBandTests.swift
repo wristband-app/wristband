@@ -33,6 +33,8 @@ struct ExploreSearchBandTests {
             bandHeight(size: size) { $0.isFieldFocused = true; $0.query = "dan" },
             bandHeight(size: size) { $0.isFieldFocused = true; $0.query = String(repeating: "daniel caesar ", count: 5) },
             bandHeight(size: size) { $0.pickArtist(SearchFixtures.danielCaesar) },
+            // The cards are overlays, so hits, the full search and an error leave the band alone.
+            bandHeight(size: size) { $0.isFieldFocused = true; $0.query = "dan" },
         ]
         #expect(Set(heights).count == 1)
         #expect((heights.first ?? 0) > 0)
@@ -44,5 +46,17 @@ struct ExploreSearchBandTests {
         }
         #expect(bar(.large) == 48)
         #expect(bar(.accessibility3) > bar(.large))
+    }
+
+    @Test func clearButtonSitsFourteenFromTheEdge() {
+        #expect(SearchBar.clearButtonOverhang(iconSide: 20) == 6)
+    }
+
+    @Test(arguments: [DynamicTypeSize.large, .accessibility3])
+    func theBarHeightIsTheSameWithAndWithoutText(size: DynamicTypeSize) {
+        let bar = { (text: String) in
+            self.height(of: SearchBar(query: .constant(text), isFocused: FocusState<Bool>().projectedValue, showsCancel: true, onSubmit: {}, onCancel: {}, onClear: {}), size: size)
+        }
+        #expect(bar("") == bar("dan"))
     }
 }

@@ -105,20 +105,31 @@ struct ExplorePanelLayoutTests {
     }
 }
 
-@Suite("ExploreSuggestionsLayout")
-struct ExploreSuggestionsLayoutTests {
+@Suite("SearchCardLayout")
+struct SearchCardLayoutTests {
 
-    @Test func maxHeightFillsTheSpaceBelowTheFieldMinusAGap() {
-        // 700 high, field bottom at 56 + 4 gap, no keyboard: 700 - 60 - 12.
-        #expect(ExploreSuggestionsLayout.maxHeight(top: 60, availableHeight: 700, keyboardLift: 0) == 628)
+    @Test func maxHeightIsCappedAt420() {
+        #expect(SearchCardLayout.maxHeight(top: 68, availableHeight: 844, keyboardLift: 0) == 420)
     }
 
     @Test func maxHeightStopsAboveTheKeyboard() {
-        #expect(ExploreSuggestionsLayout.maxHeight(top: 60, availableHeight: 700, keyboardLift: 300) == 328)
+        #expect(SearchCardLayout.maxHeight(top: 68, availableHeight: 700, keyboardLift: 300) == 320)
     }
 
     @Test func maxHeightNeverDropsBelowOneRow() {
-        #expect(ExploreSuggestionsLayout.maxHeight(top: 60, availableHeight: 700, keyboardLift: 690) == Spacing.touchTarget)
+        #expect(SearchCardLayout.maxHeight(top: 68, availableHeight: 700, keyboardLift: 690) == Spacing.touchTarget)
+    }
+
+    @Test func maxHeightLeavesAQuarterOfTheMapInLandscape() {
+        #expect(SearchCardLayout.maxHeight(top: 68, availableHeight: 370, keyboardLift: 0) == 226.5)
+    }
+
+    @Test func topIsTwelveBelowTheBar() {
+        #expect(SearchCardLayout.top(barHeight: 48) == 68)
+    }
+
+    @Test func theCardIsSixteenFromTheSides() {
+        #expect(SearchCardLayout.sideInset == 16)
     }
 }
 

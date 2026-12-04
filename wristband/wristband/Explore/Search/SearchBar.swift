@@ -18,10 +18,9 @@ struct SearchBar: View {
     let onSubmit: () -> Void
     let onCancel: () -> Void
     let onClear: () -> Void
-    /// The field's frame in `ExploreView.rootSpace`, so the suggestions can hang under it. Measures only.
-    var onFieldFrameChange: (CGRect) -> Void = { _ in }
 
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = SearchBar.baseHeight
+    @ScaledMetric(relativeTo: .body) private var clearIconSide: CGFloat = 20
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
 
@@ -35,6 +34,14 @@ struct SearchBar: View {
     static let contactShadowY: CGFloat = 1
     /// The wash over the map while the field is focused.
     static let washOpacity = 0.35
+    /// The × icon's trailing edge to the field's trailing edge: the reference's 8 pt label padding plus (32 - 20) / 2.
+    static let clearTrailingInset: CGFloat = 14
+
+    /// How far the 44 pt × button reaches past the field's trailing padding, so the icon sits `clearTrailingInset`
+    /// from the edge. 6 at the 20 pt icon.
+    static func clearButtonOverhang(iconSide: CGFloat) -> CGFloat {
+        (Spacing.touchTarget - iconSide) / 2 - (clearTrailingInset - Spacing.xs)
+    }
 
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
@@ -73,6 +80,9 @@ struct SearchBar: View {
             if !query.isEmpty {
                 Button(action: onClear) {
                     Image(systemName: "xmark.circle.fill")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: clearIconSide, height: clearIconSide)
                         .foregroundStyle(Color.wbSecondary)
                         .frame(minWidth: Spacing.touchTarget, minHeight: Spacing.touchTarget)
                         .contentShape(Rectangle())
@@ -81,7 +91,7 @@ struct SearchBar: View {
                 // The bar's height must be the same with and without text. The negative padding keeps the 44 pt
                 // target out of the layout height (and the icon at the field's edge).
                 .padding(.vertical, -Spacing.xs)
-                .padding(.trailing, -Spacing.sm)
+                .padding(.trailing, -Self.clearButtonOverhang(iconSide: clearIconSide))
             }
         }
         .padding(.leading, Spacing.sm)
@@ -93,46 +103,33 @@ struct SearchBar: View {
                 .shadow(color: Color.wbInk.opacity(Self.shadowOpacity), radius: Self.shadowRadius, y: Self.shadowY)
                 .shadow(color: Color.wbInk.opacity(Self.contactShadowOpacity), radius: Self.contactShadowRadius, y: Self.contactShadowY)
         )
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ExploreView.rootSpace)) } action: { onFieldFrameChange($0) }
     }
 }
 
 #if DEBUG
-/// Owns the focus state a `SearchBar` needs, driven by a `SearchViewModel` like the real band.
+/// Owns the focus state a `SearchBar` needs. The bar knows nothing about view models, so this is just a field.
 struct SearchBarPreviewHost: View {
-    let search: SearchViewModel
+    @State var query = ""
+    var showsCancel = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        @Bindable var search = search
         SearchBar(
-            query: $search.query, isFocused: $isFocused, showsCancel: search.showsCancel,
-            onSubmit: { isFocused = false }, onCancel: { search.cancel() },
-            onClear: { search.clear(); isFocused = true }
+            query: $query, isFocused: $isFocused, showsCancel: showsCancel,
+            onSubmit: { isFocused = false }, onCancel: { query = ""; isFocused = false },
+            onClear: { query = ""; isFocused = true }
         )
-        .onChange(of: isFocused) { _, focused in search.isFieldFocused = focused }
-        .onChange(of: search.isFieldFocused) { _, focused in if isFocused != focused { isFocused = focused } }
         .padding(.horizontal, Spacing.lg)
         .padding(.vertical, Spacing.xl)
         .background(Color.wbFill)
     }
 }
 
-@MainActor
-private func previewSearch(focused: Bool = false, query: String = "", picked: ArtistRef? = nil) -> SearchViewModel {
-    let search = SearchViewModel()
-    if focused { search.isFieldFocused = true }
-    search.query = query
-    if let picked { search.pickArtist(picked) }
-    return search
-}
-
-#Preview("SearchBar · idle") { SearchBarPreviewHost(search: previewSearch()) }
-#Preview("SearchBar · suggest") { SearchBarPreviewHost(search: previewSearch(focused: true)) }
-#Preview("SearchBar · typing") { SearchBarPreviewHost(search: previewSearch(focused: true, query: "dan")) }
-#Preview("SearchBar · results") { SearchBarPreviewHost(search: previewSearch(picked: SearchFixtures.danielCaesar)) }
+#Preview("SearchBar · idle") { SearchBarPreviewHost() }
+#Preview("SearchBar · suggest") { SearchBarPreviewHost(showsCancel: true) }
+#Preview("SearchBar · typing") { SearchBarPreviewHost(query: "dan", showsCancel: true) }
 #Preview("SearchBar · typing · AX5") {
-    SearchBarPreviewHost(search: previewSearch(focused: true, query: "dan"))
+    SearchBarPreviewHost(query: "dan", showsCancel: true)
         .environment(\.dynamicTypeSize, .accessibility5)
 }
 #endif

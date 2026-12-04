@@ -13,6 +13,13 @@ struct SearchViewModelTests {
 
     private let id = SearchFixtures.danielCaesarID
 
+    private func makeSearch(_ repository: StubSearchRepository = StubSearchRepository()) -> SearchViewModel {
+        let defaults = UserDefaults(suiteName: "SearchViewModelTests.\(UUID())") ?? .standard
+        return SearchViewModel(
+            repository: repository, recents: RecentSearchesStore(defaults: defaults, key: RecentSearchesStore.mapDefaultsKey), debounce: .zero
+        )
+    }
+
     private struct Row: Sendable, CustomTestStringConvertible {
         let from: SearchMode
         let event: SearchEvent
@@ -54,7 +61,7 @@ struct SearchViewModelTests {
     }
 
     @Test func focusingTheEmptyFieldEntersSuggestAndRaisesTheFlags() {
-        let search = SearchViewModel()
+        let search = makeSearch()
         #expect(!search.showsCancel && !search.hidesFilterRow && !search.showsWash && !search.hidesTabBar)
         search.isFieldFocused = true
         #expect(search.mode == .suggest)
@@ -62,7 +69,7 @@ struct SearchViewModelTests {
     }
 
     @Test func typingAndClearingMoveBetweenSuggestAndTyping() {
-        let search = SearchViewModel()
+        let search = makeSearch()
         search.isFieldFocused = true
         search.query = "dan"
         #expect(search.mode == .typing)
@@ -75,7 +82,7 @@ struct SearchViewModelTests {
     }
 
     @Test func pickArtistSetsTheNameEntersResultsAndDropsFocus() {
-        let search = SearchViewModel()
+        let search = makeSearch()
         search.isFieldFocused = true
         search.query = "dan"
         search.pickArtist(SearchFixtures.danielCaesar)
@@ -86,7 +93,7 @@ struct SearchViewModelTests {
     }
 
     @Test func focusingInResultsGoesToTypingAndKeepsTheQuery() {
-        let search = SearchViewModel()
+        let search = makeSearch()
         search.pickArtist(SearchFixtures.danielCaesar)
         search.isFieldFocused = true
         #expect(search.mode == .typing)
@@ -94,7 +101,7 @@ struct SearchViewModelTests {
     }
 
     @Test func clearingInResultsGoesToSuggest() {
-        let search = SearchViewModel()
+        let search = makeSearch()
         search.pickArtist(SearchFixtures.danielCaesar)
         search.clear()
         #expect(search.mode == .suggest)
@@ -102,7 +109,7 @@ struct SearchViewModelTests {
 
     @Test(arguments: ["suggest", "typing focused", "typing unfocused", "results"])
     func cancelFromEveryModeReturnsToIdleAndClearsEverything(start: String) {
-        let search = SearchViewModel()
+        let search = makeSearch()
         switch start {
         case "suggest": search.isFieldFocused = true
         case "typing focused": search.isFieldFocused = true; search.query = "dan"
@@ -116,7 +123,7 @@ struct SearchViewModelTests {
     }
 
     @Test func unfocusingSuggestGoesIdleAndUnfocusingTypingKeepsTyping() {
-        let search = SearchViewModel()
+        let search = makeSearch()
         search.isFieldFocused = true
         search.isFieldFocused = false
         #expect(search.mode == .idle)
