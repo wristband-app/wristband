@@ -50,9 +50,10 @@ struct ExploreFilterRow: View {
 
     private var typeMenu: some View {
         let categories = viewModel.filters.categories
+        let freeOnly = viewModel.filters.freeOnly
         let title = "Type: \(viewModel.typeLabel)"
         return Menu {
-            Toggle("All types", isOn: Binding(get: { categories.isEmpty }, set: { if $0 { viewModel.clearCategories() } }))
+            Toggle("All types", isOn: Binding(get: { categories.isEmpty && !freeOnly }, set: { if $0 { viewModel.clearCategories() } }))
                 .menuActionDismissBehavior(.disabled)
             Divider()
             ForEach(EventCategory.typeFilters, id: \.self) { category in
@@ -61,12 +62,15 @@ struct ExploreFilterRow: View {
                 ))
                 .menuActionDismissBehavior(.disabled)
             }
+            Divider()
+            Toggle("Free only", isOn: Binding(get: { freeOnly }, set: { _ in viewModel.toggleFreeOnly() }))
+                .menuActionDismissBehavior(.disabled)
         } label: {
-            ExploreChipLabel(title: title, systemImage: nil, showsChevron: true, isSelected: !categories.isEmpty, floats: true)
+            ExploreChipLabel(title: title, systemImage: nil, showsChevron: true, isSelected: !categories.isEmpty || freeOnly, floats: true)
         }
         .accessibilityShowsLargeContentViewer { Text(title) }
         .accessibilityLabel("Event type")
-        .accessibilityValue(categories.isEmpty ? "All types" : viewModel.typeLabel)
+        .accessibilityValue(categories.isEmpty && !freeOnly ? "All types" : viewModel.typeLabel)
     }
 }
 
@@ -139,6 +143,7 @@ private struct FilterRowStates: View {
                 $0.setDates($0.weekendRange)
                 $0.toggleCategory(.concert)
                 $0.toggleCategory(.club)
+                $0.toggleFreeOnly()
             }, onOpenDates: {})
             ExploreFilterRow(viewModel: exploreFilterPreviewModel {
                 $0.setDates(ExploreDateRange($0.today, $0.today.adding(days: 40, calendar: $0.calendar) ?? $0.today))

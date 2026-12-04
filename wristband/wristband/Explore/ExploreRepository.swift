@@ -156,6 +156,8 @@ struct ExploreRPCParams: Encodable, Equatable {
     let user_lng: Double?
     let user_lat: Double?
     let lim: Int
+    /// Sent only when on, so a database without the free_only migration still serves Explore.
+    let free_only: Bool?
 
     init(_ query: ExploreQuery) {
         min_lng = query.minLongitude
@@ -171,6 +173,7 @@ struct ExploreRPCParams: Encodable, Equatable {
         user_lng = hasPoint ? query.userLongitude : nil
         user_lat = hasPoint ? query.userLatitude : nil
         lim = query.limit
+        free_only = query.freeOnly ? true : nil
     }
 }
 
@@ -336,6 +339,7 @@ struct PreviewExploreRepository: ExploreRepository {
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent] {
         try result.get().filter { event in
             (query.categories.isEmpty || query.categories.contains(event.category))
+                && (!query.freeOnly || event.priceMinCents == 0)
         }
     }
     func search(_ query: ExploreSearchQuery) async throws -> [ExploreEvent] {

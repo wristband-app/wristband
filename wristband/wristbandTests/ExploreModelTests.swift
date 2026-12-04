@@ -171,6 +171,14 @@ struct ExploreModelTests {
         #expect(filters.typeLabel == "Concerts, Festivals, Club nights")
     }
 
+    @Test func typeLabelShowsFree() {
+        var filters = ExploreFilters()
+        filters.freeOnly = true
+        #expect(filters.typeLabel == "Free")
+        filters.categories = [.club, .concert]
+        #expect(filters.typeLabel == "Concerts, Club nights · Free")
+    }
+
     // MARK: - Card text
 
     private let english = Locale(identifier: "en_US")

@@ -551,6 +551,26 @@ struct ExploreViewModelTests {
         #expect(model.typeLabel == "Concerts, Club nights")
     }
 
+    @Test func freeChipSendsFreeOnlyAndClearingTurnsItOff() async throws {
+        let repository = StubExploreRepository()
+        let model = await loadedModel(repository)
+        model.search.isFieldFocused = true
+        model.applyQuickFilter(.free)
+        await model.refetchTask?.value
+        #expect(try #require(repository.queries.last).freeOnly)
+        #expect(model.typeLabel == "Free")
+        #expect(model.search.mode == .idle)
+        model.clearCategories()
+        await model.refetchTask?.value
+        #expect(model.filters.freeOnly == false)
+        #expect(model.typeLabel == "All")
+        model.toggleFreeOnly()
+        await model.refetchTask?.value
+        model.toggleFreeOnly()
+        await model.refetchTask?.value
+        #expect(model.filters.freeOnly == false)
+    }
+
     @Test func clearCategoriesWithNoneSelectedDoesNotFetch() async {
         let repository = StubExploreRepository()
         let model = await loadedModel(repository)
@@ -1590,9 +1610,11 @@ struct ExploreViewModelTests {
         case .thisWeekend: expected.dates = model.weekendRange
         case .festivals: expected.categories = [.festival]
         case .clubNights: expected.categories = [.club]
+        case .free: expected.freeOnly = true
         }
         #expect(model.filters.categories == expected.categories)
         #expect(model.filters.dates == expected.dates)
+        #expect(model.filters.freeOnly == expected.freeOnly)
         #expect(model.filters.sort == before.sort || before.sort == .closest)
         #expect(repository.queries.count == count + 1)
         #expect(model.search.mode == .idle)
