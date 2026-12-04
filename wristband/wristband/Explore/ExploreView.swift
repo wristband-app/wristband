@@ -3,13 +3,15 @@
 //  wristband
 //
 //  The Explore tab root (issues #154, #155): a full-bleed Apple Maps map with one `EventPin` per
-//  event in the visible region, a search field and the Dates / Type filter row pinned at the top (#168:
-//  typing filters the map in place; #170: the filters sit under the search field) and the bottom panel
+//  event in the visible region, the F-SEARCH search bar and the Dates / Type filter row pinned at the top (#168:
+//  typing filters the map in place; #170: the filters sit under the search bar) and the bottom panel
 //  (peek, middle, full) above the tab bar. The search field and filter row are one top safe-area
 //  inset, whose height never depends on the filters; the panel is an overlay above a fixed bottom
 //  margin at the middle height, so the map doesn't move while the panel is dragged and Apple's logo
 //  and Legal stay visible at peek and middle. While the search field is focused with 3+ characters,
-//  a suggestions dropdown (#171) overlays the band; it never changes the band's height. The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
+//  a suggestions dropdown (#171) overlays the band; it never changes the band's height. While the field is
+//  focused a wash covers the map and the tab bar hides; the bottom inset is kept so the camera never moves
+//  (`ExploreTabBarInset`). The view ignores the keyboard's safe area (it would re-centre the map) and lifts the panel
 //  above the keyboard by hand. State and fetching live in `ExploreViewModel`.
 //
 
@@ -35,6 +37,11 @@ struct ExploreView: View {
     @State private var searchFieldFrame: CGRect = .zero
     /// How far the keyboard covers the bottom of Explore. The panel sits above it.
     @State private var keyboardLift: CGFloat = 0
+    /// The bottom safe-area inset last seen with the tab bar showing, and the live one. Hiding the bar must not
+    /// move the map, so `ExploreTabBarInset` puts the difference back.
+    @State private var stableBottomInset: CGFloat = 0
+    @State private var liveBottomInset: CGFloat = 0
+    @State private var probeWidth: CGFloat = 0
     @FocusState private var isSearchFocused: Bool
     @State private var showsDatePicker = false
     /// The camera when the first camera change after focusing arrived; later changes that differ are the user's.
@@ -96,6 +103,7 @@ struct ExploreView: View {
             viewModel: viewModel, onSelect: { selectOnMap($0) }, onSelectCluster: { selectCluster($0) },
             onCameraChange: { cameraChangedWhileSearching(to: $0) }
         )
+        .overlay { searchWash }
         // A fixed bottom margin at the middle height, not the live panel height: a changing safe area
         // makes MapKit re-centre the camera on every drag frame, so the map slid under the finger.
         // The logo and Legal sit at the middle line, so they stay visible at peek and middle.
@@ -114,6 +122,9 @@ struct ExploreView: View {
             contentMaxY = $0.maxY
             viewModel.mapWidth = $0.width
         }
+        .safeAreaPadding(.bottom, ExploreTabBarInset.compensation(stable: stableBottomInset, live: liveBottomInset))
+        .background { tabBarInsetProbe }
+        .toolbarVisibility(viewModel.search.hidesTabBar ? .hidden : .visible, for: .tabBar)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             setKeyboardLift(ExplorePanelLayout.keyboardLift(contentMaxY: contentMaxY, keyboardMinY: frame.minY))
@@ -121,7 +132,16 @@ struct ExploreView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             setKeyboardLift(0)
         }
-        .onChange(of: isSearchFocused) { focusCamera = nil }
+        .onChange(of: isSearchFocused) { _, focused in
+            focusCamera = nil
+            viewModel.search.isFieldFocused = focused
+        }
+        .onChange(of: viewModel.search.isFieldFocused) { _, focused in
+            if isSearchFocused != focused { isSearchFocused = focused }
+        }
+        // The old in-place filter and suggestions (#168, #171) still run off the new bar's text until the
+        // typeahead cards replace them.
+        .onChange(of: viewModel.search.query, initial: true) { _, query in viewModel.searchText = query }
         .onChange(of: viewModel.selectedEventID) { _, selected in
             if selected != nil { isSearchFocused = false }
         }
@@ -187,15 +207,18 @@ struct ExploreView: View {
     /// filter state and for every label (at a given text size). Any change re-centres the map, so the row
     /// uses one type token, one line and a fixed minimum height (see `ExploreFilterRow`).
     private var searchBand: some View {
-        VStack(spacing: Spacing.xs) {
-            searchBar
-            ExploreFilterRow(viewModel: viewModel, onOpenDates: {
+        ExploreSearchBand(
+            viewModel: viewModel, isFocused: $isSearchFocused,
+            onSubmit: {
+                viewModel.submitSearch()
+                isSearchFocused = false
+            },
+            onOpenDates: {
                 isSearchFocused = false
                 showsDatePicker = true
-            })
-        }
-        .padding(.horizontal, Spacing.lg)
-        .padding(.vertical, Spacing.xs)
+            },
+            onFieldFrameChange: { searchFieldFrame = $0 }
+        )
         .background {
             // Covers the map under the status bar as the panel reaches full height, and behind the panel's
             // rounded top corners (hence the extra `Radius.sheet`) so no map shows at the corners.
@@ -207,20 +230,32 @@ struct ExploreView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchBandHeight = $0 }
     }
 
-    private var searchBar: some View {
-        ExploreSearchBar(
-            text: Bindable(viewModel).searchText,
-            isFocused: $isSearchFocused,
-            onSubmit: {
-                viewModel.submitSearch()
-                isSearchFocused = false
-            },
-            onCancel: {
-                viewModel.clearSearch()
-                isSearchFocused = false
-            },
-            onFieldFrameChange: { searchFieldFrame = $0 }
-        )
+    /// A 35% wash over the map (not the panel) while the field is focused. It never takes hits.
+    private var searchWash: some View {
+        Color.wbFill.opacity(SearchBar.washOpacity)
+            .ignoresSafeArea()
+            .opacity(viewModel.search.showsWash ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .animation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion), value: viewModel.search.showsWash)
+    }
+
+    /// Reads the bottom safe-area inset outside the compensation padding, ignoring the keyboard.
+    private var tabBarInsetProbe: some View {
+        Color.clear
+            .ignoresSafeArea(.keyboard)
+            .onGeometryChange(for: ExploreTabBarInset.Sample.self) {
+                ExploreTabBarInset.Sample(bottom: $0.safeAreaInsets.bottom, width: $0.size.width)
+            } action: { sample in
+                // A reading above the stable inset, at the same width, is the keyboard leaking in (the probe can't
+                // fully ignore it): the tab bar and home indicator never grow on their own.
+                if stableBottomInset > 0, sample.width == probeWidth, sample.bottom > stableBottomInset { return }
+                stableBottomInset = ExploreTabBarInset.nextStable(
+                    stable: stableBottomInset, live: sample, previousWidth: probeWidth, tabBarHidden: viewModel.search.hidesTabBar
+                )
+                probeWidth = sample.width
+                liveBottomInset = sample.bottom
+            }
     }
 
     // MARK: Suggestions
@@ -611,14 +646,46 @@ private struct HangingExploreRepository: ExploreRepository {
 
 #Preview("V6Explore · search, no matches") {
     let viewModel = previewViewModel()
-    viewModel.searchText = "zzz"
+    viewModel.search.query = "zzz"
     return NavigationStack { ExploreView(viewModel: viewModel) }
 }
 
 #Preview("Explore · search suggestions") {
     let viewModel = previewViewModel()
-    viewModel.searchText = "fes"
+    viewModel.search.query = "fes"
     return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
+}
+
+#Preview("Search · suggest") {
+    NavigationStack { ExploreView(viewModel: previewViewModel(), focusesSearchOnAppear: true) }
+}
+
+#Preview("Search · typing “dan”") {
+    let viewModel = previewViewModel()
+    viewModel.search.query = "dan"
+    return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
+}
+
+#Preview("Search · results (Daniel Caesar)") {
+    let viewModel = previewViewModel()
+    viewModel.search.pickArtist(SearchFixtures.danielCaesar)
+    return NavigationStack { ExploreView(viewModel: viewModel) }
+}
+
+#Preview("Search · suggest · tab bar hidden") {
+    TabView {
+        Tab("Explore", systemImage: "map") {
+            NavigationStack { ExploreView(viewModel: previewViewModel(), focusesSearchOnAppear: true) }
+        }
+        Tab("Feed", systemImage: "list.bullet") { Color.wbPaper }
+    }
+}
+
+#Preview("Search · typing · AX3") {
+    let viewModel = previewViewModel()
+    viewModel.search.query = "dan"
+    return NavigationStack { ExploreView(viewModel: viewModel, focusesSearchOnAppear: true) }
+        .environment(\.dynamicTypeSize, .accessibility3)
 }
 
 #Preview("Explore · empty") {
