@@ -3,6 +3,9 @@
 -- Ticketmaster single-act photo replaces it and clears its credit. The credit is read at query time
 -- (20261205120100_explore_photo_credit.sql), so there is no events DDL and no backfill.
 
+-- Take events before artists, the order the harvester's AFTER triggers use, so this push can't deadlock with it.
+lock table public.events in share row exclusive mode;
+
 alter table public.artists
   add column image_credit     text,
   add column image_credit_url text,

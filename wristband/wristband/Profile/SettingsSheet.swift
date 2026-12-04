@@ -63,7 +63,7 @@ struct SettingsSheet: View {
                     divider
                     linkRow("Contact & support", systemImage: "envelope", url: LegalLinks.support)
                     divider
-                    linkRow("Photo credits", systemImage: "camera", url: LegalLinks.photoCredits, value: "Wikimedia Commons")
+                    linkRow("Photo credits", systemImage: "camera", url: LegalLinks.photoCredits, value: "Wikimedia")
                         .accessibilityHint("Artist photos come from Wikimedia Commons under the licence shown with each photo. Opens Wikimedia Commons.")
 
                     sectionHeader("")

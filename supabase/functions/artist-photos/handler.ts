@@ -93,7 +93,7 @@ const cap = (text: string, max: number) => (text.length > max ? `${text.slice(0,
 function creditText(artist: string | undefined, licence: string | undefined): string {
   const author = clean(artist);
   const license = clean(licence);
-  return `${author && author.length <= AUTHOR_MAX ? author : "Wikimedia Commons"} · ${
+  return `${author ? cap(author, AUTHOR_MAX) : "Wikimedia Commons"} · ${
     license && license.length <= LICENSE_MAX ? license : "Wikimedia Commons licence"
   }`;
 }
@@ -157,6 +157,7 @@ export function makeHandler(deps: PhotoDeps): (request: Request) => Promise<Resp
       const response = await timed(step, url, init, timeoutMs);
       const text = await response.text();
       if (!response.ok) {
+        // shortcut: Retry-After is logged, not honoured; the 20-minute schedule outlasts the 1,000 s seen live. Honour it if a longer one shows up in logs.
         throw new StepError(step, response.status, `HTTP ${response.status}`, response.headers.get("Retry-After"));
       }
       try {

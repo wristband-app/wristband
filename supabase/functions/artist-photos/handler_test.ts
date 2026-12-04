@@ -248,7 +248,7 @@ Deno.test("credit: HTML and entities are stripped, blanks and long values get fa
   const cases: Array<[Record<string, { value: string }>, string]> = [
     [{ Artist: { value: '<a href="x">Raph &amp; Co &#39;PH&#x21;</a>' }, LicenseShortName: { value: "CC BY-SA 4.0" } }, "Raph & Co 'PH! · CC BY-SA 4.0"],
     [{ Artist: { value: "<span></span>" }, LicenseShortName: { value: "" } }, "Wikimedia Commons · Wikimedia Commons licence"],
-    [{ Artist: { value: "a".repeat(121) }, LicenseShortName: { value: "b".repeat(61) } }, "Wikimedia Commons · Wikimedia Commons licence"],
+    [{ Artist: { value: "a".repeat(121) }, LicenseShortName: { value: "b".repeat(61) } }, `${"a".repeat(119)}… · Wikimedia Commons licence`],
     [{ Artist: { value: "a".repeat(120) }, LicenseShortName: { value: "  Public \n domain " } }, `${"a".repeat(120)} · Public domain`],
   ];
   for (const [extmetadata, expected] of cases) {
