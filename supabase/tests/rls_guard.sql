@@ -3165,3 +3165,60 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- SeatGeek artist photos (20261204140000_seatgeek_artist_images.sql): a photo-less SeatGeek show takes its
+-- artist's photo on insert and on the daily refresh; festivals, other sources and photo-less artists are
+-- left alone. Same WBPRB sentinel: every row rolls back. Probe artists are 'Probe Zs%'.
+do $$
+declare
+  v_img text; v_thumb text;
+  v_row jsonb;
+begin
+  begin
+    if has_function_privilege('authenticated', 'public.seatgeek_artist_image()', 'execute')
+       or has_function_privilege('anon', 'public.seatgeek_artist_image()', 'execute') then
+      raise exception 'seatgeek_artist_image is executable by a client role (sg-photo)';
+    end if;
+
+    -- A Ticketmaster single-act show gives 'Probe Zs Photo' its photo.
+    perform public.ingest_events('[{"source":"ticketmaster","source_id":"tm-probe-zs-1","name":"Probe Zs Photo","artist_name":"Probe Zs Photo","venue_name":"Probe Zs Hall","venue_city":"Probe Zs City","starts_at":"2027-04-02T03:00:00Z","local_date":"2027-04-01","image_url":"https://img.example/zs.jpg","thumb_url":"https://img.example/zs-t.jpg"}]'::jsonb);
+
+    -- 1. New SeatGeek show of that artist (another night, so no merge): takes the photo and thumb.
+    perform public.ingest_events('[{"source":"seatgeek","source_id":"sg-probe-zs-1","name":"Probe Zs Photo","artist_name":"Probe Zs Photo","venue_name":"Probe Zs Hall","venue_city":"Probe Zs City","starts_at":"2027-05-02T03:00:00Z","local_date":"2027-05-01","category":"concert"}]'::jsonb);
+    select image_url, thumb_url into v_img, v_thumb from public.events where source = 'seatgeek' and source_id = 'sg-probe-zs-1';
+    if (v_img, v_thumb) is distinct from ('https://img.example/zs.jpg', 'https://img.example/zs-t.jpg') then
+      raise exception 'SeatGeek show got image % thumb %, not the artist photo (sg-photo)', v_img, v_thumb;
+    end if;
+
+    -- 2. Festival and non-SeatGeek rows stay photo-less.
+    perform public.ingest_events('[{"source":"seatgeek","source_id":"sg-probe-zs-fest","name":"Probe Zs Fest","artist_name":"Probe Zs Photo","venue_name":"Probe Zs Park","venue_city":"Probe Zs City","starts_at":"2027-06-02T03:00:00Z","local_date":"2027-06-01","category":"festival"},
+                                   {"source":"setlistfm","source_id":"sl-probe-zs-1","name":"Probe Zs Photo","artist_name":"Probe Zs Photo","venue_name":"Probe Zs Club","venue_city":"Probe Zs Town","starts_at":"2027-07-02T03:00:00Z","local_date":"2027-07-01"}]'::jsonb);
+    if (select count(*) from public.events where source_id in ('sg-probe-zs-fest', 'sl-probe-zs-1') and image_url is null) <> 2 then
+      raise exception 'a festival or setlist.fm row took the artist photo or is missing (sg-photo)';
+    end if;
+
+    -- A SeatGeek show with its own image keeps it.
+    perform public.ingest_events('[{"source":"seatgeek","source_id":"sg-probe-zs-own","name":"Probe Zs Photo","artist_name":"Probe Zs Photo","venue_name":"Probe Zs Hall","venue_city":"Probe Zs City","starts_at":"2027-09-02T03:00:00Z","local_date":"2027-09-01","category":"concert","image_url":"https://img.example/own.jpg"}]'::jsonb);
+    if (select image_url from public.events where source = 'seatgeek' and source_id = 'sg-probe-zs-own') is distinct from 'https://img.example/own.jpg' then
+      raise exception 'a SeatGeek show lost its own image (sg-photo)';
+    end if;
+
+    -- 3. Artist without a photo: null; the refresh after the artist gains one fills it.
+    v_row := '{"source":"seatgeek","source_id":"sg-probe-zs-2","name":"Probe Zs Later","artist_name":"Probe Zs Later","venue_name":"Probe Zs Hall","venue_city":"Probe Zs City","starts_at":"2027-05-03T03:00:00Z","local_date":"2027-05-02","category":"concert"}'::jsonb;
+    perform public.ingest_events(jsonb_build_array(v_row));
+    if (select image_url from public.events where source = 'seatgeek' and source_id = 'sg-probe-zs-2') is not null then
+      raise exception 'SeatGeek show of a photo-less artist got an image (sg-photo)';
+    end if;
+    perform public.ingest_events('[{"source":"ticketmaster","source_id":"tm-probe-zs-2","name":"Probe Zs Later","artist_name":"Probe Zs Later","venue_name":"Probe Zs Hall","venue_city":"Probe Zs City","starts_at":"2027-08-02T03:00:00Z","local_date":"2027-08-01","image_url":"https://img.example/zs2.jpg"}]'::jsonb);
+    perform public.ingest_events(jsonb_build_array(v_row));
+    select image_url, thumb_url into v_img, v_thumb from public.events where source = 'seatgeek' and source_id = 'sg-probe-zs-2';
+    if (v_img, v_thumb) is distinct from ('https://img.example/zs2.jpg', null) then
+      raise exception 'refresh after the artist gained a photo gave image % thumb % (sg-photo)', v_img, v_thumb;
+    end if;
+
+    raise exception 'sg-photo probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;

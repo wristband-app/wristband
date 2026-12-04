@@ -21,7 +21,8 @@ makes 1 setlist.fm call, 3 Ticketmaster calls and 3 SeatGeek calls, city by city
   refresh of the last two years. Edmonton alone is roughly a day of quota.
 - **Ticketmaster**: upcoming within 35 km; split into monthly windows when a city has over
   1,000 results. Refreshed daily.
-- **SeatGeek**: upcoming within 22 miles. Refreshed daily.
+- **SeatGeek**: upcoming within 22 miles. Refreshed daily. The API sends no images, so a show takes its
+  artist's photo from `artists` (`20261204140000_seatgeek_artist_images.sql`), festivals excepted.
 
 ## Setup (done once on the hosted project)
 
