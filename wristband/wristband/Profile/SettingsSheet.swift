@@ -5,7 +5,7 @@
 //  Settings (A10 → launch). Opened from Profile.
 //    Account: Notifications (status; opens iOS Settings, or asks if never asked),
 //             Blocked accounts, Download my data.
-//    About:   Terms of Use, Privacy Policy, Contact & support (the wristband-web site).
+//    About:   Terms of Use, Privacy Policy, Contact & support (the wristband-web site), Photo credits (Wikimedia Commons).
 //    Then Sign out and Delete account (F10-05a), and the app version.
 //
 //  Reads AuthStore and AppRouter from the environment so the caller only presents the sheet.
@@ -62,6 +62,9 @@ struct SettingsSheet: View {
                     linkRow("Privacy Policy", systemImage: "lock.shield", url: LegalLinks.privacy)
                     divider
                     linkRow("Contact & support", systemImage: "envelope", url: LegalLinks.support)
+                    divider
+                    linkRow("Photo credits", systemImage: "camera", url: LegalLinks.photoCredits, value: "Wikimedia Commons")
+                        .accessibilityHint("Artist photos come from Wikimedia Commons under the licence shown with each photo. Opens Wikimedia Commons.")
 
                     sectionHeader("")
                     Button {
@@ -153,11 +156,11 @@ struct SettingsSheet: View {
         }
     }
 
-    private func linkRow(_ title: String, systemImage: String, url: URL) -> some View {
+    private func linkRow(_ title: String, systemImage: String, url: URL, value: String? = nil) -> some View {
         Button {
             openURL(url)
         } label: {
-            SettingsRowLabel(title: title, systemImage: systemImage, showsExternal: true)
+            SettingsRowLabel(title: title, systemImage: systemImage, value: value, showsExternal: true)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isLink)

@@ -17,6 +17,9 @@ nonisolated enum LegalLinks {
     /// Opens the site's Contact form (it reads the #contact hash).
     static let support = URL(string: "https://wristband-app.github.io/wristband-web/#contact")!
 
+    /// Artist photos come from Wikimedia Commons; each photo's own credit links to its file page.
+    static let photoCredits = URL(string: "https://commons.wikimedia.org/")!
+
     /// Minimum age in the Terms; the Welcome age check uses the same number.
     static let minimumAge = 13
 

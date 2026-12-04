@@ -34,6 +34,7 @@ import {
   ticketmasterTotal,
   ticketmasterURL,
 } from "../_shared/events.ts";
+import { restHeaders, sameSecret, serviceKey } from "../_shared/service.ts";
 
 export type HarvestDeps = {
   env: (name: string) => string | undefined;
@@ -87,33 +88,6 @@ type Step = {
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
-
-function serviceKey(env: HarvestDeps["env"]): string | null {
-  const legacy = env("SUPABASE_SERVICE_ROLE_KEY");
-  if (legacy) return legacy;
-  try {
-    const keys = JSON.parse(env("SUPABASE_SECRET_KEYS") ?? "");
-    const first = Array.isArray(keys) ? keys[0] : Object.values(keys ?? {})[0];
-    return typeof first === "string" && first ? first : null;
-  } catch {
-    return null;
-  }
-}
-
-function restHeaders(key: string): Record<string, string> {
-  const headers: Record<string, string> = { apikey: key, "Content-Type": "application/json" };
-  if (key.startsWith("eyJ")) headers.Authorization = `Bearer ${key}`;
-  return headers;
-}
-
-async function sameSecret(a: string, b: string): Promise<boolean> {
-  const digest = async (value: string) =>
-    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
-  const [x, y] = await Promise.all([digest(a), digest(b)]);
-  let difference = 0;
-  for (let i = 0; i < x.length; i++) difference |= x[i] ^ y[i];
-  return difference === 0;
 }
 
 /** Ticketmaster wants "YYYY-MM-DDTHH:mm:ssZ" (no milliseconds). */

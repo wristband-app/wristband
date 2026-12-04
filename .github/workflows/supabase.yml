@@ -57,7 +57,7 @@ jobs:
           deno-version: v2.x
 
       - name: Type-check edge functions
-        run: deno check supabase/functions/delete-account/ supabase/functions/import-events/ supabase/functions/send-push/ supabase/functions/harvest-events/
+        run: deno check supabase/functions/delete-account/ supabase/functions/import-events/ supabase/functions/send-push/ supabase/functions/harvest-events/ supabase/functions/artist-photos/
 
       - name: Test edge functions
-        run: deno test supabase/functions/delete-account/ supabase/functions/import-events/ supabase/functions/send-push/ supabase/functions/harvest-events/
+        run: deno test supabase/functions/delete-account/ supabase/functions/import-events/ supabase/functions/send-push/ supabase/functions/harvest-events/ supabase/functions/artist-photos/

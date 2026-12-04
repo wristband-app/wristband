@@ -25,3 +25,8 @@ verify_jwt = false
 # (20261126130000_harvest_schedule.sql, docs/launch/events.md).
 [functions.harvest-events]
 verify_jwt = false
+
+# Called every 20 minutes by pg_cron with the x-harvest-secret header, not a user JWT
+# (20261205120200_artist_photos_schedule.sql, docs/launch/events.md).
+[functions.artist-photos]
+verify_jwt = false

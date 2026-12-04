@@ -116,6 +116,21 @@ struct ExploreFetchKey: Hashable, Sendable {
     let filters: ExploreFilters
 }
 
+// MARK: - PhotoCredit
+
+/// The credit for an artist photo from Wikimedia Commons: "Raph_PH · CC BY 2.0".
+struct PhotoCredit: Hashable, Sendable {
+    let text: String
+    /// The photo's Commons file page, when the server sent a valid one.
+    var pageURL: URL? = nil
+
+    /// "Photo: Raph_PH · CC BY 2.0".
+    var captionText: String { "Photo: \(text)" }
+
+    /// "Photo by Raph_PH, CC BY 2.0".
+    var accessibilityLabel: String { "Photo by " + text.replacingOccurrences(of: " · ", with: ", ") }
+}
+
 // MARK: - ExploreEvent
 
 struct ExploreEvent: Identifiable, Hashable, Sendable {
@@ -143,6 +158,8 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
     var distanceMeters: Double? = nil
     var myStatus: RSVPStatus? = nil
     var isSaved = false
+    /// Who took the photo and under which licence; nil when the image carries no credit.
+    var photoCredit: PhotoCredit? = nil
 
     var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
@@ -485,6 +502,16 @@ enum ExploreFixtures {
         var built = event("Glass Coast", "Midway", .concert, 53.4985, -113.4970, day: 10, hour: 20, cents: 3800)
         built.priceMinCents = nil
         built.priceCurrency = nil
+        return built
+    }()
+
+    /// Night Fever with an artist photo from Wikimedia Commons and its credit.
+    static let creditedPhoto: ExploreEvent = {
+        var built = nightFever
+        built.imageURL = URL(string: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Raph_PH.jpg")
+        built.photoCredit = PhotoCredit(
+            text: "Raph_PH · CC BY 2.0", pageURL: URL(string: "https://commons.wikimedia.org/wiki/File:Raph_PH.jpg")
+        )
         return built
     }()
 

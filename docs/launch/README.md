@@ -31,6 +31,8 @@ npx supabase db push
 npx supabase functions deploy import-events
 npx supabase functions deploy send-push
 npx supabase functions deploy delete-account
+npx supabase functions deploy harvest-events
+npx supabase functions deploy artist-photos   # needs MB_USER_AGENT and HARVEST_SECRET; scheduled by pg_cron
 ```
 
 Secrets (Dashboard → Edge Functions → Secrets, or `npx supabase secrets set NAME=value`).
@@ -39,7 +41,7 @@ Never commit them.
 | Secret | Used by | Value |
 |--------|---------|-------|
 | `TICKETMASTER_API_KEY` | import-events | Ticketmaster Developer → app → Consumer Key (the secret isn't needed) |
-| `MB_USER_AGENT` | import-events | `Wristband/0.1.0 ( <contact email> )` — MusicBrainz requires a contact |
+| `MB_USER_AGENT` | import-events, artist-photos | `Wristband/0.1.0 ( <contact email> )` — MusicBrainz requires a contact |
 | `PUSH_WEBHOOK_SECRET` | send-push | Any long random string; also set on the webhook ([push.md](push.md)) |
 | `APNS_KEY_ID`, `APNS_PRIVATE_KEY`, `APNS_TEAM_ID` | send-push | APNs auth key (.p8) from the Apple Developer account |
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_CLIENT_ID`, `APPLE_PRIVATE_KEY` | delete-account | Sign in with Apple key, to revoke Apple tokens on account deletion (App Store requirement) |

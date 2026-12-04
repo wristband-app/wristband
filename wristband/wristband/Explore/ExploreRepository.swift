@@ -236,6 +236,9 @@ nonisolated struct ExploreEventRow: Decodable {
     let distanceM: Double?
     let myStatus: String?
     let saved: Bool
+    // Absent on a database that predates photo credits, and null for photos without one.
+    let imageCredit: String?
+    let imageCreditUrl: String?
 }
 
 enum ExploreRPCDecoding {
@@ -283,8 +286,17 @@ enum ExploreRPCDecoding {
             friendsInterestedCount: row.friendsInterestedCount,
             distanceMeters: row.distanceM,
             myStatus: row.myStatus.flatMap(RSVPStatus.init(rawValue:)),
-            isSaved: row.saved
+            isSaved: row.saved,
+            photoCredit: photoCredit(row)
         )
+    }
+
+    /// Only for an event that has an image and a non-blank credit; the page only when it is a Commons https URL.
+    private static func photoCredit(_ row: ExploreEventRow) -> PhotoCredit? {
+        guard httpsURL(row.imageUrl) != nil,
+              let text = row.imageCredit?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        let page = httpsURL(row.imageCreditUrl).flatMap { $0.host() == "commons.wikimedia.org" ? $0 : nil }
+        return PhotoCredit(text: text, pageURL: page)
     }
 
     private static func httpsURL(_ string: String?) -> URL? {

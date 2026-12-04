@@ -199,6 +199,7 @@ struct ExploreEventDetailBody: View {
 
     @State private var showsTickets = false
     @State private var showsCalendar = false
+    @State private var showsPhotoCredit = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     // V6ExploreEvent lines 118-127
@@ -216,6 +217,7 @@ struct ExploreEventDetailBody: View {
                 if dynamicTypeSize.isAccessibilitySize { ExploreEventStats(event: event, now: now).padding(.bottom, Spacing.xs) }
                 buttons
                 photo.padding(.top, Spacing.md)
+                if let credit = event.photoCredit { creditCaption(credit).padding(.top, Spacing.xxs) }
                 rows.padding(.top, Spacing.xs)
             }
             .padding(.horizontal, Spacing.md)
@@ -227,6 +229,9 @@ struct ExploreEventDetailBody: View {
         }
         .sheet(isPresented: $showsCalendar) {
             ExploreCalendarEditor(event: event)
+        }
+        .sheet(isPresented: $showsPhotoCredit) {
+            if let url = event.photoCredit?.pageURL { SafariView(url: url) }
         }
     }
 
@@ -285,6 +290,31 @@ struct ExploreEventDetailBody: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.poster, style: .continuous))
             .accessibilityHidden(true)
+    }
+
+    /// "Photo: Raph_PH · CC BY 2.0", a link to the photo's Commons page when there is one.
+    @ViewBuilder
+    private func creditCaption(_ credit: PhotoCredit) -> some View {
+        let caption = Text(credit.captionText)
+            .wbType(.finePrint)
+            .foregroundStyle(Color.wbSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        if credit.pageURL != nil {
+            Button { showsPhotoCredit = true } label: {
+                caption
+                    .frame(minHeight: Spacing.touchTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(credit.accessibilityLabel)
+            .accessibilityAddTraits(.isLink)
+            .accessibilityHint("Opens the photo's page on Wikimedia Commons")
+        } else {
+            caption
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(credit.accessibilityLabel)
+        }
     }
 
     // MARK: Rows
@@ -446,6 +476,12 @@ private var previewSparse: ExploreEvent {
 
 #Preview("Detail · past show (no image, price or tickets)") {
     previewDetail(ExploreFixtures.pastShow)
+}
+
+#Preview("Detail · photo credit") { previewDetail(ExploreFixtures.creditedPhoto) }
+
+#Preview("Detail · photo credit AX5") {
+    previewDetail(ExploreFixtures.creditedPhoto).environment(\.dynamicTypeSize, .accessibility5)
 }
 
 #Preview("Detail · AX5") {
