@@ -3222,3 +3222,254 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- Artist photos from Wikimedia (20261205120000_artist_photos.sql, 20261205120100_explore_photo_credit.sql):
+-- queue and save RPCs (service role only), Ticketmaster priority in sync_event_artist, the SeatGeek copy
+-- following the artist's current photo, read-time credits and the licence guard in explore_events /
+-- explore_search. Same WBPRB sentinel: every row rolls back. Probe artists are 'Probe Wd %'; probe events
+-- sit at open sea (lng 70 / lat -50) and every other artist is stamped as checked so the queue holds only probes.
+do $$
+declare
+  v_wiki   text := 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Probe_Wd.jpg';
+  v_wthumb text := 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Probe_Wd.jpg/330px-Probe_Wd.jpg';
+  v_gone   text := 'https://upload.wikimedia.org/wikipedia/commons/z/zz/Probe_Gone.jpg';
+  v_page   text := 'https://commons.wikimedia.org/wiki/File:Probe_Wd.jpg';
+  v_credit_text text := 'Raph_PH · CC BY 2.0';
+  v_base   jsonb := jsonb_build_object('venue_name', 'Probe Wd Hall', 'venue_city', 'Probe Wd City',
+                                       'venue_lat', -50, 'venue_lng', 70);
+  v_from   timestamptz := now() - interval '40 days';
+  v_soon uuid; v_old uuid; v_has uuid; v_bad uuid; v_url uuid; v_long uuid;
+  v_sg2 uuid; v_tm uuid; v_past uuid;
+  v_names text[];
+  v_res jsonb;
+  v_n int;
+  v_img text; v_thumb text; v_credit text; v_curl text;
+  v_stamp timestamptz;
+  v_ok bool;
+  v_fn text;
+begin
+  begin
+    -- 1. privileges: the two RPCs are service-role only; the two trigger functions stay unreachable.
+    foreach v_fn in array array['public.artist_photo_queue(int)', 'public.artist_photo_save(jsonb)'] loop
+      if has_function_privilege('anon', v_fn, 'execute') or has_function_privilege('authenticated', v_fn, 'execute') then
+        raise exception '% is executable by a client role (artist photos)', v_fn;
+      end if;
+      if not has_function_privilege('service_role', v_fn, 'execute') then
+        raise exception '% is not executable by service_role (artist photos)', v_fn;
+      end if;
+    end loop;
+    foreach v_fn in array array['public.seatgeek_artist_image()', 'public.sync_event_artist()'] loop
+      if has_function_privilege('anon', v_fn, 'execute') or has_function_privilege('authenticated', v_fn, 'execute') then
+        raise exception '% is executable by a client role (artist photos)', v_fn;
+      end if;
+    end loop;
+
+    -- 2. queue: Soon (upcoming SeatGeek show) before Old; Has (photo) and Fresh (checked now) absent.
+    perform public.ingest_events(jsonb_build_array(v_base || jsonb_build_object(
+      'source', 'seatgeek', 'source_id', 'sg-probe-wd-1', 'name', 'Probe Wd Soon', 'artist_name', 'Probe Wd Soon',
+      'category', 'concert', 'starts_at', (current_date + 10)::timestamptz + interval '20 hours',
+      'local_date', (current_date + 10)::text)));
+    insert into public.artists (name) values ('Probe Wd Old'), ('Probe Wd Bad'), ('Probe Wd Url'), ('Probe Wd Long');
+    insert into public.artists (name, image_url) values ('Probe Wd Has', 'https://img.example/tm-has.jpg');
+    insert into public.artists (name, photo_checked_at) values ('Probe Wd Fresh', now());
+    update public.artists set photo_checked_at = now() where name not like 'Probe Wd %';
+    select id into v_soon from public.artists where name = 'Probe Wd Soon';
+    select id into v_old  from public.artists where name = 'Probe Wd Old';
+    select id into v_bad  from public.artists where name = 'Probe Wd Bad';
+    select id into v_url  from public.artists where name = 'Probe Wd Url';
+    select id into v_long from public.artists where name = 'Probe Wd Long';
+    select id into v_has  from public.artists where name = 'Probe Wd Has';
+    if v_soon is null then raise exception 'ingest did not create Probe Wd Soon (artist photos)'; end if;
+
+    select array_agg(q.name order by q.ord) into v_names
+      from public.artist_photo_queue(50) with ordinality as q(id, name, ord);
+    if v_names[1] is distinct from 'Probe Wd Soon'
+       or (select array_agg(n order by n) from unnest(v_names) n)
+          is distinct from array['Probe Wd Bad', 'Probe Wd Long', 'Probe Wd Old', 'Probe Wd Soon', 'Probe Wd Url'] then
+      raise exception 'queue returned % (expected Soon first, then Bad/Long/Old/Url; never Has or Fresh) (artist photos)', v_names;
+    end if;
+    insert into public.artists (name) select 'Probe Wd Bulk ' || n from generate_series(1, 55) n;
+    select count(*) into v_n from public.artist_photo_queue(500);
+    if v_n <> 50 then raise exception 'queue(500) returned % rows, expected 50 (artist photos)', v_n; end if;
+    delete from public.artists where name like 'Probe Wd Bulk %';
+
+    -- 3. save: {id} stamps only; a malformed id is skipped.
+    v_res := public.artist_photo_save(jsonb_build_array(jsonb_build_object('id', v_old), jsonb_build_object('id', 'not-a-uuid')));
+    select image_url, image_credit, photo_checked_at into v_img, v_credit, v_stamp from public.artists where id = v_old;
+    if v_img is not null or v_credit is not null or v_stamp is null or (v_res ->> 'checked')::int <> 1 or (v_res ->> 'photos')::int <> 0 then
+      raise exception 'save {id} gave image %, credit %, stamp %, result % (artist photos)', v_img, v_credit, v_stamp, v_res;
+    end if;
+
+    -- A valid photo sets every field.
+    v_res := public.artist_photo_save(jsonb_build_array(jsonb_build_object(
+      'id', v_soon, 'image_url', v_wiki, 'thumb_url', v_wthumb, 'image_credit', v_credit_text, 'image_credit_url', v_page)));
+    select image_url, thumb_url, image_credit, image_credit_url, photo_checked_at
+      into v_img, v_thumb, v_credit, v_curl, v_stamp from public.artists where id = v_soon;
+    if (v_img, v_thumb, v_credit, v_curl, v_stamp is not null) is distinct from (v_wiki, v_wthumb, v_credit_text, v_page, true)
+       or (v_res ->> 'photos')::int <> 1 then
+      raise exception 'save with a valid photo did not set every field: % (artist photos)', v_res;
+    end if;
+
+    -- A bad image host stores only the stamp (the credit is dropped with the image).
+    perform public.artist_photo_save(jsonb_build_array(jsonb_build_object(
+      'id', v_bad, 'image_url', 'https://evil.example/x.jpg', 'image_credit', 'x', 'image_credit_url', v_page)));
+    select image_url, image_credit, photo_checked_at into v_img, v_credit, v_stamp from public.artists where id = v_bad;
+    if v_img is not null or v_credit is not null or v_stamp is null then
+      raise exception 'a foreign image host was stored (image %, credit %) (artist photos)', v_img, v_credit;
+    end if;
+
+    -- A bad credit URL becomes null; the text is kept.
+    perform public.artist_photo_save(jsonb_build_array(jsonb_build_object(
+      'id', v_url, 'image_url', v_wiki, 'image_credit', 'Someone · CC0', 'image_credit_url', 'https://evil.example/wiki/File:x')));
+    select image_credit, image_credit_url into v_credit, v_curl from public.artists where id = v_url;
+    if (v_credit, v_curl) is distinct from ('Someone · CC0', null) then
+      raise exception 'bad credit url gave credit %, url % (artist photos)', v_credit, v_curl;
+    end if;
+
+    -- A 300-character credit with a newline is stored at 200 characters, no control characters.
+    perform public.artist_photo_save(jsonb_build_array(jsonb_build_object(
+      'id', v_long, 'image_url', v_wiki, 'image_credit', repeat('x', 150) || E'\n' || repeat('y', 149))));
+    select image_credit into v_credit from public.artists where id = v_long;
+    if char_length(v_credit) <> 200 or v_credit ~ '[[:cntrl:]]' then
+      raise exception 'long credit stored with length % (artist photos)', char_length(v_credit);
+    end if;
+
+    -- A Ticketmaster (or any) photo is never replaced by save: only the stamp changes.
+    perform public.artist_photo_save(jsonb_build_array(jsonb_build_object(
+      'id', v_has, 'image_url', v_wiki, 'image_credit', v_credit_text, 'image_credit_url', v_page)));
+    select image_url, image_credit, image_credit_url into v_img, v_credit, v_curl from public.artists where id = v_has;
+    if (v_img, v_credit, v_curl) is distinct from ('https://img.example/tm-has.jpg', null, null) then
+      raise exception 'save replaced an existing artist image: %, %, % (artist photos)', v_img, v_credit, v_curl;
+    end if;
+
+    -- 4. constraint: a credit needs an image.
+    v_ok := false;
+    begin
+      update public.artists set image_credit = 'x' where id = v_old;
+    exception when check_violation then
+      v_ok := true;
+    end;
+    if not v_ok then raise exception 'image_credit was accepted on a photo-less artist (artist photos)'; end if;
+
+    -- 5. a SeatGeek show of Soon takes the Wikimedia photo; a past show holds a Wikimedia photo its artist never had.
+    perform public.ingest_events(jsonb_build_array(v_base || jsonb_build_object(
+      'source', 'seatgeek', 'source_id', 'sg-probe-wd-2', 'name', 'Probe Wd Soon', 'artist_name', 'Probe Wd Soon',
+      'category', 'concert', 'starts_at', (current_date + 12)::timestamptz + interval '20 hours',
+      'local_date', (current_date + 12)::text)));
+    select id, image_url, thumb_url into v_sg2, v_img, v_thumb from public.events where source_id = 'sg-probe-wd-2';
+    if (v_img, v_thumb) is distinct from (v_wiki, v_wthumb) then
+      raise exception 'SeatGeek show got image %, thumb % instead of the Wikimedia photo (artist photos)', v_img, v_thumb;
+    end if;
+    perform public.ingest_events(jsonb_build_array(v_base || jsonb_build_object(
+      'source', 'setlistfm', 'source_id', 'sl-probe-wd-1', 'name', 'Probe Wd Soon', 'artist_name', 'Probe Wd Soon',
+      'starts_at', (current_date - 20)::timestamptz + interval '20 hours', 'local_date', (current_date - 20)::text)));
+    update public.events set image_url = v_gone, thumb_url = v_gone where source_id = 'sl-probe-wd-1';
+    select id into v_past from public.events where source_id = 'sl-probe-wd-1';
+
+    -- A setlist.fm or SeatGeek row with a Wikimedia URL never writes it to artists.
+    perform public.ingest_events(jsonb_build_array(
+      v_base || jsonb_build_object('source', 'setlistfm', 'source_id', 'sl-probe-wd-2', 'name', 'Probe Wd Other',
+        'artist_name', 'Probe Wd Other', 'starts_at', (current_date - 21)::timestamptz + interval '20 hours',
+        'local_date', (current_date - 21)::text, 'image_url', v_wiki),
+      v_base || jsonb_build_object('source', 'seatgeek', 'source_id', 'sg-probe-wd-3', 'name', 'Probe Wd Other',
+        'artist_name', 'Probe Wd Other', 'category', 'concert',
+        'starts_at', (current_date + 15)::timestamptz + interval '20 hours', 'local_date', (current_date + 15)::text,
+        'image_url', v_wiki)));
+    if (select image_url from public.artists where name = 'Probe Wd Other') is not null
+       or (select image_url from public.events where source_id = 'sg-probe-wd-3') is not null then
+      raise exception 'a Wikimedia-hosted event image reached artists or stayed on a photo-less artist''s show (artist photos)';
+    end if;
+
+    -- 6. read-time credit and the licence guard, through both RPCs.
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', gen_random_uuid()), true);
+    select image_url, image_credit, image_credit_url into v_img, v_credit, v_curl
+      from public.explore_events(69.9, -50.1, 70.1, -49.9, from_ts => v_from) where id = v_sg2;
+    if (v_img, v_credit, v_curl) is distinct from (v_wiki, v_credit_text, v_page) then
+      raise exception 'explore_events gave image %, credit %, page % for a Wikimedia show (artist photos)', v_img, v_credit, v_curl;
+    end if;
+    select image_url, image_credit, image_credit_url into v_img, v_credit, v_curl
+      from public.explore_search('Probe Wd Soon', from_ts => v_from, lim => 20) where id = v_sg2;
+    if (v_img, v_credit, v_curl) is distinct from (v_wiki, v_credit_text, v_page) then
+      raise exception 'explore_search gave image %, credit %, page % for a Wikimedia show (artist photos)', v_img, v_credit, v_curl;
+    end if;
+    select image_url, thumb_url, image_credit into v_img, v_thumb, v_credit
+      from public.explore_events(69.9, -50.1, 70.1, -49.9, from_ts => v_from) where id = v_past;
+    if v_img is not null or v_thumb is not null or v_credit is not null then
+      raise exception 'explore_events returned an uncredited Wikimedia image (guard) (artist photos)';
+    end if;
+    select image_url, thumb_url, image_credit into v_img, v_thumb, v_credit
+      from public.explore_search('Probe Wd Soon', from_ts => v_from, lim => 20) where id = v_past;
+    if v_img is not null or v_thumb is not null or v_credit is not null then
+      raise exception 'explore_search returned an uncredited Wikimedia image (guard) (artist photos)';
+    end if;
+    reset role;
+
+    -- 7. Ticketmaster wins: a single-act show replaces the Wikimedia photo and clears the credit;
+    -- a second Ticketmaster show does not replace the first.
+    perform public.ingest_events(jsonb_build_array(v_base || jsonb_build_object(
+      'source', 'ticketmaster', 'source_id', 'tm-probe-wd-1', 'name', 'Probe Wd Soon', 'artist_name', 'Probe Wd Soon',
+      'starts_at', (current_date + 11)::timestamptz + interval '20 hours', 'local_date', (current_date + 11)::text,
+      'image_url', 'https://img.example/tm.jpg')));
+    select image_url, image_credit, image_credit_url into v_img, v_credit, v_curl from public.artists where id = v_soon;
+    if (v_img, v_credit, v_curl) is distinct from ('https://img.example/tm.jpg', null, null) then
+      raise exception 'a Ticketmaster show did not replace the Wikimedia photo (artist photos)';
+    end if;
+    perform public.ingest_events(jsonb_build_array(v_base || jsonb_build_object(
+      'source', 'ticketmaster', 'source_id', 'tm-probe-wd-2', 'name', 'Probe Wd Soon', 'artist_name', 'Probe Wd Soon',
+      'starts_at', (current_date + 14)::timestamptz + interval '20 hours', 'local_date', (current_date + 14)::text,
+      'image_url', 'https://img.example/tm2.jpg')));
+    if (select image_url from public.artists where id = v_soon) is distinct from 'https://img.example/tm.jpg' then
+      raise exception 'a second Ticketmaster show replaced the first photo (artist photos)';
+    end if;
+    select id into v_tm from public.events where source_id = 'tm-probe-wd-1';
+
+    -- The SeatGeek show still holds the old URL: hidden at read time, with null credit for the Ticketmaster show.
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', gen_random_uuid()), true);
+    select image_url, image_credit, image_credit_url into v_img, v_credit, v_curl
+      from public.explore_events(69.9, -50.1, 70.1, -49.9, from_ts => v_from) where id = v_tm;
+    if (v_img, v_credit, v_curl) is distinct from ('https://img.example/tm.jpg', null, null) then
+      raise exception 'explore_events gave image %, credit % for a Ticketmaster image (artist photos)', v_img, v_credit;
+    end if;
+    select image_url, thumb_url, image_credit into v_img, v_thumb, v_credit
+      from public.explore_events(69.9, -50.1, 70.1, -49.9, from_ts => v_from) where id = v_sg2;
+    if v_img is not null or v_thumb is not null or v_credit is not null then
+      raise exception 'a stale Wikimedia copy was returned after the Ticketmaster switch (artist photos)';
+    end if;
+    reset role;
+
+    -- 8. the next SeatGeek refresh moves the show to the Ticketmaster photo.
+    perform public.ingest_events(jsonb_build_array(v_base || jsonb_build_object(
+      'source', 'seatgeek', 'source_id', 'sg-probe-wd-2', 'name', 'Probe Wd Soon', 'artist_name', 'Probe Wd Soon',
+      'category', 'concert', 'starts_at', (current_date + 12)::timestamptz + interval '20 hours',
+      'local_date', (current_date + 12)::text)));
+    if (select image_url from public.events where id = v_sg2) is distinct from 'https://img.example/tm.jpg' then
+      raise exception 'SeatGeek refresh did not take the Ticketmaster photo (artist photos)';
+    end if;
+
+    -- Wrong-photo runbook: the artist is cleared, a show holding its Wikimedia photo goes photo-less on refresh.
+    update public.artists set image_url = v_wiki, thumb_url = v_wthumb, image_credit = v_credit_text, image_credit_url = v_page
+     where id = v_soon;
+    update public.events set image_url = v_wiki where id = v_sg2;   -- fires the SeatGeek trigger: copies the artist's photo
+    update public.artists
+       set image_url = null, thumb_url = null, image_credit = null, image_credit_url = null, photo_checked_at = 'infinity'
+     where name_key = lower('Probe Wd Soon');
+    perform public.ingest_events(jsonb_build_array(v_base || jsonb_build_object(
+      'source', 'seatgeek', 'source_id', 'sg-probe-wd-2', 'name', 'Probe Wd Soon', 'artist_name', 'Probe Wd Soon',
+      'category', 'concert', 'starts_at', (current_date + 12)::timestamptz + interval '20 hours',
+      'local_date', (current_date + 12)::text)));
+    select image_url, thumb_url into v_img, v_thumb from public.events where id = v_sg2;
+    if v_img is not null or v_thumb is not null then
+      raise exception 'SeatGeek refresh kept a removed Wikimedia photo: %, % (artist photos)', v_img, v_thumb;
+    end if;
+    if exists (select 1 from public.artist_photo_queue(50) where id = v_soon) then
+      raise exception 'an artist cleared with photo_checked_at = infinity was queued again (artist photos)';
+    end if;
+
+    raise exception 'artist photos probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;

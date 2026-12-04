@@ -301,6 +301,12 @@ struct ExploreModelTests {
         #expect(bare == "Night Fever, Rogers Place, Concert, Friday, November 27, 8 PM")
     }
 
+    @Test func photoCreditCaptionAndSpokenLabel() {
+        let credit = PhotoCredit(text: "Raph_PH · CC BY 2.0")
+        #expect(credit.captionText == "Photo: Raph_PH · CC BY 2.0")
+        #expect(credit.accessibilityLabel == "Photo by Raph_PH, CC BY 2.0")
+    }
+
     @Test func locationAccessMapsEveryAuthorizationStatus() {
         #expect(ExploreLocationAccess(.authorizedWhenInUse) == .allowed)
         #expect(ExploreLocationAccess(.authorizedAlways) == .allowed)

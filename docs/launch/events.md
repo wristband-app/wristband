@@ -52,6 +52,51 @@ select source, count(*), count(*) filter (where starts_at > now()) as upcoming f
 select created, status_code, left(content::text, 300) from net._http_response order by created desc limit 10;
 ```
 
+## Artist photos
+
+Edge function `artist-photos` (pg_cron `artist-photos`, every 20 minutes, reusing the vault
+`harvest_url` and `harvest_secret`) gives photo-less artists a photo from Wikidata and Wikimedia Commons.
+Each run takes 50 artists (artists with an upcoming show first, then never-checked ones), makes 1
+Wikidata SPARQL call and 2 Commons calls, and saves the result. Misses are stamped and retried after
+90 days. A run that hits any upstream error saves nothing. Secrets: `HARVEST_SECRET` and `MB_USER_AGENT`
+(Wikimedia's User-Agent policy wants a contact in it; without it the function returns 500 and calls nobody).
+
+- **Matching:** items with a MusicBrainz artist ID whose English label equals the artist name. One match
+  is taken. With namesakes, the item with the most Wikipedia sitelinks wins only if it has at least 5 and
+  at least 5 times the runner-up's; anything closer is skipped. Photos marked with personality rights are skipped.
+- **Ticketmaster wins:** a Wikimedia photo only fills an artist with no image. A later Ticketmaster
+  single-act show replaces it and clears the credit. SeatGeek shows copy their artist's photo and follow it
+  (to the new photo, or to none) on the daily refresh.
+- **Credits:** `explore_events` / `explore_search` return the credit when an event's image is its artist's
+  image. A Wikimedia image with no matching credit is never returned. The app shows the credit under the
+  Explore detail photo and has Settings → About → Photo credits.
+
+```sql
+-- Progress
+select count(*) filter (where image_credit is not null) wiki,
+       count(*) filter (where photo_checked_at is not null and image_url is null) misses,
+       count(*) filter (where photo_checked_at is null and image_url is null) todo
+from public.artists;
+-- Job and recent runs
+select jobname, schedule from cron.job where jobname = 'artist-photos';
+select created, status_code, left(content::text, 300) from net._http_response order by created desc limit 5;
+-- Pause
+select cron.unschedule('artist-photos');
+```
+
+Logs carry `sparqlMs`, `ambiguous` and `restricted`; if `sparqlMs` grows past 10 s, halve `BATCH` in
+`supabase/functions/artist-photos/handler.ts`.
+
+**Wrong photo (runbook):** clear it and keep it from being queued again. Upcoming SeatGeek copies clear
+on the next daily refresh; past copies are hidden at once by the Explore RPCs.
+
+```sql
+update public.artists
+   set image_url = null, thumb_url = null, image_credit = null, image_credit_url = null,
+       photo_checked_at = 'infinity'
+ where name_key = lower('<artist name>');
+```
+
 ## Knobs
 
 ```sql
@@ -98,3 +143,6 @@ fetches (no new API calls) and are all nullable.
 - **Ticketmaster**: link back to the event (done), remove content they ask you to remove within
   24 hours.
 - **SeatGeek**: link back to the event (done).
+- **Wikimedia (Wikidata, Commons)**: photos are credited (author and licence under the Explore detail
+  photo, linking to the Commons file page, plus Settings → Photo credits). Send a User-Agent with a contact
+  (`MB_USER_AGENT`), keep calls sequential and use only standard thumbnail widths (1280 and 330).

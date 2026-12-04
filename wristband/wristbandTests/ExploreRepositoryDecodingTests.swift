@@ -65,6 +65,47 @@ struct ExploreRepositoryDecodingTests {
         return try #require(events.indices.contains(index) ? events[index] : nil)
     }
 
+    // MARK: - Photo credit
+
+    /// One row with only the keys the test cares about; the rest of the shape is filled in.
+    private func creditEvent(_ extra: String) throws -> ExploreEvent {
+        let json = """
+        [{"id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd", "name": "Credit", "category": "concert",
+          "venue_name": "Hall", "venue_city": null, "lat": 53.5, "lng": -113.5,
+          "starts_at": "2026-12-05T05:00:00+00:00", "doors_at": null, "ends_at": null,
+          "price_min_cents": null, "price_currency": null, "ticket_url": null, "thumb_url": null,
+          "artist_name": null, "is_new": false, "friends_going": [], "friends_going_count": 0,
+          "friends_interested_count": 0, "distance_m": null, "my_status": null, "saved": false\(extra)}]
+        """
+        return try #require(ExploreRPCDecoding.decode(Data(json.utf8), avatarBase: Self.base).first)
+    }
+
+    private static let commonsPage = "https://commons.wikimedia.org/wiki/File:Raph_PH.jpg"
+
+    @Test func decodesPhotoCreditAndItsCommonsPage() throws {
+        let event = try creditEvent(#", "image_url": "https://upload.wikimedia.org/a.jpg", "image_credit": "Raph_PH · CC BY 2.0", "image_credit_url": "\#(Self.commonsPage)""#)
+        #expect(event.photoCredit == PhotoCredit(text: "Raph_PH · CC BY 2.0", pageURL: URL(string: Self.commonsPage)))
+    }
+
+    @Test func photoCreditIsNilWhenKeysAreMissingNullOrBlank() throws {
+        #expect(try creditEvent(#", "image_url": "https://img.example/a.jpg""#).photoCredit == nil)
+        #expect(try creditEvent(#", "image_url": "https://img.example/a.jpg", "image_credit": null, "image_credit_url": null"#).photoCredit == nil)
+        #expect(try creditEvent(#", "image_url": "https://img.example/a.jpg", "image_credit": "  ""#).photoCredit == nil)
+    }
+
+    @Test func photoCreditIsNilWithoutAnImage() throws {
+        #expect(try creditEvent(#", "image_url": null, "image_credit": "Raph_PH · CC BY 2.0""#).photoCredit == nil)
+    }
+
+    @Test func photoCreditPageMustBeHTTPSCommons() throws {
+        for page in ["http://commons.wikimedia.org/wiki/File:A.jpg", "https://evil.example/wiki/File:A.jpg", "null"] {
+            let value = page == "null" ? page : "\"\(page)\""
+            let credit = try #require(try creditEvent(#", "image_url": "https://upload.wikimedia.org/a.jpg", "image_credit": "A · CC0", "image_credit_url": \#(value)"#).photoCredit)
+            #expect(credit.text == "A · CC0")
+            #expect(credit.pageURL == nil)
+        }
+    }
+
     // MARK: - Decoding
 
     @Test func decodesEveryField() throws {

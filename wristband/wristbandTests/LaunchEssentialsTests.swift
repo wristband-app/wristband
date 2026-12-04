@@ -173,6 +173,7 @@ struct LaunchHelperTests {
     func legal() {
         #expect(LegalLinks.terms.absoluteString == "https://wristband-app.github.io/wristband-web/terms.html")
         #expect(LegalLinks.privacy.absoluteString == "https://wristband-app.github.io/wristband-web/privacy.html")
+        #expect(LegalLinks.photoCredits.absoluteString == "https://commons.wikimedia.org/")
         #expect(LegalLinks.minimumAge == 13)
         let line = LegalLinks.agreementLine
         #expect(String(line.characters) == WelcomeView.termsLine)
