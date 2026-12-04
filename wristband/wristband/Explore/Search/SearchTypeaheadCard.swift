@@ -18,6 +18,7 @@ struct SearchTypeaheadCard: View {
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     // V7SearchType search row: min-height 52.
     private static let searchRowHeight: CGFloat = 52
@@ -27,14 +28,11 @@ struct SearchTypeaheadCard: View {
     var body: some View {
         SearchCard(maxHeight: maxHeight) {
             VStack(spacing: 0) {
-                WBSegmentedControl(
-                    selection: $search.scope.animation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)),
-                    options: SearchScope.allCases, title: \.title, accessibilityLabel: "Search in"
-                )
-                .padding(.horizontal, Spacing.sm)
-                .padding(.top, Spacing.sm)
-                .padding(.bottom, Spacing.xxs)
-                .sensoryFeedback(Haptics.selection(), trigger: search.scope)
+                scopeControl
+                    .padding(.horizontal, Spacing.sm)
+                    .padding(.top, Spacing.sm)
+                    .padding(.bottom, Spacing.xxs)
+                    .sensoryFeedback(Haptics.selection(), trigger: search.scope)
                 rows
                     .padding(.horizontal, Spacing.md)
                     .padding(.bottom, Spacing.xxs)
@@ -44,6 +42,29 @@ struct SearchTypeaheadCard: View {
         .onChange(of: search.hitsAnnouncementTrigger) {
             let count = search.visibleHits.count
             AccessibilityNotification.Announcement(count == 0 ? "No matches" : count == 1 ? "1 match" : "\(count) matches").post()
+        }
+    }
+
+    /// The four-segment control stacks into four tall rows at accessibility sizes and leaves room for about one
+    /// hit, so there it is one line: a menu that reads "Search in: Artists".
+    @ViewBuilder
+    private var scopeControl: some View {
+        let animation = Motion.resolved(Motion.standard, reduceMotion: reduceMotion)
+        if dynamicTypeSize.isAccessibilitySize {
+            Menu {
+                Picker("Search in", selection: $search.scope.animation(animation)) {
+                    ForEach(SearchScope.allCases) { Text($0.title).tag($0) }
+                }
+            } label: {
+                SearchScopeMenuLabel(title: search.scope.title)
+            }
+            .accessibilityLabel("Search in")
+            .accessibilityValue(search.scope.title)
+        } else {
+            WBSegmentedControl(
+                selection: $search.scope.animation(animation),
+                options: SearchScope.allCases, title: \.title, accessibilityLabel: "Search in"
+            )
         }
     }
 
@@ -109,6 +130,25 @@ struct SearchTypeaheadCard: View {
     }
 }
 
+/// The compact scope menu's label: fill pill, one line of text that wraps rather than truncates, 44 pt tall.
+struct SearchScopeMenuLabel: View {
+
+    let title: String
+
+    var body: some View {
+        HStack(spacing: Spacing.xs) {
+            Text("Search in: \(title)")
+            Image(systemName: "chevron.down").accessibilityHidden(true)
+        }
+        .wbType(.pillLabel)
+        .foregroundStyle(Color.wbInk)
+        .padding(.horizontal, Spacing.sm)
+        .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget, alignment: .leading)
+        .background(Color.wbFill, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+        .contentShape(Rectangle())
+    }
+}
+
 #if DEBUG
 /// Settles the typeahead before the card is shown, so a preview renders the answered state.
 private struct TypeaheadCardPreviewHost: View {
@@ -150,5 +190,12 @@ private struct TypeaheadCardPreviewHost: View {
 #Preview("Typeahead card · AX3") {
     TypeaheadCardPreviewHost(search: SearchFixtures.previewSearch(focused: true, query: "dan"))
         .environment(\.dynamicTypeSize, .accessibility3)
+}
+#endif
+
+#if DEBUG
+#Preview("Typeahead card · AX5 compact scope") {
+    TypeaheadCardPreviewHost(search: SearchFixtures.previewSearch(focused: true, query: "dan", scope: .artists))
+        .environment(\.dynamicTypeSize, .accessibility5)
 }
 #endif

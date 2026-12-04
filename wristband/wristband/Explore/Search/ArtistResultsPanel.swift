@@ -30,8 +30,10 @@ struct ArtistResultsHeader: View {
         }
     }
 
+    @ViewBuilder
     private var artistRow: some View {
-        HStack(spacing: Spacing.sm) {
+        let isAccessibility = dynamicTypeSize.isAccessibilitySize
+        let identity = HStack(spacing: Spacing.sm) {
             AvatarView(
                 url: results.artist.imageURL ?? results.artist.thumbURL, initial: String(results.artist.name.prefix(1)),
                 seed: results.artist.id, diameter: Self.avatarDiameter, type: .artistMonogram
@@ -40,19 +42,26 @@ struct ArtistResultsHeader: View {
                 Text(results.artist.name)
                     .wbType(.title)
                     .foregroundStyle(Color.wbInk)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .lineLimit(isAccessibility ? nil : 1)
                     .accessibilityAddTraits(.isHeader)
                 Text(results.headerMeta)
                     .wbType(.profileHandle)
                     .foregroundStyle(Color.wbSecondary)
-                    .lineLimit(2)
+                    .lineLimit(isAccessibility ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            followButton
         }
-        .padding(.horizontal, Spacing.md)
-        .padding(.top, Spacing.xxs)
+        // At accessibility sizes Follow goes under the name so the text gets the full width.
+        if isAccessibility {
+            VStack(alignment: .leading, spacing: Spacing.sm) { identity; followButton }
+                .padding(.horizontal, Spacing.md)
+                .padding(.top, Spacing.xxs)
+        } else {
+            HStack(spacing: Spacing.sm) { identity; followButton }
+                .padding(.horizontal, Spacing.md)
+                .padding(.top, Spacing.xxs)
+        }
     }
 
     private var followButton: some View {

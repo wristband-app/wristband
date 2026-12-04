@@ -256,7 +256,8 @@ struct ExploreView: View {
     private var searchCard: some View {
         let top = SearchCardLayout.top(barHeight: searchBarHeight)
         let maxHeight = SearchCardLayout.maxHeight(
-            cardTop: searchRegion.minY + top, regionBottom: searchRegion.maxY, keyboardTop: keyboardTop
+            cardTop: searchRegion.minY + top, regionBottom: searchRegion.maxY, keyboardTop: keyboardTop,
+            isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
         )
         return ZStack(alignment: .top) {
             if viewModel.search.showsSuggestCard {
