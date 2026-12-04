@@ -49,7 +49,7 @@ struct ExploreSuggestionsDropdown: View {
         .background(
             RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
                 .fill(Color.wbPaper)
-                .shadow(color: Color.wbInk.opacity(ExploreSearchBar.shadowOpacity), radius: ExploreSearchBar.shadowRadius, y: ExploreSearchBar.shadowY)
+                .shadow(color: Color.wbInk.opacity(ExploreChipLabel.floatShadowOpacity), radius: ExploreChipLabel.floatShadowRadius, y: ExploreChipLabel.floatShadowY)
         )
         .clipShape(RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
         .accessibilityElement(children: .contain)

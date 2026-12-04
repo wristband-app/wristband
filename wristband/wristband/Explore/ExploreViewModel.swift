@@ -81,6 +81,14 @@ final class ExploreViewModel {
     /// The term the current `events` were fetched with; the empty copy names this, not the live field.
     private var resultsText = ""
 
+    /// The search bar's mode, query and focus. `ExploreView` forwards its query to `searchText`.
+    let search = SearchViewModel()
+
+    /// Cancel: back to idle with the query cleared. The Explore pins are untouched.
+    func cancelSearch() {
+        search.cancel()
+    }
+
     /// Bound to the search field. Edits go to `filters.text` (trimmed) and refetch.
     var searchText = "" {
         didSet { if oldValue != searchText { searchTextChanged() } }

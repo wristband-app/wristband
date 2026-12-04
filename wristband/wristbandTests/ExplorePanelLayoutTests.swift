@@ -121,3 +121,21 @@ struct ExploreSuggestionsLayoutTests {
         #expect(ExploreSuggestionsLayout.maxHeight(top: 60, availableHeight: 700, keyboardLift: 690) == Spacing.touchTarget)
     }
 }
+
+@Suite("ExploreTabBarInset")
+struct ExploreTabBarInsetTests {
+
+    @Test func tabBarCompensationIsTheLostInsetAndNeverNegative() {
+        #expect(ExploreTabBarInset.compensation(stable: 83, live: 34) == 49)
+        #expect(ExploreTabBarInset.compensation(stable: 83, live: 83) == 0)
+        #expect(ExploreTabBarInset.compensation(stable: 34, live: 83) == 0)
+    }
+
+    @Test func theStableInsetHoldsWhileHiddenNeverDropsWhileShownAndFollowsARotation() {
+        typealias Sample = ExploreTabBarInset.Sample
+        #expect(ExploreTabBarInset.nextStable(stable: 83, live: Sample(bottom: 34, width: 402), previousWidth: 402, tabBarHidden: true) == 83)
+        #expect(ExploreTabBarInset.nextStable(stable: 83, live: Sample(bottom: 34, width: 402), previousWidth: 402, tabBarHidden: false) == 83)
+        #expect(ExploreTabBarInset.nextStable(stable: 0, live: Sample(bottom: 83, width: 402), previousWidth: 0, tabBarHidden: false) == 83)
+        #expect(ExploreTabBarInset.nextStable(stable: 83, live: Sample(bottom: 50, width: 874), previousWidth: 402, tabBarHidden: false) == 50)
+    }
+}

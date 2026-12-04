@@ -96,3 +96,26 @@ struct ExplorePanelLayout: Equatable {
         over * rubberBandDimension * rubberBandCoefficient / (rubberBandDimension + rubberBandCoefficient * over)
     }
 }
+
+// MARK: - ExploreTabBarInset
+
+/// Hiding the tab bar shrinks Explore's bottom safe area, which would re-centre the map. These two pure
+/// functions keep that inset as if the bar were always showing.
+enum ExploreTabBarInset {
+
+    nonisolated struct Sample: Equatable, Sendable {
+        var bottom: CGFloat
+        var width: CGFloat
+    }
+
+    /// Extra bottom padding that puts back what the hidden tab bar took away.
+    static func compensation(stable: CGFloat, live: CGFloat) -> CGFloat { max(0, stable - live) }
+
+    /// The inset to keep: while the bar is hidden, the last one seen with it showing; while it shows, the
+    /// larger of the two; after a width change (rotation) with the bar showing, the new value.
+    static func nextStable(stable: CGFloat, live: Sample, previousWidth: CGFloat, tabBarHidden: Bool) -> CGFloat {
+        if tabBarHidden { return stable }
+        if live.width != previousWidth { return live.bottom }
+        return max(stable, live.bottom)
+    }
+}

@@ -84,6 +84,10 @@ struct ExploreChipLabel: View {
     var floats = false
 
     private static let iconSpacing = Spacing.xxs
+    // Same soft shadow as the EventPin label (ink 0.18 / r3 / y2); the suggestions dropdown shares it.
+    static let floatShadowOpacity = 0.18
+    static let floatShadowRadius: CGFloat = 3
+    static let floatShadowY: CGFloat = 2
 
     var body: some View {
         HStack(spacing: Self.iconSpacing) {
@@ -99,8 +103,8 @@ struct ExploreChipLabel: View {
             RoundedRectangle(cornerRadius: Radius.chip, style: .continuous)
                 .fill(fill)
                 .shadow(
-                    color: Color.wbInk.opacity(floats && !isSelected ? ExploreSearchBar.shadowOpacity : 0),
-                    radius: ExploreSearchBar.shadowRadius, y: ExploreSearchBar.shadowY
+                    color: Color.wbInk.opacity(floats && !isSelected ? Self.floatShadowOpacity : 0),
+                    radius: Self.floatShadowRadius, y: Self.floatShadowY
                 )
         )
         .padding(.vertical, (WBPillButtonStyle.hitAreaHeight - WBPillButtonStyle.visualHeight) / 2)

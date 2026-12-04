@@ -1400,6 +1400,31 @@ struct ExploreViewModelTests {
         #expect(model.cachedRegionCount == 1)
     }
 
+    // MARK: Search bar
+
+    @Test(arguments: ["suggest", "typing", "results"])
+    func cancelSearchReturnsToIdleAndLeavesThePinsAndFiltersAlone(start: String) async throws {
+        let repository = StubExploreRepository([.success([makeEvent("A")])])
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+        model.toggleCategory(.concert)
+        await model.refetchTask?.value
+        let (events, items, filters, queryCount) = (model.events, model.mapItems, model.filters, repository.queries.count)
+        switch start {
+        case "suggest": model.search.isFieldFocused = true
+        case "typing": model.search.isFieldFocused = true; model.search.query = "dan"
+        default: model.search.pickArtist(SearchFixtures.danielCaesar)
+        }
+        model.cancelSearch()
+        #expect(model.search.mode == .idle)
+        #expect(model.search.query == "")
+        #expect(model.events == events)
+        #expect(model.mapItems == items)
+        #expect(model.filters == filters)
+        #expect(repository.queries.count == queryCount)
+    }
+
     // MARK: Search
 
     @Test func typingFetchesTheBoxWithTheTrimmedTerm() async throws {
