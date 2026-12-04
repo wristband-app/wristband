@@ -40,7 +40,7 @@ The tab bar (Feed, Explore, My Shows, Profile) is hidden while the keyboard is u
 - The map behind gets a light 35% land-coloured wash while focused. The map stays visible.
 
 **Suggest card**
-- 12pt from the sides, 114pt from the top, radius 20, at most 420pt tall; scrolls inside if taller.
+- 12pt from the sides, 114pt from the top, radius 20, at most 420pt tall; scrolls inside if taller. *(Implemented: 560pt / 85% at accessibility text sizes so rows aren't cut to one hit; #189.)*
 - Quick chips in a horizontal scroll, 36pt high, fill #F4F4F7: Tonight, This weekend, Festivals, Club nights, Free. Tapping one applies that filter to Explore and goes back to idle.
 - **SUGGESTED ARTISTS** (13/700 secondary caps), with "From your wristbands" on the right.
   - A horizontal scroll of 64pt photo circles, the name (13/700, one line) and a reason (11/600 secondary): "Maya loves", "Like Dijon", "Near you", "On tour".

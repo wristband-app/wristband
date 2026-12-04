@@ -137,9 +137,10 @@ struct SearchScopeMenuLabel: View {
 
     var body: some View {
         HStack(spacing: Spacing.xs) {
-            Text("Search in: \(title)").wbType(.pillLabel)
+            Text("Search in: \(title)")
             Image(systemName: "chevron.down").accessibilityHidden(true)
         }
+        .wbType(.pillLabel)
         .foregroundStyle(Color.wbInk)
         .padding(.horizontal, Spacing.sm)
         .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget, alignment: .leading)

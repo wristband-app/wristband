@@ -3,7 +3,7 @@
 //  wristband
 //
 //  The floating card under the search bar (design/v7/search/V7SearchSuggest.dc.html "panelStyle"): paper,
-//  radius 20, the bar's shadow, at most 420 pt tall. It is an overlay, never part of the top band, so it can't
+//  radius 20, the bar's shadow, at most 420 pt tall (560 pt at accessibility sizes). It is an overlay, never part of the top band, so it can't
 //  change the band's height or move the map. `SearchCardLayout` is pure, so the placement is tested.
 //
 
@@ -32,7 +32,7 @@ enum SearchCardLayout {
     /// The tallest the card may be, from the card's top and the bottom of the space it may use, all in one coordinate
     /// space (global). With the keyboard up the card stops `Spacing.sm` above it, however Explore reacted to the
     /// keyboard (it can resize or stay put). Without it, at most `maxFraction` of the space below the card, so
-    /// landscape keeps some map. Never more than `cap`, never under one row.
+    /// landscape keeps some map. Never more than `cap` (560 pt / 85% at accessibility sizes), never under one row.
     static func maxHeight(cardTop: CGFloat, regionBottom: CGFloat, keyboardTop: CGFloat?, isAccessibilitySize: Bool = false) -> CGFloat {
         let limit: CGFloat
         if let keyboardTop {
