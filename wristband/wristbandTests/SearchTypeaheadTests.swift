@@ -140,7 +140,8 @@ struct SearchTypeaheadTests {
         search.retryTypeahead()
         await search.typeaheadTask?.value
         #expect(repository.queries.count == 2)
-        #expect(repository.queries[0] == repository.queries[1])
+        // With `search_suggest` failing, Try again goes straight to the full search.
+        #expect(repository.queries[1].limit == 20)
         #expect(search.typeaheadState == .loaded)
     }
 
@@ -238,5 +239,47 @@ struct SearchTypeaheadTests {
         #expect(search.scope == .all)
         #expect(search.typeaheadState == .idle)
         #expect(search.mode == .idle)
+    }
+
+    @Test func theFullSearchSurvivesAScopeChange() async {
+        let repository = StubSearchRepository([.success([hit(.venue, "Dan Venue")])])
+        let search = make(repository)
+        await type(search, "dan")
+        search.submit()
+        await search.typeaheadTask?.value
+        #expect(search.isExpanded)
+        search.scope = .shows
+        #expect(search.showsTypeaheadCard)
+        await search.typeaheadTask?.value
+        #expect(search.isExpanded)
+        #expect(repository.queries.last?.limit == 20)
+        #expect(repository.queries.last?.kinds == [.show])
+    }
+
+    @Test func returnAndTryAgainReachTheFullSearchWhenSuggestIsMissing() async {
+        let extra = hit(.show, "Extra")
+        for retry in [false, true] {
+            let repository = StubSearchRepository([.failure(StubSearchRepository.Failure())])
+            let search = make(repository)
+            search.extraShows = { _ in [extra] }
+            await type(search, "dan")
+            #expect(search.typeaheadState == .failed)
+            if retry { search.retryTypeahead() } else { search.submit() }
+            await search.typeaheadTask?.value
+            #expect(search.isExpanded)
+            #expect(search.typeaheadState == .loaded)
+            #expect(search.visibleHits.map(\.title) == ["Extra"])
+            #expect(search.showsTypeaheadCard)
+        }
+    }
+
+    @Test func aShortFailedFullSearchShowsTheErrorNotNoMatches() async {
+        let search = make(StubSearchRepository([.failure(StubSearchRepository.Failure())]))
+        search.extraShows = { _ in nil }
+        await type(search, "da")
+        search.submit()
+        await search.typeaheadTask?.value
+        #expect(search.typeaheadState == .failed)
+        #expect(!search.showsNoMatches)
     }
 }

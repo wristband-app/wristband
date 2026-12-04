@@ -12,6 +12,7 @@ struct SearchHitRow: View {
 
     let hit: SearchHit
     let query: String
+    var showsSeparator = true
     let onPick: (SearchHit) -> Void
 
     @ScaledMetric(relativeTo: .body) private var thumbnailSide: CGFloat = 44
@@ -45,7 +46,7 @@ struct SearchHitRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .bottom) { Color.wbHairline.frame(height: 1) }
+        .overlay(alignment: .bottom) { if showsSeparator { Color.wbHairline.frame(height: 1) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(hit.accessibilityLabel())
         .accessibilityHint(hint)

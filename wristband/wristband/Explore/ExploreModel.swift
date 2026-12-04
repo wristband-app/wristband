@@ -329,7 +329,6 @@ struct ExploreQuery: Equatable, Sendable {
     var categories: Set<EventCategory> = []
     var from: Date? = nil
     var to: Date? = nil
-    var text = ""
     var sort: ExploreSort = .soonest
     var userLatitude: Double? = nil
     var userLongitude: Double? = nil

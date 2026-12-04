@@ -53,7 +53,10 @@ struct SearchCard<Content: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         // Scrolling must not close the keyboard: that would close the typeahead card with it.
         .scrollDismissesKeyboard(.never)
+        // The scroll view must not extend into the keyboard's safe area: it then drew a strip past the rounded edge.
+        .ignoresSafeArea(.keyboard)
         .frame(height: min(contentHeight, maxHeight))
+        .clipShape(shape)
         .background(
             shape
                 .fill(Color.wbPaper)

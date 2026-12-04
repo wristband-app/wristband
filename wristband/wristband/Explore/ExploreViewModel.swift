@@ -217,7 +217,7 @@ final class ExploreViewModel {
             repository: searchRepository, recents: recentSearches, debounce: searchDebounce,
             nearPoint: { resolvedLocation() }
         )
-        search.extraShows = { [weak self] text in try await self?.fullSearchShows(text) ?? [] }
+        search.extraShows = { [weak self] text in try await self?.fullSearchShows(text) }
     }
 
     // MARK: Lifecycle
@@ -558,15 +558,19 @@ final class ExploreViewModel {
             selectFromList(id)
             return
         }
+        let filtersChanged = updated != filters
         update(filters: updated)
         pendingShow = hit.entityID.map { ($0, coordinate.latitude, coordinate.longitude) }
+        // Unchanged filters mean `update` fetched nothing; the show may already be inside the current box.
+        if !filtersChanged, let lastBox { scheduleFetch(lastBox, debounce: false) }
         fly(to: coordinate)
     }
 
     /// The full search's extra rows: shows from anywhere, past or upcoming, by name. `search_suggest` only reaches
     /// shows near you and past ones you or your friends logged.
-    private func fullSearchShows(_ text: String) async throws -> [SearchHit] {
-        guard text.count >= ExploreSearchQuery.minimumLength else { return [] }
+    func fullSearchShows(_ text: String) async throws -> [SearchHit]? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count >= ExploreSearchQuery.minimumLength else { return nil }
         let point = userLocation()
         let rows = try await repository.search(ExploreSearchQuery(
             text: text, filters: ExploreFilters(), window: nil, near: point ?? lastRegion?.center,

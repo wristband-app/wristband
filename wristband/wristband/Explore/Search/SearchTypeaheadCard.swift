@@ -68,8 +68,10 @@ struct SearchTypeaheadCard: View {
                         .frame(maxWidth: .infinity, minHeight: SearchHitRow.minHeight)
                         .accessibilityLabel("Searching")
                 }
-                ForEach(search.visibleHits) { hit in
-                    SearchHitRow(hit: hit, query: text, onPick: onPick)
+                let hits = search.visibleHits
+                ForEach(hits) { hit in
+                    // The last row has no line under it unless the search row follows.
+                    SearchHitRow(hit: hit, query: text, showsSeparator: hit.id != hits.last?.id || search.showsSearchRow, onPick: onPick)
                 }
                 if search.showsSearchRow {
                     Button { search.submit() } label: {

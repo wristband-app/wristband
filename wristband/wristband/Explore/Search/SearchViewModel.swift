@@ -83,7 +83,7 @@ final class SearchViewModel {
     var scope: SearchScope = .all {
         didSet {
             guard oldValue != scope else { return }
-            isExpanded = false
+            // The full search survives a scope change: the card stays up and fetches the new scope's 20 rows.
             refreshTypeahead(debounce: false)
         }
     }
@@ -104,7 +104,8 @@ final class SearchViewModel {
     private(set) var hitsAnnouncementTrigger = 0
     /// More shows for the full search (Explore's `explore_search`, which finds past and far-away shows).
     /// A failure here only drops those rows.
-    var extraShows: (@MainActor (String) async throws -> [SearchHit])?
+    /// Nil means "not asked" (the text is too short for that RPC), which isn't an answer.
+    var extraShows: (@MainActor (String) async throws -> [SearchHit]?)?
 
     private let repository: any SearchRepository
     private let debounce: Duration
@@ -191,6 +192,8 @@ final class SearchViewModel {
     }
 
     func retryTypeahead() {
+        // When the 5-row request fails (`search_suggest` not deployed), the full search can still answer.
+        if typeaheadState == .failed, !isExpanded { return expandFullSearch() }
         scheduledKey = nil
         refreshTypeahead(debounce: false)
     }
@@ -199,6 +202,7 @@ final class SearchViewModel {
     /// full search runs (20 rows, shows from anywhere) and the keyboard drops.
     func submit() {
         guard mode == .typing, isLongEnough else { return }
+        if typeaheadState == .failed, !isExpanded { return expandFullSearch() }
         let key = currentKey
         if hitsKey == key, typeaheadState == .loaded {
             decideSubmit()
@@ -210,7 +214,9 @@ final class SearchViewModel {
         typeaheadState = .loading
         typeaheadTask = Task {
             await fetch(key)
-            guard !Task.isCancelled, typeaheadState == .loaded else { return }
+            guard !Task.isCancelled else { return }
+            if typeaheadState == .failed, !key.expanded { return expandFullSearch() }
+            guard typeaheadState == .loaded else { return }
             decideSubmit()
         }
     }
@@ -220,6 +226,10 @@ final class SearchViewModel {
             pickArtist(artist)
             return
         }
+        expandFullSearch()
+    }
+
+    private func expandFullSearch() {
         isExpanded = true
         isFieldFocused = false
         refreshTypeahead(debounce: false)
