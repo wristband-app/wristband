@@ -3,8 +3,8 @@
 -- Ticketmaster single-act photo replaces it and clears its credit. The credit is read at query time
 -- (20261205120100_explore_photo_credit.sql), so there is no events DDL and no backfill.
 
--- Take events before artists, the order the harvester's AFTER triggers use, so this push can't deadlock with it.
-lock table public.events in share row exclusive mode;
+-- shortcut: this takes artists then events, the reverse of the harvester's triggers, so the push can hit a
+-- deadlock (one side is rolled back, no data lost). Retry the push; the CLI runs no transaction, so LOCK TABLE can't fix it here.
 
 alter table public.artists
   add column image_credit     text,
