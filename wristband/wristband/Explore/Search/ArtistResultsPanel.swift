@@ -16,6 +16,7 @@ struct ArtistResultsHeader: View {
     @Bindable var results: ArtistResultsViewModel
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private static let avatarDiameter: CGFloat = 56
     /// The segments have no padding of their own, so the control is given room for "All / Upcoming 0 / Past 5".
     @ScaledMetric(relativeTo: .body) private var segmentedWidth: CGFloat = 264
 
@@ -33,7 +34,7 @@ struct ArtistResultsHeader: View {
         HStack(spacing: Spacing.sm) {
             AvatarView(
                 url: results.artist.imageURL ?? results.artist.thumbURL, initial: String(results.artist.name.prefix(1)),
-                seed: results.artist.id, diameter: 56, type: .artistMonogram
+                seed: results.artist.id, diameter: Self.avatarDiameter, type: .artistMonogram
             )
             VStack(alignment: .leading, spacing: 0) {
                 Text(results.artist.name)
@@ -148,6 +149,10 @@ struct ArtistResultsList: View {
     let results: ArtistResultsViewModel
     let isScrollDisabled: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.wbReduceMotion) private var reduceMotionOverride
+    private static let bodyMaxWidth: CGFloat = 280
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -159,7 +164,7 @@ struct ArtistResultsList: View {
             .scrollDismissesKeyboard(.immediately)
             .onChange(of: results.scrollTarget) { _, target in
                 guard let target else { return }
-                withAnimation(Motion.standard) { proxy.scrollTo(target, anchor: .top) }
+                withAnimation(Motion.resolved(Motion.standard, reduceMotion: systemReduceMotion || reduceMotionOverride)) { proxy.scrollTo(target, anchor: .top) }
                 results.scrollTarget = nil
             }
         }
@@ -196,11 +201,12 @@ struct ArtistResultsList: View {
         let copy: (title: String, body: String) = switch empty {
         case .noUpcoming: ("No upcoming dates yet", "Follow \(results.artist.name) to keep their new dates close.")
         case .nothingNear: ("Nothing near you", "Turn off Near me to see every date.")
+        case .noneInYear: ("Nothing in \(results.yearTitle)", "Pick another year to see more dates.")
         case .noPast: ("No past dates", "Shows they've played will appear here.")
         }
         return VStack(spacing: Spacing.xxs) {
             Text(copy.title).wbType(.groupTitle).foregroundStyle(Color.wbInk)
-            Text(copy.body).wbType(.profileHandle).foregroundStyle(Color.wbSecondary).frame(maxWidth: 280)
+            Text(copy.body).wbType(.profileHandle).foregroundStyle(Color.wbSecondary).frame(maxWidth: Self.bodyMaxWidth)
             if empty == .noUpcoming {
                 Button { results.toggleFollow() } label: {
                     Label(results.isFollowing ? "Following" : "Notify me", systemImage: "bell")

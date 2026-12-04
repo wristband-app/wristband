@@ -17,9 +17,9 @@ struct ArtistResultsFilterTests {
     private let shows = SearchFixtures.danielCaesarShows
     private let locale = Locale(identifier: "en_US")
 
-    private func show(_ day: String, past: Bool = true, distance: Double? = nil) -> ArtistShow {
+    private func show(_ day: String, past: Bool = true, distance: Double? = nil) throws -> ArtistShow {
         ArtistShow(
-            id: UUID(), name: "A", venueName: "V", city: "C", startsAt: .now, day: ShowDay(isoDate: day)!, isPast: past,
+            id: UUID(), name: "A", venueName: "V", city: "C", startsAt: .now, day: try ShowDay.require(day), isPast: past,
             latitude: 1, longitude: 1, distanceMeters: distance
         )
     }
@@ -30,30 +30,30 @@ struct ArtistResultsFilterTests {
         #expect(days(ArtistResults.apply(shows, ArtistShowFilter(year: nil))) == ["17", "16", "14", "13", "03"])
     }
 
-    @Test func periodSplitsOnIsPast() {
-        let mixed = [show("2026-08-01"), show("2026-09-01", past: false)]
+    @Test func periodSplitsOnIsPast() throws {
+        let mixed = [try show("2026-08-01"), try show("2026-09-01", past: false)]
         #expect(ArtistResults.apply(mixed, ArtistShowFilter(period: .upcoming)).count == 1)
         #expect(ArtistResults.apply(mixed, ArtistShowFilter(period: .past)).count == 1)
     }
 
     @Test(arguments: [(299_999.0, true), (300_000, true), (300_001, false)])
-    func nearMeRadius(distance: Double, kept: Bool) {
-        #expect(ArtistResults.scoped([show("2026-08-01", distance: distance)], year: nil, nearMe: true).count == (kept ? 1 : 0))
+    func nearMeRadius(distance: Double, kept: Bool) throws {
+        #expect(ArtistResults.scoped([try show("2026-08-01", distance: distance)], year: nil, nearMe: true).count == (kept ? 1 : 0))
     }
 
-    @Test func nearMeDropsDatesWithoutADistance() {
-        #expect(ArtistResults.scoped([show("2026-08-01")], year: nil, nearMe: true).isEmpty)
+    @Test func nearMeDropsDatesWithoutADistance() throws {
+        #expect(ArtistResults.scoped([try show("2026-08-01")], year: nil, nearMe: true).isEmpty)
     }
 
-    @Test func yearFilterKeepsOnlyThatYear() {
-        let rows = [show("2025-08-01"), show("2026-08-01")]
+    @Test func yearFilterKeepsOnlyThatYear() throws {
+        let rows = [try show("2025-08-01"), try show("2026-08-01")]
         #expect(ArtistResults.apply(rows, ArtistShowFilter(year: 2025)).map(\.day.year) == [2025])
     }
 
-    @Test func filterCombinations() {
+    @Test func filterCombinations() throws {
         let rows = [
-            show("2026-08-01", distance: 10), show("2026-09-01", past: false, distance: 400_000),
-            show("2025-08-01", distance: 20), show("2025-09-01", past: false),
+            try show("2026-08-01", distance: 10), try show("2026-09-01", past: false, distance: 400_000),
+            try show("2025-08-01", distance: 20), try show("2025-09-01", past: false),
         ]
         for year in [nil, 2026, 2025] as [Int?] {
             for period in ShowPeriod.allCases {
@@ -82,8 +82,8 @@ struct ArtistResultsFilterTests {
         #expect(days(ArtistResults.apply(shows, ArtistShowFilter(sort: .closest))) == ["13", "14", "17", "16", "03"])
     }
 
-    @Test func duplicateDaysCollapseToFirst() {
-        let first = show("2026-08-01"), second = show("2026-08-01")
+    @Test func duplicateDaysCollapseToFirst() throws {
+        let first = try show("2026-08-01"), second = try show("2026-08-01")
         #expect(ArtistResults.deduplicated([first, second]).map(\.id) == [first.id])
     }
 
@@ -91,23 +91,23 @@ struct ArtistResultsFilterTests {
         ([2026, 2025], 2026, false, 2026), ([2027, 2026], 2026, false, nil), ([2025], 2026, false, nil),
         ([2025, 2024], 2026, true, 2025), ([], 2026, false, nil),
     ] as [([Int], Int, Bool, Int?)])
-    func defaultYear(years: [Int], current: Int, truncated: Bool, expected: Int?) {
+    func defaultYear(years: [Int], current: Int, truncated: Bool, expected: Int?) throws {
         #expect(ArtistResults.defaultYear(years: years, currentYear: current, isTruncated: truncated) == expected)
     }
 
-    @Test func yearsAreDistinctDescendingAndAnchorNeedsADistance() {
-        #expect(ArtistResults.years([show("2025-01-01"), show("2026-01-01"), show("2026-02-01")]) == [2026, 2025])
+    @Test func yearsAreDistinctDescendingAndAnchorNeedsADistance() throws {
+        #expect(ArtistResults.years([try show("2025-01-01"), try show("2026-01-01"), try show("2026-02-01")]) == [2026, 2025])
         #expect(ArtistResults.hasAnchor(shows))
-        #expect(!ArtistResults.hasAnchor([show("2026-01-01")]))
+        #expect(!ArtistResults.hasAnchor([try show("2026-01-01")]))
     }
 
     // MARK: Copy
 
-    @Test func friendsText() {
-        #expect(shows[0].friendsText == nil)
-        #expect(shows[3].friendsText == "Dev was there")
-        #expect(shows[1].friendsText == "Maya + 1 friend were there")
-        var many = shows[1]
+    @Test func friendsText() throws {
+        #expect((try fixtureShow(0)).friendsText == nil)
+        #expect((try fixtureShow(3)).friendsText == "Dev was there")
+        #expect((try fixtureShow(1)).friendsText == "Maya + 1 friend were there")
+        var many = (try fixtureShow(1))
         many.friendsThereCount = 4
         #expect(many.friendsText == "Maya + 3 friends were there")
         many.friendsThere = [FriendRef(id: UUID(), displayName: nil, username: "sam")]
@@ -116,17 +116,17 @@ struct ArtistResultsFilterTests {
         #expect(many.friendsText == "A friend + 3 friends were there")
     }
 
-    @Test func pinLabelAndRowCopy() {
-        #expect(shows[1].pinLabel(locale: locale) == "Aug 13 · You were there")
-        #expect(shows[0].pinLabel(locale: locale) == "Aug 3")
-        #expect(shows[1].meta(locale: locale) == "Rogers Place · Thu")
-        #expect(shows[1].accessibilityLabel(locale: locale)
+    @Test func pinLabelAndRowCopy() throws {
+        #expect((try fixtureShow(1)).pinLabel(locale: locale) == "Aug 13 · You were there")
+        #expect((try fixtureShow(0)).pinLabel(locale: locale) == "Aug 3")
+        #expect((try fixtureShow(1)).meta(locale: locale) == "Rogers Place · Thu")
+        #expect((try fixtureShow(1)).accessibilityLabel(locale: locale)
             == "Edmonton, Rogers Place, Thursday, August 13, 2026, you rated 9, Maya + 1 friend were there")
-        #expect(shows[0].accessibilityLabel(locale: locale) == "Toronto, Scotiabank Arena, Monday, August 3, 2026")
+        #expect((try fixtureShow(0)).accessibilityLabel(locale: locale) == "Toronto, Scotiabank Arena, Monday, August 3, 2026")
     }
 
-    @Test func titleFallsBackToVenue() {
-        var noCity = shows[0]
+    @Test func titleFallsBackToVenue() throws {
+        var noCity = (try fixtureShow(0))
         noCity.city = nil
         #expect(noCity.title == "Scotiabank Arena")
         #expect(noCity.meta(locale: locale) == "Mon")
@@ -135,9 +135,9 @@ struct ArtistResultsFilterTests {
     @Test func pinEventNeedsCoordinatesAndUsesTheArtistPhoto() throws {
         let url = URL(string: "https://example.com/a.jpg")
         let artist = ArtistRef(id: SearchFixtures.danielCaesarID, name: "Daniel Caesar", imageURL: url)
-        let pin = try #require(shows[1].pinEvent(artist: artist))
-        #expect(pin.id == shows[1].id && pin.name == "Daniel Caesar" && pin.pinImageURL == url)
-        var noPlace = shows[1]
+        let pin = try #require((try fixtureShow(1)).pinEvent(artist: artist))
+        #expect(pin.id == (try fixtureShow(1)).id && pin.name == "Daniel Caesar" && pin.pinImageURL == url)
+        var noPlace = (try fixtureShow(1))
         noPlace.latitude = nil
         #expect(noPlace.pinEvent(artist: artist) == nil)
     }

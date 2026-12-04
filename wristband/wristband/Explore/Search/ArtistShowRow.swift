@@ -18,7 +18,8 @@ struct ArtistShowRow: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private static let minimumHeight: CGFloat = 76
+    static let minimumHeight: CGFloat = 76
+    static let stubSize = CGSize(width: 48, height: 56)
     private var showsPill: Bool { show.isPast && !show.isLogged && !isOpening }
 
     var body: some View {
@@ -58,7 +59,7 @@ struct ArtistShowRow: View {
         .accessibilityHint("Opens the show")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onOpen() }
-        .accessibilityAction(named: "I was there") { if showsPill { onLog() } }
+        .accessibilityActions { if showsPill { Button("I was there", action: onLog) } }
     }
 }
 
@@ -67,8 +68,8 @@ struct ArtistShowRow: View {
 private struct ShowDateStub: View {
 
     let day: ShowDay
-    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 48
-    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 56
+    @ScaledMetric(relativeTo: .body) private var width: CGFloat = ArtistShowRow.stubSize.width
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = ArtistShowRow.stubSize.height
 
     var body: some View {
         VStack(spacing: 1) {
@@ -110,14 +111,15 @@ struct ArtistShowRowSkeleton: View {
 
     var body: some View {
         HStack(spacing: Spacing.sm) {
-            RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Color.wbFill).frame(width: 48, height: 56)
+            RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Color.wbFill)
+                .frame(width: ArtistShowRow.stubSize.width, height: ArtistShowRow.stubSize.height)
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                Capsule().fill(Color.wbFill).frame(width: 120, height: 14)
-                Capsule().fill(Color.wbFill).frame(width: 180, height: 12)
+                Capsule().fill(Color.wbFill).frame(width: Spacing.xxl * 4, height: Spacing.sm)
+                Capsule().fill(Color.wbFill).frame(width: Spacing.xxl * 6, height: Spacing.sm)
             }
             Spacer(minLength: 0)
         }
-        .frame(minHeight: 76)
+        .frame(minHeight: ArtistShowRow.minimumHeight)
         .accessibilityHidden(true)
     }
 }

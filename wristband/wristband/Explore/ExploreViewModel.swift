@@ -192,6 +192,8 @@ final class ExploreViewModel {
     /// Read by tests.
     var cachedRegionCount: Int { cache.count }
     private var didResolveCity = false
+    /// Set by the view from the Reduce Motion settings, for the camera fit that follows a load.
+    var reducesMotion = false
     /// Loads the artist's dates, then fits the camera. Read by tests.
     private(set) var resultsTask: Task<Void, Never>?
 
@@ -406,14 +408,23 @@ final class ExploreViewModel {
             panelDetent = .middle
             results.onShowsChange = { [weak self] in self?.rebuildMapItems() }
             results.onToast = { [weak self] in self?.toast = $0 }
-            let regionAtPick = lastRegion
-            resultsTask = Task { [weak self, weak results] in
-                guard let results else { return }
-                await results.load()
-                self?.fitInitialResults(results, regionAtPick: regionAtPick)
+            results.onRetry = { [weak self, weak results] in
+                if let results { self?.loadResults(results) }
             }
+            loadResults(results)
         }
         rebuildMapItems()
+    }
+
+    /// Loads the dates, then fits the camera if the user hasn't moved it meanwhile.
+    private func loadResults(_ results: ArtistResultsViewModel) {
+        resultsTask?.cancel()
+        let regionAtPick = lastRegion
+        resultsTask = Task { [weak self, weak results] in
+            guard let results else { return }
+            await results.load()
+            self?.fitInitialResults(results, regionAtPick: regionAtPick)
+        }
     }
 
     /// Fits the dates already in view, unless the results are gone or failed, the user moved the camera while they
@@ -424,7 +435,7 @@ final class ExploreViewModel {
         let box = ExploreBox(region: lastRegion)
         let inView = results.mappedShows.compactMap(\.coordinate).filter { box.contains(latitude: $0.latitude, longitude: $0.longitude) }
         guard let rect = ArtistResultsGeometry.fitRect(for: inView) else { return }
-        withAnimation(Motion.standard) { position = .rect(rect) }
+        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reducesMotion)) { position = .rect(rect) }
     }
 
     private static func sameRegion(_ first: MKCoordinateRegion, _ second: MKCoordinateRegion?) -> Bool {

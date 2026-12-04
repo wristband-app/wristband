@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import Testing
 @testable import wristband
 
 final class StubSearchRepository: SearchRepository, @unchecked Sendable {
@@ -93,4 +94,15 @@ final class StubSearchRepository: SearchRepository, @unchecked Sendable {
         if eventGated { await withCheckedContinuation { heldEvents.append($0) } }
         return try eventResult.get()
     }
+}
+
+extension ShowDay {
+    /// A day from "yyyy-MM-dd"; fails the test rather than crashing on a typo.
+    static func require(_ iso: String) throws -> ShowDay { try #require(ShowDay(isoDate: iso)) }
+}
+
+/// The nth Daniel Caesar fixture date; fails the test rather than trapping on a bad index.
+func fixtureShow(_ index: Int) throws -> ArtistShow {
+    let all = SearchFixtures.danielCaesarShows
+    return try #require(all.indices.contains(index) ? all[index] : nil)
 }

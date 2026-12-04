@@ -53,27 +53,45 @@ struct ExploreResultsTests {
         #expect(model.selectedEventID == nil && model.stack == nil && model.panelDetent == .middle)
     }
 
-    @Test func pinsSwapToResultDatesAfterLoad() async {
+    @Test func pinsSwapToResultDatesAfterLoad() async throws {
         let (model, _) = await makeModel()
         let exploreEvents = model.events
         await enter(model)
-        let ids = model.mapItems.flatMap { item -> [UUID] in
+        var singles: Set<UUID> = []
+        var clustered: Set<UUID> = []
+        for item in model.mapItems {
             switch item {
-            case .event(let event): [event.id]
-            case .cluster(let cluster): cluster.events.map(\.id)
+            case .event(let event): singles.insert(event.id)
+            case .cluster(let cluster): clustered.formUnion(cluster.events.map(\.id))
             }
         }
-        #expect(Set(ids) == Set(shows.map(\.id)) || ids.count == 1)
+        // Toronto, Calgary and Edmonton are lone pins; the two Vancouver dates share a cluster.
+        #expect(singles == [try fixtureShow(0).id, try fixtureShow(1).id, try fixtureShow(2).id])
+        #expect(clustered == [try fixtureShow(3).id, try fixtureShow(4).id])
         #expect(model.events == exploreEvents)
-        #expect(!ids.contains { id in exploreEvents.contains { $0.id == id } })
     }
 
     @Test func initialFitUsesRectAroundInRegionDates() async throws {
         let (model, _) = await makeModel()
         await enter(model)
         let fitted = try #require(rect(model))
-        #expect(fitted.contains(MKMapPoint(try #require(shows[1].coordinate))))
-        #expect(model.outsideAreaCount == 4 || model.outsideAreaCount == 0)
+        let edmonton = try #require(try fixtureShow(1).coordinate)
+        #expect(fitted.contains(MKMapPoint(edmonton)))
+        // Only the Edmonton date was in view, so the fit is the minimum city frame around it, not a world view.
+        #expect(fitted.width < MKMapRect.world.width / 100)
+        #expect(model.outsideAreaCount == 4)
+    }
+
+    @Test func filterAndDetentChangesNeverMoveTheCamera() async throws {
+        let (model, _) = await makeModel(region: paris)
+        await enter(model)
+        let results = try #require(model.search.artistResults)
+        let before = model.position
+        results.period = .past
+        results.nearMe = true
+        model.panelDetent = .full
+        model.panelDetent = .peek
+        #expect(model.position == before)
     }
 
     @Test func initialFitKeepsCameraWhenNoneInRegion() async {
@@ -116,10 +134,11 @@ struct ExploreResultsTests {
         #expect(!model.showsAreaCapsule)
     }
 
-    @Test func showOrVenuePickLeavesResults() async {
+    @Test func showOrVenuePickLeavesResults() async throws {
         let (model, _) = await makeModel()
         await enter(model)
-        model.pickSearchHit(SearchFixtures.hits[4])
+        let venue = try #require(SearchFixtures.hits.first { $0.kind == .venue })
+        model.pickSearchHit(venue)
         #expect(model.search.artistResults == nil)
     }
 
@@ -152,18 +171,18 @@ struct ExploreResultsTests {
         for show in shows { #expect(fitted.contains(MKMapPoint(try #require(show.coordinate)))) }
     }
 
-    @Test func pinTapInResultsOpensShow() async {
+    @Test func pinTapInResultsOpensShow() async throws {
         let (model, repository) = await makeModel()
-        repository.eventResult = .success(Event(id: shows[1].id, name: "x", venueName: "v", venueCity: nil, startsAt: .now, year: 2026, source: "s", sourceId: "i"))
+        repository.eventResult = .success(Event(id: (try fixtureShow(1)).id, name: "x", venueName: "v", venueCity: nil, startsAt: .now, year: 2026, source: "s", sourceId: "i"))
         await enter(model)
-        model.mapSelectionChanged(to: shows[1].id)
+        model.mapSelectionChanged(to: (try fixtureShow(1)).id)
         await model.search.artistResults?.openTask?.value
-        #expect(repository.eventIDs == [shows[1].id] && model.search.artistResults?.pushedEvent != nil)
+        #expect(repository.eventIDs == [(try fixtureShow(1)).id] && model.search.artistResults?.pushedEvent != nil)
     }
 
     @Test func stackedClusterRevealsRowsWithoutCameraChange() async throws {
         let (model, _) = await makeModel(region: ExploreViewModel.edmontonRegion)
-        let vancouver = MKCoordinateRegion(center: try #require(shows[3].coordinate), span: MKCoordinateSpan(latitudeDelta: 0.12, longitudeDelta: 0.2))
+        let vancouver = MKCoordinateRegion(center: try #require((try fixtureShow(3)).coordinate), span: MKCoordinateSpan(latitudeDelta: 0.12, longitudeDelta: 0.2))
         model.cameraDidChange(to: vancouver)
         await enter(model)
         let before = rect(model)
@@ -173,9 +192,31 @@ struct ExploreResultsTests {
         let stacked = try #require(cluster)
         model.panelDetent = .peek
         model.selectCluster(stacked.id)
-        #expect(model.search.artistResults?.scrollTarget == shows[4].id && model.panelDetent == .middle)
+        #expect(model.search.artistResults?.scrollTarget == (try fixtureShow(4)).id && model.panelDetent == .middle)
         let after = rect(model)
         #expect(before != nil && after != nil)
         if let before, let after { #expect(MKMapRectEqualToRect(before, after)) }
+    }
+
+    @Test func successfulRetryFitsTheCamera() async throws {
+        let repository = StubSearchRepository()
+        repository.artistShowsResults = [.failure(StubSearchRepository.Failure()), .success(shows)]
+        let (model, _) = await makeModel(search: repository)
+        await enter(model)
+        #expect(rect(model) == nil)
+        let results = try #require(model.search.artistResults)
+        results.retry()
+        await model.resultsTask?.value
+        let fitted = try #require(rect(model))
+        #expect(fitted.contains(MKMapPoint(try #require(try fixtureShow(1).coordinate))))
+    }
+
+    @Test func resultClustersSayDates() async throws {
+        let (model, _) = await makeModel()
+        await enter(model)
+        let cluster = try #require(model.mapItems.compactMap { item -> ExploreCluster? in
+            if case .cluster(let cluster) = item { cluster } else { nil }
+        }.first)
+        #expect(cluster.title == "2 dates at Rogers Arena" && cluster.accessibilityLabel() == "2 dates at Rogers Arena")
     }
 }

@@ -142,6 +142,7 @@ struct ExploreView: View {
         .onChange(of: viewModel.selectedEventID) { _, selected in
             if selected != nil { isSearchFocused = false }
         }
+        .onChange(of: reduceMotion, initial: true) { viewModel.reducesMotion = reduceMotion }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { viewModel.refreshLocationAccess() }
         }

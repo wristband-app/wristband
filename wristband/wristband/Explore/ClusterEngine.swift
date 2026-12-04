@@ -31,13 +31,16 @@ struct ExploreCluster: Identifiable, Hashable, Sendable {
     let isStacked: Bool
     /// The sorted member ids, so it doesn't depend on input order.
     let id: String
+    /// What the members are called: "event", or "date" in artist results.
+    let noun: String
 
-    init(events: [ExploreEvent], latitude: Double, longitude: Double, isStacked: Bool) {
+    init(events: [ExploreEvent], latitude: Double, longitude: Double, isStacked: Bool, noun: String = "event") {
         let sorted = events.sorted { ($0.startsAt, $0.id.uuidString) < ($1.startsAt, $1.id.uuidString) }
         self.events = sorted
         self.latitude = latitude
         self.longitude = longitude
         self.isStacked = isStacked
+        self.noun = noun
         id = sorted.map(\.id.uuidString).sorted().joined(separator: ",")
     }
 
@@ -45,19 +48,19 @@ struct ExploreCluster: Identifiable, Hashable, Sendable {
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
     /// "2 events at Rogers Place" when every member shares a venue, else "2 events here".
-    var title: String { Self.title(for: events) }
+    var title: String { Self.title(for: events, noun: noun) }
 
-    static func title(for events: [ExploreEvent]) -> String {
-        let noun = events.count == 1 ? "1 event" : "\(events.count) events"
+    static func title(for events: [ExploreEvent], noun: String = "event") -> String {
+        let counted = events.count == 1 ? "1 \(noun)" : "\(events.count) \(noun)s"
         let venues = Set(events.map(\.venueName))
-        if venues.count == 1, let venue = venues.first { return "\(noun) at \(venue)" }
-        return "\(noun) here"
+        if venues.count == 1, let venue = venues.first { return "\(counted) at \(venue)" }
+        return "\(counted) here"
     }
 
     /// "11 events", or the title when stacked.
-    func accessibilityLabel() -> String { isStacked ? title : "\(count) events" }
+    func accessibilityLabel() -> String { isStacked ? title : "\(count) \(noun)s" }
 
-    func accessibilityHint() -> String { isStacked ? "Lists these events" : "Zooms in" }
+    func accessibilityHint() -> String { isStacked ? "Lists these \(noun)s" : "Zooms in" }
 }
 
 extension ClusterEngine {
@@ -152,7 +155,8 @@ struct GridClusterEngine: ClusterEngine {
             let center = Self.mean(of: members.map(\.point)).coordinate
             return .cluster(ExploreCluster(
                 events: members.map(\.event), latitude: center.latitude, longitude: center.longitude,
-                isStacked: isStacked(members.map(\.point), viewWidth: viewWidth, latitude: center.latitude)
+                isStacked: isStacked(members.map(\.point), viewWidth: viewWidth, latitude: center.latitude),
+                noun: labelledPins ? "date" : "event"
             ))
         }
     }

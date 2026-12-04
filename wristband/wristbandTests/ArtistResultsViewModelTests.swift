@@ -28,13 +28,13 @@ struct ArtistResultsViewModelTests {
     }
 
     /// 500 days, newest first, spread over `yearsBack` years from 2026.
-    private func cappedRows(daysPerYear: Int) -> [ArtistShow] {
-        (0..<500).map { index in
+    private func cappedRows(daysPerYear: Int) throws -> [ArtistShow] {
+        try (0..<500).map { index in
             let year = 2026 - index / daysPerYear
             let month = 1 + (index % daysPerYear) / 28
             let day = 1 + (index % daysPerYear) % 28
             let iso = "\(year)-" + String(format: "%02d-%02d", min(month, 12), day)
-            return ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay(isoDate: iso)!)
+            return ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: try ShowDay.require(iso))
         }
     }
 
@@ -100,9 +100,9 @@ struct ArtistResultsViewModelTests {
     }
 
     @Test func truncatedResponseDropsAllYearsAndYearChangeFetchesThatYear() async throws {
-        let rows = cappedRows(daysPerYear: 300)
+        let rows = try cappedRows(daysPerYear: 300)
         let repository = StubSearchRepository()
-        let older = ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay(isoDate: "2025-03-03")!)
+        let older = ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: try ShowDay.require("2025-03-03"))
         repository.artistShowsResults = [.success(rows), .success([older])]
         let results = make(repository)
         await results.load()
@@ -115,10 +115,10 @@ struct ArtistResultsViewModelTests {
         #expect(repository.showQueries.count == 2)
     }
 
-    @Test func staleYearResponseIsIgnored() async {
-        let rows = cappedRows(daysPerYear: 200)
-        let stale = ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay(isoDate: "2025-01-01")!)
-        let fresh = ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay(isoDate: "2024-01-01")!)
+    @Test func staleYearResponseIsIgnored() async throws {
+        let rows = try cappedRows(daysPerYear: 200)
+        let stale = ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: try ShowDay.require("2025-01-01"))
+        let fresh = ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: try ShowDay.require("2024-01-01"))
         let repository = StubSearchRepository()
         repository.artistShowsResults = [.success(rows), .success([stale]), .success([fresh])]
         let results = make(repository)
@@ -145,7 +145,7 @@ struct ArtistResultsViewModelTests {
         #expect(results.isFollowing && repository.followCalls == [true])
     }
 
-    @Test func followFailureRollsBackAndToasts() async {
+    @Test func followFailureRollsBackAndToasts() async throws {
         let repository = stub()
         repository.followResult = .failure(StubSearchRepository.Failure())
         let results = make(repository)
@@ -174,52 +174,52 @@ struct ArtistResultsViewModelTests {
 
     // MARK: Opening
 
-    @Test func openFetchesEventAndPushesWithoutLog() async {
+    @Test func openFetchesEventAndPushesWithoutLog() async throws {
         let repository = stub()
-        repository.eventResult = .success(event(shows[1]))
+        repository.eventResult = .success(event((try fixtureShow(1))))
         let results = make(repository)
         await results.load()
-        results.open(shows[1], log: false)
-        #expect(results.openingShowID == shows[1].id)
+        results.open((try fixtureShow(1)), log: false)
+        #expect(results.openingShowID == (try fixtureShow(1)).id)
         await results.openTask?.value
-        #expect(results.pushedEvent?.id == shows[1].id && !results.logOnOpen && results.openingShowID == nil)
+        #expect(results.pushedEvent?.id == (try fixtureShow(1)).id && !results.logOnOpen && results.openingShowID == nil)
     }
 
-    @Test func iWasThereSetsLogOnOpen() async {
+    @Test func iWasThereSetsLogOnOpen() async throws {
         let repository = stub()
-        repository.eventResult = .success(event(shows[0]))
+        repository.eventResult = .success(event((try fixtureShow(0))))
         let results = make(repository)
-        results.open(shows[0], log: true)
+        results.open((try fixtureShow(0)), log: true)
         await results.openTask?.value
-        #expect(results.pushedEvent?.id == shows[0].id && results.logOnOpen)
+        #expect(results.pushedEvent?.id == (try fixtureShow(0)).id && results.logOnOpen)
     }
 
-    @Test func openFailureToastsAndClearsOpening() async {
+    @Test func openFailureToastsAndClearsOpening() async throws {
         let results = make(stub())
         var toast: WBToastContent?
         results.onToast = { toast = $0 }
-        results.open(shows[0], log: false)
+        results.open((try fixtureShow(0)), log: false)
         await results.openTask?.value
         #expect(toast?.message == "We couldn't open this show. Please try again." && results.openingShowID == nil && results.pushedEvent == nil)
     }
 
-    @Test func secondOpenWhileOpeningIsIgnored() async {
+    @Test func secondOpenWhileOpeningIsIgnored() async throws {
         let repository = stub()
         repository.gateEvent()
-        repository.eventResult = .success(event(shows[0]))
+        repository.eventResult = .success(event((try fixtureShow(0))))
         let results = make(repository)
-        results.open(shows[0], log: false)
-        results.open(shows[1], log: true)
+        results.open((try fixtureShow(0)), log: false)
+        results.open((try fixtureShow(1)), log: true)
         repository.releaseGates()
         await results.openTask?.value
-        #expect(repository.eventIDs == [shows[0].id] && !results.logOnOpen)
+        #expect(repository.eventIDs == [(try fixtureShow(0)).id] && !results.logOnOpen)
     }
 
     // MARK: Reload and reveal
 
-    @Test func reloadKeepsFiltersAndRowsAndFailureKeepsOldRows() async {
+    @Test func reloadKeepsFiltersAndRowsAndFailureKeepsOldRows() async throws {
         let repository = StubSearchRepository()
-        var logged = shows[0]
+        var logged = (try fixtureShow(0))
         logged.myScore = 7
         repository.artistShowsResults = [.success(shows), .success([logged]), .failure(StubSearchRepository.Failure())]
         let results = make(repository)
@@ -233,11 +233,11 @@ struct ArtistResultsViewModelTests {
         #expect(results.visibleShows.count == 1)
     }
 
-    @Test func revealSetsScrollTargetToNewest() async {
+    @Test func revealSetsScrollTargetToNewest() async throws {
         let results = make(stub())
         await results.load()
-        results.reveal([shows[3].id, shows[4].id])
-        #expect(results.scrollTarget == shows[4].id)
+        results.reveal([(try fixtureShow(3)).id, (try fixtureShow(4)).id])
+        #expect(results.scrollTarget == (try fixtureShow(4)).id)
     }
 
     @Test func emptyStatePriority() async {
@@ -259,5 +259,39 @@ struct ArtistResultsViewModelTests {
         let none = make(stub([]))
         await none.load()
         #expect(none.emptyState == .noUpcoming)
+    }
+
+    @Test func upcomingWithNearMeSaysNothingNearWhenUpcomingDatesAreFar() async throws {
+        var upcomingFar = try fixtureShow(1)
+        upcomingFar.isPast = false
+        upcomingFar.distanceMeters = 900_000
+        let results = make(stub([upcomingFar]))
+        await results.load()
+        results.period = .upcoming
+        #expect(results.emptyState == nil)
+        results.nearMe = true
+        #expect(results.visibleShows.isEmpty && results.emptyState == .nothingNear)
+    }
+
+    @Test func upcomingInAPastYearSaysNoneInYearWhenOtherYearsHaveUpcoming() async throws {
+        let past = try ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay.require("2026-08-01"), isPast: true)
+        let next = try ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay.require("2027-03-01"), isPast: false)
+        let results = make(stub([next, past]))
+        await results.load()
+        // 2027 is the newest year, so the default is All years; pick 2026 and ask for Upcoming.
+        results.selectYear(2026)
+        results.period = .upcoming
+        #expect(results.visibleShows.isEmpty && results.emptyState == .noneInYear)
+        results.selectYear(nil)
+        results.period = .past
+        #expect(results.emptyState == nil)
+    }
+
+    @Test func noPastDatesStillSaysNoPast() async throws {
+        let next = try ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay.require("2026-12-01"), isPast: false)
+        let results = make(stub([next]))
+        await results.load()
+        results.period = .past
+        #expect(results.emptyState == .noPast)
     }
 }

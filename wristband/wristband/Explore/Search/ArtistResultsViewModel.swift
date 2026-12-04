@@ -42,6 +42,8 @@ final class ArtistResultsViewModel {
     private(set) var logOnOpen = false
 
     var onShowsChange: (() -> Void)?
+    /// Explore's load-then-fit path; Try again goes through it so a successful retry fits the camera.
+    var onRetry: (() -> Void)?
     var onToast: ((WBToastContent) -> Void)?
 
     private(set) var loadTask: Task<Void, Never>?
@@ -112,11 +114,16 @@ final class ArtistResultsViewModel {
     }
 
     var emptyState: ArtistResultsEmpty? {
-        guard loadState == .loaded else { return nil }
-        if visibleShows.isEmpty, period == .upcoming || shows.isEmpty { return .noUpcoming }
-        if visibleShows.isEmpty, nearMe { return .nothingNear }
-        if visibleShows.isEmpty, period == .past { return .noPast }
-        return nil
+        guard loadState == .loaded, visibleShows.isEmpty else { return nil }
+        // Say what is actually in the way: Near me, then the year, before claiming the artist has nothing.
+        var relaxed = filter
+        relaxed.nearMe = false
+        if nearMe, !ArtistResults.apply(shows, relaxed).isEmpty { return .nothingNear }
+        relaxed.year = nil
+        if year != nil, !ArtistResults.apply(shows, relaxed).isEmpty { return .noneInYear }
+        if period == .upcoming || shows.isEmpty { return .noUpcoming }
+        if period == .past { return .noPast }
+        return nearMe ? .nothingNear : nil
     }
 
     func show(id: UUID) -> ArtistShow? { shows.first { $0.id == id } }
@@ -172,8 +179,12 @@ final class ArtistResultsViewModel {
             yearCache[year] = nil
             return selectYear(year, force: true)
         }
-        loadTask?.cancel()
-        loadTask = Task { await load() }
+        guard let onRetry else {
+            loadTask?.cancel()
+            loadTask = Task { await load() }
+            return
+        }
+        onRetry()
     }
 
     /// A quiet refresh after returning from an opened show: rows and filters stay, no skeleton. A failure keeps the old rows.
