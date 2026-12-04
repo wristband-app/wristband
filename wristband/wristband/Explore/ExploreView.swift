@@ -35,6 +35,10 @@ struct ExploreView: View {
     @State private var contentMaxY: CGFloat = 0
     /// How far the keyboard covers the bottom of Explore. The panel sits above it.
     @State private var keyboardLift: CGFloat = 0
+    /// The keyboard's top edge in global coordinates while it is up, and the search card region's frame. Together
+    /// they place the card's bottom whether Explore resizes for the keyboard or not.
+    @State private var keyboardTop: CGFloat?
+    @State private var searchRegion: CGRect = .zero
     /// The bottom safe-area inset last seen with the tab bar showing, and the live one. Hiding the bar must not
     /// move the map, so `ExploreTabBarInset` puts the difference back.
     @State private var stableBottomInset: CGFloat = 0
@@ -123,9 +127,11 @@ struct ExploreView: View {
         .toolbarVisibility(viewModel.search.hidesTabBar ? .hidden : .visible, for: .tabBar)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            keyboardTop = frame.minY
             setKeyboardLift(ExplorePanelLayout.keyboardLift(contentMaxY: contentMaxY, keyboardMinY: frame.minY))
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardTop = nil
             setKeyboardLift(0)
         }
         // The band mirrors focus to the search view model; this only resets the camera baseline.
@@ -241,7 +247,9 @@ struct ExploreView: View {
     /// The suggest or typeahead card, under the bar. An overlay, so it never changes the band's height.
     private var searchCard: some View {
         let top = SearchCardLayout.top(barHeight: searchBarHeight)
-        let maxHeight = SearchCardLayout.maxHeight(top: top, availableHeight: availableHeight, keyboardLift: keyboardLift)
+        let maxHeight = SearchCardLayout.maxHeight(
+            cardTop: searchRegion.minY + top, regionBottom: searchRegion.maxY, keyboardTop: keyboardTop
+        )
         return ZStack(alignment: .top) {
             if viewModel.search.showsSuggestCard {
                 SearchSuggestCard(
@@ -258,6 +266,7 @@ struct ExploreView: View {
         .padding(.top, top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion), value: searchCardKind)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { searchRegion = $0 }
     }
 
     /// A quick chip. Focus goes first, so `cameraChangedWhileSearching` ignores anything the filter change does.

@@ -17,7 +17,7 @@ enum SearchCardLayout {
     static let gap = Spacing.sm
     /// Card margin: 4 pt wider than the 20 pt bar on each side, as in the reference.
     static let sideInset = Spacing.md
-    /// Never more than 3/4 of the space below its top, so landscape keeps some map.
+    /// Without the keyboard: never more than 3/4 of the space below its top, so landscape keeps some map.
     static let maxFraction: CGFloat = 0.75
 
     /// From the top of the Explore content to the card's top edge.
@@ -25,10 +25,18 @@ enum SearchCardLayout {
         ExploreSearchBand.verticalPadding + barHeight + gap
     }
 
-    /// The tallest the card may be: at most `cap`, at most `maxFraction` of the space below `top`, stopping
-    /// `Spacing.sm` above the keyboard, and never under one row.
-    static func maxHeight(top: CGFloat, availableHeight: CGFloat, keyboardLift: CGFloat) -> CGFloat {
-        max(Spacing.touchTarget, min(cap, (availableHeight - top) * maxFraction, availableHeight - keyboardLift - top - Spacing.sm))
+    /// The tallest the card may be, from the card's top and the bottom of the space it may use, all in one coordinate
+    /// space (global). With the keyboard up the card stops `Spacing.sm` above it, however Explore reacted to the
+    /// keyboard (it can resize or stay put). Without it, at most `maxFraction` of the space below the card, so
+    /// landscape keeps some map. Never more than `cap`, never under one row.
+    static func maxHeight(cardTop: CGFloat, regionBottom: CGFloat, keyboardTop: CGFloat?) -> CGFloat {
+        let limit: CGFloat
+        if let keyboardTop {
+            limit = min(regionBottom, keyboardTop - Spacing.sm) - cardTop
+        } else {
+            limit = (regionBottom - cardTop) * maxFraction
+        }
+        return max(Spacing.touchTarget, min(cap, limit))
     }
 }
 
@@ -53,7 +61,7 @@ struct SearchCard<Content: View>: View {
         .scrollBounceBehavior(.basedOnSize)
         // Scrolling must not close the keyboard: that would close the typeahead card with it.
         .scrollDismissesKeyboard(.never)
-        // The scroll view must not extend into the keyboard's safe area: it then drew a strip past the rounded edge.
+        // The scroll view must not take the keyboard's safe area into its own frame.
         .ignoresSafeArea(.keyboard)
         .frame(height: min(contentHeight, maxHeight))
         .clipShape(shape)

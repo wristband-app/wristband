@@ -108,20 +108,25 @@ struct ExplorePanelLayoutTests {
 @Suite("SearchCardLayout")
 struct SearchCardLayoutTests {
 
+    // Device numbers (402 x 874 phone, measured on the simulator): the card's top is 130 (62 safe area + 68), the
+    // region ends at 840 without the keyboard, and the keyboard's top is 546 with it.
+
     @Test func maxHeightIsCappedAt420() {
-        #expect(SearchCardLayout.maxHeight(top: 68, availableHeight: 844, keyboardLift: 0) == 420)
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 840, keyboardTop: nil) == 420)
     }
 
-    @Test func maxHeightStopsAboveTheKeyboard() {
-        #expect(SearchCardLayout.maxHeight(top: 68, availableHeight: 700, keyboardLift: 300) == 320)
+    @Test func withTheKeyboardTheCardStopsTwelveAboveIt() {
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 840, keyboardTop: 546) == 404)
+        // Explore resized for the keyboard: the region already ends at the keyboard's top.
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 546, keyboardTop: 546) == 404)
     }
 
     @Test func maxHeightNeverDropsBelowOneRow() {
-        #expect(SearchCardLayout.maxHeight(top: 68, availableHeight: 700, keyboardLift: 690) == Spacing.touchTarget)
+        #expect(SearchCardLayout.maxHeight(cardTop: 130, regionBottom: 840, keyboardTop: 160) == Spacing.touchTarget)
     }
 
     @Test func maxHeightLeavesAQuarterOfTheMapInLandscape() {
-        #expect(SearchCardLayout.maxHeight(top: 68, availableHeight: 370, keyboardLift: 0) == 226.5)
+        #expect(SearchCardLayout.maxHeight(cardTop: 100, regionBottom: 370, keyboardTop: nil) == 202.5)
     }
 
     @Test func topIsTwelveBelowTheBar() {
