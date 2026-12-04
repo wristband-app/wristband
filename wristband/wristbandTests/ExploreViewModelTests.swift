@@ -566,6 +566,7 @@ struct ExploreViewModelTests {
         #expect(model.typeLabel == "All")
         model.toggleFreeOnly()
         await model.refetchTask?.value
+        #expect(model.filters.freeOnly)
         model.toggleFreeOnly()
         await model.refetchTask?.value
         #expect(model.filters.freeOnly == false)
@@ -1646,12 +1647,15 @@ struct ExploreViewModelTests {
         await model.refetchTask?.value
         model.toggleCategory(.concert)
         await model.refetchTask?.value
+        model.toggleFreeOnly()
+        await model.refetchTask?.value
         model.search.isFieldFocused = true
         let hit = showHit(id: id)
         model.pickSearchHit(hit)
         let day = ExploreDay(try #require(hit.startsAt), calendar: edmontonCalendar)
         #expect(model.filters.dates == ExploreDateRange(day: day))
         #expect(model.filters.categories.isEmpty)
+        #expect(!model.filters.freeOnly)
         #expect(model.search.mode == .idle)
         let target = try #require(model.position.region)
         #expect(target.center.latitude == 60.0)

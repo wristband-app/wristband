@@ -48,6 +48,13 @@ struct ExploreFilterRow: View {
         .accessibilityHint("Opens a calendar")
     }
 
+    /// The chosen types, or "All types", plus ", free only" when Free is on.
+    private var typeAccessibilityValue: String {
+        let filters = viewModel.filters
+        let types = filters.categories.isEmpty ? "All types" : EventCategory.typeFilters.filter(filters.categories.contains).map(\.pluralTitle).joined(separator: ", ")
+        return filters.freeOnly ? "\(types), free only" : types
+    }
+
     private var typeMenu: some View {
         let categories = viewModel.filters.categories
         let freeOnly = viewModel.filters.freeOnly
@@ -70,7 +77,7 @@ struct ExploreFilterRow: View {
         }
         .accessibilityShowsLargeContentViewer { Text(title) }
         .accessibilityLabel("Event type")
-        .accessibilityValue(categories.isEmpty && !freeOnly ? "All types" : viewModel.typeLabel)
+        .accessibilityValue(typeAccessibilityValue)
     }
 }
 
