@@ -63,7 +63,6 @@ struct ArtistResultsHeader: View {
             .accessibilityHint(results.isFollowing ? "Double tap to unfollow" : "")
     }
 
-    @ViewBuilder
     private var filters: some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
