@@ -55,7 +55,7 @@ enum SearchScope: String, CaseIterable, Identifiable, Sendable {
 
 /// The quick chips on the suggest card. Each changes one Explore filter dimension.
 enum SearchQuickFilter: CaseIterable, Identifiable, Sendable {
-    case tonight, thisWeekend, festivals, clubNights
+    case tonight, thisWeekend, festivals, clubNights, free
 
     var id: Self { self }
 
@@ -65,6 +65,7 @@ enum SearchQuickFilter: CaseIterable, Identifiable, Sendable {
         case .thisWeekend: "This weekend"
         case .festivals: "Festivals"
         case .clubNights: "Club nights"
+        case .free: "Free"
         }
     }
 }

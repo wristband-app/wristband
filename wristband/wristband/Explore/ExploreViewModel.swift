@@ -559,6 +559,13 @@ final class ExploreViewModel {
     func clearCategories() {
         var updated = filters
         updated.categories = []
+        updated.freeOnly = false
+        update(filters: updated)
+    }
+
+    func toggleFreeOnly() {
+        var updated = filters
+        updated.freeOnly.toggle()
         update(filters: updated)
     }
 
@@ -613,6 +620,7 @@ final class ExploreViewModel {
         case .thisWeekend: if let weekend = weekendRange { updated.dates = weekend }
         case .festivals: updated.categories = [.festival]
         case .clubNights: updated.categories = [.club]
+        case .free: updated.freeOnly = true
         }
         update(filters: updated)
         cancelSearch()
@@ -652,6 +660,7 @@ final class ExploreViewModel {
         var updated = filters
         if !(filters.dates?.contains(day) ?? !hit.isPast) { updated.dates = ExploreDateRange(day: day) }
         updated.categories = []
+        updated.freeOnly = false
         if updated == filters, let id = hit.entityID, events.contains(where: { $0.id == id }) {
             selectFromList(id)
             return
@@ -727,6 +736,7 @@ final class ExploreViewModel {
             query.from = window?.from
             query.to = window?.to
             query.sort = key.filters.sort
+            query.freeOnly = key.filters.freeOnly
             query.userLatitude = point?.latitude
             query.userLongitude = point?.longitude
             let result = overlayingPendingWrites(try await repository.events(query))

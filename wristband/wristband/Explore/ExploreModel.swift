@@ -90,15 +90,23 @@ struct ExploreFilters: Hashable, Sendable {
     /// The chosen days; nil is Any date.
     var dates: ExploreDateRange?
     var sort: ExploreSort = .soonest
+    /// Only events priced at $0. Lives in the Type menu.
+    var freeOnly = false
 
-    /// What the selection haptic watches: the types and the dates, not the sort.
-    struct FilterSelection: Hashable { let categories: Set<EventCategory>; let dates: ExploreDateRange? }
-    var filterSelection: FilterSelection { FilterSelection(categories: categories, dates: dates) }
+    /// What the selection haptic watches: the types, the dates and Free, not the sort.
+    struct FilterSelection: Hashable { let categories: Set<EventCategory>; let dates: ExploreDateRange?; let freeOnly: Bool }
+    var filterSelection: FilterSelection { FilterSelection(categories: categories, dates: dates, freeOnly: freeOnly) }
 
-    /// "All", or the chosen plural titles in the fixed order: "Concerts, Club nights".
+    /// "All", or the chosen plural titles in the fixed order ("Concerts, Club nights"), with " · Free" when Free is on.
     var typeLabel: String {
         let titles = EventCategory.typeFilters.filter(categories.contains).map(\.pluralTitle)
-        return titles.isEmpty ? "All" : titles.joined(separator: ", ")
+        let types = titles.isEmpty ? nil : titles.joined(separator: ", ")
+        switch (types, freeOnly) {
+        case (nil, false): return "All"
+        case (nil, true): return "Free"
+        case (let types?, false): return types
+        case (let types?, true): return "\(types) · Free"
+        }
     }
 }
 
@@ -330,6 +338,7 @@ struct ExploreQuery: Equatable, Sendable {
     var from: Date? = nil
     var to: Date? = nil
     var sort: ExploreSort = .soonest
+    var freeOnly = false
     var userLatitude: Double? = nil
     var userLongitude: Double? = nil
     var limit = ExploreQuery.defaultLimit

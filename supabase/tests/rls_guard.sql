@@ -2190,7 +2190,7 @@ declare
   v_row     record;
   v_result  jsonb;
   v_export  jsonb;
-  v_fn      text := 'public.explore_events(double precision,double precision,double precision,double precision,text[],timestamptz,timestamptz,text,text,double precision,double precision,int)';
+  v_fn      text := 'public.explore_events(double precision,double precision,double precision,double precision,text[],timestamptz,timestamptz,text,text,double precision,double precision,int,boolean)';
 begin
   begin
     -- 0. catalog: extension, columns, generated location, index, constraints, RLS, grants, seed.
@@ -2399,6 +2399,19 @@ begin
       reset role;
       raise exception 'explore_events: q name/venue/artist/underscore/empty gave %, %, %, %, % (expected 1, 1, 1, 0, 4) (explore data)',
         v_n1, v_n2, v_n3, v_n4, v_n5;
+    end if;
+
+    -- #184: free_only keeps only price_min_cents = 0 (a null price is not free). Probe two becomes free.
+    reset role;
+    update public.events set price_min_cents = 0, price_currency = 'CAD' where id = v_e2;
+    set local role authenticated;
+    perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_a), true);
+    select count(*), count(*) filter (where id = v_e2 and price_min_cents = 0)
+      into v_n1, v_n2 from public.explore_events(19.9, -40.1, 20.1, -39.9, free_only => true);
+    select count(*) into v_n3 from public.explore_events(19.9, -40.1, 20.1, -39.9, free_only => false);
+    if (v_n1, v_n2, v_n3) is distinct from (1, 1, 4) then
+      reset role;
+      raise exception 'explore_events: free_only gave %, %, % (expected 1, 1, 4) (explore data)', v_n1, v_n2, v_n3;
     end if;
 
     -- friends, counts, my_status, saved

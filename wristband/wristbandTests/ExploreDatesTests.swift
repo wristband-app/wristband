@@ -206,6 +206,7 @@ struct ExploreFilterRowTests {
                 $0.toggleCategory(.concert)
                 $0.toggleCategory(.festival)
                 $0.toggleCategory(.club)
+                $0.toggleFreeOnly()
             }, size: size),
         ]
     }

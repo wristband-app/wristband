@@ -182,6 +182,13 @@ struct ExploreRepositoryDecodingTests {
         #expect(json["lim"] as? Int == 50)
     }
 
+    @Test func paramsSendFreeOnlyOnlyWhenOn() throws {
+        #expect(try encode(box)["free_only"] == nil)
+        var query = box
+        query.freeOnly = true
+        #expect(try encode(query)["free_only"] as? Bool == true)
+    }
+
     @Test func paramsOmitEmptyCategoriesTextDatesAndMissingUserPoint() throws {
         let json = try encode(box)
         #expect(Set(json.keys) == ["min_lng", "min_lat", "max_lng", "max_lat", "sort", "lim"])
