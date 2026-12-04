@@ -122,7 +122,7 @@ struct ExploreView: View {
             contentMaxY = $0.maxY
             viewModel.mapWidth = $0.width
         }
-        .safeAreaPadding(.bottom, ExploreTabBarInset.compensation(stable: stableBottomInset, live: liveBottomInset))
+        .safeAreaPadding(.bottom, viewModel.search.hidesTabBar ? ExploreTabBarInset.compensation(stable: stableBottomInset, live: liveBottomInset) : 0)
         .background { tabBarInsetProbe }
         .toolbarVisibility(viewModel.search.hidesTabBar ? .hidden : .visible, for: .tabBar)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
