@@ -64,28 +64,48 @@ struct ArtistResultsHeader: View {
     }
 
     private var filters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Spacing.xs) {
-                WBSegmentedControl(
-                    selection: $results.period, options: ShowPeriod.allCases, title: results.segmentTitle, accessibilityLabel: "When"
-                )
-                .frame(width: segmentedWidth)
-                if results.hasAnchor {
-                    Button { results.nearMe.toggle() } label: {
-                        ExploreChipLabel(title: "Near me", systemImage: "location.north.fill", showsChevron: false, isSelected: results.nearMe)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // The stacked segments are wider than any phone, so the control gets its own row.
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    segmented.padding(.horizontal, Spacing.md)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Spacing.xs) { nearMeChip; yearMenu }.padding(.horizontal, Spacing.md)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(results.nearMe ? .isSelected : [])
-                    .accessibilityHint("Dates within 300 km")
                 }
-                yearMenu
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Spacing.xs) {
+                        segmented.frame(width: segmentedWidth)
+                        nearMeChip
+                        yearMenu
+                    }
+                    .padding(.horizontal, Spacing.md)
+                }
             }
-            .padding(.horizontal, Spacing.md)
         }
         .padding(.top, Spacing.md)
         .sensoryFeedback(Haptics.selection(), trigger: results.period)
         .sensoryFeedback(Haptics.selection(), trigger: results.nearMe)
         .sensoryFeedback(Haptics.selection(), trigger: results.year)
+    }
+
+    private var segmented: some View {
+        WBSegmentedControl(
+            selection: $results.period, options: ShowPeriod.allCases, title: results.segmentTitle, accessibilityLabel: "When"
+        )
+    }
+
+    @ViewBuilder
+    private var nearMeChip: some View {
+        if results.hasAnchor {
+            Button { results.nearMe.toggle() } label: {
+                ExploreChipLabel(title: "Near me", systemImage: "location.north.fill", showsChevron: false, isSelected: results.nearMe)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(results.nearMe ? .isSelected : [])
+            .accessibilityHint("Dates within 300 km")
+        }
     }
 
     private var yearMenu: some View {
@@ -202,6 +222,7 @@ struct ArtistResultsList: View {
         case .noUpcoming: ("No upcoming dates yet", "Follow \(results.artist.name) to keep their new dates close.")
         case .nothingNear: ("Nothing near you", "Turn off Near me to see every date.")
         case .noneInYear: ("Nothing in \(results.yearTitle)", "Pick another year to see more dates.")
+        case .nothingNearInYear: ("Nothing near you in \(results.yearTitle)", "Turn off Near me or pick another year.")
         case .noPast: ("No past dates", "Shows they've played will appear here.")
         }
         return VStack(spacing: Spacing.xxs) {

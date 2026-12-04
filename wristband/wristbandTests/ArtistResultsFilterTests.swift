@@ -171,4 +171,15 @@ struct ArtistResultsFilterTests {
         #expect(ArtistResultsGeometry.outsideCount(coordinates, region: continent) == 0)
         #expect(ArtistResultsGeometry.outsideCount([], region: continent) == 0)
     }
+
+    @Test func pinAccessibilityLabel() throws {
+        let locale = Locale(identifier: "en_US")
+        let artist = SearchFixtures.danielCaesar
+        let edmonton = try #require(SearchFixtures.danielCaesarShows.first { $0.city == "Edmonton" })
+        let toronto = try #require(SearchFixtures.danielCaesarShows.first { $0.city == "Toronto" })
+        #expect(edmonton.pinAccessibilityLabel(artist: artist, locale: locale)
+            == "Daniel Caesar, Rogers Place, Edmonton, Thursday, August 13, 2026, you were there")
+        #expect(toronto.pinAccessibilityLabel(artist: artist, locale: locale)
+            == "Daniel Caesar, Scotiabank Arena, Toronto, Monday, August 3, 2026")
+    }
 }

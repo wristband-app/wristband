@@ -19,7 +19,7 @@ struct ArtistShowFilter: Equatable, Sendable {
 }
 
 enum ArtistResultsEmpty: Equatable, Sendable {
-    case noUpcoming, nothingNear, noPast, noneInYear
+    case noUpcoming, nothingNear, noPast, noneInYear, nothingNearInYear
 }
 
 // MARK: - Filters

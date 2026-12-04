@@ -127,20 +127,20 @@ Features/Explore/Search/
 
 ## 7. Acceptance criteria
 
-- [ ] Focusing the field shows the suggestion card. The map stays visible below the card (the card is never full screen).
-- [ ] Suggested artists show the reason and LIVE badge. Tapping one opens their results.
-- [ ] Recents save on results, can be cleared, and tapping one refills the field.
-- [ ] Typing shows at most 5 matches with the match bolded. The scope switch filters them. Return on an artist hit opens results.
-- [ ] Results dismiss the keyboard and show pins plus the sheet. The "N more dates outside this area" capsule zooms out to fit.
-- [ ] One row per date with the city first. No duplicate rows.
-- [ ] Score ring for logged shows; "I was there" opens Log prefilled.
-- [ ] All / Upcoming / Past, Near me, year and sort all work together. The counts are correct.
-- [ ] Both empty states are implemented. Notify me follows the artist.
-- [ ] Cancel from any state returns to the plain Explore map with its pins.
-- [ ] Debounced, cancellable requests; no flicker between keystrokes.
-- [ ] VoiceOver, Dynamic Type AX3 and Reduce Motion are checked by hand.
-- [ ] Tests: typeahead ranking, highlight splitting, state transitions (§1 table), filter combinations, recents store.
-- [ ] SwiftUI previews exist for the 3 reference states with seed data (Daniel Caesar's 5 dates in August 2026: Vancouver ×2, Calgary, Edmonton (logged, 9.2), Toronto).
+- [x] Focusing the field shows the suggestion card. The map stays visible below the card (the card is never full screen). (Free chip: separate ticket #184.)
+- [x] Suggested artists show the reason and LIVE badge. Tapping one opens their results. ("Like Dijon" dropped: there's no similar-artist data. The LIVE badge stops growing at `.large`, so it never covers the monogram.)
+- [x] Recents save on results, can be cleared, and tapping one refills the field.
+- [x] Typing shows at most 5 matches with the match bolded. The scope switch filters them. Return on an artist hit opens results. (Ranking is server-side in `search_suggest`; cleanups in #185.)
+- [x] Results dismiss the keyboard and show pins plus the sheet. The "N more dates outside this area" capsule zooms out to fit. (Results use the Explore custom panel, not a native sheet (user decision 2026-12-02). Tapping the artist header to open V4Artist is deferred: no artist page exists yet.)
+- [x] One row per date with the city first. No duplicate rows. (Two shows on the same day, early and late, are one row.)
+- [x] Score ring for logged shows; "I was there" opens Log prefilled. (Scores are whole numbers, so the reference's 9.2 shows as 9.)
+- [x] All / Upcoming / Past, Near me, year and sort all work together. The counts are correct. (Artists with 500+ dates fetch per year and have no All years option.)
+- [x] Both empty states are implemented. Notify me follows the artist. (Push alerts for new dates are a follow-up. Until then the copy doesn't promise alerts, and Notify me follows the artist.)
+- [x] Cancel from any state returns to the plain Explore map with its pins.
+- [x] Debounced, cancellable requests; no flicker between keystrokes.
+- [ ] VoiceOver, Dynamic Type AX3 and Reduce Motion are checked by hand. (Slice 5 simulator checks done: AX3 screenshots, and Reduce Motion makes the camera jump in about 20-60 ms against about 1.1 s without it. VoiceOver + Reduce Motion on device: pending user check (U1/U2). VoiceOver labels are covered by unit tests.)
+- [x] Tests: typeahead ranking, highlight splitting, state transitions (§1 table), filter combinations, recents store. (Ranking tests are SQL in `supabase/tests/rls_guard.sql`, plus client passthrough.)
+- [x] SwiftUI previews exist for the 3 reference states with seed data (Daniel Caesar's 5 dates in August 2026: Vancouver ×2, Calgary, Edmonton (logged, 9.2), Toronto). (Seed: Daniel Caesar's 5 August 2026 dates, Edmonton logged with 9. Built by `SearchFixtures` and checked by `SearchReferenceStatesTests`.)
 
 ## 8. Suggested slices (one PR each)
 

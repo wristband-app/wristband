@@ -82,6 +82,39 @@ struct ExploreResultsTests {
         #expect(model.outsideAreaCount == 4)
     }
 
+    /// 500 dates at Rogers Place: 300 in 2026, 200 in 2025, so the artist is capped and fetched per year.
+    private func cappedEdmontonRows() throws -> [ArtistShow] {
+        try (0..<500).map { index in
+            let year = 2026 - index / 300
+            let iso = "\(year)-" + String(format: "%02d-%02d", 1 + (index % 300) / 28, 1 + (index % 300) % 28)
+            return ArtistShow(
+                id: UUID(), name: "Daniel Caesar", venueName: "Rogers Place", city: "Edmonton", startsAt: .now, day: try ShowDay.require(iso),
+                latitude: 53.5469, longitude: -113.4979
+            )
+        }
+    }
+
+    @Test func cappedYearRetryFitsTheCamera() async throws {
+        let repository = StubSearchRepository()
+        let rows = try cappedEdmontonRows()
+        let older = try ArtistShow(
+            id: UUID(), name: "Daniel Caesar", venueName: "Rogers Place", city: "Edmonton", startsAt: .now, day: ShowDay.require("2025-03-03"),
+            latitude: 53.5469, longitude: -113.4979
+        )
+        repository.artistShowsResults = [.success(rows), .failure(StubSearchRepository.Failure()), .success([older])]
+        let (model, _) = await makeModel(search: repository)
+        await enter(model)
+        let results = try #require(model.search.artistResults)
+        results.selectYear(2025)
+        await results.yearTask?.value
+        #expect(results.loadState == .failed)
+        model.position = .region(ExploreViewModel.edmontonRegion)
+        results.retry()
+        await model.resultsTask?.value
+        let fitted = try #require(rect(model))
+        #expect(results.loadState == .loaded && fitted.contains(MKMapPoint(CLLocationCoordinate2D(latitude: 53.5469, longitude: -113.4979))))
+    }
+
     @Test func filterAndDetentChangesNeverMoveTheCamera() async throws {
         let (model, _) = await makeModel(region: paris)
         await enter(model)

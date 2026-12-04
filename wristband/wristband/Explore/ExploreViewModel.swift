@@ -409,7 +409,7 @@ final class ExploreViewModel {
             results.onShowsChange = { [weak self] in self?.rebuildMapItems() }
             results.onToast = { [weak self] in self?.toast = $0 }
             results.onRetry = { [weak self, weak results] in
-                if let results { self?.loadResults(results) }
+                if let results { self?.loadResults(results, retrying: true) }
             }
             loadResults(results)
         }
@@ -417,12 +417,12 @@ final class ExploreViewModel {
     }
 
     /// Loads the dates, then fits the camera if the user hasn't moved it meanwhile.
-    private func loadResults(_ results: ArtistResultsViewModel) {
+    private func loadResults(_ results: ArtistResultsViewModel, retrying: Bool = false) {
         resultsTask?.cancel()
         let regionAtPick = lastRegion
         resultsTask = Task { [weak self, weak results] in
             guard let results else { return }
-            await results.load()
+            if retrying { await results.retryLoad() } else { await results.load() }
             self?.fitInitialResults(results, regionAtPick: regionAtPick)
         }
     }

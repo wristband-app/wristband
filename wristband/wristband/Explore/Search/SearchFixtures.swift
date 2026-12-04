@@ -71,6 +71,41 @@ enum SearchFixtures {
         return search
     }
 
+    /// Explore on the canned events, with the search on canned data: no debounce and seeded recents.
+    @MainActor
+    static func explore(searchRepository: any SearchRepository = PreviewSearchRepository()) -> ExploreViewModel {
+        ExploreViewModel(
+            repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil },
+            now: { ExploreFixtures.reference }, userLocation: { nil }, locationAccess: { .allowed },
+            searchRepository: searchRepository, recentSearches: previewRecents(), searchDebounce: .zero
+        )
+    }
+
+    /// Typing "dan". The view focuses the field (`focusesSearchOnAppear`); a test sets `search.isFieldFocused` itself.
+    @MainActor
+    static func exploreTyping() -> ExploreViewModel {
+        let viewModel = explore()
+        viewModel.search.query = "dan"
+        return viewModel
+    }
+
+    /// Results for Daniel Caesar with the camera on Edmonton, as V7SearchResults shows them. `settle` picks and waits.
+    @MainActor
+    static func exploreResults(
+        searchRepository: any SearchRepository = PreviewSearchRepository(),
+        configure: @escaping @MainActor (ArtistResultsViewModel) -> Void = { _ in }
+    ) -> (ExploreViewModel, settle: @MainActor () async -> Void) {
+        let viewModel = explore(searchRepository: searchRepository)
+        let settle: @MainActor () async -> Void = {
+            viewModel.mapWidth = 393
+            viewModel.cameraDidChange(to: ExploreViewModel.edmontonRegion)
+            viewModel.search.pickArtist(danielCaesar)
+            await viewModel.resultsTask?.value
+            if let results = viewModel.search.artistResults { configure(results) }
+        }
+        return (viewModel, settle)
+    }
+
     /// Typeahead hits for "dan", in the reference's order.
     static let hits: [SearchHit] = [
         SearchHit(id: "artist:\(danielCaesarID.uuidString.lowercased())", kind: .artist, entityID: danielCaesarID,

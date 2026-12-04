@@ -17,6 +17,8 @@ struct SearchSuggestCard: View {
     let onChip: (SearchQuickFilter) -> Void
     let onPickArtist: (ArtistRef) -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         SearchCard(maxHeight: maxHeight) {
             VStack(alignment: .leading, spacing: 0) {
@@ -119,7 +121,10 @@ struct SearchSuggestCard: View {
     }
 
     private func header(_ title: String, trailing: String? = nil, clear: (() -> Void)? = nil) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        // Side by side the section title breaks mid-word at accessibility sizes, so the two stack.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+        return layout {
             Text(title)
                 .wbType(.controlLabel)
                 .textCase(.uppercase)
@@ -157,9 +162,6 @@ private struct SuggestedArtistItem: View {
 
     // V7SearchSuggest: 64 pt photo (fixed; the text scales, the photo doesn't).
     static let photoDiameter: CGFloat = 64
-    // V7SearchSuggest LIVE badge: a 2 pt paper ring, nudged 2 pt past the photo's edge.
-    private static let liveRingWidth: CGFloat = 2
-    private static let liveOffset: CGFloat = 2
 
     var body: some View {
         let artist = suggestion.artist
@@ -169,7 +171,7 @@ private struct SuggestedArtistItem: View {
                     url: artist.thumbURL ?? artist.imageURL, initial: artist.name.first.map { String($0) } ?? "?",
                     seed: artist.id, diameter: Self.photoDiameter, type: .artistMonogram
                 )
-                .overlay(alignment: .bottomTrailing) { if artist.onTour { liveBadge } }
+                .overlay(alignment: .bottomTrailing) { if artist.onTour { SuggestedArtistLiveBadge() } }
                 VStack(spacing: 0) {
                     Text(artist.name)
                         .wbType(.artistLabel)
@@ -188,20 +190,30 @@ private struct SuggestedArtistItem: View {
         }
         .buttonStyle(.wbPress)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(artist.name), \(suggestion.reasonText)" + (artist.onTour ? ", playing live soon" : ""))
+        .accessibilityLabel(suggestion.accessibilityLabel)
         .accessibilityHint("Shows their dates")
         .accessibilityAddTraits(.isButton)
     }
+}
 
-    /// White on the darker orange (5.44:1), not on `wbOrange` (4.15:1), so the small label passes AA.
-    private var liveBadge: some View {
+/// White on the darker orange (5.44:1), not on `wbOrange` (4.15:1), so the small label passes AA.
+struct SuggestedArtistLiveBadge: View {
+
+    /// Capped at `.large`: at the avatar's own `.xxxLarge` cap the badge still covered the monogram (slice 5 screenshots).
+    static let largestTextSize = DynamicTypeSize.large
+    // V7SearchSuggest LIVE badge: a 2 pt paper ring, nudged 2 pt past the photo's edge.
+    private static let ringWidth: CGFloat = 2
+    private static let offset: CGFloat = 2
+
+    var body: some View {
         Text("LIVE")
             .wbType(.clusterCount)
             .foregroundStyle(Color.wbPaper)
+            .dynamicTypeSize(...Self.largestTextSize)
             .padding(.horizontal, Spacing.xxs)
             .background(Capsule().fill(Color.wbOrangeText))
-            .overlay(Capsule().strokeBorder(Color.wbPaper, lineWidth: Self.liveRingWidth))
-            .offset(x: Self.liveOffset)
+            .overlay(Capsule().strokeBorder(Color.wbPaper, lineWidth: Self.ringWidth))
+            .offset(x: Self.offset)
             .accessibilityHidden(true)
     }
 }
@@ -209,12 +221,16 @@ private struct SuggestedArtistItem: View {
 private struct SuggestedArtistPlaceholder: View {
 
     @ScaledMetric(relativeTo: .footnote) private var itemWidth: CGFloat = 72
+    private static let nameBarWidthShare: CGFloat = 0.8
+    private static let reasonBarWidthShare: CGFloat = 0.5
+    private static let nameBarHeight: CGFloat = 12
+    private static let reasonBarHeight: CGFloat = 8
 
     var body: some View {
         VStack(spacing: Spacing.xs) {
             Circle().fill(Color.wbFill).frame(width: SuggestedArtistItem.photoDiameter, height: SuggestedArtistItem.photoDiameter)
-            Capsule().fill(Color.wbFill).frame(width: itemWidth * 0.8, height: Spacing.sm)
-            Capsule().fill(Color.wbFill).frame(width: itemWidth * 0.5, height: Spacing.xs)
+            Capsule().fill(Color.wbFill).frame(width: itemWidth * Self.nameBarWidthShare, height: Self.nameBarHeight)
+            Capsule().fill(Color.wbFill).frame(width: itemWidth * Self.reasonBarWidthShare, height: Self.reasonBarHeight)
         }
         .frame(width: itemWidth)
     }
