@@ -14,8 +14,9 @@ import MapKit
 // MARK: - Types
 
 protocol ClusterEngine: Sendable {
-    /// Events to map items for the visible region. `viewWidth` is the map view's width in points.
-    func items(for events: [ExploreEvent], region: MKCoordinateRegion, viewWidth: CGFloat) -> [ExploreMapItem]
+    /// Events to map items for the visible region. `viewWidth` is the map view's width in points. `labelledPins` is
+    /// true when every lone pin is drawn in the selected style with its label (artist results), which is far wider.
+    func items(for events: [ExploreEvent], region: MKCoordinateRegion, viewWidth: CGFloat, labelledPins: Bool) -> [ExploreMapItem]
     /// Where a cluster tap moves the camera.
     func zoomRect(for cluster: ExploreCluster) -> MKMapRect
 }
@@ -30,13 +31,16 @@ struct ExploreCluster: Identifiable, Hashable, Sendable {
     let isStacked: Bool
     /// The sorted member ids, so it doesn't depend on input order.
     let id: String
+    /// What the members are called: "event", or "date" in artist results.
+    let noun: String
 
-    init(events: [ExploreEvent], latitude: Double, longitude: Double, isStacked: Bool) {
+    init(events: [ExploreEvent], latitude: Double, longitude: Double, isStacked: Bool, noun: String = "event") {
         let sorted = events.sorted { ($0.startsAt, $0.id.uuidString) < ($1.startsAt, $1.id.uuidString) }
         self.events = sorted
         self.latitude = latitude
         self.longitude = longitude
         self.isStacked = isStacked
+        self.noun = noun
         id = sorted.map(\.id.uuidString).sorted().joined(separator: ",")
     }
 
@@ -44,19 +48,25 @@ struct ExploreCluster: Identifiable, Hashable, Sendable {
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
     /// "2 events at Rogers Place" when every member shares a venue, else "2 events here".
-    var title: String { Self.title(for: events) }
+    var title: String { Self.title(for: events, noun: noun) }
 
-    static func title(for events: [ExploreEvent]) -> String {
-        let noun = events.count == 1 ? "1 event" : "\(events.count) events"
+    static func title(for events: [ExploreEvent], noun: String = "event") -> String {
+        let counted = events.count == 1 ? "1 \(noun)" : "\(events.count) \(noun)s"
         let venues = Set(events.map(\.venueName))
-        if venues.count == 1, let venue = venues.first { return "\(noun) at \(venue)" }
-        return "\(noun) here"
+        if venues.count == 1, let venue = venues.first { return "\(counted) at \(venue)" }
+        return "\(counted) here"
     }
 
     /// "11 events", or the title when stacked.
-    func accessibilityLabel() -> String { isStacked ? title : "\(count) events" }
+    func accessibilityLabel() -> String { isStacked ? title : "\(count) \(noun)s" }
 
-    func accessibilityHint() -> String { isStacked ? "Lists these events" : "Zooms in" }
+    func accessibilityHint() -> String { isStacked ? "Lists these \(noun)s" : "Zooms in" }
+}
+
+extension ClusterEngine {
+    func items(for events: [ExploreEvent], region: MKCoordinateRegion, viewWidth: CGFloat) -> [ExploreMapItem] {
+        items(for: events, region: region, viewWidth: viewWidth, labelledPins: false)
+    }
 }
 
 enum ExploreMapItem: Identifiable, Hashable, Sendable {
@@ -90,11 +100,16 @@ struct GridClusterEngine: ClusterEngine {
     // tail, anchored at the bottom) and a margin between neighbours.
     static let clusterFootprint = CGSize(width: 136, height: 44)
     static let pinFootprint = CGSize(width: 48, height: 62)
+    // A labelled pin (the selected style: 56pt disc, ring, tail, then the ink label capsule hanging below the tip).
+    // Wide: the label's 176pt frame. Tall: disc, ring, gap and tail above the tip; the 4pt gap and a label capped at
+    // its accessibility1 size (about 32pt) below it.
+    static let labelledPinFootprint = CGSize(width: 176, height: 71)
+    static let labelledPinDrop: CGFloat = 36
     static let footprintMargin: CGFloat = 4
 
     private struct Cell: Hashable { let column: Int; let row: Int }
 
-    func items(for events: [ExploreEvent], region: MKCoordinateRegion, viewWidth: CGFloat) -> [ExploreMapItem] {
+    func items(for events: [ExploreEvent], region: MKCoordinateRegion, viewWidth: CGFloat, labelledPins: Bool) -> [ExploreMapItem] {
         let visibleWidth = region.span.longitudeDelta / 360 * MKMapSize.world.width
         guard viewWidth > 0, visibleWidth > 0 else { return events.map { .event($0) } }
         let cellMapPoints = Double(Self.cellSize) * visibleWidth / Double(viewWidth)
@@ -114,7 +129,7 @@ struct GridClusterEngine: ClusterEngine {
         // A cell is square but a capsule is wider than one, so fold any markers whose footprints overlap.
         // Rects are computed once and only the grown marker's is recomputed: this runs on the main
         // actor whenever the map's inputs change, so each comparison must not allocate.
-        var rects = merged.map { Self.footprint(of: $0, scale: mapPointsPerScreenPoint) }
+        var rects = merged.map { Self.footprint(of: $0, scale: mapPointsPerScreenPoint, labelled: labelledPins) }
         var first = 0
         while first < merged.count {
             var grew = false
@@ -124,7 +139,7 @@ struct GridClusterEngine: ClusterEngine {
                     merged[first] += merged[second]
                     merged.remove(at: second)
                     rects.remove(at: second)
-                    rects[first] = Self.footprint(of: merged[first], scale: mapPointsPerScreenPoint)
+                    rects[first] = Self.footprint(of: merged[first], scale: mapPointsPerScreenPoint, labelled: labelledPins)
                     grew = true
                     second = first + 1
                 } else {
@@ -140,7 +155,8 @@ struct GridClusterEngine: ClusterEngine {
             let center = Self.mean(of: members.map(\.point)).coordinate
             return .cluster(ExploreCluster(
                 events: members.map(\.event), latitude: center.latitude, longitude: center.longitude,
-                isStacked: isStacked(members.map(\.point), viewWidth: viewWidth, latitude: center.latitude)
+                isStacked: isStacked(members.map(\.point), viewWidth: viewWidth, latitude: center.latitude),
+                noun: labelledPins ? "date" : "event"
             ))
         }
     }
@@ -170,9 +186,14 @@ struct GridClusterEngine: ClusterEngine {
     }
 
     /// The marker's screen rectangle in points, grown by half the margin on each side.
-    private static func footprint(of members: [(event: ExploreEvent, point: MKMapPoint)], scale: Double) -> CGRect {
+    private static func footprint(of members: [(event: ExploreEvent, point: MKMapPoint)], scale: Double, labelled: Bool) -> CGRect {
         let center = mean(of: members.map(\.point))
         let x = center.x / scale, y = center.y / scale
+        if labelled, members.count == 1 {
+            let size = labelledPinFootprint
+            return CGRect(x: x - Double(size.width) / 2, y: y - Double(size.height), width: Double(size.width), height: Double(size.height + labelledPinDrop))
+                .insetBy(dx: -Double(footprintMargin) / 2, dy: -Double(footprintMargin) / 2)
+        }
         let size = members.count > 1 ? clusterFootprint : pinFootprint
         // A capsule is centred on its coordinate; a pin hangs above it.
         let top = members.count > 1 ? y - Double(size.height) / 2 : y - Double(size.height)

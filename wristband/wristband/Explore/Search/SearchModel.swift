@@ -119,6 +119,16 @@ struct ShowDay: Hashable, Comparable, Sendable {
     /// "13", zero-padded: "03".
     var dayText: String { String(format: "%02d", day) }
 
+    /// "Aug 13".
+    func shortText(locale: Locale = .current) -> String {
+        date.formatted(Date.FormatStyle(timeZone: Self.calendar.timeZone).locale(locale).month(.abbreviated).day())
+    }
+
+    /// "Thu".
+    func weekdayAbbreviation(locale: Locale = .current) -> String {
+        date.formatted(Date.FormatStyle(timeZone: Self.calendar.timeZone).locale(locale).weekday(.abbreviated))
+    }
+
     /// "Thursday, August 13, 2026".
     func spokenText(locale: Locale = .current) -> String {
         date.formatted(Date.FormatStyle(timeZone: Self.calendar.timeZone).locale(locale).weekday(.wide).month(.wide).day().year())
@@ -233,12 +243,30 @@ struct SuggestedArtist: Identifiable, Hashable, Sendable {
 
 // MARK: - Artist shows
 
-enum ShowPeriod: String, Sendable {
+enum ShowPeriod: String, CaseIterable, Identifiable, Sendable {
     case all, upcoming, past
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .upcoming: "Upcoming"
+        case .past: "Past"
+        }
+    }
 }
 
-enum ShowSort: String, Sendable {
+enum ShowSort: String, CaseIterable, Sendable {
     case newest, oldest, closest
+
+    var title: String {
+        switch self {
+        case .newest: "Newest"
+        case .oldest: "Oldest"
+        case .closest: "Closest"
+        }
+    }
 }
 
 struct ArtistShowsQuery: Hashable, Sendable {

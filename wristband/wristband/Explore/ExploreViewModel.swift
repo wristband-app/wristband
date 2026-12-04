@@ -8,7 +8,10 @@
 //  `SearchViewModel` and never touches the pins; the picks come back here: the quick chips set a filter, a
 //  venue flies the camera, and a show flies there and opens (a pending show waits for the area fetch that
 //  contains it). A show found by the full search (`explore_search`, any date and place) is pinned into
-//  `events` until the area catches up.
+//  `events` until the area catches up. Picking an artist enters results: the pins swap to the artist's dates
+//  (the same clustering, with labelled pins), the camera fits the dates already in view once the fetch lands, and
+//  a capsule offers to zoom out to every date. Explore keeps fetching its own area underneath, so Cancel only
+//  rebuilds the pins from `events`.
 //
 
 import CoreLocation
@@ -100,6 +103,15 @@ final class ExploreViewModel {
     private(set) var mapItems: [ExploreMapItem] = []
 
     private func rebuildMapItems() {
+        if let results = search.artistResults {
+            let pins = results.mappedShows.compactMap { $0.pinEvent(artist: results.artist) }
+            if let lastRegion, mapWidth > 0 {
+                mapItems = clusterEngine.items(for: pins, region: lastRegion, viewWidth: mapWidth, labelledPins: true)
+            } else {
+                mapItems = pins.map { .event($0) }
+            }
+            return
+        }
         let selected = selectedEvent
         let others = selected == nil ? events : events.filter { $0.id != selected?.id }
         var items: [ExploreMapItem]
@@ -180,6 +192,10 @@ final class ExploreViewModel {
     /// Read by tests.
     var cachedRegionCount: Int { cache.count }
     private var didResolveCity = false
+    /// Set by the view from the Reduce Motion settings, for the camera fit that follows a load.
+    var reducesMotion = false
+    /// Loads the artist's dates, then fits the camera. Read by tests.
+    private(set) var resultsTask: Task<Void, Never>?
 
     init(
         repository: any ExploreRepository = SupabaseExploreRepository.live,
@@ -215,9 +231,10 @@ final class ExploreViewModel {
         self.locationAccess = readAccess()
         search = SearchViewModel(
             repository: searchRepository, recents: recentSearches, debounce: searchDebounce,
-            nearPoint: { resolvedLocation() }
+            nearPoint: { resolvedLocation() }, now: now, calendar: calendar
         )
         search.extraShows = { [weak self] text in try await self?.fullSearchShows(text) }
+        search.onResultsChange = { [weak self] in self?.resultsDidChange() }
     }
 
     // MARK: Lifecycle
@@ -307,6 +324,10 @@ final class ExploreViewModel {
     /// detail and the venue list.
     func mapSelectionChanged(to id: UUID?) {
         pendingShow = nil
+        if let results = search.artistResults {
+            if let id, let show = results.show(id: id) { results.open(show, log: false) }
+            return
+        }
         if let id {
             // A pin outside the open venue list leaves it, so × doesn't return to an unrelated list.
             if stack?.eventIDs.contains(id) == false { stack = nil }
@@ -326,7 +347,14 @@ final class ExploreViewModel {
             return nil
         }.first
         guard let cluster else { return }
-        if cluster.isStacked {
+        if let results = search.artistResults {
+            if cluster.isStacked {
+                results.reveal(cluster.events.map(\.id))
+                panelDetent = .middle
+            } else {
+                position = .rect(clusterEngine.zoomRect(for: cluster))
+            }
+        } else if cluster.isStacked {
             stack = ExploreStack(eventIDs: cluster.events.map(\.id), title: cluster.title)
             selectedEventID = nil
             panelDetent = .middle
@@ -364,6 +392,76 @@ final class ExploreViewModel {
         position = .region(MKCoordinateRegion(
             center: event.coordinate, span: lastRegion?.span ?? Self.edmontonRegion.span
         ))
+    }
+
+    // MARK: Artist results
+
+    /// Entering or leaving results. Entering drops any selection, venue list and pending show, goes to the middle
+    /// detent and loads the dates; the camera only moves once they land (`fitInitialResults`).
+    private func resultsDidChange() {
+        resultsTask?.cancel()
+        resultsTask = nil
+        if let results = search.artistResults {
+            pendingShow = nil
+            selectedEventID = nil
+            stack = nil
+            panelDetent = .middle
+            results.onShowsChange = { [weak self] in self?.rebuildMapItems() }
+            results.onToast = { [weak self] in self?.toast = $0 }
+            results.onRetry = { [weak self, weak results] in
+                if let results { self?.loadResults(results) }
+            }
+            loadResults(results)
+        }
+        rebuildMapItems()
+    }
+
+    /// Loads the dates, then fits the camera if the user hasn't moved it meanwhile.
+    private func loadResults(_ results: ArtistResultsViewModel) {
+        resultsTask?.cancel()
+        let regionAtPick = lastRegion
+        resultsTask = Task { [weak self, weak results] in
+            guard let results else { return }
+            await results.load()
+            self?.fitInitialResults(results, regionAtPick: regionAtPick)
+        }
+    }
+
+    /// Fits the dates already in view, unless the results are gone or failed, the user moved the camera while they
+    /// loaded, or none is in view (then the camera stays and the capsule offers the rest).
+    private func fitInitialResults(_ results: ArtistResultsViewModel, regionAtPick: MKCoordinateRegion?) {
+        guard search.artistResults === results, results.loadState == .loaded, let lastRegion,
+              Self.sameRegion(lastRegion, regionAtPick) else { return }
+        let box = ExploreBox(region: lastRegion)
+        let inView = results.mappedShows.compactMap(\.coordinate).filter { box.contains(latitude: $0.latitude, longitude: $0.longitude) }
+        guard let rect = ArtistResultsGeometry.fitRect(for: inView) else { return }
+        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reducesMotion)) { position = .rect(rect) }
+    }
+
+    private static func sameRegion(_ first: MKCoordinateRegion, _ second: MKCoordinateRegion?) -> Bool {
+        guard let second else { return false }
+        return first.center.latitude == second.center.latitude && first.center.longitude == second.center.longitude
+            && first.span.latitudeDelta == second.span.latitudeDelta && first.span.longitudeDelta == second.span.longitudeDelta
+    }
+
+    /// The filtered dates that have a place and lie outside the camera's settled region.
+    var outsideAreaCount: Int {
+        guard let results = search.artistResults, let lastRegion else { return 0 }
+        return ArtistResultsGeometry.outsideCount(results.mappedShows.compactMap(\.coordinate), region: lastRegion)
+    }
+
+    /// "N more dates outside this area": results are loaded, some date is out of view, the panel isn't covering the
+    /// map and no search card is up.
+    var showsAreaCapsule: Bool {
+        guard let results = search.artistResults, results.loadState == .loaded else { return false }
+        return outsideAreaCount > 0 && panelDetent != .full && !search.showsSuggestCard && !search.showsTypeaheadCard
+    }
+
+    /// The capsule: fits every filtered date that has a place.
+    func fitAllResultDates() {
+        guard let results = search.artistResults,
+              let rect = ArtistResultsGeometry.fitRect(for: results.mappedShows.compactMap(\.coordinate)) else { return }
+        position = .rect(rect)
     }
 
     // MARK: Optimistic writes

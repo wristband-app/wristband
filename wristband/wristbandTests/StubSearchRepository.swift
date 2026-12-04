@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import Testing
 @testable import wristband
 
 final class StubSearchRepository: SearchRepository, @unchecked Sendable {
@@ -17,6 +18,19 @@ final class StubSearchRepository: SearchRepository, @unchecked Sendable {
     private(set) var queries: [SearchSuggestQuery] = []
     private(set) var wasCancelled: [Bool] = []
     private(set) var suggestedCalls = 0
+    /// Queued `artistShows` answers; the last repeats.
+    var artistShowsResults: [Result<[ArtistShow], Error>] = [.success([])]
+    private(set) var showQueries: [ArtistShowsQuery] = []
+    private var showGates = 0
+    private var heldShows: [CheckedContinuation<Void, Never>] = []
+    var followResult: Result<Bool, Error>?
+    private(set) var followCalls: [Bool] = []
+    private var followGated = false
+    private var heldFollows: [CheckedContinuation<Void, Never>] = []
+    var eventResult: Result<Event, Error> = .failure(Failure())
+    private(set) var eventIDs: [UUID] = []
+    private var eventGated = false
+    private var heldEvents: [CheckedContinuation<Void, Never>] = []
     private var gatesToHold = 0
     private var held: [CheckedContinuation<Void, Never>] = []
 
@@ -48,6 +62,47 @@ final class StubSearchRepository: SearchRepository, @unchecked Sendable {
         return try suggestedResult.get()
     }
 
-    func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { [] }
-    func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
+    func gateNextArtistShows(_ count: Int = 1) { showGates = count }
+    func gateFollow() { followGated = true }
+    func gateEvent() { eventGated = true }
+
+    func releaseGates() {
+        let all = heldShows + heldFollows + heldEvents
+        heldShows = []; heldFollows = []; heldEvents = []
+        followGated = false; eventGated = false
+        all.forEach { $0.resume() }
+    }
+
+    func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] {
+        showQueries.append(query)
+        let result = artistShowsResults[min(showQueries.count, artistShowsResults.count) - 1]
+        if showGates > 0 {
+            showGates -= 1
+            await withCheckedContinuation { heldShows.append($0) }
+        }
+        return try result.get()
+    }
+
+    func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool {
+        followCalls.append(following)
+        if followGated { await withCheckedContinuation { heldFollows.append($0) } }
+        return try (followResult ?? .success(following)).get()
+    }
+
+    func event(id: UUID) async throws -> Event {
+        eventIDs.append(id)
+        if eventGated { await withCheckedContinuation { heldEvents.append($0) } }
+        return try eventResult.get()
+    }
+}
+
+extension ShowDay {
+    /// A day from "yyyy-MM-dd"; fails the test rather than crashing on a typo.
+    static func require(_ iso: String) throws -> ShowDay { try #require(ShowDay(isoDate: iso)) }
+}
+
+/// The nth Daniel Caesar fixture date; fails the test rather than trapping on a bad index.
+func fixtureShow(_ index: Int) throws -> ArtistShow {
+    let all = SearchFixtures.danielCaesarShows
+    return try #require(all.indices.contains(index) ? all[index] : nil)
 }

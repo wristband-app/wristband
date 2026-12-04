@@ -28,6 +28,13 @@ enum SearchFixtures {
         show(5, "Vancouver", "BC", "Rogers Arena", 49.2778, -123.1089, "2026-08-17", "2026-08-18T03:00:00Z"),
     ]
 
+    /// The same dates with every distance beyond Near me's 300 km.
+    static let danielCaesarShowsFarAway: [ArtistShow] = danielCaesarShows.enumerated().map { index, show in
+        var far = show
+        far.distanceMeters = 1_000_000 + Double(index) * 1_000
+        return far
+    }
+
     static let suggestedArtists: [SuggestedArtist] = [
         SuggestedArtist(artist: ArtistRef(id: danielCaesarID, name: "Daniel Caesar", onTour: true), reason: .onTour),
         SuggestedArtist(artist: ArtistRef(id: UUID(uuidString: "dc000000-0000-4000-8000-000000000002")!, name: "Dijon"),
@@ -100,12 +107,26 @@ enum SearchFixtures {
     }
 }
 
+/// Canned dates for one artist, with distances far from anyone (the Near me empty state); everything else is canned too.
+struct FixedShowsSearchRepository: SearchRepository {
+    let shows: [ArtistShow]
+    private let base = PreviewSearchRepository()
+    func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { try await base.suggest(query) }
+    func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] {
+        try await base.suggestedArtists(limit: limit, nearLatitude: nearLatitude, nearLongitude: nearLongitude)
+    }
+    func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { shows }
+    func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
+    func event(id: UUID) async throws -> Event { try await base.event(id: id) }
+}
+
 /// Never answers, for the loading states.
 struct HangingSearchRepository: SearchRepository {
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { try await hang() }
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { try await hang() }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { try await hang() }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { try await hang() }
+    func event(id: UUID) async throws -> Event { try await hang() }
     private func hang<T>() async throws -> T {
         try await Task.sleep(for: .seconds(3600))
         throw CancellationError()
@@ -119,5 +140,6 @@ struct FailingSearchRepository: SearchRepository {
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { throw Failure() }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { throw Failure() }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { throw Failure() }
+    func event(id: UUID) async throws -> Event { throw Failure() }
 }
 #endif

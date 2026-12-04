@@ -37,6 +37,8 @@ protocol SearchRepository: Sendable {
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow]
     /// Idempotent; returns the new state. Callers update optimistically and roll back on throw.
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool
+    /// The whole event row, for opening a show from an `artist_shows` row (which has no source columns).
+    func event(id: UUID) async throws -> Event
 }
 
 /// Thrown when there is no Supabase client.
@@ -85,6 +87,11 @@ struct SupabaseSearchRepository: SearchRepository {
             .execute()
             .value
         return state
+    }
+
+    func event(id: UUID) async throws -> Event {
+        guard let client else { throw SearchRepositoryError.notConfigured }
+        return try await client.from("events").select(Event.selectColumns).eq("id", value: id.uuidString).single().execute().value
     }
 }
 
@@ -329,5 +336,12 @@ struct PreviewSearchRepository: SearchRepository {
         .sorted { query.sort == .oldest ? $0.day < $1.day : $0.day > $1.day }
     }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
+    func event(id: UUID) async throws -> Event {
+        guard let show = SearchFixtures.danielCaesarShows.first(where: { $0.id == id }) else { throw SearchRepositoryError.notConfigured }
+        return Event(
+            id: show.id, name: show.name, venueName: show.venueName, venueCity: show.city, startsAt: show.startsAt,
+            year: show.day.year, source: "seed", sourceId: "seed-\(show.id.uuidString)", artistName: show.name
+        )
+    }
 }
 #endif

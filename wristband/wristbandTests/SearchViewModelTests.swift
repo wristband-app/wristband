@@ -132,4 +132,40 @@ struct SearchViewModelTests {
         search.isFieldFocused = false
         #expect(search.mode == .typing)
     }
+
+    // MARK: Results ownership
+
+    private func artistRef(_ name: String = "Daniel Caesar") -> ArtistRef { ArtistRef(id: UUID(), name: name) }
+
+    @Test func pickArtistCreatesResultsForThatArtistAndSavesOneRecent() {
+        let search = makeSearch()
+        let artist = artistRef()
+        search.pickArtist(artist)
+        #expect(search.artistResults?.artist == artist)
+        #expect(search.recents.recent == ["Daniel Caesar"])
+    }
+
+    @Test func cancelClearsResults() {
+        let search = makeSearch()
+        search.pickArtist(artistRef())
+        search.cancel()
+        #expect(search.artistResults == nil)
+    }
+
+    @Test func pickingAnotherArtistReplacesAndCancelsTheOld() {
+        let search = makeSearch()
+        search.pickArtist(artistRef())
+        let first = search.artistResults
+        search.pickArtist(artistRef("Dijon"))
+        #expect(search.artistResults !== first && search.artistResults?.artist.name == "Dijon")
+        #expect(first?.loadTask == nil)
+    }
+
+    @Test func refocusAndClearKeepResults() {
+        let search = makeSearch()
+        search.pickArtist(artistRef())
+        search.isFieldFocused = true
+        search.clear()
+        #expect(search.artistResults != nil)
+    }
 }

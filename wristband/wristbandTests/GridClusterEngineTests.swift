@@ -389,4 +389,15 @@ struct GridClusterEngineTests {
             }
         }
     }
+
+    @Test func labelledPinsMergeWhereBarePinsDoNot() {
+        let scale = pointsPerScreenPoint(city)
+        let origin = cellCentre(city)
+        // 120 screen points apart: clear of each other as bare pins (48pt wide), overlapping as labelled ones (176pt).
+        let first = event(at: origin)
+        let second = event(at: MKMapPoint(x: origin.x + 120 * scale, y: origin.y))
+        #expect(engine.items(for: [first, second], region: city, viewWidth: viewWidth).count == 2)
+        let labelled = engine.items(for: [first, second], region: city, viewWidth: viewWidth, labelledPins: true)
+        #expect(labelled.count == 1)
+    }
 }

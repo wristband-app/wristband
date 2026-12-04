@@ -7,7 +7,8 @@
 //  field's focus, and exposes the flags the view needs: Cancel, the wash over the map, the hidden filter row
 //  and the hidden tab bar. It also owns what the two cards show: the typeahead (a 200 ms debounced, cancellable
 //  `search_suggest` request whose previous rows stay on screen until the next ones arrive), the suggested
-//  artists and the recents. Picking a show or venue is Explore's job, so this only enters results for an artist.
+//  artists and the recents. Picking a show or venue is Explore's job, so this only enters results for an artist:
+//  `artistResults` exists from that pick until Cancel or another pick, and `onResultsChange` tells Explore.
 //
 
 import CoreLocation
@@ -98,6 +99,15 @@ final class SearchViewModel {
     private(set) var suggested: [SuggestedArtist] = []
     private(set) var suggestedState: LoadState = .idle
     let recents: RecentSearchesStore
+    /// The picked artist's results, from the pick until Cancel, another pick, or a show or venue pick (Explore cancels
+    /// the search first). Replacing it cancels the old one's requests.
+    private(set) var artistResults: ArtistResultsViewModel? {
+        didSet {
+            oldValue?.cancelTasks()
+            onResultsChange?()
+        }
+    }
+    var onResultsChange: (() -> Void)?
     /// Read by tests to wait for a request to settle.
     private(set) var typeaheadTask: Task<Void, Never>?
     /// Bumped once per settled response for a new key; the card announces the count on it.
@@ -110,16 +120,21 @@ final class SearchViewModel {
     private let repository: any SearchRepository
     private let debounce: Duration
     private let nearPoint: () -> CLLocationCoordinate2D?
+    private let now: () -> Date
+    private let calendar: Calendar
     private var scheduledKey: TypeaheadKey?
 
     init(
         repository: any SearchRepository, recents: RecentSearchesStore? = nil,
-        debounce: Duration = .milliseconds(200), nearPoint: @escaping () -> CLLocationCoordinate2D? = { nil }
+        debounce: Duration = .milliseconds(200), nearPoint: @escaping () -> CLLocationCoordinate2D? = { nil },
+        now: @escaping () -> Date = { Date() }, calendar: Calendar = .current
     ) {
         self.repository = repository
         self.recents = recents ?? RecentSearchesStore(key: RecentSearchesStore.mapDefaultsKey)
         self.debounce = debounce
         self.nearPoint = nearPoint
+        self.now = now
+        self.calendar = calendar
     }
 
     var showsCancel: Bool { mode != .idle }
@@ -161,6 +176,7 @@ final class SearchViewModel {
     // MARK: Actions
 
     func cancel() {
+        artistResults = nil
         send(.cancelled)
         query = ""
         isFieldFocused = false
@@ -179,6 +195,7 @@ final class SearchViewModel {
         resetTypeahead()
         isFieldFocused = false
         recents.add(artist.name)
+        artistResults = ArtistResultsViewModel(artist: artist, repository: repository, nearPoint: nearPoint, now: now, calendar: calendar)
     }
 
     /// A recent row: refills the field and keeps the keyboard up.

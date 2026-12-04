@@ -26,7 +26,7 @@ struct ClusterPin: View {
 
     var body: some View {
         // The cap wraps the capsule, so its @ScaledMetric reads the capped size too.
-        ClusterCapsule(count: cluster.count)
+        ClusterCapsule(count: cluster.count, noun: cluster.noun)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .padding(.vertical, Self.hitAreaPadding)
             .contentShape(Capsule())
@@ -43,6 +43,7 @@ struct ClusterPin: View {
 private struct ClusterCapsule: View {
 
     let count: Int
+    var noun = "event"
 
     // V6Explore line 51: capsule 32 tall, 6 leading / 12 trailing, 6 gap, 22 count circle, shadow ink 0.18 / r10 / y3
     @ScaledMetric(relativeTo: .caption2) private var countDiameter: CGFloat = 22
@@ -54,7 +55,7 @@ private struct ClusterCapsule: View {
                 .foregroundStyle(Color.wbPaper)
                 .frame(minWidth: countDiameter, minHeight: countDiameter)
                 .background(Circle().fill(Color.wbInk))
-            Text("events")
+            Text("\(noun)s")
                 .wbType(.metaStrong)
                 .foregroundStyle(Color.wbInk)
                 .lineLimit(1)
