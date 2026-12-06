@@ -342,4 +342,78 @@ struct ArtistResultsViewModelTests {
         #expect(repository.showQueries.last?.year == 2025 && repository.showQueries.count == 3)
         #expect(results.loadState == .loaded && results.shows.map(\.id) == [older.id])
     }
+
+    @Test func cachedYearHitCancelsInFlightYearTaskAndRestoresLoadedState() async throws {
+        let rows = try cappedRows(daysPerYear: 300)
+        let older = try ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay.require("2025-03-03"))
+        let repository = StubSearchRepository()
+        repository.artistShowsResults = [.success(rows), .success([older])]
+        let results = make(repository)
+        await results.load()
+        repository.gateNextArtistShows()
+        results.selectYear(2025)
+        let inFlight = try #require(results.yearTask)
+        while repository.showQueries.count < 2 { await Task.yield() }
+        #expect(results.loadState == .loading)
+        results.selectYear(2026)
+        #expect(inFlight.isCancelled)
+        #expect(results.loadState == .loaded)
+        #expect(!results.visibleShows.isEmpty)
+        repository.releaseGates()
+        await inFlight.value
+        #expect(results.year == 2026 && results.loadState == .loaded && !results.visibleShows.isEmpty)
+    }
+
+    @Test func cachedYearHitAfterFailedYearRestoresLoadedState() async throws {
+        let rows = try cappedRows(daysPerYear: 300)
+        let repository = StubSearchRepository()
+        repository.artistShowsResults = [.success(rows), .failure(StubSearchRepository.Failure())]
+        let results = make(repository)
+        await results.load()
+        results.selectYear(2025)
+        await results.yearTask?.value
+        #expect(results.loadState == .failed && results.visibleShows.isEmpty)
+        results.selectYear(2026)
+        #expect(results.loadState == .loaded && !results.visibleShows.isEmpty)
+    }
+
+    @Test func cancelledFollowDoesNotToast() async {
+        let repository = stub()
+        repository.gateFollow()
+        repository.followResult = .failure(StubSearchRepository.Failure())
+        let results = make(repository)
+        var toast: WBToastContent?
+        results.onToast = { toast = $0 }
+        results.toggleFollow()
+        while repository.followCalls.isEmpty { await Task.yield() }
+        results.cancelTasks()
+        repository.releaseGates()
+        await results.followTask?.value
+        #expect(toast == nil)
+
+        repository.followResult = .failure(CancellationError())
+        results.toggleFollow()
+        await results.followTask?.value
+        #expect(toast == nil)
+    }
+
+    @Test func selectYearCancelsInFlightReloadAndPreventsStaleOverwrite() async throws {
+        let rows = try cappedRows(daysPerYear: 300)
+        let reloaded = try ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay.require("2026-05-05"))
+        let older = try ArtistShow(id: UUID(), name: "A", venueName: "V", startsAt: .now, day: ShowDay.require("2025-03-03"))
+        let repository = StubSearchRepository()
+        repository.artistShowsResults = [.success(rows), .success([reloaded]), .success([older])]
+        let results = make(repository)
+        await results.load()
+        repository.gateNextArtistShows()
+        results.reload()
+        let reload = try #require(results.reloadTask)
+        while repository.showQueries.count < 2 { await Task.yield() }
+        results.selectYear(2025)
+        await results.yearTask?.value
+        #expect(reload.isCancelled)
+        repository.releaseGates()
+        await reload.value
+        #expect(results.year == 2025 && results.shows.map(\.id) == [older.id])
+    }
 }

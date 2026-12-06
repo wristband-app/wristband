@@ -397,6 +397,16 @@ struct FeedViewModelTests {
         #expect(!model.isActivityPresented)
     }
 
+    @Test("openEvent is ignored while Activity is presented")
+    func openEventIgnoredUnderActivity() {
+        let model = makeModel(StubFeedReader())
+        model.openActivity()
+        model.openEvent(Self.eventA, log: true)
+        #expect(model.pushedEvent == nil)
+        #expect(!model.logOnOpen)
+        #expect(model.isActivityPresented)
+    }
+
     // MARK: - F7-04: Activity bell
 
     @Test("unread count above zero lights the bell dot")

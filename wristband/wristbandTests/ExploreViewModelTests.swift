@@ -1846,4 +1846,36 @@ struct ExploreViewModelTests {
         #expect(repository.queries.count == count + 1)
         #expect(model.selectedEventID == id)
     }
+
+    @Test func cancelSearchPrunesNonPinnedFullSearchEvents() async throws {
+        let farA = farEvent(latitude: 60.0, longitude: -100.0)
+        let farB = farEvent(latitude: 61.0, longitude: -101.0)
+        let repository = StubExploreRepository([.success([makeEvent("Local")])])
+        repository.searchResults = [.success([farA, farB])]
+        let model = makeModel(repository)
+        model.cameraDidChange(to: region())
+        await model.refetchTask?.value
+
+        let hits = try #require(try await model.fullSearchShows("far"))
+        let hitA = try #require(hits.first { $0.entityID == farA.id })
+        let hitB = try #require(hits.first { $0.entityID == farB.id })
+
+        model.pickSearchHit(hitA)
+        #expect(model.selectedEventID == farA.id)
+        #expect(model.events.contains { $0.id == farA.id })
+
+        model.closeDetail()
+        model.pickSearchHit(hitB)
+        #expect(model.selectedEventID == nil)
+        #expect(!model.events.contains { $0.id == farB.id })
+    }
+
+    @Test func cancelSearchWithNoPinnedEventClearsFullSearchEvents() async throws {
+        let (model, _, far) = await farModel()
+        let hit = try #require(try await model.fullSearchShows("far")?.first)
+        model.cancelSearch()
+        model.pickSearchHit(hit)
+        #expect(model.selectedEventID == nil)
+        #expect(!model.events.contains { $0.id == far.id })
+    }
 }

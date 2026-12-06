@@ -22,6 +22,7 @@ struct SettingsSheet: View {
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Passed through to the Delete account sheet for its body copy; nil when unknown.
     let wristbandCount: Int?
@@ -99,6 +100,9 @@ struct SettingsSheet: View {
         // Fire only on false -> true (sheet opening), as ProfileView does for Settings.
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showDelete) { _, new in new }
         .task { await refreshNotificationStatus() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refreshNotificationStatus() } }
+        }
     }
 
     // MARK: Rows
