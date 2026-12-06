@@ -33,7 +33,7 @@ Shared instructions for all coding agents working in this repository.
 
 ## Design
 
-- Approved HTML references live in `design/` (`design/v4/screens/`, `design/v7/`) and `docs/design/explore/`. Reproduce approved screens rather than redesigning. `docs/design/design-system.md` is obsolete.
+- Approved HTML references live in `design/` (`design/v4/screens/`, `design/v7/`) and `docs/design/explore/`. Reproduce approved screens rather than redesigning.
 - Read `.claude/skills/wristband-ui/SKILL.md` and task-relevant references before UI changes or review. Reuse `Shared/Design/` tokens; add missing tokens instead of raw colors, sizes, or springs in feature views.
 - Every collectible is a **wristband**, rendered through `Shared/Components/WristbandView.swift`.
 - MVP is light-only. White labels on orange buttons are the recorded contrast exception.
