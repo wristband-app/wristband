@@ -4,7 +4,7 @@ An iPhone app for logging the concerts you've been to: every show is a collectib
 you rate out of 10, share, and compare with friends.
 
 - **App**: SwiftUI, iOS 26.4+ — `wristband/wristband.xcodeproj` (scheme `wristband`).
-  Build and test commands are in [CLAUDE.md](CLAUDE.md).
+  Build and test commands are in [AGENTS.md](AGENTS.md).
 - **Backend**: Supabase — schema and RLS in `supabase/migrations`, tests in
   `supabase/tests/rls_guard.sql`, edge functions in `supabase/functions`.
 - **Events**: Ticketmaster, SeatGeek, setlist.fm and MusicBrainz, harvested city by city every
