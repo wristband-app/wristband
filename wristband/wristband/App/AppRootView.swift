@@ -52,6 +52,10 @@ struct AppRootView: View {
         .onChange(of: router.route) { _, route in
             if route != .shell { shell?.resetForNewSession() }
         }
+        .onChange(of: auth.currentUserID) { _, ownerID in
+            guard scenePhase == .active, let ownerID else { return }
+            Task { await pendingStore?.flushAfterSignIn(for: ownerID) }
+        }
         // Push: save this phone's token for whoever signs in (no-op until a token exists).
         .task(id: auth.currentUserID) {
             if auth.currentUserID != nil { await PushRegistrar.shared.saveForCurrentUser() }

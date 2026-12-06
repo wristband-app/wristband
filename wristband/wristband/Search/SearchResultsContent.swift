@@ -80,7 +80,7 @@ struct SearchResultsContent: View {
             VStack(spacing: 0) {
                 ForEach(0..<3, id: \.self) { index in
                     SearchShowsRow(
-                        event: .placeholder,
+                        event: .placeholder(),
                         isLogged: false,
                         onLog: {},
                         onOpen: {}
@@ -392,21 +392,6 @@ private extension View {
             self
         }
     }
-}
-
-// MARK: - Event placeholder (for loading skeletons)
-
-private extension Event {
-    static let placeholder = Event(
-        id: UUID(),
-        name: "Event Name Placeholder",
-        venueName: "Venue Name",
-        venueCity: nil,
-        startsAt: Date(timeIntervalSince1970: 1_743_811_200),
-        year: 2026,
-        source: "stub",
-        sourceId: "placeholder"
-    )
 }
 
 #if DEBUG

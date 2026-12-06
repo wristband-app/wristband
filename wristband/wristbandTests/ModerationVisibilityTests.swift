@@ -14,9 +14,13 @@ import UIKit
 @testable import wristband
 
 /// Rejects any draft that has a note, like the old server filter; records every draft it sees.
-private final class RejectingNotesWriter: WristbandWriter, @unchecked Sendable {
+private final class RejectingNotesWriter: OwnerScopedWristbandWriter, @unchecked Sendable {
     private(set) var drafts: [LogDraft] = []
     var rejection: Error = PostgrestError(code: "23514", message: "objectionable_content")
+
+    func save(_ draft: LogDraft, for ownerID: UUID) async throws {
+        try await save(draft)
+    }
 
     func save(_ draft: LogDraft) async throws {
         drafts.append(draft)

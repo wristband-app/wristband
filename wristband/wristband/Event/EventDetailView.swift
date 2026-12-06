@@ -102,8 +102,7 @@ struct EventDetailView: View {
                 .accessibilityHint("Opens the show logging flow.")
             }
         }
-        .wbToast($vm.saveError)
-        .wbToast($vm.collectToast)
+        .wbToast(toastBinding)
         // F4-02: Log sheet — passes prefill for the edit path; collect wired to Supabase.
         // F4-03: a collect that resolved while the sheet was closing presents Reveal here,
         // so the cover never stacks on a dismissing sheet.
@@ -154,6 +153,19 @@ struct EventDetailView: View {
                 if vm.shouldAutoOpenLog() { showLogSheet = true }
             }
         }
+    }
+
+    private var toastBinding: Binding<WBToastContent?> {
+        Binding(
+            get: { vm.collectToast ?? vm.saveError },
+            set: { newValue in
+                if vm.collectToast != nil {
+                    vm.collectToast = newValue
+                } else {
+                    vm.saveError = newValue
+                }
+            }
+        )
     }
 }
 
@@ -345,8 +357,8 @@ private struct ScoreBlock: View {
             : max(minHeight, CGFloat(bucketValue) / CGFloat(maxBucket) * maxHeight)
 
         return RoundedRectangle(cornerRadius: 2, style: .continuous) // V4Event line 44: border-radius 2px
-            // Tallest bar uses wbInk; idle bars use #D9D9E0 — no token yet; add wbBarIdle when defined (V4Event line 44)
-            .fill(isTallest ? Color.wbInk : Color(red: 0xD9/255.0, green: 0xD9/255.0, blue: 0xE0/255.0))
+            // Tallest bar uses wbInk; idle bars use wbBarIdle (#D9D9E0, V4Event line 44).
+            .fill(isTallest ? Color.wbInk : Color.wbBarIdle)
             .frame(maxWidth: .infinity)
             .frame(height: height)
     }
@@ -379,25 +391,10 @@ private struct FriendsSection: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     // Section header — V4Event line 49: 20px 800 -0.4 tracking = .title token.
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Friends who were there")
-                            .wbType(.title)
-                            .foregroundStyle(Color.wbInk)
-                            .accessibilityAddTraits(.isHeader)
-
-                        Spacer()
-
-                        Button {
-                            // F7: show all friends
-                        } label: {
-                            Text("All \(friends.count)")
-                                .wbType(.pillLabel)
-                                .foregroundStyle(Color.wbOrangeText)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Show all \(friends.count) friends")
-                        .accessibilityHint("Not available yet.") // F7:
-                    }
+                    Text("Friends who were there")
+                        .wbType(.title)
+                        .foregroundStyle(Color.wbInk)
+                        .accessibilityAddTraits(.isHeader)
 
                     VStack(spacing: 0) {
                         ForEach(Array(friends.enumerated()), id: \.element.id) { index, entry in

@@ -38,7 +38,6 @@ struct FriendProfileView: View {
     }
 
     var body: some View {
-        @Bindable var friends = friends
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 content
@@ -86,9 +85,25 @@ struct FriendProfileView: View {
         .onChange(of: friends.inFlightIDs.contains(friend.id)) { wasInFlight, isInFlight in
             if wasInFlight && !isInFlight { Task { await viewModel.refresh() } }
         }
-        .wbToast(Bindable(viewModel).toast)
-        .wbToast($friends.toast)
+        .wbToast(toastBinding)
         .task { await viewModel.load() }
+    }
+
+    private var toastBinding: Binding<WBToastContent?> {
+        Binding(
+            get: { viewModel.toast ?? friends.toast },
+            set: { newValue in
+                if newValue == nil {
+                    if viewModel.toast != nil {
+                        viewModel.toast = nil
+                    } else {
+                        friends.toast = nil
+                    }
+                } else {
+                    viewModel.toast = newValue
+                }
+            }
+        )
     }
 
     private func open(_ event: Event) {

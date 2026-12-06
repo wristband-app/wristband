@@ -207,6 +207,7 @@ final class ArtistResultsViewModel {
                 let fetched = ArtistResults.deduplicated(try await repository.artistShows(query(year: reloadedYear)))
                 guard !Task.isCancelled else { return }
                 if let reloadedYear { yearCache[reloadedYear] = fetched } else { years = ArtistResults.years(fetched) }
+                guard !isTruncated || year == reloadedYear else { return }
                 shows = fetched
                 refilter()
             } catch {
@@ -219,11 +220,14 @@ final class ArtistResultsViewModel {
 
     private func selectYear(_ newYear: Int?, force: Bool) {
         guard newYear != year || force else { return }
+        reloadTask?.cancel()
         year = newYear
         guard isTruncated, let newYear else { return refilter() }
         yearGeneration += 1
         if let cached = yearCache[newYear] {
+            yearTask?.cancel()
             shows = cached
+            loadState = .loaded
             return refilter()
         }
         let generation = yearGeneration
@@ -259,16 +263,19 @@ final class ArtistResultsViewModel {
         let target = !isFollowing
         isFollowing = target
         followTask = Task {
+            defer { isFollowWriteInFlight = false }
             do {
                 isFollowing = try await repository.setFollowing(target, artistID: artist.id)
+            } catch is CancellationError {
+                return
             } catch {
+                guard !Task.isCancelled else { return }
                 isFollowing = !target
                 onToast?(WBToastContent(
                     message: "We couldn't \(target ? "follow" : "unfollow") \(artist.name). Please try again.", variant: .error
                 ))
                 exploreLogger.error("Could not set the follow: \(error)")
             }
-            isFollowWriteInFlight = false
         }
     }
 

@@ -126,6 +126,32 @@ struct EventDetailViewModelCollectTests {
 
     // MARK: - collect — offline / failure path
 
+    @Test("a transient error without a queue shows an error and leaves Reveal closed")
+    func missingQueueShowsError() async throws {
+        let writer = StubWristbandWriter()
+        writer.stubbedError = URLError(.notConnectedToInternet)
+        let vm = makeVM(writer: writer)
+        let task = try #require(vm.collect(sampleDraft))
+        await task.value
+        #expect(vm.collectToast?.variant == .error)
+        #expect(vm.lastOutcome == nil)
+        #expect(vm.collectedWristband == nil)
+    }
+
+    @Test("saving without photos refreshes the next edit's prefill")
+    func collectRefreshesPrefill() async throws {
+        let reader = StubUserWristbandReader()
+        let vm = makeVM(wristbandReader: reader)
+        await vm.load()
+        reader.stubbedResult = ExistingWristband(score: sampleDraft.score, note: sampleDraft.note,
+                                                visibility: "friends", serial: 12)
+        let task = try #require(vm.collect(sampleDraft))
+        await task.value
+        let prefill = try #require(vm.prefill)
+        #expect(prefill.note == sampleDraft.note)
+        #expect(prefill.serial == 12)
+    }
+
     @Test("collect on writer failure sets lastOutcome to .queued")
     func collectFailureSetsQueued() async {
         struct NetworkError: Error {}

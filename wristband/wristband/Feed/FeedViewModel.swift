@@ -64,9 +64,9 @@ final class FeedViewModel {
     /// True while any screen is pushed on top of the Feed. A true-to-false change is a pop.
     var hasPushedScreen: Bool { pushedEvent != nil || pushedFriend != nil || isActivityPresented }
 
-    /// Ignored while an event is already pushed (double taps, pill + band).
+    /// Ignored while an event, Activity or friend is already pushed (double taps, pill + band).
     func openEvent(_ event: Event, log: Bool = false) {
-        guard pushedEvent == nil, pushedFriend == nil else { return }
+        guard pushedEvent == nil, pushedFriend == nil, !isActivityPresented else { return }
         logOnOpen = log
         pushedEvent = event
     }

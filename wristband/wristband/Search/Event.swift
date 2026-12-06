@@ -46,4 +46,25 @@ nonisolated struct Event: Decodable, Identifiable, Hashable, Sendable {
 
     /// PostgREST column list for every events read (top-level and embedded `event:events(...)`).
     static let selectColumns = CodingKeys.allCases.map(\.rawValue).joined(separator: ",")
+
+    /// Placeholder event for redacted loading skeletons.
+    static func placeholder(
+        id: UUID = UUID(),
+        name: String = "Event Name Placeholder",
+        venueName: String = "Venue Name",
+        startsAt: Date = Date(timeIntervalSince1970: 1_743_811_200),
+        year: Int = 2026,
+        source: String = "stub"
+    ) -> Event {
+        Event(
+            id: id,
+            name: name,
+            venueName: venueName,
+            venueCity: nil,
+            startsAt: startsAt,
+            year: year,
+            source: source,
+            sourceId: "placeholder"
+        )
+    }
 }

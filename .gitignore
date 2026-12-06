@@ -69,6 +69,8 @@ fastlane/test_output
 
 # Local build cache
 DerivedData/
+build/
+.impeccable/hook.cache.json
 
 # macOS
 .DS_Store

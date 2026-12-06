@@ -1,9 +1,18 @@
 # Progress
 
-This file is the resume point for a fresh session. Read it, then `ROADMAP.md`, then
-start the next ticket under "Current ticket".
+## Resume (2026-12-06)
 
-## Launch essentials (2026-11-21, branch `feat/launch-essentials`, built on Windows)
+F0–F8 MVP, F9 onboarding, F10 settings and account work, Explore, and F-SEARCH
+have merged. Recent additions include the Free search filter (#191), accessibility
+polish (#192), and artist photos (#193–#194).
+
+The current ticket is #199, repository cleanup. The coordinator will run the Xcode
+build and tests on the combined changes. See `ROADMAP.md` for feature definitions
+and `REVISIT.md` for recorded follow-ups.
+
+## Historical implementation notes
+
+### Launch essentials (2026-11-21, branch `feat/launch-essentials`, built on Windows)
 
 Built without a Mac: Swift compile-checked with xtool (iOS 27.2 SDK) in WSL, SQL replayed on
 Postgres 16 with a Supabase shim + `rls_guard.sql`, edge functions type-checked and tested with
@@ -15,7 +24,9 @@ Deno. **Not yet run:** `xcodebuild test` / simulator previews — do that on the
 - Hosted steps (db push, function deploys, secrets, webhook, Apple keys, App Store answers):
   `docs/launch/README.md`. Moderation runbook: `docs/launch/moderation.md`.
 
-## Loop queue (set by the user 2026-11-21, while away): DONE 2026-11-21, #103–#117 merged. Next is the user's call: #98 (Apple secrets), the v0.F9 tag (all hosted pushes done, confirmed 2026-11-21), and the open items at the bottom of REVISIT.md.
+### Loop queue completed 2026-11-21 (#103–#117)
+
+At completion, #98 (Apple secrets), the v0.F9 tag and open items in REVISIT.md awaited the user. All hosted pushes were confirmed on 2026-11-21.
 
 NL-1 native tab bar merged (#103). Build in this order, one PR each, `[skip ci]` head commit, merge on local wristbandTests + reviewer APPROVED (user said: build every apparent issue and keep looping). Tick each item when merged.
 - [x] Q1 Fix sweep (one PR): Release build (DEBUG-only fixtures in #Previews), disable "I was there" while the wristband check loads/fails, double-push guard on Search `openEvent`.
@@ -30,11 +41,7 @@ NL-1 native tab bar merged (#103). Build in this order, one PR each, `[skip ci]`
 - [x] Q13 (trimmed) Cleanup batch: status bar dark-on-Night on Share and Reveal; stale "no shadow" comment in `ShareCanvasView`; raw 56/6 sizes in `ShareView`; `WBSegmentedControl` and `WBPillButtonStyle` at AX5.
 - Skip: #98 (needs the user's Apple secrets). Then follow-ups from REVISIT.md (F7-06 people search, Share from Event/Friend, offline reload guard).
 
-## Current feature
-
-F5 Profile and wristbands — done. Next: F6 Lineup.
-
-## Current ticket
+### Earlier F4–F10 handoff snapshots
 
 **F7-01 follows merged (#74), F7-02 feed merged (#75), F7-03 merged (#76), F7-04a notifications migration merged (#77; hosted push done). F7-04b Activity merged (#78), F7-05 friend profile merged (#79). **F7 done.** F8-01 share-to-story merged (#80). **F8 done: all MVP tickets (F0–F8) closed.** Fixes #81–#84 merged (#85, #86, #87). F10-05a delete account merged (#96 SQL, #97 app; closes #88; hosted push + M1–M6 checks are the user's). F9-01 intro slides merged (#99, closes #89). F9-02 photo and name merged (#100 SQL, #101 step, closes #90 via the 02c PR). Next: F9-03 favourite-artists (#91); F10-05b Apple revoke needs the user's Apple secrets. Loop stopped: F9–F12 are post-MVP and have no GitHub issues yet (user's call). Tags `v0.F5`–`v0.F8` are the user's call. User said keep going (pushes/merges OK). `v0.F5`/`v0.F6` tags still the user's call.** The user said keep developing while away (2026-11-20); F5 demo/preview checks and the `v0.F5` tag (at c8fc130) still wait on them. If usage runs out, wait for the reset and continue without prompting.
 
@@ -311,7 +318,7 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 For each ticket, one at a time, first unblocked ticket in roadmap order:
 1. `git checkout main && git pull`, then `git checkout -b feat/<feature>-<short-ticket-name>`.
-2. Run `/dev` on the ticket (`.claude/skills/dev/SKILL.md`), following it exactly.
+2. Plan, implement, test, and review the ticket.
 3. Gates before a PR: xcodebuild build + `wristbandTests` on a simulator; previews
    compile; Supabase migrations pass with RLS on every new table; acceptance criteria
    met; reviewer APPROVED.

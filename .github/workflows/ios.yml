@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'wristband/**'
+      - 'scripts/xc.sh'
       - '.github/workflows/ios.yml'
   workflow_dispatch:
 
@@ -39,29 +40,7 @@ jobs:
       - name: Detect iOS Simulator
         id: sim
         run: |
-          DEST=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys,re
-          d=json.load(sys.stdin)
-          candidates=[]
-          for rt,devs in d['devices'].items():
-              m=re.fullmatch(r'com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)-(\d+)',rt)
-              if not m:
-                  continue
-              if (int(m.group(1)),int(m.group(2)))<(26,4):
-                  continue
-              for dev in devs:
-                  if dev['isAvailable']:
-                      candidates.append(dev)
-          candidates.sort(key=lambda dev:0 if 'iPhone' in dev['name'] else 1)
-          if candidates:
-              print('platform=iOS Simulator,id='+candidates[0]['udid'])
-          " 2>/dev/null || echo "")
-          if [ -z "$DEST" ]; then
-            UDID=$(xcrun simctl create "iPhone 16 Pro" \
-              com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro \
-              com.apple.CoreSimulator.SimRuntime.iOS-26-4)
-            DEST="platform=iOS Simulator,id=$UDID"
-          fi
+          DEST=$(scripts/xc.sh dest)
           echo "DEST=$DEST" >> "$GITHUB_ENV"
           echo "Using destination: $DEST"
 

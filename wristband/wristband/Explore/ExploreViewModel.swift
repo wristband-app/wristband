@@ -85,6 +85,11 @@ final class ExploreViewModel {
     /// Cancel: back to idle with the query cleared. The Explore pins are untouched.
     func cancelSearch() {
         pendingShow = nil
+        if let pinnedID = pinnedEvent?.id, let event = fullSearchEvents[pinnedID] {
+            fullSearchEvents = [pinnedID: event]
+        } else {
+            fullSearchEvents.removeAll()
+        }
         search.cancel()
     }
 
@@ -633,8 +638,8 @@ final class ExploreViewModel {
             if let artist = hit.artistRef { search.pickArtist(artist) }
         case .show:
             if let event = hit.entityID.flatMap({ fullSearchEvents[$0] }) {
-                cancelSearch()
                 selectFarShow(event)
+                cancelSearch()
             } else if hit.coordinate != nil {
                 cancelSearch()
                 focusOnShow(hit)

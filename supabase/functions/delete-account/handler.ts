@@ -1,6 +1,7 @@
 // delete-account: best-effort Apple revoke, then delete_my_account() as the caller.
 // Uses only the caller's JWT. No service-role or secret key is read.
 
+import { publishableKey } from "../_shared/service.ts";
 import { appleConfigFromEnv, revokeAppleToken } from "./apple.ts";
 
 export type HandlerDeps = {
@@ -17,20 +18,6 @@ function json(status: number, body: Record<string, unknown>): Response {
     status,
     headers: { "Content-Type": "application/json" },
   });
-}
-
-function publishableKey(env: HandlerDeps["env"], request: Request): string | null {
-  const fromRequest = request.headers.get("apikey");
-  if (fromRequest) return fromRequest;
-  const anonKey = env("SUPABASE_ANON_KEY");
-  if (anonKey) return anonKey;
-  try {
-    const keys = JSON.parse(env("SUPABASE_PUBLISHABLE_KEYS") ?? "");
-    const first = Array.isArray(keys) ? keys[0] : Object.values(keys ?? {})[0];
-    return typeof first === "string" && first ? first : null;
-  } catch {
-    return null;
-  }
 }
 
 export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Response> {

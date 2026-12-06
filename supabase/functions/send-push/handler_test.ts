@@ -19,6 +19,7 @@ async function makeKey() {
 }
 
 async function setup(options: {
+  lookup?: { table: string; status: number; body: unknown };
   blocked?: boolean;
   tokens?: { token: string; environment: string }[];
   apnsStatus?: (token: string) => { status: number; reason?: string };
@@ -41,6 +42,9 @@ async function setup(options: {
     calls.push({ url, init });
     const respond = (status: number, body?: unknown) =>
       Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }));
+    if (options.lookup && url.startsWith(`${BASE}/rest/v1/${options.lookup.table}?`)) {
+      return respond(options.lookup.status, options.lookup.body);
+    }
     if (url.startsWith(`${BASE}/rest/v1/blocks`)) return respond(200, options.blocked ? [{ blocker_id: ME }] : []);
     if (url.startsWith(`${BASE}/rest/v1/push_tokens?select`)) {
       return respond(200, options.tokens ?? [{ token: TOKEN_A, environment: "sandbox" }]);
@@ -146,4 +150,25 @@ Deno.test("copy helpers", () => {
   assertEquals(alertBody("mystery", "Sam", "x", 1), null);
   assert(isDeadToken(400, "BadDeviceToken") && !isDeadToken(429, "TooManyRequests"));
   assertEquals(base64url("hi?"), "aGk_");
+});
+
+Deno.test("lookup failures stop before the next lookup or push", async () => {
+  for (const table of ["blocks", "push_tokens", "profiles", "wristbands"]) {
+    for (const [status, body] of [[503, []], [200, {}], [200, [{}]]] as const) {
+      const { handler, calls } = await setup({ lookup: { table, status, body } });
+      assertEquals((await handler(hook(sameShow))).status, 500);
+      assert(calls.at(-1)?.url.startsWith(`${BASE}/rest/v1/${table}?`));
+    }
+  }
+});
+
+Deno.test("non-object webhook payloads are bad requests", async () => {
+  const { handler, calls } = await setup();
+  for (const payload of [null, false, 1, "text", []]) {
+    const request = new Request("https://fn", {
+      method: "POST", headers: { "x-webhook-secret": "hook-secret" }, body: JSON.stringify(payload),
+    });
+    assertEquals((await handler(request)).status, 400);
+  }
+  assertEquals(calls.length, 0);
 });

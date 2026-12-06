@@ -141,7 +141,7 @@ struct SearchStartContent: View {
             VStack(spacing: 0) {
                 ForEach(0..<3, id: \.self) { index in
                     WereYouThereRow(
-                        event: .placeholder,
+                        event: .placeholder(),
                         isLogged: false,
                         relativeDay: "Placeholder"
                     )
@@ -408,21 +408,6 @@ private struct CantFindCard: View {
                 .fill(Color.wbFill)
         )
     }
-}
-
-// MARK: - Event placeholder
-
-private extension Event {
-    static let placeholder = Event(
-        id: UUID(),
-        name: "Event Name Placeholder",
-        venueName: "Venue Name",
-        venueCity: nil,
-        startsAt: Date(timeIntervalSince1970: 1_743_811_200),
-        year: 2026,
-        source: "stub",
-        sourceId: "placeholder"
-    )
 }
 
 // MARK: - Preview readers (file-private)

@@ -12,6 +12,7 @@ import SwiftUI
 struct ReportSheet: View {
 
     @State private var viewModel: ReportViewModel
+    @State private var didNotifyFinished = false
     /// Called with `true` when the person was also blocked, after the sheet closes.
     var onFinished: (Bool) -> Void = { _ in }
 
@@ -39,6 +40,7 @@ struct ReportSheet: View {
         .background(Color.wbPaper)
         .accessibilityAddTraits(.isModal)
         .interactiveDismissDisabled(viewModel.phase == .sending)
+        .onDisappear { finishIfSent() }
         .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
@@ -152,7 +154,7 @@ struct ReportSheet: View {
     @ViewBuilder
     private var sentState: some View {
         Image(systemName: "checkmark.seal.fill")
-            .font(.largeTitle)
+            .font(.wbLargeTitle)
             .foregroundStyle(Color.wbInk)
             .accessibilityHidden(true)
             .padding(.top, Spacing.xl)
@@ -171,11 +173,17 @@ struct ReportSheet: View {
             .padding(.top, Spacing.sm)
 
         Button("Done") {
-            onFinished(viewModel.didBlock)
+            finishIfSent()
             dismiss()
         }
         .buttonStyle(.wbInk)
         .padding(.top, Spacing.lg)
+    }
+
+    private func finishIfSent() {
+        guard viewModel.phase == .sent, !didNotifyFinished else { return }
+        didNotifyFinished = true
+        onFinished(viewModel.didBlock)
     }
 }
 

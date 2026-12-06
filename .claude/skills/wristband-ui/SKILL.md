@@ -11,12 +11,11 @@ reproduced, never redesigned.
 
 ## Where the values live
 
-There is no `Shared/Design/` code yet. Until it exists, the values in this folder are the
-spec. **The first UI ticket creates it** (`wristband/wristband/Shared/Design/`: `Color+Tokens.swift`
-backed by the asset catalog, `Typography.swift`, `Spacing.swift`, `Motion.swift`, `Haptics.swift`)
-plus `Shared/Components/WristbandView.swift`. After that, use the Swift tokens and never
-repeat raw values in a view. If a value you need is missing, add a token; never inline a hex,
-point size or spring.
+Use the Swift tokens in `wristband/wristband/Shared/Design/`. Typography and bundled
+fonts live in `Typography.swift` and `Fonts/`. Layout and interaction tokens live in
+`Spacing.swift`, `Radius.swift`, `Motion.swift` and `Haptics.swift`. Use the named
+colours from the asset catalog and render collectibles with `Shared/Components/WristbandView.swift`.
+Add missing tokens at the source before using them in a view.
 
 Read the reference file for the task you're doing:
 

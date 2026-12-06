@@ -45,7 +45,7 @@ Extract and document:
 ## Step 3 — Inspect the Codebase
 
 Before writing any code:
-1. Read `docs/design/design-system.md` for existing tokens. Reuse them.
+1. Read `.claude/skills/wristband-ui/SKILL.md` and `wristband/wristband/Shared/Design/` for existing tokens. Reuse them.
 2. Search `wristband/wristband/Shared/` for existing components that match elements in the design.
 3. Read 2–3 existing views to understand naming and structural conventions.
 
@@ -57,7 +57,7 @@ Decide:
 - **View name** — match the screen name (e.g., `DiscoverView`, `EventDetailView`)
 - **Sub-components** to extract into separate files
 - **State ownership** — `@Observable` ViewModel for async data; `@State` for local UI state
-- **New design tokens** to add to `docs/design/design-system.md`
+- **New design tokens** to add to `wristband/wristband/Shared/Design/` (and `Assets.xcassets/Colors/` for colors)
 
 ---
 
@@ -116,4 +116,3 @@ After completion, provide:
 - Design tokens added or reused
 - Build result (success/failure with errors if failed)
 - Design decisions or approximations made
-- Recommendation to run `/design-review <ViewName>` to verify accuracy

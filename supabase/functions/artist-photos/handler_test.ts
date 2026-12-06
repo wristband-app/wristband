@@ -217,13 +217,13 @@ Deno.test("the @en and @mul rows of one item count once", async () => {
 
 Deno.test("names are escaped in the SPARQL literal", async () => {
   const s = setup({
-    queue: [{ id: "a", name: "Guns N' Roses" }, { id: "b", name: '"Weird Al" Yankovic' }, { id: "c", name: "Back\\slash" }],
+    queue: [{ id: "a", name: "Guns N' Roses" }, { id: "b", name: '"Weird Al" Yankovic' }, { id: "c", name: "Back\\slash\r\nLine\u0001" }],
   });
   await s.run();
   const query = s.sparqlQuery();
   assert(query.includes(`"Guns N' Roses"@en "Guns N' Roses"@mul`));
   assert(query.includes(String.raw`"\"Weird Al\" Yankovic"@en`));
-  assert(query.includes(String.raw`"Back\\slash"@mul`));
+  assert(query.includes(String.raw`"Back\\slash\r\nLine\u0001"@mul`));
 });
 
 Deno.test("FilePath is decoded, normalized titles map back, the smallest file wins", async () => {

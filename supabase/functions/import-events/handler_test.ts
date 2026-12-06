@@ -290,3 +290,12 @@ Deno.test("a used-up quota skips that source and the search isn't cached", async
   assert(!calls.some((c) => c.url.startsWith("https://app.ticketmaster.com/")));
   assert(!calls.some(isRunWrite));
 });
+
+Deno.test("user lookup uses the publishable key when the anon key is absent", async () => {
+  const { handler, calls } = setup({ env: {
+    SUPABASE_ANON_KEY: undefined, SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_test"}',
+  } });
+  assertEquals((await handler(post({ q: "Arkells" }))).status, 200);
+  const auth = calls.find((call) => call.url === `${BASE}/auth/v1/user`);
+  assertEquals(new Headers(auth?.init?.headers).get("apikey"), "sb_publishable_test");
+});

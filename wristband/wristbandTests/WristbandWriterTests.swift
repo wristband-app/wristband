@@ -20,7 +20,7 @@ import Supabase
 ///
 /// Records every `save` call so callers can assert how many times it was invoked
 /// and with which drafts. Can throw a stubbed error on demand.
-final class StubWristbandWriter: WristbandWriter, @unchecked Sendable {
+final class StubWristbandWriter: OwnerScopedWristbandWriter, @unchecked Sendable {
 
     struct RecordedCall {
         let draft: LogDraft
@@ -31,6 +31,10 @@ final class StubWristbandWriter: WristbandWriter, @unchecked Sendable {
 
     // Optional delay so callers can verify collectInFlight mid-flight.
     var sleepDuration: Duration = .zero
+
+    func save(_ draft: LogDraft, for ownerID: UUID) async throws {
+        try await save(draft)
+    }
 
     func save(_ draft: LogDraft) async throws {
         calls.append(RecordedCall(draft: draft))
