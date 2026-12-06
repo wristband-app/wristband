@@ -12,8 +12,8 @@ export function serviceKey(env: (name: string) => string | undefined): string | 
   }
 }
 
-export function restHeaders(key: string): Record<string, string> {
-  const headers: Record<string, string> = { apikey: key, "Content-Type": "application/json" };
+export function restHeaders(key: string, extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { apikey: key, "Content-Type": "application/json", ...extra };
   if (key.startsWith("eyJ")) headers.Authorization = `Bearer ${key}`;
   return headers;
 }
@@ -25,4 +25,18 @@ export async function sameSecret(a: string, b: string): Promise<boolean> {
   let difference = 0;
   for (let i = 0; i < x.length; i++) difference |= x[i] ^ y[i];
   return difference === 0;
+}
+
+export function publishableKey(env: (name: string) => string | undefined, request: Request): string | null {
+  const fromRequest = request.headers.get("apikey");
+  if (fromRequest) return fromRequest;
+  const anonKey = env("SUPABASE_ANON_KEY");
+  if (anonKey) return anonKey;
+  try {
+    const keys = JSON.parse(env("SUPABASE_PUBLISHABLE_KEYS") ?? "");
+    const first = Array.isArray(keys) ? keys[0] : Object.values(keys ?? {})[0];
+    return typeof first === "string" && first ? first : null;
+  } catch {
+    return null;
+  }
 }

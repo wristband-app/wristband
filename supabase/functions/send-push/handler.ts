@@ -9,6 +9,7 @@
 // Secrets: PUSH_WEBHOOK_SECRET, APNS_KEY_ID, APNS_PRIVATE_KEY (.p8 contents), APNS_TEAM_ID
 // (or APPLE_TEAM_ID), optional APNS_BUNDLE_ID (default com.wristband.wristband).
 
+import { restHeaders, sameSecret, serviceKey } from "../_shared/service.ts";
 import { type APNsConfig, apnsConfigFromEnv, apnsRequest, isDeadToken, makeProviderToken } from "./apns.ts";
 
 export type HandlerDeps = {
@@ -33,30 +34,8 @@ function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-function serviceKey(env: HandlerDeps["env"]): string | null {
-  const legacy = env("SUPABASE_SERVICE_ROLE_KEY");
-  if (legacy) return legacy;
-  try {
-    const keys = JSON.parse(env("SUPABASE_SECRET_KEYS") ?? "");
-    const first = Array.isArray(keys) ? keys[0] : Object.values(keys ?? {})[0];
-    return typeof first === "string" && first ? first : null;
-  } catch {
-    return null;
-  }
-}
-
-function restHeaders(key: string): Record<string, string> {
-  const headers: Record<string, string> = { apikey: key, "Content-Type": "application/json" };
-  if (key.startsWith("eyJ")) headers.Authorization = `Bearer ${key}`;
-  return headers;
-}
-
-/** Constant-time compare so the secret can't be guessed byte by byte. */
-function sameSecret(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function firstName(profile: { display_name?: string | null; username?: string | null } | undefined): string {
@@ -97,7 +76,7 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
     if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
     const expected = deps.env("PUSH_WEBHOOK_SECRET");
     const given = request.headers.get("x-webhook-secret") ?? "";
-    if (!expected || !sameSecret(given, expected)) return json(401, { error: "unauthorized" });
+    if (!expected || !(await sameSecret(given, expected))) return json(401, { error: "unauthorized" });
 
     let payload: { type?: unknown; table?: unknown; record?: NotificationRecord };
     try {
@@ -105,6 +84,7 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
     } catch {
       return json(400, { error: "bad_request" });
     }
+    if (!isObject(payload)) return json(400, { error: "bad_request" });
     const record = payload.record ?? {};
     if (payload.type !== "INSERT" || payload.table !== "notifications") return json(200, { sent: 0, skipped: "not_an_insert" });
     const ids = [record.id, record.user_id, record.actor_id];
@@ -124,28 +104,53 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
       deps.log({ fn: "send-push", ok: false, reason: "not_configured" });
       return json(200, { sent: 0, skipped: "not_configured" });
     }
-    const rest = (path: string) => timed(`${baseURL}/rest/v1/${path}`, { headers: restHeaders(key) });
+    async function rows(path: string): Promise<Record<string, unknown>[]> {
+      const response = await timed(`${baseURL}/rest/v1/${path}`, { headers: restHeaders(key!) });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(`PostgREST returned ${response.status}`);
+      }
+      const data: unknown = await response.json();
+      if (!Array.isArray(data) || !data.every(isObject)) throw new Error("Invalid PostgREST rows");
+      return data;
+    }
 
     try {
-      // Blocked either way: never push (the Activity screen hides these too).
-      const blocks = await (await rest(
+      const blocks = await rows(
         `blocks?select=blocker_id&or=(and(blocker_id.eq.${recipient},blocked_id.eq.${actor}),and(blocker_id.eq.${actor},blocked_id.eq.${recipient}))`,
-      )).json();
-      if (Array.isArray(blocks) && blocks.length > 0) return json(200, { sent: 0, skipped: "blocked" });
+      );
+      if (!blocks.every((row) => typeof row.blocker_id === "string")) throw new Error("Invalid block");
+      if (blocks.length) return json(200, { sent: 0, skipped: "blocked" });
 
-      const tokens = await (await rest(`push_tokens?select=token,environment&user_id=eq.${recipient}`)).json() as
-        { token: string; environment: string }[];
-      if (!Array.isArray(tokens) || tokens.length === 0) return json(200, { sent: 0, skipped: "no_devices" });
+      const tokens = (await rows(`push_tokens?select=token,environment&user_id=eq.${recipient}`)).map(({ token, environment }) => {
+        if (typeof token !== "string" || (environment !== "sandbox" && environment !== "production")) throw new Error("Invalid device");
+        return { token, environment };
+      });
+      if (!tokens.length) return json(200, { sent: 0, skipped: "no_devices" });
 
-      const profiles = await (await rest(`profiles?select=display_name,username&id=eq.${actor}`)).json();
+      const [profile] = await rows(`profiles?select=display_name,username&id=eq.${actor}`);
+      const nullableString = (value: unknown): value is string | null => value === null || typeof value === "string";
+      let actorName = "Someone";
+      if (profile) {
+        const { display_name, username } = profile;
+        if (!nullableString(display_name) || !nullableString(username)) throw new Error("Invalid profile");
+        actorName = firstName({ display_name, username });
+      }
       let showName: string | null = null;
       let score: number | null = null;
       if (typeof record.wristband_id === "string") {
-        const rows = await (await rest(`wristbands?select=score,events(name)&id=eq.${record.wristband_id}`)).json();
-        showName = rows?.[0]?.events?.name ?? null;
-        score = typeof rows?.[0]?.score === "number" ? rows[0].score : null;
+        const [wristband] = await rows(`wristbands?select=score,events(name)&id=eq.${record.wristband_id}`);
+        if (wristband) {
+          const { events, score: rating } = wristband;
+          if (rating !== null && typeof rating !== "number") throw new Error("Invalid score");
+          score = rating;
+          if (events !== null) {
+            if (!isObject(events) || typeof events.name !== "string") throw new Error("Invalid event");
+            showName = events.name;
+          }
+        }
       }
-      const body = alertBody(record.kind as string, firstName(profiles?.[0]), showName, score);
+      const body = alertBody(record.kind as string, actorName, showName, score);
       if (!body) return json(200, { sent: 0, skipped: "unknown_kind" });
 
       const token = await providerToken(apns);
