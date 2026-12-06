@@ -161,7 +161,7 @@ struct ReadyStepView: View {
         case .loading:
             VStack(spacing: 0) {
                 ForEach(0..<ReadyModel.rowCount, id: \.self) { index in
-                    ReadyEventRow(event: Self.placeholderEvent, now: .now, isDisabled: true, onLog: {})
+                    ReadyEventRow(event: .placeholder(startsAt: .now), now: .now, isDisabled: true, onLog: {})
                     if index < ReadyModel.rowCount - 1 { Color.wbHairline.frame(height: 1) }
                 }
             }
@@ -246,11 +246,6 @@ struct ReadyStepView: View {
             isOpening = false
         }
     }
-
-    private static let placeholderEvent = Event(
-        id: UUID(), name: "Placeholder show name", venueName: "Venue", venueCity: nil,
-        startsAt: .now, year: 2026, source: "seed", sourceId: "placeholder"
-    )
 }
 
 // MARK: - Row

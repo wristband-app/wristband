@@ -32,3 +32,9 @@ struct SafariView: UIViewControllerRepresentable {
         func safariViewControllerDidFinish(_ controller: SFSafariViewController) { dismiss() }
     }
 }
+
+// MARK: - Preview
+
+#Preview("SafariView") {
+    SafariView(url: URL(string: "https://www.ticketmaster.com")!)
+}
