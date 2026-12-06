@@ -311,7 +311,7 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
 
 For each ticket, one at a time, first unblocked ticket in roadmap order:
 1. `git checkout main && git pull`, then `git checkout -b feat/<feature>-<short-ticket-name>`.
-2. Run `/dev` on the ticket (`.claude/skills/dev/SKILL.md`), following it exactly.
+2. Plan, implement, test, and review the ticket.
 3. Gates before a PR: xcodebuild build + `wristbandTests` on a simulator; previews
    compile; Supabase migrations pass with RLS on every new table; acceptance criteria
    met; reviewer APPROVED.

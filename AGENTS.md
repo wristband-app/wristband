@@ -1,100 +1,83 @@
-# Wristband — shared agent instructions
+# Wristband — Agent Instructions
 
-## Resume and scope
+Shared instructions for all coding agents working in this repository.
 
-- Read `PROGRESS.md` (shared resume point), then `ROADMAP.md` and the active
-  `.pipeline/<feature>/spec.md` and `implementation.md`. Pipeline files are ignored;
-  keep durable results, decisions, blockers and next steps in `PROGRESS.md`.
-- Inspect branch, status and diffs before editing. Preserve existing work; a handoff
-  authorizes continuing its changes, not resetting, stashing or restarting them.
-- Work one ticket at a time on a feature branch. Follow the `PROGRESS.md` build loop
-  (user-authorized 2026-11-16): once a ticket's gates pass, commit, push, open a PR and
-  squash-merge it when CI is green. Release tags, hosted `db push` and destructive git
-  operations stay with the user. Use conventional commits; no AI attribution. Never change signing or bundle identifiers casually.
-- Fixed decisions in `PROGRESS.md` supersede its older unresolved-question text.
-  Unanswered proposals are not approved. Ask before new dependencies, major
-  architecture changes, unrelated refactors or destructive migrations. Stop after
-  three failed checks on the same ticket; report remaining evidence and blockers.
-- Stop at feature checkpoints F0, F4 and F8 for user review.
+## Project
 
-## App and design rules
+| | |
+|---|---|
+| **Xcode project** | `wristband/wristband.xcodeproj` |
+| **Scheme** | `wristband` |
+| **Bundle ID** | `com.wristband.wristband` |
+| **Swift** | Swift 6 compiler, SwiftUI, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` |
+| **Language mode** | `SWIFT_VERSION = 5.0` (preserve until migration is scoped) |
+| **iOS target** | 26.4+ |
 
-- Native SwiftUI, Swift 6 compiler, iOS 26.4+, default MainActor isolation. The
-  checked-in project currently uses Swift 5 language mode (`SWIFT_VERSION = 5.0`),
-  despite `CLAUDE.md` saying Swift 6; preserve it until migration is scoped. Feature folders;
-  shared views in `Shared/Components`, tokens in `Shared/Design`.
-- Views own presentation. Business logic/data access belongs in services or
-  `@Observable` state classes. Prefer async/await and structured concurrency.
-- Every async operation handles loading, empty and error states. Every new View
-  has representative `#Preview` data. Use SF Symbols, Dynamic Type through type
-  tokens, accessible labels on non-obvious controls, and growing AX5 layouts.
-- Approved HTML in `design/v4/screens/` wins on visual values; reproduce it rather
-  than redesigning. `docs/design/design-system.md` contains obsolete TBD scaffolding.
-- Read `.claude/skills/wristband-ui/SKILL.md` and task-relevant references before UI
-  changes/review. Reuse existing design tokens; add missing tokens instead of raw
-  colours, sizes or springs in feature views. Every collectible is a **wristband**;
-  render through `WristbandView` once F0-04 implements it. Do not invent it early.
-- MVP stays light-only. White labels on orange buttons are the recorded contrast
-  exception. Preserve unresolved band-orange and other design questions.
-- Every Supabase table ships RLS and explicit policies in its creating migration.
-  Client uses anon key and session, never service-role keys. Secrets stay in ignored
-  xcconfig/environment. No Docker; migrations are verified in CI once available.
-  `supabase-swift` is already approved for F0-08 onward.
+## Resume & Scope
 
-## Build and test (repository root)
+- Read `PROGRESS.md` (resume point), `ROADMAP.md`, and any active `.pipeline/<feature>/` files (`spec.md`, `implementation.md`). `.pipeline/` is gitignored; keep durable decisions, results, blockers, and next steps in `PROGRESS.md`.
+- Inspect branch, status, and diffs before editing. Preserve existing work.
+- Work one ticket at a time on a feature branch (`feat/<feature>-<short-name>`); never develop directly on `main`.
+- Follow the `PROGRESS.md` build loop: once a ticket's gates pass, commit using conventional commits (`feat:`, `fix:`, `refactor:`, `test:`) with no AI attribution, push, open a PR (`Closes #N`), and squash-merge only when every GitHub Actions check is green.
+- User-only actions: release tags (`v0.F<n>`), hosted Supabase `db push`, destructive git or DB operations, new dependencies, major architecture changes, signing/bundle ID changes, and feature checkpoint reviews (F0, F4, F8).
+- Fixed decisions in `PROGRESS.md` supersede older unresolved questions. Stop after 3 failed checks on the same ticket and report evidence and blockers.
 
-Use `scripts/xc.sh` (the levels and rules are in "Build and Test" in `CLAUDE.md`):
+## Architecture & Conventions
+
+- Organize by feature under `wristband/wristband/<Feature>/`. Shared views live in `Shared/Components/`; design tokens live in `Shared/Design/`.
+- Views own presentation only. Business logic and data access live in services or `@Observable` state classes (prefer `@Observable` over `ObservableObject`).
+- Prefer `async/await` and structured concurrency. Handle loading, empty, and error states for every async operation.
+- Every new View needs a `#Preview` with representative data.
+- Use SF Symbols for icons, Dynamic Type through `Shared/Design/` type tokens (no hardcoded sizes), accessible labels/hints on non-obvious controls, and AX5-safe layouts.
+- Every Supabase table ships RLS and explicit policies in its creating migration. The client uses the anon key and user session, never service-role keys. Keep secrets in ignored xcconfig/environment files.
+
+## Design
+
+- Approved HTML references live in `design/` (`design/v4/screens/`, `design/v7/`) and `docs/design/explore/`. Reproduce approved screens rather than redesigning. `docs/design/design-system.md` is obsolete.
+- Read `.claude/skills/wristband-ui/SKILL.md` and task-relevant references before UI changes or review. Reuse `Shared/Design/` tokens; add missing tokens instead of raw colors, sizes, or springs in feature views.
+- Every collectible is a **wristband**, rendered through `Shared/Components/WristbandView.swift`.
+- MVP is light-only. White labels on orange buttons are the recorded contrast exception.
+
+## Build & Test
+
+Use `scripts/xc.sh` from the repository root for all local builds and tests. It picks one iOS 26.4+ simulator, runs one `xcodebuild` at a time (exits `75` if another is running), writes full logs to `$TMPDIR/wristband-xc/<checkout>/`, and returns `xcodebuild`'s exit status. Preserve full output and exit status; never infer success from a filtered pipeline.
 
 ```sh
-scripts/xc.sh build            # compile app + test targets
-scripts/xc.sh test [Suite ...] # targeted suites; no args = all of wristbandTests
+scripts/xc.sh build                  # compile app + both test targets (no simulator boot)
+scripts/xc.sh test [Suite ...]       # targeted @Suite names, or all of wristbandTests
+scripts/xc.sh retest [Suite ...]     # rerun without rebuilding (e.g. checking a flake)
+scripts/xc.sh release                # Release build
+scripts/xc.sh ui                     # UI launch smoke test (testExample)
+scripts/xc.sh stop                   # shut down simulator to free RAM
 ```
 
-Run `scripts/xc.sh release` and `scripts/xc.sh ui` when requested or when CLAUDE.md Level 3 calls for them. Keep the default
-DerivedData so builds stay incremental; a custom `-derivedDataPath` forces a cold build. Preserve full output and command exit
-status; do not infer success from a grep/head pipeline. Never claim tests or visual
-checks passed without executing/inspecting them. Builds compile preview definitions;
-they do not prove the Xcode canvas rendered. CoreSimulator may require sandbox
-escalation; permission errors are environment failures, not app failures.
+SQL and edge-function changes don't need Xcode; run `deno test supabase/functions/<fn>/` locally and rely on the `supabase` CI job.
 
-MacBook Air: one simulator, sequential builds/tests, no background services or Docker.
+### Verification levels
 
-## Codex workflow and compatible skills
+- **Level 1 (while developing):** run `scripts/xc.sh test <Suite ...>` for touched suites, or `scripts/xc.sh build` for a compile check. Give test runs a 10-minute timeout.
+- **Level 2 (before committing):** run `scripts/xc.sh build` and targeted suites — or full `scripts/xc.sh test` when touching `Shared/`, Supabase clients, `PendingWristband*`, app startup, or the Xcode project/build settings.
+- **Level 3 (before opening/merging a PR):** run full `scripts/xc.sh test` once on the final diff. Run `scripts/xc.sh release` if touching `#Preview`, `#if DEBUG`, fixtures, xcconfig, or build settings. Run `scripts/xc.sh ui` for launch, root navigation, or app-lifecycle changes.
 
-Keep `CLAUDE.md`, `.claude/settings*`, agents, plugins and skills intact for Claude.
-Use these existing skill files directly; do not duplicate or bulk-install them:
+### Failing tests & CI
 
-- `.claude/skills/wristband-ui/SKILL.md`: project design rules and references.
-- `.claude/skills/swiftui-expert-skill/SKILL.md`: SwiftUI correctness; read only relevant
-  references and verify APIs against the installed SDK. Some references describe
-  newer SDKs or are absent; do not assume all advertised APIs exist in Xcode 26.4.
-- `.claude/skills/implement-design/SKILL.md` and `design-review/SKILL.md`: implementation
-  and comparison checklists. Find references in `design/v4/screens/` first.
-- `.claude/skills/build-verify/SKILL.md`: verification checklist; use the commands and
-  exit-status handling above instead of its output-filtering shell examples.
-- `.claude/skills/dev/SKILL.md` and `.claude/agents/*.md`: stage/role guidance, adapted
-  below. Claude frontmatter, slash dispatch and model names are not Codex configuration.
+- Read the full log in `$TMPDIR/wristband-xc/<checkout>/` and fix root causes at the source. Never skip, delete, disable, loosen, or retry tests to hide failures.
+- If a failure looks pre-existing, verify it on `main` with the same command before calling it unrelated, then report it and open an issue.
+- Use `try #require(...)` before subscripting or force-unwrapping in tests so a crash doesn't take down the test host.
+- CI pins Xcode 26.4 (`ios.yml`). If `xcode-select -p` points to Command Line Tools, `scripts/xc.sh` sets `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+- Merge only when every GitHub Actions check is green (build-for-testing, `wristbandTests`, `testExample`, Release build, and `supabase` when `supabase/` changes).
 
-Stages: inspect/resume → plan one ticket → implement → test → review → correct →
-report. Reuse existing specs and work; do not restart finished stages. Write evidence
-to `.pipeline/<feature>/implementation.md` and `test-report.md`. Review both committed
-and uncommitted changes plus new files; `git diff main...HEAD` misses ongoing work.
-Use one review pass covering correctness/spec, simplicity, and UI compliance. Allow
-at most two automatic review/correction cycles. Do not waive pending visual or user
-decision gates just because a build passes.
+### MacBook Air limits
 
-Execute sequentially in one session unless delegation is requested. If delegation
-is authorized and tools are available, issue fresh tasks; no Claude agent process or
-conversation transfers. Concurrent writers must have separate worktrees, explicitly
-receiving the necessary uncommitted inputs; never share the dirty checkout. Serialize
-all Xcode/simulator work. Label a self-review accurately, not as independent approval.
+- One `xcodebuild` and one simulator at a time (never `-parallel-testing-enabled YES`).
+- Keep default DerivedData in the main checkout for incremental builds; don't `clean` or pass a custom `-derivedDataPath`.
+- Don't open Xcode GUI or Simulator.app; don't add background services or Docker. Run `scripts/xc.sh stop` at the end of a session.
 
-Claude plugins `mattpocock-skills` and `ponytail` are not loaded in this Codex session.
-Their hooks, permissions, preloading and model routing do not transfer. Apply the
-documented project rules (small scoped fixes, meaningful logic tests, one review)
-without claiming to have run unavailable plugin skills. No project MCP servers,
-custom command directory or custom hook directory were found at handoff.
+## Skills
 
-Codex instruction/skill references: https://developers.openai.com/codex/guides/agents-md
-and https://developers.openai.com/codex/skills . These links explain discovery;
-the explicit paths above allow reuse without installing copies.
+Available skills under `.claude/skills/`:
+
+- `.claude/skills/wristband-ui/SKILL.md`: v4 design system rules and references.
+- `.claude/skills/swiftui-expert-skill/SKILL.md`: SwiftUI correctness and API references (verify APIs against Xcode 26.4 SDK).
+- `.claude/skills/implement-design/SKILL.md`: design-to-SwiftUI implementation checklist.
+- `.claude/skills/optimize-ci/SKILL.md`: GitHub Actions CI audit and optimization.

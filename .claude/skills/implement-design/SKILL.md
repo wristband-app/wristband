@@ -116,4 +116,3 @@ After completion, provide:
 - Design tokens added or reused
 - Build result (success/failure with errors if failed)
 - Design decisions or approximations made
-- Recommendation to run `/design-review <ViewName>` to verify accuracy
