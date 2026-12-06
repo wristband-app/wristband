@@ -26,6 +26,17 @@ protocol WristbandWriter: Sendable {
     func save(_ draft: LogDraft) async throws
 }
 
+/// Queue writers must bind each request (including retries) to the supplied owner.
+protocol OwnerScopedWristbandWriter: WristbandWriter {
+    func save(_ draft: LogDraft, for ownerID: UUID) async throws
+}
+
+extension OwnerScopedWristbandWriter {
+    func saveKeepingWristband(_ draft: LogDraft, for ownerID: UUID) async throws {
+        try await savingWithNoteFallback(draft) { try await save($0, for: ownerID) }
+    }
+}
+
 /// Deletes one of the signed-in user's wristbands by `wristbands.id` (F4-04).
 protocol WristbandDeleter: Sendable {
     /// Idempotent: deleting a row that no longer exists succeeds.
@@ -45,12 +56,16 @@ extension WristbandWriter {
     /// without the note. A rejected note must never cost the user their wristband. The server now
     /// flags notes instead of rejecting them, so this is a safety net.
     func saveKeepingWristband(_ draft: LogDraft) async throws {
-        do {
-            try await save(draft)
-        } catch where isObjectionableContentError(error) {
-            logger.error("wristband save: note rejected as objectionable for eventID \(draft.eventID), saving without it")
-            try await save(LogDraft(eventID: draft.eventID, score: draft.score, note: "", visibility: draft.visibility))
-        }
+        try await savingWithNoteFallback(draft) { try await save($0) }
+    }
+}
+
+private func savingWithNoteFallback(_ draft: LogDraft, save: (LogDraft) async throws -> Void) async throws {
+    do {
+        try await save(draft)
+    } catch where isObjectionableContentError(error) {
+        logger.error("wristband save: note rejected as objectionable for eventID \(draft.eventID), saving without it")
+        try await save(LogDraft(eventID: draft.eventID, score: draft.score, note: "", visibility: draft.visibility))
     }
 }
 
@@ -73,7 +88,7 @@ enum WristbandWriterError: Error, Equatable {
 ///
 /// When `client` is `nil` (no `Config.xcconfig`) all calls throw
 /// `WristbandWriterError.notConfigured` without touching the network.
-struct SupabaseWristbandWriter: WristbandWriter, WristbandDeleter {
+struct SupabaseWristbandWriter: OwnerScopedWristbandWriter, WristbandDeleter {
 
     private let client: SupabaseClient?
 
@@ -84,6 +99,14 @@ struct SupabaseWristbandWriter: WristbandWriter, WristbandDeleter {
     func save(_ draft: LogDraft) async throws {
         guard let client else { throw WristbandWriterError.notConfigured }
         guard let userID = client.auth.currentUser?.id else {
+            throw WristbandWriterError.notConfigured
+        }
+
+        try await save(draft, for: userID)
+    }
+
+    func save(_ draft: LogDraft, for userID: UUID) async throws {
+        guard let client, client.auth.currentUser?.id == userID else {
             throw WristbandWriterError.notConfigured
         }
 
@@ -118,6 +141,7 @@ struct SupabaseWristbandWriter: WristbandWriter, WristbandDeleter {
                 ))
                 .execute()
         } catch let pgError as PostgrestError where pgError.code == "23505" {
+            guard client.auth.currentUser?.id == userID else { throw WristbandWriterError.notConfigured }
             // Step 2: row already exists — update the mutable columns only.
             // The unique constraint is wristbands_user_event_key (user_id, event_id).
             try await client

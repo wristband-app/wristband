@@ -260,6 +260,7 @@ final class EventDetailViewModel {
             do {
                 try await self.wristbandWriter.saveKeepingWristband(draft)
                 if !photos.isEmpty { await self.syncPhotos(photos) }
+                self.prefill = await self.fetchPrefillState()
                 self.collectedWristband = self.makeCollectedWristband(from: draft)
                 self.lastOutcome = .posted
                 // No success toast — RevealView surfaces the outcome instead.
@@ -289,8 +290,15 @@ final class EventDetailViewModel {
                         )
                         return
                     }
+                    guard let store = self.pendingWritesStore else {
+                        self.collectToast = WBToastContent(
+                            message: "We couldn't save your wristband. Please try again.",
+                            variant: .error
+                        )
+                        return
+                    }
                     do {
-                        try self.pendingWritesStore?.enqueue(draft, for: userID)
+                        try store.enqueue(draft, for: userID)
                         self.photoNotice = LogPhotoNotice.queued(photos)
                         self.collectedWristband = self.makeCollectedWristband(from: draft)
                         self.lastOutcome = .queued
@@ -309,7 +317,7 @@ final class EventDetailViewModel {
         return task
     }
 
-    /// Writes the photo changes for a posted wristband, then refreshes the prefill.
+    /// Writes the photo changes for a posted wristband.
     private func syncPhotos(_ photos: LogPhotoChanges) async {
         let ownerID = currentUserIDProvider()
         var wristbandID = prefill?.wristbandID
@@ -323,7 +331,6 @@ final class EventDetailViewModel {
             result = PhotoSyncResult(failedAdds: photos.added.count, failedRemovals: photos.removed.count)
         }
         photoNotice = LogPhotoNotice.posted(result)
-        prefill = await fetchPrefillState()
     }
 
     // MARK: - Reveal state

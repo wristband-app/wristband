@@ -39,10 +39,17 @@ private func makeDraft(eventID: UUID = testEventID, score: Int = 9) -> LogDraft 
 
 /// Writer that returns a fixed error (or nil for success) keyed by eventID.
 /// Allows one flush pass to exercise different error classes on different rows.
-private final class EventIDRoutingWriter: WristbandWriter, @unchecked Sendable {
+private final class EventIDRoutingWriter: OwnerScopedWristbandWriter, @unchecked Sendable {
     /// Map from eventID → error to throw. Absent entries succeed.
     var errorsByEventID: [UUID: Error] = [:]
     private(set) var calledEventIDs: [UUID] = []
+
+    var onScopedSave: (@MainActor (UUID) async throws -> Void)?
+
+    func save(_ draft: LogDraft, for ownerID: UUID) async throws {
+        try await onScopedSave?(ownerID)
+        try await save(draft)
+    }
 
     func save(_ draft: LogDraft) async throws {
         calledEventIDs.append(draft.eventID)
@@ -60,7 +67,7 @@ struct PendingWristbandWritesStoreTests {
 
     private func makeStore(
         container: ModelContainer,
-        writer: any WristbandWriter = StubWristbandWriter(),
+        writer: any OwnerScopedWristbandWriter = StubWristbandWriter(),
         currentUserID: UUID? = testUserID
     ) -> PendingWristbandWritesStore {
         PendingWristbandWritesStore(
@@ -330,6 +337,57 @@ struct PendingWristbandWritesStoreTests {
 
         #expect(pendingWriteCount(in: container.mainContext) == 1)
         #expect(writer.calls.isEmpty)
+    }
+
+    @Test("a changed draft survives acknowledgment of its previous revision", arguments: [false, true])
+    func editDuringFlush(permanentRejection: Bool) async throws {
+        let container = try makeInMemoryContainer()
+        let writer = EventIDRoutingWriter()
+        let store = makeStore(container: container, writer: writer)
+        try store.enqueue(makeDraft(score: 3), for: testUserID)
+        writer.onScopedSave = { owner in
+            #expect(owner == testUserID)
+            try store.enqueue(makeDraft(score: 8), for: owner)
+        }
+        if permanentRejection {
+            writer.errorsByEventID[testEventID] = PostgrestError(code: "42501", message: "denied")
+        }
+
+        await store.flush()
+        writer.onScopedSave = nil
+
+        let rows = try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>())
+        #expect(rows.count == 1)
+        let row = try #require(rows.first)
+        #expect(row.score == 8)
+    }
+
+    @Test("switching users stops the old pass and services the new user's flush")
+    func switchDuringFlush() async throws {
+        @MainActor final class Session { var owner = testUserID }
+        let session = Session()
+        let container = try makeInMemoryContainer()
+        let writer = EventIDRoutingWriter()
+        let store = PendingWristbandWritesStore(container: container, writer: writer,
+            currentUserIDProvider: { session.owner }, monitorsNetwork: false)
+        try store.enqueue(makeDraft(), for: testUserID)
+        try store.enqueue(makeDraft(eventID: UUID()), for: testUserID)
+        try store.enqueue(makeDraft(), for: otherUserID)
+        var owners: [UUID] = []
+        writer.onScopedSave = { owner in
+            owners.append(owner)
+            if owner == testUserID {
+                session.owner = otherUserID
+                await store.flush()
+            }
+        }
+
+        await store.flush()
+        writer.onScopedSave = nil
+
+        #expect(owners == [testUserID, otherUserID])
+        let rows = try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>())
+        #expect(rows.map(\.userID) == [testUserID, testUserID])
     }
 
     // MARK: - flush — re-entrance guard

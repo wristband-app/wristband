@@ -42,11 +42,12 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
     // flush can outlive the owner's reference (deallocated container crashes on save).
     private let container: ModelContainer
     private var modelContext: ModelContext { container.mainContext }
-    private let writer: any WristbandWriter
+    private let writer: any OwnerScopedWristbandWriter
     private let currentUserIDProvider: @MainActor @Sendable () -> UUID?
 
-    /// Guards against concurrent flush passes. A re-entrant call returns immediately.
-    private var isFlushing = false
+    /// Coalesce concurrent triggers while remembering a newly signed-in owner.
+    private var flushingOwner: UUID?
+    private var requestedOwner: UUID?
 
     // MARK: - NWPathMonitor
 
@@ -66,7 +67,7 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
     ///     monitor's first path update can't start a flush that races the test's own.
     init(
         container: ModelContainer,
-        writer: any WristbandWriter,
+        writer: any OwnerScopedWristbandWriter,
         currentUserIDProvider: @escaping @MainActor @Sendable () -> UUID? = {
             SupabaseClientProvider.shared?.auth.currentUser?.id
         },
@@ -97,21 +98,14 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
                 write.userID == userIDValue && write.eventID == eventIDValue
             }
         )
-        // Fetch the existing row for dedupe. A fetch failure is logged but non-fatal:
-        // fall through to insert and attempt a save (best-effort dedupe).
-        let existing: PendingWristbandWrite?
-        do {
-            existing = try modelContext.fetch(descriptor).first
-        } catch {
-            logger.error("PendingWristbandWritesStore enqueue: fetch failed — skipping dedupe: \(error)")
-            existing = nil
-        }
-        if let existing {
+        if let existing = try modelContext.fetch(descriptor).first {
             // Overwrite the stale draft values in-place.
             existing.score = draft.score
             existing.note = draft.note
             existing.visibility = draft.visibility.rawValue
-            existing.enqueuedAt = Date()
+            // Keep revisions distinct even when the system clock stalls or moves backward.
+            let nextRevision = existing.enqueuedAt.timeIntervalSinceReferenceDate.nextUp
+            existing.enqueuedAt = max(Date(), Date(timeIntervalSinceReferenceDate: nextRevision))
         } else {
             modelContext.insert(PendingWristbandWrite(
                 id: UUID(),
@@ -180,29 +174,43 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
 
     // MARK: - Flush
 
-    /// Attempts to post all pending writes for the current user.
-    ///
-    /// - Skips immediately if another flush is already in progress (`isFlushing`).
-    /// - Skips if no user is signed in (`currentUserIDProvider` returns nil).
-    /// - Each write that succeeds is removed from the queue; failures are retained
-    ///   for the next trigger (no infinite retry loop — only called on transitions).
+    func flushAfterSignIn(for ownerID: UUID) async {
+        guard lastPathSatisfied, currentUserIDProvider() == ownerID else { return }
+        await flush()
+    }
+
     func flush() async {
-        guard !isFlushing else { return }
-        guard let userID = currentUserIDProvider() else { return }
+        guard var owner = currentUserIDProvider() else { return }
+        if let flushingOwner {
+            if flushingOwner != owner { requestedOwner = owner }
+            return
+        }
+        defer { flushingOwner = nil }
+        while true {
+            flushingOwner = owner
+            requestedOwner = nil
+            await flushRows(for: owner)
+            guard let next = requestedOwner, next == currentUserIDProvider() else { return }
+            owner = next
+        }
+    }
 
-        isFlushing = true
-        defer { isFlushing = false }
-
+    private func flushRows(for userID: UUID) async {
         let userIDValue = userID
         let descriptor = FetchDescriptor<PendingWristbandWrite>(
             predicate: #Predicate { write in write.userID == userIDValue }
         )
 
-        guard let pendingWrites = try? modelContext.fetch(descriptor), !pendingWrites.isEmpty else {
+        let pendingWrites: [PendingWristbandWrite]
+        do {
+            pendingWrites = try modelContext.fetch(descriptor)
+        } catch {
+            logger.error("Pending wristband flush fetch failed: \(error)")
             return
         }
 
         for write in pendingWrites {
+            guard currentUserIDProvider() == userID else { return }
             // A saved delete resets isDeleted but detaches the row (modelContext == nil).
             guard !write.isDeleted, write.modelContext != nil else { continue }
             let draft = LogDraft(
@@ -211,21 +219,26 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
                 note: write.note,
                 visibility: LogVisibility(rawValue: write.visibility) ?? .friends
             )
+            let revision = write.enqueuedAt
             do {
-                try await writer.saveKeepingWristband(draft)
-                modelContext.delete(write)
-                try? modelContext.save()
+                try await writer.saveKeepingWristband(draft, for: userID)
             } catch {
-                if isWristbandWriteErrorPermanent(error) {
-                    // Permanent error (constraint / RLS / data exception) — this row
-                    // can never succeed; drop it and log so it is visible in Console.
-                    logger.error("PendingWristbandWritesStore flush: permanent error for eventID \(draft.eventID) — dropping row: \(error)")
-                    modelContext.delete(write)
-                    try? modelContext.save()
-                } else {
-                    // Transient error (network / 5xx / JWT) — retain for the next trigger.
-                    logger.error("PendingWristbandWritesStore flush: transient error for eventID \(draft.eventID) — retaining row: \(error)")
+                guard currentUserIDProvider() == userID else { return }
+                guard isWristbandWriteErrorPermanent(error) else {
+                    logger.error("Pending wristband flush deferred for eventID \(draft.eventID): \(error)")
+                    continue
                 }
+                logger.error("Pending wristband rejected for eventID \(draft.eventID): \(error)")
+            }
+            guard currentUserIDProvider() == userID else { return }
+            guard !write.isDeleted, write.modelContext != nil, write.enqueuedAt == revision else { continue }
+            modelContext.delete(write)
+            do {
+                try modelContext.save()
+            } catch {
+                logger.error("Pending wristband acknowledgment save failed for eventID \(draft.eventID): \(error)")
+                modelContext.rollback()
+                return
             }
         }
     }
