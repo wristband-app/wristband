@@ -37,18 +37,33 @@ import json,sys,re
 d=json.load(sys.stdin)
 c=[]
 for rt,devs in d['devices'].items():
-    m=re.fullmatch(r'com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)-(\d+)',rt)
+    m=re.fullmatch(r'com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)-(\d+)(?:-\d+)?',rt)
     if not m or (int(m.group(1)),int(m.group(2)))<(26,4):
         continue
     c+=[v for v in devs if v['isAvailable']]
 c.sort(key=lambda v:(v['state']!='Booted','iPhone' not in v['name']))
 print('platform=iOS Simulator,id='+c[0]['udid'] if c else '')
-")
+") || return $?
   if [[ -z "$d" ]]; then
-    local udid
+    local runtime udid
+    runtime=$(xcrun simctl list runtimes -j | python3 -I -c "
+import json, re, sys
+available = []
+for runtime in json.load(sys.stdin)['runtimes']:
+    identifier = runtime['identifier']
+    match = re.fullmatch(r'com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)-(\d+)(?:-(\d+))?', identifier)
+    if match and runtime['isAvailable']:
+        version = tuple(map(int, match.groups(default='0')))
+        if version >= (26, 4, 0):
+            available.append((version, identifier))
+if not available:
+    sys.exit('No available iOS 26.4+ simulator runtime.')
+print(max(available)[1])
+") || return $?
+
     udid=$(xcrun simctl create "iPhone 16 Pro" \
       com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro \
-      com.apple.CoreSimulator.SimRuntime.iOS-26-4)
+      "$runtime") || return $?
     d="platform=iOS Simulator,id=$udid"
   fi
   echo "$d"
