@@ -27,6 +27,31 @@ struct ArtistResultsViewModelTests {
         return repository
     }
 
+    @Test func genresPreserveLongLabelsAndLimitTheSummaryToThree() async {
+        let repository = stub()
+        repository.genreResult = .success([" Neo soul ", "", "Alternative R&B", "Contemporary rhythm and blues", "Pop"])
+        let results = make(repository)
+        await results.loadGenres()
+        await results.loadGenres()
+        #expect(repository.genreRequests == [results.artist.id])
+        #expect(results.genreSummary == "Neo soul · Alternative R&B · Contemporary rhythm and blues")
+        #expect(results.loadState == .idle)
+    }
+
+    @Test func missingOrUnavailableGenresLeaveShowResultsIntact() async {
+        let repository = stub()
+        let results = make(repository)
+        await results.load()
+        let visible = results.visibleShows.map(\.id)
+        await results.loadGenres()
+        #expect(results.genreSummary == nil)
+        repository.genreResult = .failure(SearchRepositoryError.notConfigured)
+        await results.loadGenres()
+        #expect(results.genreSummary == nil)
+        #expect(results.loadState == .loaded)
+        #expect(results.visibleShows.map(\.id) == visible)
+    }
+
     /// 500 days, newest first, spread over `yearsBack` years from 2026.
     private func cappedRows(daysPerYear: Int) throws -> [ArtistShow] {
         try (0..<500).map { index in

@@ -34,6 +34,27 @@ struct LineupModelTests {
         Lineup.rows(ProfileFixtures.wristbands(), scope: .allTime, now: now2026, calendar: Self.utc)
     }
 
+    @Test func combineSearchTermsAcrossFields() {
+        func ranks(_ query: String) -> [Int] {
+            Lineup.visibleRows(all(), query: query, sort: .recent, calendar: Self.utc).map(\.rank)
+        }
+        #expect(ranks("  2024  night FEVER ") == [8])
+        #expect(ranks("Rogers Edmonton") == [2, 5])
+        #expect(ranks("Edmonton 2024 Rogers").isEmpty)
+        #expect(ranks("2") == [3])
+    }
+
+    @Test func searchUsesDisplayedYearAndTour() {
+        let event = Event(id: UUID(), name: "Show", venueName: "Hall", venueCity: nil,
+                          startsAt: Self.date("2026-01-01T01:00:00Z"), year: 2026,
+                          source: "test", sourceId: "1", artistName: "Björk", tourName: "Cornucopia")
+        let item = ProfileWristband(id: UUID(), score: 9, serial: 1, event: event)
+        let rows = [LineupRow(rank: 4, item: item)]
+        let local = Self.calendar(offsetHours: -7)
+        #expect(Lineup.visibleRows(rows, query: "bjork 2025 cornucopia", sort: .ranked, calendar: local) == rows)
+        #expect(Lineup.visibleRows(rows, query: "2026", sort: .ranked, calendar: local).isEmpty)
+    }
+
     @Test("T1 all time order matches the spec and ranks are 1...11")
     func t1AllTimeOrder() {
         let rows = all()
