@@ -283,7 +283,7 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
   opacity instead of scale, following HTML. Disabled state continues to use Fill
   + Secondary, never opacity. Resolves old open question 11.
 - **2026-11-14 — Supabase client details supplied:** hosted project reference
-  `huvtbvszdttoretofeje` and its default publishable key were provided by the user.
+  and its default publishable key were provided by the user.
   Keep key only in ignored local configuration; no secret/service-role key needed.
   Live connection and RLS verification remain F0-08 work.
 
@@ -291,7 +291,7 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
   typography-only; callers choose foreground colour and uppercase. The visible font
   licences screen is deferred to F10/F12 while OFL files ship in the app now.
 
-- **2026-11-14 — Tracker: GitHub Issues** in `jordanantonio/wristband`. Planner
+- **2026-11-14 — Tracker: GitHub Issues** in `wristband-app/wristband`. Planner
   drafts tickets; user publishes them after approval.
 - **2026-11-14 — MVP auth is Sign in with Apple only.** F1 ships A00 Splash, A04
   Welcome (Apple button only, no Google / email), A09 Username, and sign out. Email
@@ -502,6 +502,30 @@ The artist-photo Deno suite passed locally. The Supabase CI job runs the SQL pro
 See docs/launch/events.md for a same-sample comparison by source. Hosted coverage
 is unmeasured. Follow up on failed image downloads in the client.
 
+## 2026-12-19 · Event detail artist follows (#129)
+
+Use the artist name on the event, never the show title. Hide the row for missing
+or blank names. Look up the artist by name key and check the signed-in viewer’s
+favourite artists separately from loading scores and log prefill. A failed lookup
+offers Retry. Follow uses the existing case-insensitive follow_artist RPC and
+rolls back on failure. The row moves the action under long names when needed.
+
+The event detail tests cover missing names, reload, unfollow, retry and rollback.
+The existing Supabase guard checks case-insensitive RPC writes. Debug and Release
+passed along with 16 targeted tests and the final 1,310-test suite. The first full
+run hit #210. Marked the two decoded rows nonisolated to clear a concurrency warning.
+
+GitHub declined to start both Supabase jobs for #216 due to account billing or
+spending limits. Keep the merge gates in place and resume after billing recovers.
+No hosted settings were changed.
+
+### #218 review · artist results after a follow
+
+A confirmed follow or unfollow in Event detail now updates the originating artist
+results by artist ID. The existing date refresh on Back does not return follow
+state. The regression test checks the next tap unfollows, a different artist
+cannot change the header, and failed writes never propagate.
+
 ## 2026-12-19 · Artist onboarding test #214
 
 Discover verification saw a search-count failure when typing during the initial
@@ -509,6 +533,63 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Publication review
+
+Keep the repository private until the owner reviews historical email exposure.
+Replace personal contact details in design examples and use project placeholders
+in launch docs. Existing commits and PRs retain their original metadata.
+Reserve rights to original work and preserve third-party notices. No permission
+to relicense third-party assets is assumed.
+
+Gitleaks 8.30.1 found no confirmed credentials in the Git history or available
+GitHub logs and discussions. Some failed or cancelled runs had no accessible log.
+Read-only production inspection found RLS on all public tables. Search quotas
+are best effort under concurrency and database errors. Verify a strict atomic
+limit before relying on it for cost control. No production changes were made.
+
+## 2026-12-19 · Strict search limit
+
+Preserve the existing allowance of 30 uncached searches per user per UTC day.
+Reserve each attempt with a conditional upsert in a service-role-only RPC
+before contacting providers. Reject exhausted budgets with 429 and unavailable
+budgets with 503. Keep cached results free. Deploy the database migration first.
+The previously inspected production handler differs from main, so reconcile it
+before publishing the function. No hosted changes made.
+
+All 42 import tests passed. Local PGlite passed the new privilege and boundary
+probe and admitted 30 of 50 requests on one connection. This does not simulate
+multiple database sessions. Full Supabase verification remains with CI.
+
+## 2026-12-19 · Provider artwork recovery #202
+
+The event mapper cut artwork URLs at 500 characters even though the database
+accepts 1,000. Preserve the complete URL or skip the candidate. SeatGeek now
+keeps the primary performer's standard image as a fallback when it differs
+from the large photo. Do not borrow a supporting act's image.
+
+Compared ed9405e and this mapper using identical synthetic regression inputs.
+Ticketmaster returned the intended full URL on 0 of 5 cases before and 5 of 5
+after. SeatGeek returned it on 2 of 4 before and 3 of 4 after, with one
+distinct thumbnail instead of zero. The fourth had no valid primary photo.
+These counts measure URL selection only. No downloads, hosted coverage
+measurement or deployment. See docs/launch/events.md for refresh steps.
+All 52 import and harvest tests passed. No Xcode work for this edge change.
+
+## 2026-12-19 · Map image audit and festival attribution #202
+
+Read-only sample of 300 catalogue events found 129 decodable stored thumbnails,
+eight Wikimedia rows needing credit verification and 163 without image URLs.
+Another 18 had decodable same-name Ticketmaster candidates. See docs/launch/events.md
+for the provider breakdown and limits. This does not establish deployed coverage.
+
+Both mappers could assign a single act's portrait and title to a festival.
+Keep the festival title and allow event artwork only. Existing stored images
+are untouched. All 53 import and harvest tests passed. No deployment or Xcode.
+
+Synced #233 with main through #256. Kept the artwork audit and search limit
+instructions together in the launch guide. All 57 import and harvest tests
+passed with the new search budget and artwork handling combined.
 
 ## 2026-12-19 · Event genres for Discover #238
 
@@ -522,6 +603,10 @@ the harvest window still need a separate backfill. No hosted changes.
 All 51 import and harvest tests passed. A local PGlite probe with the events
 table and simulated later columns passed insert, refresh and merge checks.
 Full Supabase CI is required before merge.
+
+After syncing #239 with #233 and #237, all 58 import and harvest tests passed.
+The search budget, preference isolation and event genre probes passed together
+in PGlite with simulated auth and selected schema columns.
 
 ## 2026-12-19 · Discover story photos #245
 
@@ -537,3 +622,22 @@ viewer's own friends-only photos are excluded. The local PGlite probe passed
 with simulated auth and the photo read policies, including five photos
 competing for four slots. Full Supabase CI remains required. No deployment.
 The client still needs the row, viewer and event navigation.
+
+After #239 merged, retained the import tests from main and verified the only
+backend changes in #246 are the stories migration and its probe. Story privacy,
+genre preferences, event ingestion and search budget probes passed together
+in PGlite with simulated authentication and selected schema columns.
+
+## 2026-12-19 · Discover genre preferences #236
+
+For #147 store each explicitly selected genre separately from artist follows.
+Use lowercase labels up to 64 characters to match #206. Removing the last
+choice leaves no rows. For the picker, add and remove individual choices
+under the signed-in session. Keep them off public profiles.
+
+The migration and preference probe passed locally in PGlite with simulated
+auth claims. Full Supabase CI remains required. No hosted changes. The genre
+picker, event classifications and stories viewer remain separate work.
+
+Synced #237 through #233. The search budget and genre privacy probes passed
+together in PGlite with simulated auth. No hosted changes.
