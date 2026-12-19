@@ -521,3 +521,15 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · My Shows review #219
+
+Put Log a show beside local search so people can open event search after their
+first log. Show all time clears the query and scope together when a filter
+has no shows. Left-align the load error with the other states. Keep Festivals
+because #221 supplies actual festival data. Keep deletion in detail for now.
+
+Debug build and both Lineup suites passed. The full run on those binaries had
+one failure in 1,310 tests, the live recent-events timeout (#210). No retry.
+The earlier Release gate covered the preview changes. This follow-up changes
+only the existing view body. Signed-in visual verification remains outstanding.

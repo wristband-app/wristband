@@ -138,7 +138,23 @@ struct LineupView: View {
                     .padding(.top, Spacing.xxs)
             }
             if showsScope {
-                searchField.padding(.top, Spacing.md)
+                HStack(spacing: Spacing.xs) {
+                    searchField
+                    Button {
+                        searching = false
+                        shell?.isSearchPresented = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .wbType(.headline)
+                            .foregroundStyle(Color.wbInk)
+                            .frame(minWidth: Spacing.touchTarget, minHeight: Spacing.touchTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Log a show")
+                    .accessibilityHint("Opens event search")
+                }
+                .padding(.top, Spacing.md)
                 WBSegmentedControl(
                     selection: scopeBinding,
                     options: LineupScope.allCases,
@@ -215,7 +231,15 @@ struct LineupView: View {
             if viewModel.hasNoWristbands {
                 emptyState
             } else if viewModel.isEmptyForScope {
-                scopeEmptyState
+                VStack(alignment: .leading, spacing: Spacing.sm) {
+                    scopeEmptyState
+                    Button("Show all time") {
+                        searching = false
+                        viewModel.query = ""
+                        scopeBinding.wrappedValue = .allTime
+                    }
+                    .buttonStyle(.wbFill)
+                }
             } else if viewModel.hasNoMatches {
                 VStack(alignment: .leading, spacing: Spacing.sm) {
                     Text("No matching shows")
@@ -266,15 +290,14 @@ struct LineupView: View {
     }
 
     private var errorState: some View {
-        VStack(spacing: Spacing.md) {
+        VStack(alignment: .leading, spacing: Spacing.md) {
             Text("We couldn't load your shows.")
                 .wbType(.body)
                 .foregroundStyle(Color.wbSecondary)
-                .multilineTextAlignment(.center)
             Button("Retry") { Task { await viewModel.retry() } }
                 .buttonStyle(.wbFill)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, Spacing.xxl)
     }
 
