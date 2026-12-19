@@ -83,6 +83,15 @@ After #229 merged, kept photo and similar-show requests independent and retained
 the long-name and recommendations AX5 previews. Debug, Release and all 1,333
 unit tests passed. Signed-in visual verification remains outstanding.
 
+### My Shows festival scope #221
+
+Read the category only on profile event embeds. Festivals includes explicit
+festival tags even after score edits. No title matching or inference for missing
+and unknown categories. The shared Event projection remains unchanged for search
+and other RPCs. Debug build passed. The full run reused those binaries. ProfileReader,
+Lineup model and LineupViewModel passed. The only failure in 1,309 tests was
+the live recent-events timeout #210, also reproduced on main.
+
 ### Next decisions
 
 - #202 now uses the other size of the same photo once on download failure. This keeps the artist credit and the cluster count correct. If both fail, retain the existing poster or count. PR #212 supplies missing concert artwork at read time after the owner applies the migration. Hosted coverage remains unmeasured.
