@@ -3501,3 +3501,117 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- Search budget. Roll back the synthetic counters even on a successful probe.
+do $$
+declare
+  caller uuid := gen_random_uuid();
+  counter_key text := 'user:' || caller::text || ':' || to_char(now() at time zone 'UTC', 'YYYY-MM-DD');
+begin
+  if has_function_privilege('anon', 'public.take_search_budget(uuid)', 'execute')
+     or has_function_privilege('authenticated', 'public.take_search_budget(uuid)', 'execute')
+     or not has_function_privilege('service_role', 'public.take_search_budget(uuid)', 'execute') then
+    raise exception 'invalid search budget privileges';
+  end if;
+  begin
+    insert into public.event_import_runs (run_key, imported) values (counter_key, 29);
+    if public.take_search_budget(caller) is not true then
+      raise exception 'last search should be accepted';
+    end if;
+    if public.take_search_budget(caller) is not false then
+      raise exception 'search over the limit should be denied';
+    end if;
+    if (select imported from public.event_import_runs where run_key = counter_key) is distinct from 30 then
+      raise exception 'existing count must stop at 30';
+    end if;
+    if public.take_search_budget(gen_random_uuid()) is not true then
+      raise exception 'another user should have their own allowance';
+    end if;
+    raise exception 'search budget probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;
+
+-- Genre preferences (#236) remain private even between signed-in accounts.
+do $$
+declare
+  viewer uuid := gen_random_uuid();
+  other_user uuid := gen_random_uuid();
+begin
+  if has_table_privilege('anon', 'public.genre_preferences', 'SELECT,INSERT,UPDATE,DELETE')
+     or has_table_privilege('authenticated', 'public.genre_preferences', 'UPDATE,TRUNCATE') then
+    raise exception 'Unexpected genre preference grants';
+  end if;
+  insert into auth.users (id, aud, role, email)
+    select id, 'authenticated', 'authenticated', id::text || '@example.test'
+    from unnest(array[viewer, other_user]) as u(id);
+
+  perform set_config('request.jwt.claims', json_build_object('sub', viewer)::text, true);
+  set local role authenticated;
+  insert into public.genre_preferences (genre) values ('indie rock'), ('jazz');
+  begin
+    insert into public.genre_preferences (genre) values ('jazz');
+    raise exception 'Duplicate genre accepted';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.genre_preferences (genre) values (' Jazz ');
+    raise exception 'Unnormalized genre accepted';
+  exception when check_violation then null;
+  end;
+  delete from public.genre_preferences where genre = 'jazz';
+  if (select count(*) from public.genre_preferences where user_id = viewer) <> 1 then
+    raise exception 'Owner could not manage genre choices';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', other_user)::text, true);
+  if exists (select from public.genre_preferences where user_id = viewer) then
+    raise exception 'Another account could read genre choices';
+  end if;
+  delete from public.genre_preferences where user_id = viewer;
+  if found then raise exception 'Another account deleted genre choices'; end if;
+  begin
+    insert into public.genre_preferences (user_id, genre) values (viewer, 'pop');
+    raise exception 'Another account added genre choices';
+  exception when insufficient_privilege then null;
+  end;
+
+  reset role;
+  delete from auth.users where id = viewer;
+  if exists (select from public.genre_preferences where user_id = viewer) then
+    raise exception 'Deleted account retained genre choices';
+  end if;
+  raise exception 'Roll back genre probe' using errcode = 'WBPRB';
+exception when sqlstate 'WBPRB' then null;
+end
+$$ language plpgsql;
+
+-- Ticketmaster genre metadata (#238) survives sparse and cross-source refreshes.
+do $$
+declare
+  sid text := gen_random_uuid()::text;
+  show_row jsonb := jsonb_build_object('source', 'ticketmaster', 'source_id', sid,
+    'name', sid, 'venue_name', 'Genre Hall', 'starts_at', '2026-12-01T02:00:00Z');
+begin
+  perform public.ingest_events(jsonb_build_array(show_row || '{"genres":["Rock","rock","Undefined",42]}'::jsonb));
+  if not exists (select from public.events where source_id = sid and genres = array['rock']) then
+    raise exception 'Missing or duplicate genres on insert';
+  end if;
+  perform public.ingest_events(jsonb_build_array(show_row || '{"genres":["pop"]}'::jsonb, show_row));
+  if not exists (select from public.events where source_id = sid and genres = array['pop']) then
+    raise exception 'Genre refresh or sparse update failed';
+  end if;
+  show_row := show_row || jsonb_build_object('name', 'Second ' || sid, 'source_id', 'second-' || sid);
+  perform public.ingest_events(jsonb_build_array(
+    show_row || '{"source":"seatgeek"}'::jsonb,
+    show_row || '{"genres":["jazz"]}'::jsonb));
+  if not exists (select from public.events where source = 'seatgeek'
+                 and source_id = 'second-' || sid and genres = array['jazz']) then
+    raise exception 'Missing genres on merged event';
+  end if;
+  raise exception 'Roll back genre import probe' using errcode = 'WBPRB';
+exception when sqlstate 'WBPRB' then null;
+end
+$$ language plpgsql;
