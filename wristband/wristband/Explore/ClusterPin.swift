@@ -50,8 +50,8 @@ private struct ClusterCapsule: View {
 
     var body: some View {
         Group {
-            if let url = cluster.featuredImageURL {
-                AsyncImage(url: url) { phase in
+            if let event = cluster.featuredEvent, let url = event.pinImageURL {
+                ExploreArtwork(event: event, url: url) { phase in
                     if let image = phase.image {
                         HStack(spacing: ClusterPin.gap) {
                             image.resizable().scaledToFill()
