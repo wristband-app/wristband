@@ -10,6 +10,18 @@
 
 Debug and Release builds and 139 targeted Explore tests passed. The full suite had one failure in 1,306 tests. Clean main at 3f6bef5 reproduced the same single failure in 1,305 tests. The live recent-events query timed out with Postgres 57014 (#210). Keep that test enabled and track the database problem separately. The map has not been checked visually on a signed-in device.
 
+### Artist results #203
+
+Load the full photo, thumbnail and attribution together from the authenticated artist
+row. Retain the monogram on failure and reject uncredited Wikimedia URLs. Scroll the
+expanded header with dates so large text can move out of the way. Keep the collapsed
+panel compact with the artist name and drag handle.
+
+Debug and Release passed after adding the preview’s UIKit import. All 58 targeted
+tests passed. The only failure across 1,309 tests was the live query timeout #210,
+also seen on clean main dcb7807. AX5 and credited photo previews are available.
+Signed-in visual checks remain outstanding.
+
 ### Next decisions
 
 - #202 comes next. Explore currently looks up credits only for images already copied onto events. Check exact artist matches at read time for missing artwork in both map and search, preserve credits, and measure the same sample before and after. Hosted database changes remain owner-only.

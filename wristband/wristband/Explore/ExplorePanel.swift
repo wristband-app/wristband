@@ -93,7 +93,14 @@ struct ExplorePanel: View {
         VStack(spacing: 0) {
             handle
             if let results = viewModel.search.artistResults {
-                ArtistResultsHeader(results: results)
+                if isPeek {
+                    Text(results.artist.name)
+                        .wbType(.title)
+                        .foregroundStyle(Color.wbInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, Spacing.md)
+                        .accessibilityAddTraits(.isHeader)
+                }
             } else if let event = viewModel.selectedEvent {
                 ExploreEventDetailHeader(event: event, now: viewModel.currentDate, onClose: onClose).id(event.id)
             } else if let stack = viewModel.stack {

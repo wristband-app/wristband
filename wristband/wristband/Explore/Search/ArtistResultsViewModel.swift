@@ -15,10 +15,23 @@ import Foundation
 import Observation
 import OSLog
 
+struct ArtistPhoto: Equatable, Sendable {
+    let url: URL
+    let alternate: URL?
+    let credit: PhotoCredit?
+}
+
 @MainActor @Observable
 final class ArtistResultsViewModel {
 
     let artist: ArtistRef
+    private(set) var photo: ArtistPhoto?
+
+    func loadPhoto() async {
+        guard photo == nil else { return }
+        photo = try? await repository.artistPhoto(id: artist.id)
+    }
+
     private(set) var isFollowing: Bool
     private(set) var loadState: LoadState = .idle
     /// The rows the filters read: deduplicated, in server order. For a capped artist, one year's rows.
