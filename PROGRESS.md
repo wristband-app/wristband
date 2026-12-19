@@ -22,6 +22,11 @@ tests passed. The only failure across 1,309 tests was the live query timeout #21
 also seen on clean main dcb7807. AX5 and credited photo previews are available.
 Signed-in visual checks remain outstanding.
 
+Review #217 found that the collapsed panel cut off long artist names. At accessibility
+sizes the full name wraps and scrolls below the drag handle. Tapping it expands
+the results. Added a long-name AX5 preview. Debug, Release, 31 focused tests and
+all 1,309 tests passed after this change. Visual verification remains outstanding.
+
 ### Next decisions
 
 - #202 comes next. Explore currently looks up credits only for images already copied onto events. Check exact artist matches at read time for missing artwork in both map and search, preserve credits, and measure the same sample before and after. Hosted database changes remain owner-only.
