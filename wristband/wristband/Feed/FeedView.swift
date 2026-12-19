@@ -132,20 +132,26 @@ struct FeedView: View {
             .padding(.top, Spacing.xl)
         } else {
             let now = Date()
-            ForEach(viewModel.items) { item in
-                FeedCardView(
-                    item: item,
-                    now: now,
-                    onOpenEvent: { viewModel.openEvent(item.event) },
-                    onOpenFriend: {
-                        viewModel.openFriend(FriendRef(
-                            id: item.ownerID, displayName: item.ownerDisplayName,
-                            username: item.ownerUsername, avatarURL: item.ownerAvatarURL
-                        ))
-                    },
-                    onIWasThere: { viewModel.openEvent(item.event, log: true) }
-                )
-                .padding(.horizontal, Spacing.lg)
+            ForEach(viewModel.items) { post in
+                switch post {
+                case .community(let item):
+                    FeedCardView(
+                        item: item,
+                        now: now,
+                        onOpenEvent: { viewModel.openEvent(item.event) },
+                        onOpenFriend: {
+                            viewModel.openFriend(FriendRef(
+                                id: item.ownerID, displayName: item.ownerDisplayName,
+                                username: item.ownerUsername, avatarURL: item.ownerAvatarURL
+                            ))
+                        },
+                        onIWasThere: { viewModel.openEvent(item.event, log: true) }
+                    )
+                    .padding(.horizontal, Spacing.lg)
+                case .artist(let artist):
+                    ArtistFeedCard(post: artist) { viewModel.openEvent(artist.event) }
+                        .padding(.horizontal, Spacing.lg)
+                }
             }
             if viewModel.hasMore {
                 if viewModel.isLoadingMore {

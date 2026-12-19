@@ -4,8 +4,45 @@
 //
 import Foundation
 
+struct ArtistPost: Equatable, Sendable {
+    let event: Event
+    let createdAt: Date
+    let average: Double?
+    let photos: [WristbandPhoto]
+}
+
+enum FeedPost: Identifiable, Equatable, Sendable {
+    case community(FeedItem)
+    case artist(ArtistPost)
+
+    nonisolated enum ID: Hashable, Sendable {
+        case community(UUID)
+        case artist(UUID)
+
+        var uuid: UUID {
+            switch self {
+            case .community(let id), .artist(let id): id
+            }
+        }
+    }
+
+    var id: ID {
+        switch self {
+        case .community(let item): .community(item.id)
+        case .artist(let post): .artist(post.event.id)
+        }
+    }
+
+    var event: Event {
+        switch self {
+        case .community(let item): item.event
+        case .artist(let post): post.event
+        }
+    }
+}
+
 /// One visible wristband in the community feed.
-struct FeedItem: Identifiable, Hashable, Sendable {
+struct FeedItem: Identifiable, Equatable, Sendable {
     /// `wristbands.id`.
     let id: UUID
     let ownerID: UUID
@@ -16,6 +53,7 @@ struct FeedItem: Identifiable, Hashable, Sendable {
     let createdAt: Date
     let event: Event
     var ownerAvatarURL: URL? = nil
+    var photos: [WristbandPhoto] = []
 
     /// Trimmed display name, else username, else "Someone".
     var ownerName: String {

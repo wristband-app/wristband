@@ -18,7 +18,7 @@ final class FeedViewModel {
     enum LoadState: Equatable { case loading, loaded, failed }
 
     private(set) var state: LoadState = .loading
-    private(set) var items: [FeedItem] = []
+    private(set) var items: [FeedPost] = []
     private(set) var isLoadingMore = false
     var hasMore: Bool { nextCursor != nil }
     private var nextCursor: FeedCursor?

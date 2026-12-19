@@ -3518,3 +3518,79 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- DF-4. Use the same UUID for the show and newest wristband to exercise the
+-- last cursor field. Artist and community posts are distinct even on a tie.
+do $$
+declare
+  viewer uuid := gen_random_uuid();
+  author uuid := gen_random_uuid();
+  other_author uuid := gen_random_uuid();
+  show_id uuid := gen_random_uuid();
+  other_log uuid := gen_random_uuid();
+  own_log uuid := gen_random_uuid();
+  stamp timestamptz := '2099-05-01 12:00:00.123456+00';
+  post record;
+begin
+  if has_function_privilege('anon','public.discover_feed(int,timestamptz,uuid,boolean)','execute') then
+    raise exception 'Discover feed available to anonymous callers';
+  end if;
+  begin
+    insert into auth.users(id, aud, role, email) values
+      (viewer, 'authenticated', 'authenticated', 'df4-viewer@example.invalid'),
+      (author, 'authenticated', 'authenticated', 'df4-author@example.invalid'),
+      (other_author, 'authenticated', 'authenticated', 'df4-other@example.invalid');
+    insert into public.events(id, name, artist_name, tour_name, venue_name, starts_at, source, source_id)
+      values (show_id, 'Probe show', 'Probe DF4', 'Tour', 'Hall', now(), 'rls-probe', 'df4');
+    insert into public.favourite_artists(user_id, artist_name) values (viewer, 'probe df4');
+    insert into public.wristbands(id, user_id, event_id, score, note, visibility, created_at) values
+      (show_id, author, show_id, 9, 'what a Nazi_party mess', 'everyone', stamp),
+      (other_log, other_author, show_id, 8, 'great show', 'everyone', stamp - interval '1 second');
+    insert into public.wristband_photos(wristband_id, owner_id, path, position)
+      select w.id, w.user_id, w.user_id::text || '/' || w.id::text || '_1.jpg', 0
+        from public.wristbands w where w.event_id = show_id;
+
+    set local role authenticated;
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', viewer, 'role', 'authenticated')::text, true);
+    select * into strict post from public.discover_feed(1);
+    if post.id <> show_id or not post.is_artist or post.created_at <> stamp
+       or post.owner is not null or post.average is not null
+       or post.event->>'tour_name' is distinct from 'Tour' or jsonb_array_length(post.photos) <> 2 then
+      raise exception 'Discover artist summary, photo or rating threshold failed';
+    end if;
+    select * into strict post from public.discover_feed(1, stamp, show_id, true);
+    if post.is_artist or post.id <> show_id or post.note is not null or post.score <> 9
+       or post.owner->>'id' is distinct from author::text or jsonb_array_length(post.photos) <> 1 then
+      raise exception 'Discover tied community post missing or hidden note exposed';
+    end if;
+    select * into strict post from public.discover_feed(1, stamp, show_id, false);
+    if post.is_artist or post.id <> other_log or post.note is distinct from 'great show' then
+      raise exception 'Discover cursor repeated the artist or skipped the second author';
+    end if;
+    reset role;
+
+    -- This photo passes the viewer's RLS but is not public and must stay off the artist card.
+    insert into public.wristbands(id, user_id, event_id, score, visibility, created_at)
+      values (own_log, viewer, show_id, 7, 'friends', stamp + interval '1 second');
+    insert into public.wristband_photos(wristband_id, owner_id, path, position)
+      values (own_log, viewer, viewer::text || '/' || own_log::text || '_1.jpg', 0);
+    insert into public.blocks(blocker_id, blocked_id) values (viewer, other_author);
+    set local role authenticated;
+    select * into strict post from public.discover_feed(50) where is_artist and id = show_id;
+    if post.average is distinct from 8 or jsonb_array_length(post.photos) <> 1
+       or post.photos->0->>'wristband_id' is distinct from show_id::text
+       or exists (select from public.discover_feed(50) where id in (own_log, other_log)) then
+      raise exception 'Discover aggregate or photo visibility failed after block';
+    end if;
+    reset role;
+    update public.wristbands set visibility = 'friends' where id = show_id;
+    set local role authenticated;
+    if exists (select from public.discover_feed(50) where event->>'id' = show_id::text) then
+      raise exception 'Discover retained a show with no visible public wristband';
+    end if;
+    reset role;
+    raise exception 'Discover probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then null;
+  end;
+end
+$$;

@@ -526,3 +526,25 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Mixed Discover feed #130
+
+Build on #216. The existing favourite_artists table already records onboarding
+picks and follows. #218 adds the show-page follow action independently. Keep
+Explore as the map. Discover includes everyone’s visible community logs except
+the viewer's own collection, plus one card per followed show with a visible
+public log. A person's log stays distinct from the artist summary.
+
+Order by the latest qualifying log, ID and post type. Compute the summary
+before applying the cursor so it cannot recur for each older log. Use the
+existing event_score minimum of three ratings. Only public photos appear on
+artist cards. Community photos use the parent wristband's visibility and the
+existing authenticated loader. Limit each strip to four photos. When the RPC
+is absent, keep the #216 community query with photos until the owner applies
+the migration. Other errors use the normal retry state.
+
+The SQL probes cover visibility, blocks, notes, ratings and tied cursor values.
+They require Supabase CI. No hosted deployment. AX5 previews cover both cards.
+Signed-in device verification is outstanding. Debug and Release builds passed. All
+feed suites passed. The full run on those binaries had one failure in 1,299
+tests, the same live recent-events timeout as clean main dcb7807 (#210).
