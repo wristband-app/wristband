@@ -83,6 +83,7 @@ extension FeedPage {
 // MARK: - Protocol
 
 protocol FeedReader: Sendable {
+    func stories() async throws -> [DiscoverStory]
     func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage
     /// How many wristbands the viewer owns (decides the new-account empty state).
     func myWristbandCount() async throws -> Int
@@ -140,6 +141,18 @@ struct SupabaseFeedReader: FeedReader {
         return count ?? 0
     }
 
+    func stories() async throws -> [DiscoverStory] {
+        struct Choice: Decodable { let genre: String }
+        let (client, userID) = try session()
+        let choices: [Choice] = try await client.from("genre_preferences")
+            .select("genre").eq("user_id", value: userID.uuidString).execute().value
+        guard !choices.isEmpty, client.auth.currentUser?.id == userID else { return [] }
+        let rows: [DiscoverStory] = try await client.rpc(
+            "discover_stories", params: ["p_genres": choices.map(\.genre)]
+        ).execute().value
+        return client.auth.currentUser?.id == userID ? rows : []
+    }
+
     private func session() throws -> (SupabaseClient, UUID) {
         guard let client, let userID = client.auth.currentUser?.id else {
             throw FeedReaderError.notConfigured
@@ -153,6 +166,8 @@ struct SupabaseFeedReader: FeedReader {
 #if DEBUG
 /// Canned reader for previews. `.loading` never returns; `.failing` always throws.
 struct PreviewFeedReader: FeedReader {
+    func stories() async throws -> [DiscoverStory] { [] }
+
     enum Mode { case loaded, newAccount, empty, loading, failing }
     var mode: Mode = .loaded
 

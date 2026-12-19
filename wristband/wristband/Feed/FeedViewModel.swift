@@ -22,7 +22,9 @@ final class FeedViewModel {
     private(set) var isLoadingMore = false
     var hasMore: Bool { nextCursor != nil }
     private var nextCursor: FeedCursor?
-    private var feedGeneration = 0
+    private(set) var feedGeneration = 0
+    private(set) var stories: [DiscoverStory] = []
+    private var completedStoryGeneration: Int?
     private static let pageSize = 50
     private(set) var ownWristbandCount = 0
     var toast: WBToastContent?
@@ -37,7 +39,7 @@ final class FeedViewModel {
     /// Pushes Friend profile onto Feed's NavigationStack. Cleared by NavigationStack on pop.
     var pushedFriend: FriendRef?
     /// No community posts and nothing of your own: the V4States "nothing collected" layout.
-    var isNewAccount: Bool { state == .loaded && items.isEmpty && ownWristbandCount == 0 }
+    var isNewAccount: Bool { state == .loaded && items.isEmpty && stories.isEmpty && ownWristbandCount == 0 }
 
     private let reader: any FeedReader
     private let activity: any ActivityReader
@@ -105,6 +107,22 @@ final class FeedViewModel {
     func retry() async {
         state = .loading
         await load()
+    }
+
+    /// Optional content loads separately so it never holds up the community feed.
+    func loadStories() async {
+        let generation = feedGeneration
+        guard generation > 0, generation != completedStoryGeneration else { return }
+        do {
+            let rows = try await reader.stories()
+            guard !Task.isCancelled, generation == feedGeneration else { return }
+            stories = rows.filter { !$0.photos.isEmpty }
+            completedStoryGeneration = generation
+        } catch {
+            guard !Task.isCancelled, generation == feedGeneration else { return }
+            stories = []
+            Self.logger.error("Could not refresh Discover stories")
+        }
     }
 
     func loadMore() async {

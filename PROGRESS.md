@@ -548,3 +548,18 @@ They require Supabase CI. No hosted deployment. AX5 previews cover both cards.
 Signed-in device verification is outstanding. Debug and Release builds passed. All
 feed suites passed. The full run on those binaries had one failure in 1,299
 tests, the same live recent-events timeout as clean main dcb7807 (#210).
+
+## 2026-12-19 · Discover stories #147
+
+Build on the mixed feed (#227). Read the current viewer's genre preferences
+(#237) and use the public story query (#246). Skip the query for empty choices.
+Keep this work independent of the feed request and ignore late responses from
+older refreshes. Hide the row on failure, leaving the community feed intact.
+Use the authenticated photo loader. Each circle opens a single show album.
+Use manual paging without autoplay or seen tracking. Open event detail after
+the cover dismisses. See docs/design/references/discover-stories.md.
+
+Debug and all feed suites passed. Of 1,300 tests, only #210 failed with the
+SQL 57014 timeout reproduced on main dcb7807. No retry. Verify on a signed-in
+device after the owner applies the prerequisites. No hosted changes.
+Release compiled with previews excluded.

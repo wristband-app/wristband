@@ -4,6 +4,12 @@
 //
 import Foundation
 
+struct DiscoverStory: Identifiable, Decodable, Equatable, Sendable {
+    let event: Event
+    let photos: [WristbandPhoto]
+    var id: UUID { event.id }
+}
+
 struct ArtistPost: Equatable, Sendable {
     let event: Event
     let createdAt: Date
