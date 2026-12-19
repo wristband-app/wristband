@@ -509,3 +509,16 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Event genres for Discover #238
+
+Import music genre and subgenre labels from Ticketmaster through the shared
+search and harvest mapper. Match the lowercase, 64-character labels used by
+#236. Ignore placeholders. Keep prior labels when a refresh has none. When a
+Ticketmaster show matches an existing event, save its labels on that event.
+
+Existing shows acquire labels when imported again. Historical shows outside
+the harvest window still need a separate backfill. No hosted changes.
+All 51 import and harvest tests passed. A local PGlite probe with the events
+table and simulated later columns passed insert, refresh and merge checks.
+Full Supabase CI is required before merge.

@@ -27,6 +27,7 @@ export type EventRow = {
   venue_lng: number | null;
   local_date: string | null; // YYYY-MM-DD where the show happened
   category: EventCategory | null;
+  genres?: string[];
   ends_at: string | null; // ISO 8601, UTC; only when parseable and not before starts_at
   price_min_cents: number | null; // set together with price_currency
   price_currency: string | null; // ISO 4217
@@ -250,6 +251,21 @@ export function ticketmasterPrice(priceRanges: unknown): { price_min_cents: numb
   return best ?? { price_min_cents: null, price_currency: null };
 }
 
+function ticketmasterGenres(classifications: unknown): string[] {
+  const labels = new Set<string>();
+  if (!Array.isArray(classifications)) return [];
+  for (const item of classifications as TMClassification[]) {
+    if (item?.segment?.name !== "Music") continue;
+    for (const value of [item.genre?.name, item.subGenre?.name]) {
+      if (typeof value !== "string") continue;
+      const label = value.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase();
+      if (!label || label === "undefined" || label === "other" || label.length > 64 || /\p{Cc}/u.test(label)) continue;
+      labels.add(label);
+    }
+  }
+  return [...labels];
+}
+
 export function mapTicketmaster(body: unknown, now = new Date()): EventRow[] {
   const events = (body as { _embedded?: { events?: TMEvent[] } } | null)?._embedded?.events;
   if (!Array.isArray(events)) return [];
@@ -269,7 +285,9 @@ export function mapTicketmaster(body: unknown, now = new Date()): EventRow[] {
     const title = clean(event.name);
     const name = attractions.length === 1 ? clean(attractions[0]?.name) ?? title : title;
     if (!venueName || !startsAt || !name || !plausibleYear(startsAt, now)) continue;
+    const genres = ticketmasterGenres(event.classifications);
     rows.push({
+      ...(genres.length ? { genres } : {}),
       name,
       venue_name: venueName,
       venue_city: clean(venue?.city?.name, 120),
