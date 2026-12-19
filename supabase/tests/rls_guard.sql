@@ -3239,7 +3239,7 @@ declare
                                        'venue_lat', -50, 'venue_lng', 70);
   v_from   timestamptz := now() - interval '40 days';
   v_soon uuid; v_old uuid; v_has uuid; v_bad uuid; v_url uuid; v_long uuid;
-  v_sg2 uuid; v_tm uuid; v_past uuid;
+  v_sg1 uuid; v_sg2 uuid; v_tm uuid; v_past uuid; v_festival uuid;
   v_names text[];
   v_res jsonb;
   v_n int;
@@ -3380,9 +3380,37 @@ begin
       raise exception 'a Wikimedia-hosted event image reached artists or stayed on a photo-less artist''s show (artist photos)';
     end if;
 
+    -- The first show predates its artist photo. It should benefit without another ingest.
+    select id into strict v_sg1 from public.events
+      where source_id = 'sg-probe-wd-1' and image_url is null and thumb_url is null;
+    perform public.ingest_events(jsonb_build_array(v_base || jsonb_build_object(
+      'source', 'seatgeek', 'source_id', 'sg-probe-wd-fest', 'name', 'Probe Wd Soon Festival',
+      'category', 'festival', 'artist_name', 'Probe Wd Soon',
+      'starts_at', (current_date + 16)::timestamptz + interval '20 hours',
+      'local_date', (current_date + 16)::text)));
+    select id into strict v_festival from public.events where source_id = 'sg-probe-wd-fest';
+
     -- 6. read-time credit and the licence guard, through both RPCs.
     set local role authenticated;
     perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', gen_random_uuid()), true);
+    for v_fn in select unnest(array['explore_events', 'explore_search']) loop
+      with results as (
+        select id, image_url, thumb_url, image_credit, image_credit_url
+          from public.explore_events(69.9, -50.1, 70.1, -49.9, from_ts => v_from)
+          where v_fn = 'explore_events'
+        union all
+        select id, image_url, thumb_url, image_credit, image_credit_url
+          from public.explore_search('Probe Wd Soon', from_ts => v_from, lim => 20)
+          where v_fn = 'explore_search'
+      )
+      select count(distinct id) into v_n from results
+       where (id = v_sg1 and (image_url, thumb_url, image_credit, image_credit_url)
+              is not distinct from (v_wiki, v_wthumb, v_credit_text, v_page))
+          or (id = v_festival and (image_url, thumb_url, image_credit, image_credit_url) is null);
+      if v_n <> 2 then
+        raise exception '% failed late artist photo or festival exclusion', v_fn;
+      end if;
+    end loop;
     select image_url, image_credit, image_credit_url into v_img, v_credit, v_curl
       from public.explore_events(69.9, -50.1, 70.1, -49.9, from_ts => v_from) where id = v_sg2;
     if (v_img, v_credit, v_curl) is distinct from (v_wiki, v_credit_text, v_page) then

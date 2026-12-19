@@ -474,3 +474,14 @@ remaining tickets fit a reasonable two-developer pace.
 None for F0-05/F0-06. Simulator is now iPhone 17 Pro (iOS 26.4). Supabase client details were supplied and saved locally; runtime/RLS
 verification remains F0-08. Schema serial/visibility decisions before F0-07 and
 Apple developer setup before F1-03 remain unresolved.
+
+## 2026-12-19 · Explore photo coverage (#202)
+
+The map and search queries now resolve missing concert artwork when an exact artist
+match gains a photo after import. Keep the image, thumbnail and credit together.
+Skip festivals and preserve existing event imagery. This avoids rewriting stored
+events and works for previously imported shows once the owner applies the migration.
+
+The artist-photo Deno suite passed locally. The Supabase CI job runs the SQL probes.
+See docs/launch/events.md for a same-sample comparison by source. Hosted coverage
+is unmeasured. Follow up on failed image downloads in the client.
