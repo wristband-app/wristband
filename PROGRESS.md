@@ -570,9 +570,10 @@ reported one failure in 1,309 tests. Both genre tests passed. EventsRecentLiveTe
 hit PostgreSQL 57014 again, matching the saved clean main dcb7807 log (#210).
 No retry. Added an AX5 preview. Device layout still needs visual verification.
 
-Synced #226 with main through #256. Both the genre and search budget probes
-passed together in PGlite using a local auth shim. Full Supabase CI is still
-needed. The app and artist-photos code were unchanged by the merge.
+Synced #226 through #237. The artist genre, search budget and private preference
+probes passed together in PGlite with simulated auth. Kept each probe intact
+and placed artist genres before the budget check to avoid another end-of-file
+conflict. App and edge function code are unchanged.
 
 ## 2026-12-19 · Map image audit and festival attribution #202
 
@@ -588,3 +589,17 @@ are untouched. All 53 import and harvest tests passed. No deployment or Xcode.
 Synced #233 with main through #256. Kept the artwork audit and search limit
 instructions together in the launch guide. All 57 import and harvest tests
 passed with the new search budget and artwork handling combined.
+
+## 2026-12-19 · Discover genre preferences #236
+
+For #147 store each explicitly selected genre separately from artist follows.
+Use lowercase labels up to 64 characters to match #206. Removing the last
+choice leaves no rows. For the picker, add and remove individual choices
+under the signed-in session. Keep them off public profiles.
+
+The migration and preference probe passed locally in PGlite with simulated
+auth claims. Full Supabase CI remains required. No hosted changes. The genre
+picker, event classifications and stories viewer remain separate work.
+
+Synced #237 through #233. The search budget and genre privacy probes passed
+together in PGlite with simulated auth. No hosted changes.
