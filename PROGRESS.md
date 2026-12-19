@@ -509,3 +509,14 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Discover genre preferences #236
+
+For #147 store each explicitly selected genre separately from artist follows.
+Use lowercase labels up to 64 characters to match #206. Removing the last
+choice leaves no rows. For the picker, add and remove individual choices
+under the signed-in session. Keep them off public profiles.
+
+The migration and preference probe passed locally in PGlite with simulated
+auth claims. Full Supabase CI remains required. No hosted changes. The genre
+picker, event classifications and stories viewer remain separate work.
