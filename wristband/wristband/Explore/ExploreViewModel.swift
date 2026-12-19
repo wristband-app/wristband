@@ -240,7 +240,7 @@ final class ExploreViewModel {
         if access == .allowed { position = .userLocation(fallback: .region(Self.edmontonRegion)) }
         search = SearchViewModel(
             repository: searchRepository, recents: recentSearches, debounce: searchDebounce,
-            nearPoint: { resolvedLocation() }, now: now, calendar: calendar
+            nearPoint: { readAccess() == .allowed ? resolvedLocation() : nil }, now: now, calendar: calendar
         )
         search.extraShows = { [weak self] text in try await self?.fullSearchShows(text) }
         search.onResultsChange = { [weak self] in self?.resultsDidChange() }

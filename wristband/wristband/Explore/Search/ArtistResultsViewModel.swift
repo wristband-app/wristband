@@ -20,6 +20,7 @@ final class ArtistResultsViewModel {
 
     let artist: ArtistRef
     private(set) var genreSummary: String?
+    private(set) var recommendations: [SimilarShow] = []
     private(set) var isFollowing: Bool
     private(set) var loadState: LoadState = .idle
     /// The rows the filters read: deduplicated, in server order. For a capped artist, one year's rows.
@@ -140,6 +141,14 @@ final class ArtistResultsViewModel {
             artistID: artist.id, year: year, period: .all, nearMe: false, sort: .newest,
             nearLatitude: point?.latitude, nearLongitude: point?.longitude
         )
+    }
+
+    func loadRecommendations() async {
+        let point = nearPoint()
+        let query = SimilarShowsQuery(artist: artist.id, near_lng: point?.longitude, near_lat: point?.latitude)
+        let matches = try? await repository.similarShows(query)
+        guard !Task.isCancelled else { return }
+        recommendations = matches ?? []
     }
 
     func loadGenres() async {
@@ -297,11 +306,19 @@ final class ArtistResultsViewModel {
 
     /// Fetches the whole event, then publishes it for the push. Ignored while another open is in flight.
     func open(_ show: ArtistShow, log: Bool) {
+        openEvent(id: show.id, log: log)
+    }
+
+    func openRecommendation(_ show: SimilarShow) {
+        openEvent(id: show.id, log: false)
+    }
+
+    private func openEvent(id: UUID, log: Bool) {
         guard openingShowID == nil else { return }
-        openingShowID = show.id
+        openingShowID = id
         openTask = Task {
             do {
-                let event = try await repository.event(id: show.id)
+                let event = try await repository.event(id: id)
                 guard !Task.isCancelled else { return openingShowID = nil }
                 logOnOpen = log
                 pushedEvent = event

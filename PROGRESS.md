@@ -727,6 +727,26 @@ These counts measure URL selection only. No downloads, hosted coverage
 measurement or deployment. See docs/launch/events.md for refresh steps.
 All 52 import and harvest tests passed. No Xcode work for this edge change.
 
+## 2026-12-19 · Nearby artist recommendations #207
+
+Build on #226 and use its normalized artist genres. Show up to three different
+artists under the dates, with the next local concert for each and a shared
+genre explaining the match. Rank by overlapping genre count, then catalog
+appearances and show date. This follows the search popularity convention.
+Use the same 300 km radius as artist search. Only pass device coordinates
+with permission. The database falls back to the viewer's profile city.
+No area, matches or available RPC means the existing dates stand alone.
+
+Debug and Release builds passed. Both new tests passed, including opening the actual
+recommended event. The full run reused Debug binaries and had one failure in
+1,311 tests. EventsRecentLiveTests timed out with 57014 as on clean main
+dcb7807 (#210). No retry. SQL probes for ranking, city fallback and exclusions
+await CI. AX5 layout awaits visual verification. No hosted changes.
+
+After #226 merged, used its original head to reconcile #229 with main.
+Verified the same additions and deletions, including the location permission
+check. Debug, Release and all 1,320 tests passed. Fresh CI covers PostGIS.
+
 ## 2026-12-19 · Artist genres #206
 
 Show up to three wrapping genre labels above the artist's dates. Fetch them
