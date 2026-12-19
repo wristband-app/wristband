@@ -59,9 +59,4 @@ struct FeedModelTests {
         #expect(band.score == 9)
         #expect(band.serial == nil)
     }
-
-    @Test("scope titles")
-    func scopeTitles() {
-        #expect(FeedScope.allCases.map(\.title) == ["Friends", "Everyone"])
-    }
 }

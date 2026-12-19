@@ -2,40 +2,36 @@
 //  FeedReader.swift
 //  wristband
 //
-//  Protocol seam for the Feed (F7-02). `SupabaseFeedReader` is the live conformance; inject a
-//  stub in tests. No migration: every read is a select the existing RLS already allows
-//  (follows, wristbands + embedded profiles/events, events).
-//
-//  Only this file imports the Supabase SDK within the Feed feature.
-//
-
 import Foundation
 import Supabase
+
+struct FeedCursor: Equatable, Sendable {
+    // Keep Postgres microseconds intact. A round trip through Date can lose precision.
+    let timestamp: String
+    let id: UUID
+
+    var olderRowsFilter: String {
+        "created_at.lt.\"\(timestamp)\",and(created_at.eq.\"\(timestamp)\",id.lt.\(id.uuidString))"
+    }
+}
+
+struct FeedPage: Sendable {
+    let items: [FeedItem]
+    let next: FeedCursor?
+}
 
 // MARK: - Protocol
 
 protocol FeedReader: Sendable {
-    /// Wristbands of people the viewer follows, newest logged first.
-    func friendsFeed(limit: Int) async throws -> [FeedItem]
+    func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage
     /// How many wristbands the viewer owns (decides the new-account empty state).
     func myWristbandCount() async throws -> Int
-    /// Events starting in `[start, start + days)`, soonest first.
-    /// Only events whose `venue_city` equals `city` (case-insensitive) when it is non-nil.
-    func thisWeek(from start: Date, days: Int, limit: Int, city: String?) async throws -> [Event]
-    /// The viewer's `profiles.city`, or nil when unset.
-    func myCity() async throws -> String?
 }
 
 /// Thrown when there is no Supabase client or no signed-in session.
 enum FeedReaderError: Error, Equatable {
     case notConfigured
 }
-
-private let iso8601: ISO8601DateFormatter = {
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime]
-    return formatter
-}()
 
 // MARK: - Supabase implementation
 
@@ -52,10 +48,9 @@ struct SupabaseFeedReader: FeedReader {
         SupabaseFeedReader(client: SupabaseClientProvider.shared)
     }
 
-    func friendsFeed(limit: Int) async throws -> [FeedItem] {
+    func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage {
         let (client, userID) = try session()
 
-        struct FolloweeRow: Decodable { let followee_id: UUID }
         struct Row: Decodable {
             struct Owner: Decodable {
                 let id: UUID
@@ -68,30 +63,27 @@ struct SupabaseFeedReader: FeedReader {
             let note: String?
             let note_hidden: Bool
             let created_at: Date
+            let cursor_time: String
             let user_id: UUID
             let owner: Owner
             let event: Event
         }
 
-        let followees: [FolloweeRow] = try await client
-            .from("follows")
-            .select("followee_id")
-            .eq("follower_id", value: userID.uuidString)
-            .execute()
-            .value
-        // An empty `in` list is undefined in PostgREST, so skip the second call.
-        guard !followees.isEmpty else { return [] }
-
-        // RLS limits the rows to friends/everyone wristbands of followees; the filter narrows to them.
-        let rows: [Row] = try await client
+        // RLS enforces visibility and blocks. The viewer's own collection lives in My Shows.
+        var query = client
             .from("wristbands")
-            .select("id,score,note,note_hidden,created_at,user_id,owner:profiles!inner(id,username,display_name,avatar_url),event:events(\(Event.selectColumns))")
-            .in("user_id", values: followees.map { $0.followee_id.uuidString })
+            .select("id,score,note,note_hidden,created_at,cursor_time:created_at,user_id,owner:profiles!inner(id,username,display_name,avatar_url),event:events(\(Event.selectColumns))")
+            .neq("user_id", value: userID.uuidString)
+        if let cursor {
+            query = query.or(cursor.olderRowsFilter)
+        }
+        let rows: [Row] = try await query
             .order("created_at", ascending: false)
+            .order("id", ascending: false)
             .limit(limit)
             .execute()
             .value
-        return rows.map {
+        let items = rows.map {
             FeedItem(
                 id: $0.id, ownerID: $0.user_id, ownerDisplayName: $0.owner.display_name,
                 ownerUsername: $0.owner.username, score: $0.score,
@@ -100,6 +92,8 @@ struct SupabaseFeedReader: FeedReader {
                 ownerAvatarURL: AvatarStorage.publicURL(path: $0.owner.avatar_url)
             )
         }
+        let next = rows.count == limit ? rows.last.map { FeedCursor(timestamp: $0.cursor_time, id: $0.id) } : nil
+        return FeedPage(items: items, next: next)
     }
 
     func myWristbandCount() async throws -> Int {
@@ -112,36 +106,6 @@ struct SupabaseFeedReader: FeedReader {
             .execute()
             .count
         return count ?? 0
-    }
-
-    func thisWeek(from start: Date, days: Int, limit: Int, city: String?) async throws -> [Event] {
-        guard let client else { throw FeedReaderError.notConfigured }
-        let end = Calendar.current.date(byAdding: .day, value: days, to: start) ?? start.addingTimeInterval(Double(days) * 86_400)
-        var query = client
-            .from("events")
-            .select(Event.selectColumns)
-            .gte("starts_at", value: iso8601.string(from: start))
-            .lt("starts_at", value: iso8601.string(from: end))
-        if let city {
-            query = query.ilike("venue_city", pattern: city.escapedForLike)
-        }
-        return try await query
-            .order("starts_at", ascending: true)
-            .limit(limit)
-            .execute()
-            .value
-    }
-
-    func myCity() async throws -> String? {
-        let (client, userID) = try session()
-        struct Row: Decodable { let city: String? }
-        let rows: [Row] = try await client
-            .from("profiles")
-            .select("city")
-            .eq("id", value: userID.uuidString)
-            .execute()
-            .value
-        return rows.first?.city
     }
 
     private func session() throws -> (SupabaseClient, UUID) {
@@ -157,30 +121,20 @@ struct SupabaseFeedReader: FeedReader {
 #if DEBUG
 /// Canned reader for previews. `.loading` never returns; `.failing` always throws.
 struct PreviewFeedReader: FeedReader {
-    enum Mode { case loaded, newAccount, noFriendActivity, noCarousel, loading, failing }
+    enum Mode { case loaded, newAccount, empty, loading, failing }
     var mode: Mode = .loaded
 
-    func friendsFeed(limit: Int) async throws -> [FeedItem] {
+    func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage {
         try await gate()
         switch mode {
-        case .newAccount, .noFriendActivity: return []
-        default: return FeedFixtures.items()
+        case .newAccount, .empty: return FeedPage(items: [], next: nil)
+        default: return FeedPage(items: FeedFixtures.items(), next: nil)
         }
     }
 
     func myWristbandCount() async throws -> Int {
         try await gate()
         return mode == .newAccount ? 0 : 11
-    }
-
-    func thisWeek(from start: Date, days: Int, limit: Int, city: String?) async throws -> [Event] {
-        try await gate()
-        return mode == .noCarousel ? [] : FeedFixtures.thisWeek()
-    }
-
-    func myCity() async throws -> String? {
-        try await gate()
-        return nil
     }
 
     private func gate() async throws {

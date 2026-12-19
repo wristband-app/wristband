@@ -2,6 +2,27 @@
 
 ## Resume (2026-12-19)
 
+### Discover #146
+
+Read other people’s visible logs in reverse chronological order under wristband RLS.
+The viewer’s own posts stay in My Shows because the social cards offer “I was there too”.
+The search button moved into the toolbar so the feed starts directly below it.
+The old feed stopped at 50 posts. Load more now pages by 50, breaking timestamp ties by
+wristband ID. PR #216 review found that deleting an earlier row could shift the next
+page past an unseen post. Each request now starts strictly after the previous page’s
+last timestamp and ID in descending order. Keep the raw Postgres timestamp to preserve
+microseconds. A refresh replaces the list and invalidates any older pending page.
+The existing tests for blocks and visibility remain in force. New probes cover a viewer
+with no follows and two authors at the same show. Photos and artist posts belong to #130.
+
+Debug and Release builds and 34 targeted tests passed. The initial full run hit
+the onboarding race in #214. With #215 applied, all 1,296 tests passed. The cursor fix passed both builds,
+36 focused tests and all 1,298 tests. After syncing main through #256, Debug and Release passed.
+The sole failure in 1,299 tests was #210, the same live EventsRecentLiveTests
+statement timeout (57014) recorded on main dcb7807. Verify visibility probes in CI.
+
+Synced #216 with main at 2194c18 and preserved the feed changes. Debug and Release builds and all 1,320 unit tests passed. CI will run the database visibility probes.
+
 ### Explore #205
 
 Choose artwork only from the filtered cluster. Prefer followed artists, then

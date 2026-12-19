@@ -503,9 +503,26 @@ begin
     raise exception 'wristbands: non-followee rows visible as % (expected only everyone) (F7-02)', v_text;
   end if;
 
+  -- The community feed must not collapse two people's logs of the same show.
+  select count(*) into v_count from public.wristbands w
+    join public.profiles p on p.id = w.user_id
+    where w.user_id <> v_a and w.event_id = v_event_2;
+  if v_count <> 2 then
+    reset role;
+    raise exception 'community feed lost distinct logs of one show (DF-5)';
+  end if;
+
   -- as c: b's friends row stays hidden.
   perform set_config('request.jwt.claims',
     format('{"sub":"%s","role":"authenticated"}', v_c), true);
+  -- C follows nobody. The public log must still appear with its author.
+  select count(*) into v_count from public.wristbands w
+    join public.profiles p on p.id = w.user_id
+    where w.user_id <> v_c and w.event_id = v_event_2;
+  if v_count <> 1 then
+    reset role;
+    raise exception 'viewer without follows cannot see a public post (DF-5)';
+  end if;
   select count(*) into v_count from public.wristbands
     where user_id = v_b and visibility = 'friends' and event_id in (v_event_1, v_event_2);
   reset role;
