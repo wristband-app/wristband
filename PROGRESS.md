@@ -52,6 +52,31 @@ Release and all 1,319 tests passed. The live recent-events query took 0.132 s.
 
 Debug and Release builds and 139 targeted Explore tests passed. The full suite had one failure in 1,306 tests. Clean main at 3f6bef5 reproduced the same single failure in 1,305 tests. The live recent-events query timed out with Postgres 57014 (#210). Keep that test enabled and track the database problem separately. The map has not been checked visually on a signed-in device.
 
+### Artist results #203
+
+Load the full photo, thumbnail and attribution together from the authenticated artist
+row. Retain the monogram on failure and reject uncredited Wikimedia URLs. Scroll the
+expanded header with dates so large text can move out of the way. Keep the collapsed
+panel compact with the artist name and drag handle.
+
+Debug and Release passed after adding the preview’s UIKit import. All 58 targeted
+tests passed. The only failure across 1,309 tests was the live query timeout #210,
+also seen on clean main dcb7807. AX5 and credited photo previews are available.
+Signed-in visual checks remain outstanding.
+
+Review #217 found that the collapsed panel cut off long artist names. At accessibility
+sizes the full name wraps and scrolls below the drag handle. Tapping it expands
+the results. Added a long-name AX5 preview. Debug, Release, 31 focused tests and
+all 1,309 tests passed after this change. Visual verification remains outstanding.
+
+After #226 merged, retained independent photo and genre loading and placed the
+credited header above the genre labels and dates. Both AX5 previews remain.
+Debug, Release and all 1,321 tests passed. No signed-in visual check.
+
+After #229 merged, kept photo and similar-show requests independent and retained
+the long-name and recommendations AX5 previews. Debug, Release and all 1,333
+unit tests passed. Signed-in visual verification remains outstanding.
+
 ### Next decisions
 
 - #202 now uses the other size of the same photo once on download failure. This keeps the artist credit and the cluster count correct. If both fail, retain the existing poster or count. PR #212 supplies missing concert artwork at read time after the owner applies the migration. Hosted coverage remains unmeasured.

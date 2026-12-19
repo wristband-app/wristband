@@ -15,10 +15,23 @@ import Foundation
 import Observation
 import OSLog
 
+struct ArtistPhoto: Equatable, Sendable {
+    let url: URL
+    let alternate: URL?
+    let credit: PhotoCredit?
+}
+
 @MainActor @Observable
 final class ArtistResultsViewModel {
 
     let artist: ArtistRef
+    private(set) var photo: ArtistPhoto?
+
+    func loadPhoto() async {
+        guard photo == nil else { return }
+        photo = try? await repository.artistPhoto(id: artist.id)
+    }
+
     private(set) var genreSummary: String?
     private(set) var recommendations: [SimilarShow] = []
     private(set) var isFollowing: Bool

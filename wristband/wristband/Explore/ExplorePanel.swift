@@ -44,20 +44,40 @@ struct ExplorePanel: View {
 
     private var isPeek: Bool { viewModel.panelDetent == .peek }
 
+    private var scrollsArtistName: Bool {
+        isPeek && dynamicTypeSize.isAccessibilitySize && viewModel.search.artistResults != nil
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             dragZone
             Group {
                 if let results = viewModel.search.artistResults {
-                    ArtistResultsList(results: results, isScrollDisabled: isPeek)
+                    if scrollsArtistName {
+                        ScrollView {
+                            Button { onSelectDetent(.middle) } label: {
+                                Text(results.artist.name)
+                                    .wbType(.title)
+                                    .foregroundStyle(Color.wbInk)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget)
+                                    .padding(.horizontal, Spacing.md)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Expands artist results")
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                    } else {
+                        ArtistResultsList(results: results, isScrollDisabled: isPeek)
+                    }
                 } else if let event = viewModel.selectedEvent {
                     ExploreEventDetailBody(event: event, now: viewModel.currentDate, viewModel: viewModel).id(event.id)
                 } else {
                     list
                 }
             }
-            .opacity(isPeek ? 0 : 1)
-            .accessibilityHidden(isPeek)
+            .opacity(isPeek && !scrollsArtistName ? 0 : 1)
+            .accessibilityHidden(isPeek && !scrollsArtistName)
         }
         .frame(maxWidth: .infinity)
         .frame(height: height, alignment: .top)
@@ -93,7 +113,14 @@ struct ExplorePanel: View {
         VStack(spacing: 0) {
             handle
             if let results = viewModel.search.artistResults {
-                ArtistResultsHeader(results: results)
+                if isPeek && !scrollsArtistName {
+                    Text(results.artist.name)
+                        .wbType(.title)
+                        .foregroundStyle(Color.wbInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, Spacing.md)
+                        .accessibilityAddTraits(.isHeader)
+                }
             } else if let event = viewModel.selectedEvent {
                 ExploreEventDetailHeader(event: event, now: viewModel.currentDate, onClose: onClose).id(event.id)
             } else if let stack = viewModel.stack {

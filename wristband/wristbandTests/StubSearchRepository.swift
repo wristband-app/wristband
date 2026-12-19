@@ -89,6 +89,7 @@ final class StubSearchRepository: SearchRepository, @unchecked Sendable {
         all.forEach { $0.resume() }
     }
 
+    func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] {
         showQueries.append(query)
         let result = artistShowsResults[min(showQueries.count, artistShowsResults.count) - 1]

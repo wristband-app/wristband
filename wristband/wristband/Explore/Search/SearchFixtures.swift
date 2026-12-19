@@ -152,6 +152,7 @@ struct FixedShowsSearchRepository: SearchRepository {
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] {
         try await base.suggestedArtists(limit: limit, nearLatitude: nearLatitude, nearLongitude: nearLongitude)
     }
+    func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { shows }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
     func event(id: UUID) async throws -> Event { try await base.event(id: id) }
@@ -163,6 +164,7 @@ struct HangingSearchRepository: SearchRepository {
     func artistGenres(artistID: UUID) async throws -> [String] { try await hang() }
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { try await hang() }
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { try await hang() }
+    func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { try await hang() }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { try await hang() }
     func event(id: UUID) async throws -> Event { try await hang() }
@@ -179,6 +181,7 @@ struct FailingSearchRepository: SearchRepository {
     struct Failure: Error {}
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { throw Failure() }
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { throw Failure() }
+    func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { throw Failure() }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { throw Failure() }
     func event(id: UUID) async throws -> Event { throw Failure() }
