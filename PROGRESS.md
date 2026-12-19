@@ -283,7 +283,7 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
   opacity instead of scale, following HTML. Disabled state continues to use Fill
   + Secondary, never opacity. Resolves old open question 11.
 - **2026-11-14 — Supabase client details supplied:** hosted project reference
-  `huvtbvszdttoretofeje` and its default publishable key were provided by the user.
+  and its default publishable key were provided by the user.
   Keep key only in ignored local configuration; no secret/service-role key needed.
   Live connection and RLS verification remain F0-08 work.
 
@@ -291,7 +291,7 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
   typography-only; callers choose foreground colour and uppercase. The visible font
   licences screen is deferred to F10/F12 while OFL files ship in the app now.
 
-- **2026-11-14 — Tracker: GitHub Issues** in `jordanantonio/wristband`. Planner
+- **2026-11-14 — Tracker: GitHub Issues** in `wristband-app/wristband`. Planner
   drafts tickets; user publishes them after approval.
 - **2026-11-14 — MVP auth is Sign in with Apple only.** F1 ships A00 Splash, A04
   Welcome (Apple button only, no Google / email), A09 Username, and sign out. Email
@@ -510,6 +510,33 @@ the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
 
+## 2026-12-19 · Publication review
+
+Keep the repository private until the owner reviews historical email exposure.
+Replace personal contact details in design examples and use project placeholders
+in launch docs. Existing commits and PRs retain their original metadata.
+Reserve rights to original work and preserve third-party notices. No permission
+to relicense third-party assets is assumed.
+
+Gitleaks 8.30.1 found no confirmed credentials in the Git history or available
+GitHub logs and discussions. Some failed or cancelled runs had no accessible log.
+Read-only production inspection found RLS on all public tables. Search quotas
+are best effort under concurrency and database errors. Verify a strict atomic
+limit before relying on it for cost control. No production changes were made.
+
+## 2026-12-19 · Strict search limit
+
+Preserve the existing allowance of 30 uncached searches per user per UTC day.
+Reserve each attempt with a conditional upsert in a service-role-only RPC
+before contacting providers. Reject exhausted budgets with 429 and unavailable
+budgets with 503. Keep cached results free. Deploy the database migration first.
+The previously inspected production handler differs from main, so reconcile it
+before publishing the function. No hosted changes made.
+
+All 42 import tests passed. Local PGlite passed the new privilege and boundary
+probe and admitted 30 of 50 requests on one connection. This does not simulate
+multiple database sessions. Full Supabase verification remains with CI.
+
 ## 2026-12-19 · Artist genres #206
 
 Show up to three wrapping genre labels above the artist's dates. Fetch them
@@ -527,3 +554,7 @@ Debug and Release builds and 20 Deno tests passed. The full run on the same Debu
 reported one failure in 1,309 tests. Both genre tests passed. EventsRecentLiveTests
 hit PostgreSQL 57014 again, matching the saved clean main dcb7807 log (#210).
 No retry. Added an AX5 preview. Device layout still needs visual verification.
+
+Synced #226 with main through #256. Both the genre and search budget probes
+passed together in PGlite using a local auth shim. Full Supabase CI is still
+needed. The app and artist-photos code were unchanged by the merge.
