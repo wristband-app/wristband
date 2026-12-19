@@ -23,6 +23,8 @@ struct EventDetailView: View {
     let event: Event
 
     @State private var vm: EventDetailViewModel
+    @State private var cover: EventCover?
+    private var loadCover: ((UUID) async -> EventCover?)?
     // F4-01: drives the Log sheet presentation.
     @State private var showLogSheet: Bool = false
     // F4-03: drives the Reveal full-screen cover presentation.
@@ -40,10 +42,11 @@ struct EventDetailView: View {
     @Environment(AppShell.self) private var appShell: AppShell?
 
     /// Production init. Creates a view model with live Supabase readers.
-    init(event: Event, openLogOnLoad: Bool = false) {
+    init(event: Event, openLogOnLoad: Bool = false, onArtistFollowChanged: ((ArtistRef) -> Void)? = nil) {
         self.event = event
         self.openLogOnLoad = openLogOnLoad
-        _vm = State(initialValue: EventDetailViewModel(event: event))
+        loadCover = EventCover.load
+        _vm = State(initialValue: EventDetailViewModel(event: event, onArtistFollowChanged: onArtistFollowChanged))
     }
 
     /// Preview / test init. Accepts a pre-configured view model with stubbed readers.
@@ -55,7 +58,27 @@ struct EventDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                HeroHeader(event: event)
+                HeroHeader(cover: cover, event: event)
+                    .task(id: event.id) {
+                        guard cover == nil, let loadCover else { return }
+                        let result = await loadCover(event.id)
+                        if !Task.isCancelled { cover = result }
+                    }
+                if let credit = cover?.credit, let page = credit.pageURL {
+                    Link(credit.captionText, destination: page)
+                        .wbType(.finePrint)
+                        .foregroundStyle(Color.wbSecondary)
+                        .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget, alignment: .leading)
+                        .padding(.horizontal, Spacing.lg)
+                        .accessibilityLabel(credit.accessibilityLabel)
+                }
+
+                if let name = vm.artistName {
+                    artistRow(name)
+                        .padding(.horizontal, Spacing.lg)
+                        .padding(.top, Spacing.md)
+                        .task { await vm.loadArtist() }
+                }
 
                 ScoreBlock(state: vm.scoreState)
                     .padding(.horizontal, Spacing.lg)
@@ -155,6 +178,43 @@ struct EventDetailView: View {
         }
     }
 
+    private func artistRow(_ name: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.sm) {
+                Text(name).wbType(.rowTitle).fixedSize()
+                Spacer(minLength: 0)
+                artistAction
+            }
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Text(name).wbType(.rowTitle).fixedSize(horizontal: false, vertical: true)
+                artistAction
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(Color.wbInk)
+    }
+
+    @ViewBuilder
+    private var artistAction: some View {
+        switch vm.artistState {
+        case .loading:
+            ProgressView().accessibilityLabel("Checking artist follow status")
+        case .unavailable:
+            Button("Retry") { Task { await vm.loadArtist() } }
+                .buttonStyle(.wbPill)
+                .accessibilityLabel("Retry loading artist follow status")
+        case .loaded(let artist):
+            Button(artist.isFollowing ? "Following" : "Follow") {
+                Task { await vm.toggleArtistFollow() }
+            }
+            .buttonStyle(WBPillButtonStyle(artist.isFollowing ? .fill : .ink))
+            .disabled(vm.artistWriteInFlight)
+            .fixedSize()
+            .accessibilityLabel("\(artist.isFollowing ? "Following" : "Follow") \(artist.name)")
+            .accessibilityHint(artist.isFollowing ? "Double tap to unfollow" : "")
+        }
+    }
+
     private var toastBinding: Binding<WBToastContent?> {
         Binding(
             get: { vm.collectToast ?? vm.saveError },
@@ -172,6 +232,7 @@ struct EventDetailView: View {
 // MARK: - HeroHeader
 
 private struct HeroHeader: View {
+    let cover: EventCover?
 
     let event: Event
 
@@ -188,6 +249,17 @@ private struct HeroHeader: View {
                 startRadiusFraction: 0,
                 endRadiusFraction: 1
             )
+
+            .overlay {
+                if let cover {
+                    Image(uiImage: cover.image)
+                        .resizable()
+                        .scaledToFill()
+                        .overlay(Color.wbNight.opacity(0.62))
+                        .accessibilityHidden(true)
+                }
+            }
+            .clipped()
 
             // 2. Top linear overlay — V4Event line 25.
             // height: 130px; gradient rgba(14,14,17,0.42) → transparent
@@ -636,6 +708,11 @@ private var previewEventWithoutTour: Event {
     return event
 }
 
+private struct PreviewArtistClient: EventArtistClient {
+    func artist(named name: String) async throws -> ArtistRef { ArtistRef(id: UUID(), name: name) }
+    func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
+}
+
 private struct StubScoreReader: EventScoreReader {
     let result: EventScore
     func score(for eventID: UUID) async throws -> EventScore { result }
@@ -697,6 +774,7 @@ private func makePreviewVM(
 ) -> EventDetailViewModel {
     EventDetailViewModel(
         event: previewEvent,
+        artistClient: PreviewArtistClient(),
         scoreReader: StubScoreReader(result: score),
         friendsReader: StubFriendsReader(result: friends),
         savedEventsClient: StubSavedClient(saved: saved)
@@ -725,6 +803,7 @@ private func makePreviewVM(
             event: previewEvent,
             viewModel: EventDetailViewModel(
                 event: previewEvent,
+                artistClient: PreviewArtistClient(),
                 scoreReader: StubScoreReaderUnavailable(),
                 friendsReader: StubFriendsReader(result: previewFriends),
                 savedEventsClient: StubSavedClient()
@@ -779,3 +858,12 @@ private func makePreviewVM(
     }
     .environment(\.dynamicTypeSize, .accessibility5)
 }
+
+#if DEBUG
+#Preview("Concert photo · AX5") {
+    ScrollView {
+        HeroHeader(cover: EventCover(image: PreviewImage.sample, credit: nil), event: previewEvent)
+    }
+    .dynamicTypeSize(.accessibility5)
+}
+#endif

@@ -100,6 +100,8 @@ final class EventDetailViewModel {
     // MARK: - Dependencies
 
     let event: Event
+    private let artistClient: any EventArtistClient
+    private let onArtistFollowChanged: ((ArtistRef) -> Void)?
     private let scoreReader: any EventScoreReader
     private let friendsReader: any FriendsEventWristbandsReader
     private let savedEventsClient: any SavedEventsClient
@@ -126,6 +128,8 @@ final class EventDetailViewModel {
     ///     Defaults to reading from `SupabaseClientProvider.shared`. Override in tests.
     init(
         event: Event,
+        artistClient: (any EventArtistClient)? = nil,
+        onArtistFollowChanged: ((ArtistRef) -> Void)? = nil,
         scoreReader: (any EventScoreReader)? = nil,
         friendsReader: (any FriendsEventWristbandsReader)? = nil,
         savedEventsClient: (any SavedEventsClient)? = nil,
@@ -136,6 +140,8 @@ final class EventDetailViewModel {
         currentUserIDProvider: (@MainActor @Sendable () -> UUID?)? = nil
     ) {
         self.event = event
+        self.artistClient = artistClient ?? SupabaseSearchRepository.live
+        self.onArtistFollowChanged = onArtistFollowChanged
         self.scoreReader = scoreReader ?? SupabaseEventScoreReader(
             client: SupabaseClientProvider.shared
         )
@@ -155,6 +161,47 @@ final class EventDetailViewModel {
         self.photoSync = photoSync ?? .live
         self.currentUserIDProvider = currentUserIDProvider ?? {
             SupabaseClientProvider.shared?.auth.currentUser?.id
+        }
+    }
+
+    // MARK: - Artist follow
+
+    private(set) var artistState: SectionState<ArtistRef> = .loading
+    private(set) var artistWriteInFlight = false
+
+    var artistName: String? {
+        guard let name = event.artistName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty else { return nil }
+        return name
+    }
+
+    func loadArtist() async {
+        guard let artistName, !artistWriteInFlight else { return }
+        artistState = .loading
+        do {
+            let artist = try await artistClient.artist(named: artistName)
+            guard !Task.isCancelled else { return }
+            artistState = .loaded(artist)
+        } catch {
+            guard !Task.isCancelled else { return }
+            artistState = .unavailable
+        }
+    }
+
+    func toggleArtistFollow() async {
+        guard case .loaded(let current) = artistState, !artistWriteInFlight else { return }
+        artistWriteInFlight = true
+        defer { artistWriteInFlight = false }
+        var updated = current
+        updated.isFollowing.toggle()
+        artistState = .loaded(updated)
+        do {
+            updated.isFollowing = try await artistClient.setFollowing(updated.isFollowing, artistID: current.id)
+            artistState = .loaded(updated)
+            onArtistFollowChanged?(updated)
+        } catch {
+            artistState = .loaded(current)
+            saveError = WBToastContent(message: "Couldn’t update who you follow. Try again.", variant: .error)
         }
     }
 

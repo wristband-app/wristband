@@ -60,6 +60,12 @@ struct ProfileView: View {
         .background(Color.wbPaper)
         .wbToast($viewModel.toast)
         .toolbar {
+            if viewModel.state == .loaded, !viewModel.isEmpty, let shell {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Log a show", systemImage: "plus") { shell.isSearchPresented = true }
+                        .accessibilityHint("Opens event search")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Settings", systemImage: "slider.horizontal.3") { showSettings = true }
             }
@@ -219,6 +225,11 @@ private struct ProfilePreview: View {
 #Preview("Profile · empty") { ProfilePreview(mode: .empty) }
 #Preview("Profile · loading") { ProfilePreview(mode: .loading) }
 #Preview("Profile · error") { ProfilePreview(mode: .failing) }
+#Preview("Profile · compact, XXXL") {
+    ProfilePreview(grouping: .venue)
+        .environment(\.dynamicTypeSize, .xxxLarge)
+        .frame(width: 320)
+}
 #Preview("Profile · AX5") {
     ProfilePreview().environment(\.dynamicTypeSize, .accessibility5)
 }

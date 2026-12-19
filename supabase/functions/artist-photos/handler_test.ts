@@ -7,8 +7,9 @@ const UPLOAD = "https://upload.wikimedia.org/wikipedia/commons/a/ab/";
 const THUMB = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/";
 const filePath = (name: string) => `http://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(name)}`;
 
-type Binding = { name: string; item: string; links: number; image?: string };
+type Binding = { name: string; item: string; links: number; image?: string; genre?: string };
 const binding = (b: Binding) => ({
+  ...(b.genre ? { genre: { value: b.genre } } : {}),
   name: { value: b.name }, item: { value: `http://www.wikidata.org/entity/${b.item}` },
   links: { value: String(b.links) }, ...(b.image ? { image: { value: filePath(b.image) } } : {}),
 });
@@ -30,7 +31,7 @@ function pages(entries: Record<string, Info | "missing"> | undefined) {
 }
 
 function setup(options: {
-  queue?: Array<{ id: string; name: string }>;
+  queue?: Array<{ id: string; name: string; genres_only?: boolean }>;
   bindings?: ReturnType<typeof binding>[];
   sparqlStatus?: number;
   sparqlHeaders?: Record<string, string>;
@@ -50,10 +51,10 @@ function setup(options: {
     calls.push({ url, method: init?.method ?? "GET", headers: new Headers(init?.headers), body: init?.body ? String(init.body) : undefined });
     const respond = (status: number, payload?: unknown, headers?: Record<string, string>) =>
       Promise.resolve(new Response(payload === undefined ? null : JSON.stringify(payload), { status, headers }));
-    if (url === `${BASE}/rest/v1/rpc/artist_photo_queue`) {
+    if (url === `${BASE}/rest/v1/rpc/artist_metadata_queue`) {
       return options.queueStatus ? respond(options.queueStatus, { message: "boom" }) : respond(200, options.queue ?? []);
     }
-    if (url === `${BASE}/rest/v1/rpc/artist_photo_save`) {
+    if (url === `${BASE}/rest/v1/rpc/artist_metadata_save`) {
       saves.push(JSON.parse(String(init!.body)).p_rows);
       return respond(200, { photos: 0, checked: 0 });
     }
@@ -309,7 +310,7 @@ Deno.test("failures save nothing, return non-200 and log the step", async () => 
     ["timeout", { queue: [{ id: "a", name: "Raph" }], sparqlThrows: true }, "sparql"],
     ["commons 500", { ...singleOptions, commons: { status: 500 } }, "commons-large"],
     ["maxlag", { ...singleOptions, commons: { errorOn: "small" } }, "commons-thumb"],
-    ["queue", { queueStatus: 500 }, "artist_photo_queue"],
+    ["queue", { queueStatus: 500 }, "artist_metadata_queue"],
   ];
   for (const [label, options, step] of cases) {
     const s = setup(options);
@@ -320,4 +321,30 @@ Deno.test("failures save nothing, return non-200 and log the step", async () => 
     assertEquals([s.logs[0].ok, s.logs[0].step], [false, step], label);
     if (label === "sparql") assertEquals(s.logs[0].retryAfter, "1000");
   }
+});
+
+Deno.test("existing photos get stable genre tags without a Commons request", async () => {
+  const artist = { name: "Raph", item: "Q1", links: 10, image: "Raph.jpg" };
+  const bindings = [" Indie  Rock ", "indie rock", "Rock", "  ", "x".repeat(65)]
+    .map((genre) => binding({ ...artist, genre }));
+  for (const order of [bindings, [...bindings].reverse()]) {
+    const s = setup({ queue: [{ id: "a", name: "Raph", genres_only: true }], bindings: order });
+    assertEquals((await s.run()).status, 200);
+    assertEquals(s.commonsCalls().length, 0);
+    assertEquals([s.logs[0].tagged, s.logs[0].misses], [1, 0]);
+    assertEquals(s.saves[0], [{ id: "a", genres_only: true, genres: ["indie rock", "rock"] }]);
+  }
+});
+
+Deno.test("genres require a unique item even when one namesake has many more sitelinks", async () => {
+  const s = setup({
+    queue: [{ id: "a", name: "Raph" }, { id: "b", name: "Other" }],
+    bindings: [
+      binding({ name: "Raph", item: "Q1", links: 100, genre: "rap" }),
+      binding({ name: "Raph", item: "Q2", links: 1 }),
+      binding({ name: "Other", item: "Q3", links: 1, genre: "jazz" }),
+    ],
+  });
+  await s.run();
+  assertEquals(s.saves[0], [{ id: "a" }, { id: "b", genres: ["jazz"] }]);
 });

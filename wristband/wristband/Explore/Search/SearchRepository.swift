@@ -33,6 +33,7 @@ protocol SearchRepository: Sendable {
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit]
     /// Maya loves, Near you and On tour artists, best reason first.
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist]
+    func artistGenres(artistID: UUID) async throws -> [String]
     /// One row per date for the artist.
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow]
     /// Idempotent; returns the new state. Callers update optimistically and roll back on throw.
@@ -48,7 +49,12 @@ enum SearchRepositoryError: Error, Equatable {
 
 // MARK: - Supabase implementation
 
-struct SupabaseSearchRepository: SearchRepository {
+protocol EventArtistClient: Sendable {
+    func artist(named name: String) async throws -> ArtistRef
+    func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool
+}
+
+struct SupabaseSearchRepository: SearchRepository, EventArtistClient {
 
     private let client: SupabaseClient?
 
@@ -59,6 +65,28 @@ struct SupabaseSearchRepository: SearchRepository {
     /// The repository the app uses.
     static var live: SupabaseSearchRepository {
         SupabaseSearchRepository(client: SupabaseClientProvider.shared)
+    }
+
+    func artist(named name: String) async throws -> ArtistRef {
+        guard let client, let userID = client.auth.currentUser?.id else {
+            throw SearchRepositoryError.notConfigured
+        }
+        nonisolated struct Row: Decodable {
+            let id: UUID
+            let name: String
+        }
+        nonisolated struct Pick: Decodable { let artist_name: String }
+        let key = name.lowercased()
+        let row: Row = try await client.from("artists")
+            .select("id,name")
+            .eq("name_key", value: key)
+            .single().execute().value
+        let picks: [Pick] = try await client.from("favourite_artists")
+            .select("artist_name")
+            .eq("user_id", value: userID.uuidString)
+            .ilike("artist_name", pattern: name.escapedForLike)
+            .execute().value
+        return ArtistRef(id: row.id, name: row.name, isFollowing: picks.contains { $0.artist_name.lowercased() == key })
     }
 
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] {
@@ -72,6 +100,13 @@ struct SupabaseSearchRepository: SearchRepository {
         let params = SuggestedArtistsRPCParams(limit: limit, nearLatitude: nearLatitude, nearLongitude: nearLongitude)
         let data = try await client.rpc("suggested_artists", params: params).execute().data
         return try SearchRPCDecoding.decodeSuggestedArtists(data)
+    }
+
+    func artistGenres(artistID: UUID) async throws -> [String] {
+        guard let client else { throw SearchRepositoryError.notConfigured }
+        let row: GenreRow = try await client.from("artists")
+            .select("genres").eq("id", value: artistID.uuidString).single().execute().value
+        return row.genres
     }
 
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] {
@@ -162,6 +197,10 @@ struct FollowArtistRPCParams: Encodable, Equatable {
 }
 
 // MARK: - RPC decoding
+
+private nonisolated struct GenreRow: Decodable {
+    let genres: [String]
+}
 
 private nonisolated struct FriendRow: Decodable {
     let id: UUID
@@ -319,6 +358,10 @@ enum SearchRPCDecoding {
 #if DEBUG
 /// Canned repository for previews: no network.
 struct PreviewSearchRepository: SearchRepository {
+    func artistGenres(artistID: UUID) async throws -> [String] {
+        ["Alternative R&B", "Neo soul", "Contemporary rhythm and blues"]
+    }
+
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] {
         let matches = SearchFixtures.hits.filter { hit in
             (query.kinds.isEmpty || query.kinds.contains(hit.kind)) && hit.title.localizedStandardContains(query.text)
@@ -337,7 +380,10 @@ struct PreviewSearchRepository: SearchRepository {
     }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
     func event(id: UUID) async throws -> Event {
-        guard let show = SearchFixtures.danielCaesarShows.first(where: { $0.id == id }) else { throw SearchRepositoryError.notConfigured }
+        if id == ExploreFixtures.pastShow.id {
+            return Event.placeholder(id: id, source: "setlistfm")
+        }
+        guard let show = SearchFixtures.danielCaesarShows.first(where: { $0.id == id }) else { return Event.placeholder(id: id) }
         return Event(
             id: show.id, name: show.name, venueName: show.venueName, venueCity: show.city, startsAt: show.startsAt,
             year: show.day.year, source: "seed", sourceId: "seed-\(show.id.uuidString)", artistName: show.name

@@ -49,6 +49,13 @@ struct SettingsSheet: View {
                     notificationsRow
                     divider
                     NavigationLink {
+                        GenrePreferencesView()
+                    } label: {
+                        SettingsRowLabel(title: "Music genres", systemImage: "music.note.list", showsChevron: true)
+                    }
+                    .buttonStyle(.plain)
+                    divider
+                    NavigationLink {
                         BlockedAccountsView()
                     } label: {
                         SettingsRowLabel(title: "Blocked accounts", systemImage: "hand.raised", showsChevron: true)

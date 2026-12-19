@@ -2,7 +2,7 @@
 //  FriendsStepView.swift
 //  wristband
 //
-//  A13 Find your people (F9-05), "Step 5 of 6".
+//  A13 Find your people (F9-05).
 //  Design reference: design/v4/screens/V4Friends.dc.html. The search field takes the slot of the
 //  "Check your contacts" card (contacts matching is deferred). Off-grid values are HTML values.
 //
