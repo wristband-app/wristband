@@ -509,3 +509,16 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Strict search limit
+
+Preserve the existing allowance of 30 uncached searches per user per UTC day.
+Reserve each attempt with a conditional upsert in a service-role-only RPC
+before contacting providers. Reject exhausted budgets with 429 and unavailable
+budgets with 503. Keep cached results free. Deploy the database migration first.
+The previously inspected production handler differs from main, so reconcile it
+before publishing the function. No hosted changes made.
+
+All 42 import tests passed. Local PGlite passed the new privilege and boundary
+probe and admitted 30 of 50 requests on one connection. This does not simulate
+multiple database sessions. Full Supabase verification remains with CI.
