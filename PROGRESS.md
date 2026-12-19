@@ -2,6 +2,20 @@
 
 ## Resume (2026-12-19)
 
+### Discover #146
+
+Read other people’s visible logs in reverse chronological order under wristband RLS.
+The viewer’s own posts stay in My Shows because the social cards offer “I was there too”.
+The search button moved into the toolbar so the feed starts directly below it.
+The old feed stopped at 50 posts. Load more now pages by 50, breaking timestamp ties by
+wristband ID. A refresh replaces the list and invalidates any older pending page.
+The existing tests for blocks and visibility remain in force. New probes cover a viewer
+with no follows and two authors at the same show. Photos and artist posts belong to #130.
+
+Debug and Release builds and 34 targeted tests passed. The initial full run hit
+the onboarding race in #214. With #215 applied, all 1,296 tests passed. Merge
+#215 first and verify the Supabase visibility probes in CI.
+
 ### Explore #204
 
 - Use the earliest show with a photo in the current filtered cluster. The existing start-time and ID order keeps the image stable across input order changes. Show the remaining count beside the photo and the total while loading or on failure.

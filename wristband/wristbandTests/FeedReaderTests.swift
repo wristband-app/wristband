@@ -15,17 +15,11 @@ struct FeedReaderTests {
 
     private let reader = SupabaseFeedReader(client: nil)
 
-    @Test func friendsFeedThrowsNotConfigured() async {
-        await #expect(throws: FeedReaderError.notConfigured) { try await reader.friendsFeed(limit: 50) }
+    @Test func visibleFeedThrowsNotConfigured() async {
+        await #expect(throws: FeedReaderError.notConfigured) { try await reader.visibleFeed(offset: 0, limit: 50) }
     }
 
     @Test func myWristbandCountThrowsNotConfigured() async {
         await #expect(throws: FeedReaderError.notConfigured) { try await reader.myWristbandCount() }
-    }
-
-    @Test func thisWeekThrowsNotConfigured() async {
-        await #expect(throws: FeedReaderError.notConfigured) {
-            try await reader.thisWeek(from: Date(), days: 7, limit: 10, city: nil)
-        }
     }
 }
