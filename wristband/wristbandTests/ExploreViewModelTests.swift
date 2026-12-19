@@ -394,7 +394,7 @@ struct ExploreViewModelTests {
     // MARK: Fallback centre
 
     private func centre(of model: ExploreViewModel) -> CLLocationCoordinate2D? {
-        model.position.fallbackPosition?.region?.center
+        model.position.region?.center
     }
 
     @Test func aGeocodedCityBecomesTheFallbackCentre() async throws {
@@ -425,6 +425,30 @@ struct ExploreViewModelTests {
 
     // MARK: Lifecycle
 
+    @Test func skippedLocationWaitsForAnExplicitTap() async {
+        var access = ExploreLocationAccess.notDetermined
+        var requests = 0
+        let model = makeModel(StubExploreRepository(), makeLocationSession: {
+            requests += 1
+            return NSObject()
+        }, locationAccess: { access })
+        await model.start()
+        #expect(requests == 0)
+        #expect(model.position.region != nil)
+        model.requestLocation()
+        model.requestLocation()
+        #expect(requests == 1)
+        access = .allowed
+        model.refreshLocationAccess()
+        #expect(model.position.fallbackPosition?.region != nil)
+        #expect(!model.showsLocationRow)
+        access = .denied
+        model.refreshLocationAccess()
+        model.requestLocation()
+        #expect(requests == 1)
+        #expect(model.position.region != nil)
+    }
+
     @Test func startCreatesOneLocationSessionAndStopCancelsTheFetch() async {
         let repository = StubExploreRepository()
         repository.gateNextCalls(1)
@@ -432,7 +456,7 @@ struct ExploreViewModelTests {
         let model = makeModel(repository, makeLocationSession: {
             sessionCount += 1
             return NSObject()
-        })
+        }, locationAccess: { .allowed })
         await model.start()
         await model.start()
         #expect(sessionCount == 1)

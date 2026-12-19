@@ -17,6 +17,18 @@ Debug and Release builds and 139 targeted Explore tests passed. The full suite h
 - Discover stays the public feed (#146, #129, #130). Include everyone’s public logs and enforce visibility and blocks. Explore stays the map. Review My Shows against the approved designs before changing it.
 - Neon reported a quota reset around 11:08 UTC. Continue independent work until then.
 
+### My Shows #219
+
+Keep score ranking as the default. Search the selected scope locally by show,
+artist or venue. Most recent uses the date of the show, with rank breaking ties.
+Search and sorting keep the original scope ranks and summary so clearing a
+query restores the same context. Reuse the Explore search field, retain the
+V4Lineup rows and stack the sort menu below the title when space runs out.
+Festival category support is tracked separately in #221. Debug and Release passed,
+as did all 24 Lineup tests. The only failure in the full 1,310-test run was the
+live recent-events timeout (#210), previously reproduced on main. No signed-in
+visual verification yet.
+
 ## Resume (2026-12-06)
 
 F0–F8 MVP, F9 onboarding, F10 settings and account work, Explore, and F-SEARCH
@@ -502,6 +514,30 @@ The artist-photo Deno suite passed locally. The Supabase CI job runs the SQL pro
 See docs/launch/events.md for a same-sample comparison by source. Hosted coverage
 is unmeasured. Follow up on failed image downloads in the client.
 
+## 2026-12-19 · Event detail artist follows (#129)
+
+Use the artist name on the event, never the show title. Hide the row for missing
+or blank names. Look up the artist by name key and check the signed-in viewer’s
+favourite artists separately from loading scores and log prefill. A failed lookup
+offers Retry. Follow uses the existing case-insensitive follow_artist RPC and
+rolls back on failure. The row moves the action under long names when needed.
+
+The event detail tests cover missing names, reload, unfollow, retry and rollback.
+The existing Supabase guard checks case-insensitive RPC writes. Debug and Release
+passed along with 16 targeted tests and the final 1,310-test suite. The first full
+run hit #210. Marked the two decoded rows nonisolated to clear a concurrency warning.
+
+GitHub declined to start both Supabase jobs for #216 due to account billing or
+spending limits. Keep the merge gates in place and resume after billing recovers.
+No hosted settings were changed.
+
+### #218 review · artist results after a follow
+
+A confirmed follow or unfollow in Event detail now updates the originating artist
+results by artist ID. The existing date refresh on Back does not return follow
+state. The regression test checks the next tap unfollows, a different artist
+cannot change the header, and failed writes never propagate.
+
 ## 2026-12-19 · Artist onboarding test #214
 
 Discover verification saw a search-count failure when typing during the initial
@@ -509,6 +545,23 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Optional location permission #158
+
+Adapt the notification layout for a location step between Friends and
+Notifications. See docs/design/references/V5Location.md. Persist the new
+step by name so existing users resume their saved step. A request asks only
+for when-in-use permission. Not now leaves the choice open. Explore waits
+for a tap before requesting access and offers Settings after denial. Keep the
+saved city and Edmonton fallback. Show the user dot and locate control only
+with permission.
+
+The first build hit a SwiftUI type-check failure on an optional callback.
+Passing the panel's existing model directly fixed it. Debug and launch smoke
+passed. Onboarding and Explore suites passed. Of 1,308 tests only the live
+recent-events timeout #210 failed, also recorded on main dcb7807. No retry.
+The actual system permission dialog was not exercised manually.
+Release build passed.
 
 ## 2026-12-19 · Publication review
 
@@ -524,6 +577,28 @@ Read-only production inspection found RLS on all public tables. Search quotas
 are best effort under concurrency and database errors. Verify a strict atomic
 limit before relying on it for cost control. No production changes were made.
 
+## 2026-12-19 · Profile #234
+
+Keep Log a show available in the leading toolbar once a collection exists.
+Reuse the existing search sheet, dismissal refresh and pending-removal handling.
+The empty profile keeps its original button. Scale the Year/Venue/Score control
+from the design width and move it under the title when the row runs out of room.
+Keep the stacked accessibility layout. Added a compact XXXL preview.
+
+Debug and Release builds passed. Profile suites passed. The only failure in
+1,307 tests was EventsRecentLiveTests (57014), also recorded on clean main
+dcb7807. The separate #232 fix is pending. No retry. Signed-in layout and
+VoiceOver interaction still need device verification.
+
+## 2026-12-19 · Local database checks while CI is blocked
+
+The SQL probes for #226, #227 and #231 passed against their migrations on
+in-memory PGlite 18.3 with synthetic users, simulated auth.uid(), the project
+visibility policies and selected supporting migrations. This checked genre
+refreshes, mixed feed pagination and visibility, and viewer-specific Explore
+picks. It did not exercise hosted data, Storage, PostGIS or the complete
+Supabase migration chain. Keep the GitHub Actions gates in place.
+
 ## 2026-12-19 · Strict search limit
 
 Preserve the existing allowance of 30 uncached searches per user per UTC day.
@@ -536,6 +611,18 @@ before publishing the function. No hosted changes made.
 All 42 import tests passed. Local PGlite passed the new privilege and boundary
 probe and admitted 30 of 50 requests on one connection. This does not simulate
 multiple database sessions. Full Supabase verification remains with CI.
+
+## 2026-12-19 · My Shows review #219
+
+Put Log a show beside local search so people can open event search after their
+first log. Show all time clears the query and scope together when a filter
+has no shows. Left-align the load error with the other states. Keep Festivals
+because #221 supplies actual festival data. Keep deletion in detail for now.
+
+Debug build and both Lineup suites passed. The full run on those binaries had
+one failure in 1,310 tests, the live recent-events timeout (#210). No retry.
+The earlier Release gate covered the preview changes. This follow-up changes
+only the existing view body. Signed-in visual verification remains outstanding.
 
 ## 2026-12-19 · Provider artwork recovery #202
 
@@ -584,6 +671,26 @@ After syncing #239 with #233 and #237, all 58 import and harvest tests passed.
 The search budget, preference isolation and event genre probes passed together
 in PGlite with simulated auth and selected schema columns.
 
+## 2026-12-19 · Discover story photos #245
+
+For #147 use one circle per show and its first public concert photo as the
+cover. Match the caller's selected genre labels against #239. No choices or
+matches means no row above the feed. Use the show's start time to keep old
+concerts out even when someone logs them today. Limit the row to 12 shows
+from the past week and each album to four photos, matching the existing
+photo strip. Prefer newer logs and preserve photo order within each log.
+
+Use the viewer's session, wristband visibility and block policies. Even a
+viewer's own friends-only photos are excluded. The local PGlite probe passed
+with simulated auth and the photo read policies, including five photos
+competing for four slots. Full Supabase CI remains required. No deployment.
+The client still needs the row, viewer and event navigation.
+
+After #239 merged, retained the import tests from main and verified the only
+backend changes in #246 are the stories migration and its probe. Story privacy,
+genre preferences, event ingestion and search budget probes passed together
+in PGlite with simulated authentication and selected schema columns.
+
 ## 2026-12-19 · Music genres in Settings #240
 
 Use the Settings account section for private Discover interests. Start with
@@ -597,6 +704,10 @@ device test. Onboarding and the stories viewer are separate parts of #147.
 Debug build and both preference tests passed. The only failure in 1,309 tests
 was #210 (SQL 57014), also recorded on main dcb7807. No retry.
 Release build passed with the preview excluded.
+
+After syncing #241 through #246, the Settings patch was unchanged. Debug,
+Release and GenrePreferencesTests passed. Only the #210 live query timed
+out (57014) among 1,317 tests.
 
 ## 2026-12-19 · Discover genre preferences #236
 

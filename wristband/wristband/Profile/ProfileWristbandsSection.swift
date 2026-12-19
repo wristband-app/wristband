@@ -25,6 +25,8 @@ struct ProfileWristbandsSection: View {
 
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
+    // V4Profile line 55 at the default text size.
+    @ScaledMetric(relativeTo: .subheadline) private var groupingWidth: CGFloat = 190
     @State private var openSwipeID: UUID?
 
     // Swipe-to-remove covers every individually visible band; a collapsed stack stands for
@@ -65,16 +67,17 @@ struct ProfileWristbandsSection: View {
             title: \.title,
             accessibilityLabel: "Group wristbands by"
         )
-        if dynamicTypeSize.isAccessibilitySize {
+        ViewThatFits(in: .horizontal) {
+            if !dynamicTypeSize.isAccessibilitySize {
+                HStack(spacing: 0) {
+                    title.fixedSize()
+                    Spacer(minLength: Spacing.xs)
+                    control.frame(width: groupingWidth)
+                }
+            }
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 title
                 control
-            }
-        } else {
-            HStack {
-                title
-                Spacer(minLength: Spacing.xs)
-                control.frame(width: 190) // V4Profile line 55: width 190px
             }
         }
     }

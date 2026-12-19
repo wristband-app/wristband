@@ -54,6 +54,31 @@ private final class StubSavedEventsClient: SavedEventsClient, @unchecked Sendabl
     }
 }
 
+private final class StubEventArtistClient: EventArtistClient, @unchecked Sendable {
+    let id = UUID()
+    var following = false
+    var failLoad = false
+    var failWrite = false
+    var duringWrite: (() -> Void)?
+    var lookups: [String] = []
+    var writes: [Bool] = []
+
+    func artist(named name: String) async throws -> ArtistRef {
+        lookups.append(name)
+        if failLoad { throw SearchRepositoryError.notConfigured }
+        return ArtistRef(id: id, name: name, isFollowing: following)
+    }
+
+    func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool {
+        #expect(artistID == id)
+        writes.append(following)
+        duringWrite?()
+        if failWrite { throw SearchRepositoryError.notConfigured }
+        self.following = following
+        return following
+    }
+}
+
 // MARK: - Helpers
 
 private let sampleEvent = Event(
@@ -101,6 +126,88 @@ private func makeVM(
 @MainActor
 @Suite("EventDetailViewModel")
 struct EventDetailViewModelTests {
+
+    @Test("Missing artist hides the action and makes no request", arguments: [nil, "  "] as [String?])
+    func noArtist(name: String?) async {
+        var show = sampleEvent
+        show.artistName = name
+        let client = StubEventArtistClient()
+        let vm = EventDetailViewModel(event: show, artistClient: client)
+        #expect(vm.artistName == nil)
+        await vm.loadArtist()
+        await vm.toggleArtistFollow()
+        #expect(client.lookups.isEmpty)
+        #expect(client.writes.isEmpty)
+    }
+
+    @Test("Following persists on a fresh detail and unfollowing writes the same artist")
+    func artistFollowReload() async {
+        var show = sampleEvent
+        show.artistName = "  Night Fever "
+        let client = StubEventArtistClient()
+        let first = EventDetailViewModel(event: show, artistClient: client)
+        await first.loadArtist()
+        await first.toggleArtistFollow()
+        let second = EventDetailViewModel(event: show, artistClient: client)
+        await second.loadArtist()
+        guard case .loaded(let artist) = second.artistState else { Issue.record("Artist unavailable"); return }
+        #expect(artist.isFollowing)
+        #expect(client.lookups == ["Night Fever", "Night Fever"])
+        await second.toggleArtistFollow()
+        #expect(client.writes == [true, false])
+        #expect(!client.following)
+    }
+
+    @Test("A detail follow updates only the matching artist and the next results tap unfollows")
+    func artistFollowReturnsToResults() async {
+        var show = sampleEvent
+        show.artistName = "Night Fever"
+        let client = StubEventArtistClient()
+        let repository = StubSearchRepository()
+        let results = ArtistResultsViewModel(
+            artist: ArtistRef(id: client.id, name: "Night Fever"), repository: repository
+        )
+        let detail = EventDetailViewModel(
+            event: show, artistClient: client, onArtistFollowChanged: results.applyArtistFollow
+        )
+        await detail.loadArtist()
+        await detail.toggleArtistFollow()
+        #expect(results.isFollowing)
+        results.applyArtistFollow(ArtistRef(id: UUID(), name: "Another Artist"))
+        #expect(results.isFollowing)
+        results.toggleFollow()
+        await results.followTask?.value
+        #expect(repository.followCalls == [false])
+        #expect(!results.isFollowing)
+    }
+
+    @Test("Artist load can retry and a failed unfollow rolls back the optimistic state")
+    func artistFollowRollback() async {
+        var show = sampleEvent
+        show.artistName = "Night Fever"
+        let client = StubEventArtistClient()
+        client.failLoad = true
+        client.following = true
+        let vm = EventDetailViewModel(event: show, artistClient: client, onArtistFollowChanged: { _ in
+            Issue.record("A failed write must not notify artist results")
+        })
+        await vm.loadArtist()
+        guard case .unavailable = vm.artistState else { Issue.record("Expected retry"); return }
+        client.failLoad = false
+        await vm.loadArtist()
+        client.failWrite = true
+        client.duringWrite = { [unowned vm] in
+            guard case .loaded(let artist) = vm.artistState else { Issue.record("Missing artist"); return }
+            #expect(!artist.isFollowing)
+            #expect(vm.artistWriteInFlight)
+        }
+        await vm.toggleArtistFollow()
+        guard case .loaded(let restored) = vm.artistState else { Issue.record("Expected rollback"); return }
+        #expect(restored.isFollowing)
+        #expect(client.writes == [false])
+        #expect(!vm.artistWriteInFlight)
+        #expect(vm.saveError != nil)
+    }
 
     // MARK: - Initial state
 

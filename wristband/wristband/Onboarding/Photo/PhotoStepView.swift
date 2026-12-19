@@ -2,7 +2,7 @@
 //  PhotoStepView.swift
 //  wristband
 //
-//  A10 Photo and name (F9-02b), "Step 2 of 6".
+//  A10 Photo and name (F9-02b).
 //  Design reference: design/v4/screens/V4Photo.dc.html. Layout mirrors UsernameView:
 //  GeometryReader + ScrollView, content minHeight, Spacer, bottom-anchored Continue.
 //  Off-grid values (10 / 12 / 26 / 34) are HTML values per the 2026-11-14 rule.
