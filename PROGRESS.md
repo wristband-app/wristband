@@ -534,6 +534,23 @@ the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
 
+## 2026-12-19 · Optional location permission #158
+
+Adapt the notification layout for a location step between Friends and
+Notifications. See docs/design/references/V5Location.md. Persist the new
+step by name so existing users resume their saved step. A request asks only
+for when-in-use permission. Not now leaves the choice open. Explore waits
+for a tap before requesting access and offers Settings after denial. Keep the
+saved city and Edmonton fallback. Show the user dot and locate control only
+with permission.
+
+The first build hit a SwiftUI type-check failure on an optional callback.
+Passing the panel's existing model directly fixed it. Debug and launch smoke
+passed. Onboarding and Explore suites passed. Of 1,308 tests only the live
+recent-events timeout #210 failed, also recorded on main dcb7807. No retry.
+The actual system permission dialog was not exercised manually.
+Release build passed.
+
 ## 2026-12-19 · Publication review
 
 Keep the repository private until the owner reviews historical email exposure.
