@@ -444,12 +444,80 @@ Deno.test("SeatGeek: image, price (US only), end time and festivals", () => {
   }, new Date("2026-12-01T00:00:00Z"));
   assertEquals(rows.map((r) => r.source_id), ["1", "2", "3"]); // the festival is kept
   assertEquals([rows[0].price_min_cents, rows[0].price_currency], [4550, "USD"]);
-  assertEquals([rows[0].image_url, rows[0].thumb_url], ["https://i.example/huge.jpg", null]);
+  assertEquals([rows[0].image_url, rows[0].thumb_url], ["https://i.example/huge.jpg", "https://i.example/small.jpg"]);
   assertEquals(rows[0].ends_at, "2026-12-06T05:00:00.000Z");
   assertEquals(rows[0].category, "concert");
   assertEquals([rows[1].price_min_cents, rows[1].price_currency], [null, null]); // CA: no currency known
   assertEquals(rows[1].ends_at, null); // ends before it starts
   assertEquals(rows[1].image_url, null); // http is dropped
   assertEquals(rows[2].category, "festival");
+  assertEquals([rows[2].name, rows[2].image_url, rows[2].thumb_url], ["Show", null, null]);
   assertEquals([rows[2].price_min_cents, rows[2].price_currency], [null, null]);
+});
+
+Deno.test("Ticketmaster preserves complete signed artwork and skips unusable event URLs", () => {
+  const signed = "https://i.example/event.jpg?signature=".padEnd(1000, "a");
+  const artist = "https://i.example/artist.jpg";
+  const attraction = [img(artist, "16_9", 1024)];
+  assertEquals(pickTicketmasterImages([img(signed, "16_9", 1024)], attraction).image_url, signed);
+  for (const invalid of [signed + "x", "https://", "https://bad host/a.jpg", "https://user:pass@i.example/a.jpg"]) {
+    assertEquals(pickTicketmasterImages([img(invalid, "16_9", 1024)], attraction),
+      { image_url: artist, thumb_url: artist });
+  }
+});
+
+Deno.test("SeatGeek keeps only the primary act's distinct photo sizes across repeated imports", () => {
+  const standard = "https://i.example/standard.jpg?signature=".padEnd(800, "b");
+  const large = "https://i.example/huge.jpg";
+  const cases = [
+    { image: standard, images: { huge: large } },
+    { image: standard, images: { huge: "https://bad host/huge.jpg" } },
+    { image: large, images: { huge: large } },
+    { image: "http://i.example/a.jpg", images: { huge: large.padEnd(1001, "x") } },
+  ];
+  const events = cases.map((photos, id) => ({
+    ...sgEdmonton.events[0], id,
+    performers: [{ name: "Support", image: large }, { name: "Headliner", primary: true, ...photos }],
+  }));
+  const now = new Date("2026-11-26T00:00:00Z");
+  const rows = mapSeatGeek({ events }, now);
+  assertEquals(rows.map((r) => [r.image_url, r.thumb_url]), [
+    [large, standard], [standard, null], [large, null], [null, null],
+  ]);
+  assertEquals(mapSeatGeek({ events }, now), rows);
+});
+
+Deno.test("Ticketmaster festivals keep the festival title and only use festival artwork", () => {
+  const poster = "https://i.example/festival.jpg";
+  const festival = {
+    id: "festival", name: "Folk Festival",
+    classifications: [{ segment: { name: "Music" }, subGenre: { name: "Folk Festival" } }],
+    dates: { start: { localDate: "2027-08-08" } },
+    _embedded: {
+      venues: [{ name: "Park" }],
+      attractions: [{ name: "First Act", images: [img("https://i.example/act.jpg", "16_9", 1024)] }],
+    },
+  };
+  const events = [festival, { ...festival, id: "with-poster", images: [img(poster, "16_9", 1024)] }];
+  const rows = mapTicketmaster({ _embedded: { events } }, new Date("2026-12-01T00:00:00Z"));
+  assertEquals(rows.map((row) => [row.name, row.image_url, row.thumb_url]), [
+    ["Folk Festival", null, null],
+    ["Folk Festival", poster, poster],
+  ]);
+});
+
+Deno.test("Ticketmaster keeps distinct music labels, ignoring placeholders and non-music genres", () => {
+  const music = (genre: unknown, subGenre: unknown) => ({
+    segment: { name: "Music" }, genre: { name: genre }, subGenre: { name: subGenre },
+  });
+  const event = {
+    id: "tm-genres", name: "Show", dates: { start: { dateTime: "2026-12-05T02:00:00Z" } },
+    _embedded: { venues: [{ name: "Hall" }] },
+    classifications: [
+      music("Rock", " Indie  Rock "), music("rock", "Undefined"), music("Other", 42),
+      music("x".repeat(65), null), { segment: { name: "Sports" }, genre: { name: "Hockey" } },
+    ],
+  };
+  const rows = mapTicketmaster({ _embedded: { events: [event] } }, new Date("2026-12-01T00:00:00Z"));
+  assertEquals(rows[0].genres, ["rock", "indie rock"]);
 });

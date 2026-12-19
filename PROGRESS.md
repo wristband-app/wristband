@@ -537,6 +537,53 @@ All 42 import tests passed. Local PGlite passed the new privilege and boundary
 probe and admitted 30 of 50 requests on one connection. This does not simulate
 multiple database sessions. Full Supabase verification remains with CI.
 
+## 2026-12-19 · Provider artwork recovery #202
+
+The event mapper cut artwork URLs at 500 characters even though the database
+accepts 1,000. Preserve the complete URL or skip the candidate. SeatGeek now
+keeps the primary performer's standard image as a fallback when it differs
+from the large photo. Do not borrow a supporting act's image.
+
+Compared ed9405e and this mapper using identical synthetic regression inputs.
+Ticketmaster returned the intended full URL on 0 of 5 cases before and 5 of 5
+after. SeatGeek returned it on 2 of 4 before and 3 of 4 after, with one
+distinct thumbnail instead of zero. The fourth had no valid primary photo.
+These counts measure URL selection only. No downloads, hosted coverage
+measurement or deployment. See docs/launch/events.md for refresh steps.
+All 52 import and harvest tests passed. No Xcode work for this edge change.
+
+## 2026-12-19 · Map image audit and festival attribution #202
+
+Read-only sample of 300 catalogue events found 129 decodable stored thumbnails,
+eight Wikimedia rows needing credit verification and 163 without image URLs.
+Another 18 had decodable same-name Ticketmaster candidates. See docs/launch/events.md
+for the provider breakdown and limits. This does not establish deployed coverage.
+
+Both mappers could assign a single act's portrait and title to a festival.
+Keep the festival title and allow event artwork only. Existing stored images
+are untouched. All 53 import and harvest tests passed. No deployment or Xcode.
+
+Synced #233 with main through #256. Kept the artwork audit and search limit
+instructions together in the launch guide. All 57 import and harvest tests
+passed with the new search budget and artwork handling combined.
+
+## 2026-12-19 · Event genres for Discover #238
+
+Import music genre and subgenre labels from Ticketmaster through the shared
+search and harvest mapper. Match the lowercase, 64-character labels used by
+#236. Ignore placeholders. Keep prior labels when a refresh has none. When a
+Ticketmaster show matches an existing event, save its labels on that event.
+
+Existing shows acquire labels when imported again. Historical shows outside
+the harvest window still need a separate backfill. No hosted changes.
+All 51 import and harvest tests passed. A local PGlite probe with the events
+table and simulated later columns passed insert, refresh and merge checks.
+Full Supabase CI is required before merge.
+
+After syncing #239 with #233 and #237, all 58 import and harvest tests passed.
+The search budget, preference isolation and event genre probes passed together
+in PGlite with simulated auth and selected schema columns.
+
 ## 2026-12-19 · Music genres in Settings #240
 
 Use the Settings account section for private Discover interests. Start with
@@ -550,3 +597,17 @@ device test. Onboarding and the stories viewer are separate parts of #147.
 Debug build and both preference tests passed. The only failure in 1,309 tests
 was #210 (SQL 57014), also recorded on main dcb7807. No retry.
 Release build passed with the preview excluded.
+
+## 2026-12-19 · Discover genre preferences #236
+
+For #147 store each explicitly selected genre separately from artist follows.
+Use lowercase labels up to 64 characters to match #206. Removing the last
+choice leaves no rows. For the picker, add and remove individual choices
+under the signed-in session. Keep them off public profiles.
+
+The migration and preference probe passed locally in PGlite with simulated
+auth claims. Full Supabase CI remains required. No hosted changes. The genre
+picker, event classifications and stories viewer remain separate work.
+
+Synced #237 through #233. The search budget and genre privacy probes passed
+together in PGlite with simulated auth. No hosted changes.
