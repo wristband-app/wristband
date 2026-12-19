@@ -8,16 +8,76 @@ import Supabase
 struct FeedCursor: Equatable, Sendable {
     // Keep Postgres microseconds intact. A round trip through Date can lose precision.
     let timestamp: String
-    let id: UUID
+    let id: FeedPost.ID
 
     var olderRowsFilter: String {
-        "created_at.lt.\"\(timestamp)\",and(created_at.eq.\"\(timestamp)\",id.lt.\(id.uuidString))"
+        "created_at.lt.\"\(timestamp)\",and(created_at.eq.\"\(timestamp)\",id.lt.\(id.uuid.uuidString))"
     }
 }
 
 struct FeedPage: Sendable {
-    let items: [FeedItem]
+    let items: [FeedPost]
     let next: FeedCursor?
+}
+
+nonisolated struct FeedParameters: Encodable {
+    let p_limit: Int
+    let p_time: String?
+    let p_id: UUID?
+    let p_artist: Bool
+
+    init(cursor: FeedCursor?, limit: Int) {
+        p_limit = limit
+        p_time = cursor?.timestamp
+        p_id = cursor?.id.uuid
+        if case .artist = cursor?.id { p_artist = true } else { p_artist = false }
+    }
+}
+
+struct FeedRow: Decodable {
+    struct Owner: Decodable {
+        let id: UUID
+        let username: String?
+        let display_name: String?
+        let avatar_url: String?
+    }
+
+    let id: UUID
+    let is_artist: Bool?
+    let created_at: Date
+    let cursor_time: String
+    let event: Event
+    let owner: Owner?
+    let score: Int?
+    let note: String?
+    let note_hidden: Bool?
+    let average: Double?
+    let photos: [WristbandPhoto]
+
+    func post() throws -> FeedPost {
+        if is_artist == true {
+            guard id == event.id else { throw FeedReaderError.invalidRow }
+            return .artist(ArtistPost(event: event, createdAt: created_at, average: average, photos: photos))
+        }
+        guard let owner, let score else { throw FeedReaderError.invalidRow }
+        return .community(FeedItem(
+            id: id, ownerID: owner.id, ownerDisplayName: owner.display_name, ownerUsername: owner.username,
+            score: score, note: NoteVisibility.shown(note, hidden: note_hidden ?? false),
+            createdAt: created_at, event: event, ownerAvatarURL: AvatarStorage.publicURL(path: owner.avatar_url),
+            photos: photos.sorted { $0.position < $1.position }
+        ))
+    }
+}
+
+extension FeedPage {
+    init(rows: [FeedRow], limit: Int) throws {
+        items = try rows.map { try $0.post() }
+        if rows.count == limit, let last = rows.last, let post = items.last {
+            next = FeedCursor(timestamp: last.cursor_time, id: post.id)
+        } else {
+            next = nil
+        }
+    }
 }
 
 // MARK: - Protocol
@@ -28,9 +88,9 @@ protocol FeedReader: Sendable {
     func myWristbandCount() async throws -> Int
 }
 
-/// Thrown when there is no Supabase client or no signed-in session.
 enum FeedReaderError: Error, Equatable {
     case notConfigured
+    case invalidRow
 }
 
 // MARK: - Supabase implementation
@@ -51,49 +111,21 @@ struct SupabaseFeedReader: FeedReader {
     func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage {
         let (client, userID) = try session()
 
-        struct Row: Decodable {
-            struct Owner: Decodable {
-                let id: UUID
-                let username: String?
-                let display_name: String?
-                let avatar_url: String?
-            }
-            let id: UUID
-            let score: Int
-            let note: String?
-            let note_hidden: Bool
-            let created_at: Date
-            let cursor_time: String
-            let user_id: UUID
-            let owner: Owner
-            let event: Event
+        let rows: [FeedRow]
+        do {
+            rows = try await client.rpc("discover_feed", params: FeedParameters(cursor: cursor, limit: limit))
+                .select("*,cursor_time:created_at")
+                .execute().value
+        } catch let error as PostgrestError where error.code == "PGRST202" {
+            // Keep community posts available until the mixed feed migration is live.
+            var query = client.from("wristbands")
+                .select("id,score,note,note_hidden,created_at,cursor_time:created_at,owner:profiles!inner(id,username,display_name,avatar_url),event:events(\(Event.selectColumns)),photos:wristband_photos(id,wristband_id,path,position)")
+                .neq("user_id", value: userID.uuidString)
+            if let cursor { query = query.or(cursor.olderRowsFilter) }
+            rows = try await query.order("created_at", ascending: false)
+                .order("id", ascending: false).limit(limit).execute().value
         }
-
-        // RLS enforces visibility and blocks. The viewer's own collection lives in My Shows.
-        var query = client
-            .from("wristbands")
-            .select("id,score,note,note_hidden,created_at,cursor_time:created_at,user_id,owner:profiles!inner(id,username,display_name,avatar_url),event:events(\(Event.selectColumns))")
-            .neq("user_id", value: userID.uuidString)
-        if let cursor {
-            query = query.or(cursor.olderRowsFilter)
-        }
-        let rows: [Row] = try await query
-            .order("created_at", ascending: false)
-            .order("id", ascending: false)
-            .limit(limit)
-            .execute()
-            .value
-        let items = rows.map {
-            FeedItem(
-                id: $0.id, ownerID: $0.user_id, ownerDisplayName: $0.owner.display_name,
-                ownerUsername: $0.owner.username, score: $0.score,
-                note: NoteVisibility.shown($0.note, hidden: $0.note_hidden),
-                createdAt: $0.created_at, event: $0.event,
-                ownerAvatarURL: AvatarStorage.publicURL(path: $0.owner.avatar_url)
-            )
-        }
-        let next = rows.count == limit ? rows.last.map { FeedCursor(timestamp: $0.cursor_time, id: $0.id) } : nil
-        return FeedPage(items: items, next: next)
+        return try FeedPage(rows: rows, limit: limit)
     }
 
     func myWristbandCount() async throws -> Int {
@@ -128,7 +160,7 @@ struct PreviewFeedReader: FeedReader {
         try await gate()
         switch mode {
         case .newAccount, .empty: return FeedPage(items: [], next: nil)
-        default: return FeedPage(items: FeedFixtures.items(), next: nil)
+        default: return FeedPage(items: FeedFixtures.items().map(FeedPost.community), next: nil)
         }
     }
 

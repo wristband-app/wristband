@@ -2,7 +2,7 @@
 //  FeedCardView.swift
 //  wristband
 //
-//  One friend's wristband in the Feed (V4Home lines 59-66): avatar row, the ink band, the
+//  One community wristband in the Feed (V4Home lines 59-66): avatar row, the ink band, the
 //  optional note and the "I was there too" pill. Likes and comments are not shown (no data).
 //
 
@@ -15,6 +15,8 @@ struct FeedCardView: View {
     let onOpenEvent: () -> Void
     let onOpenFriend: () -> Void
     let onIWasThere: () -> Void
+    var loader: any WristbandPhotoLoading = WristbandPhotoLoader.shared
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Self.rowGap) {
@@ -30,6 +32,7 @@ struct FeedCardView: View {
                     .foregroundStyle(Color.wbInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            FeedPhotoStrip(photos: item.photos, loader: loader, onOpenEvent: onOpenEvent)
             Button(action: onIWasThere) {
                 Label("I was there too", systemImage: "plus")
             }
@@ -54,7 +57,10 @@ struct FeedCardView: View {
     }
 
     private var headerContent: some View {
-        HStack(alignment: .top, spacing: Self.rowGap) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxs))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Self.rowGap))
+        return layout {
             AvatarView(url: item.ownerAvatarURL, initial: item.initials, seed: item.ownerID, diameter: 36, type: .avatarSmall)
             Text("\(Text(item.ownerName).font(.wbFeedName).foregroundStyle(Color.wbInk))\(Text(" was there").font(.wbFeedAction).foregroundStyle(Color.wbSecondary))")
                 .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
@@ -63,6 +69,7 @@ struct FeedCardView: View {
                 .foregroundStyle(Color.wbSecondary)
                 .frame(minHeight: 36)
         }
+        .frame(minHeight: Spacing.touchTarget)
         .contentShape(Rectangle())
     }
 }
@@ -78,5 +85,126 @@ struct FeedCardView: View {
     }
     .padding(.horizontal, Spacing.lg)
     .background(Color.wbPaper)
+}
+#endif
+
+struct ArtistFeedCard: View {
+    let post: ArtistPost
+    let onOpenEvent: () -> Void
+    var loader: any WristbandPhotoLoading = WristbandPhotoLoader.shared
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            Button(action: onOpenEvent) {
+                details
+            }
+            .buttonStyle(.wbPress)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens the show")
+            FeedPhotoStrip(photos: post.photos, loader: loader, onOpenEvent: onOpenEvent)
+        }
+        .padding(.vertical, Spacing.md)
+        .overlay(alignment: .top) { Rectangle().fill(Color.wbHairline).frame(height: 1) }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var details: some View {
+        let event = post.event
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.sm))
+        return layout {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(event.artistName ?? event.name)
+                    .wbType(.title)
+                if let tour = event.tourName, !tour.isEmpty {
+                    Text(tour).wbType(.headline)
+                }
+                Text(event.venueName).wbType(.body)
+                Text(event.startsAt, format: .dateTime.month(.abbreviated).day().year())
+                    .wbType(.caption)
+                    .foregroundStyle(Color.wbSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let average = post.average {
+                VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: Spacing.xxs) {
+                    Text(average, format: .number.precision(.fractionLength(1)))
+                        .wbType(.statValue)
+                        .monospacedDigit()
+                    Text("Average")
+                        .wbType(.statLabel)
+                        .foregroundStyle(Color.wbSecondary)
+                }
+                .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(Color.wbInk)
+        .multilineTextAlignment(.leading)
+        .contentShape(Rectangle())
+    }
+}
+
+private struct FeedPhotoStrip: View {
+    let photos: [WristbandPhoto]
+    let loader: any WristbandPhotoLoading
+    let onOpenEvent: () -> Void
+
+    var body: some View {
+        if !photos.isEmpty {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: Spacing.xs) {
+                    ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
+                        Button(action: onOpenEvent) {
+                            WristbandPhotoTile(path: photo.path, loader: loader)
+                                .containerRelativeFrame(.horizontal, count: 5, span: 2, spacing: Spacing.xs)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Photo \(index + 1) of \(photos.count)")
+                        .accessibilityHint("Opens the show")
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.viewAligned)
+        }
+    }
+}
+
+#if DEBUG
+private let samplePhotos = (0..<4).map {
+    WristbandPhoto(id: UUID(), wristbandID: UUID(), path: "sample-\($0)", position: $0)
+}
+
+#Preview("Show photos") {
+    FeedPhotoStrip(photos: samplePhotos, loader: PreviewPhotoLoader(), onOpenEvent: {})
+}
+
+#Preview("Artist and community · AX5") {
+    let event = Event(
+        id: UUID(), name: "Night Fever", venueName: "Rogers Place", venueCity: "Edmonton",
+        startsAt: Date(), year: 2026, source: "preview", sourceId: "artist",
+        artistName: "Night Fever", tourName: "Under the Lights World Tour"
+    )
+    let item = FeedItem(
+        id: UUID(), ownerID: UUID(), ownerDisplayName: "Maya Chen", ownerUsername: "maya",
+        score: 9, note: "Three encores!", createdAt: Date(), event: event, photos: samplePhotos
+    )
+    ScrollView {
+        VStack(spacing: 0) {
+            ArtistFeedCard(
+                post: ArtistPost(event: event, createdAt: Date(), average: 8.7, photos: samplePhotos),
+                onOpenEvent: {}, loader: PreviewPhotoLoader()
+            )
+            FeedCardView(
+                item: item, now: Date(), onOpenEvent: {}, onOpenFriend: {}, onIWasThere: {},
+                loader: PreviewPhotoLoader()
+            )
+        }
+        .padding(.horizontal, Spacing.lg)
+    }
+    .environment(\.dynamicTypeSize, .accessibility5)
 }
 #endif

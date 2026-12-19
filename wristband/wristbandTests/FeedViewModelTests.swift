@@ -13,7 +13,7 @@ import Foundation
 final class StubFeedReader: FeedReader, @unchecked Sendable {
     struct StubError: Error {}
 
-    var feed: Result<[FeedItem], Error> = .success([])
+    var feed: Result<[FeedPost], Error> = .success([])
     var count: Result<Int, Error> = .success(0)
     var next: FeedCursor?
     private(set) var cursors: [FeedCursor?] = []
@@ -45,7 +45,7 @@ struct FeedViewModelTests {
 
     private static let now = ISO8601DateFormatter().date(from: "2026-11-18T15:30:00Z")!
 
-    private static let items = FeedFixtures.items(now: now)
+    private static let items = FeedFixtures.items(now: now).map(FeedPost.community)
 
     private func makeModel(_ reader: StubFeedReader) -> FeedViewModel {
         FeedViewModel(reader: reader, activity: StubActivityReader())
@@ -158,8 +158,8 @@ struct FeedViewModelTests {
         let model = makeModel(reader)
         let sample = try #require(Self.items.first)
         let posts = (0..<51).map { index in
-            FeedItem(id: UUID(), ownerID: UUID(), ownerDisplayName: nil, ownerUsername: nil,
-                     score: 8, note: nil, createdAt: Self.now.addingTimeInterval(-Double(index)), event: sample.event)
+            FeedPost.community(FeedItem(id: UUID(), ownerID: UUID(), ownerDisplayName: nil, ownerUsername: nil,
+                     score: 8, note: nil, createdAt: Self.now.addingTimeInterval(-Double(index)), event: sample.event))
         }
         let boundary = try #require(posts.prefix(50).last)
         let cursor = FeedCursor(timestamp: "2026-11-18T15:29:11.123456+00:00", id: boundary.id)
