@@ -524,19 +524,6 @@ Read-only production inspection found RLS on all public tables. Search quotas
 are best effort under concurrency and database errors. Verify a strict atomic
 limit before relying on it for cost control. No production changes were made.
 
-## 2026-12-19 · Strict search limit
-
-Preserve the existing allowance of 30 uncached searches per user per UTC day.
-Reserve each attempt with a conditional upsert in a service-role-only RPC
-before contacting providers. Reject exhausted budgets with 429 and unavailable
-budgets with 503. Keep cached results free. Deploy the database migration first.
-The previously inspected production handler differs from main, so reconcile it
-before publishing the function. No hosted changes made.
-
-All 42 import tests passed. Local PGlite passed the new privilege and boundary
-probe and admitted 30 of 50 requests on one connection. This does not simulate
-multiple database sessions. Full Supabase verification remains with CI.
-
 ## 2026-12-19 · Profile #234
 
 Keep Log a show available in the leading toolbar once a collection exists.
@@ -558,3 +545,46 @@ visibility policies and selected supporting migrations. This checked genre
 refreshes, mixed feed pagination and visibility, and viewer-specific Explore
 picks. It did not exercise hosted data, Storage, PostGIS or the complete
 Supabase migration chain. Keep the GitHub Actions gates in place.
+
+## 2026-12-19 · Strict search limit
+
+Preserve the existing allowance of 30 uncached searches per user per UTC day.
+Reserve each attempt with a conditional upsert in a service-role-only RPC
+before contacting providers. Reject exhausted budgets with 429 and unavailable
+budgets with 503. Keep cached results free. Deploy the database migration first.
+The previously inspected production handler differs from main, so reconcile it
+before publishing the function. No hosted changes made.
+
+All 42 import tests passed. Local PGlite passed the new privilege and boundary
+probe and admitted 30 of 50 requests on one connection. This does not simulate
+multiple database sessions. Full Supabase verification remains with CI.
+
+## 2026-12-19 · Provider artwork recovery #202
+
+The event mapper cut artwork URLs at 500 characters even though the database
+accepts 1,000. Preserve the complete URL or skip the candidate. SeatGeek now
+keeps the primary performer's standard image as a fallback when it differs
+from the large photo. Do not borrow a supporting act's image.
+
+Compared ed9405e and this mapper using identical synthetic regression inputs.
+Ticketmaster returned the intended full URL on 0 of 5 cases before and 5 of 5
+after. SeatGeek returned it on 2 of 4 before and 3 of 4 after, with one
+distinct thumbnail instead of zero. The fourth had no valid primary photo.
+These counts measure URL selection only. No downloads, hosted coverage
+measurement or deployment. See docs/launch/events.md for refresh steps.
+All 52 import and harvest tests passed. No Xcode work for this edge change.
+
+## 2026-12-19 · Map image audit and festival attribution #202
+
+Read-only sample of 300 catalogue events found 129 decodable stored thumbnails,
+eight Wikimedia rows needing credit verification and 163 without image URLs.
+Another 18 had decodable same-name Ticketmaster candidates. See docs/launch/events.md
+for the provider breakdown and limits. This does not establish deployed coverage.
+
+Both mappers could assign a single act's portrait and title to a festival.
+Keep the festival title and allow event artwork only. Existing stored images
+are untouched. All 53 import and harvest tests passed. No deployment or Xcode.
+
+Synced #233 with main through #256. Kept the artwork audit and search limit
+instructions together in the launch guide. All 57 import and harvest tests
+passed with the new search budget and artwork handling combined.
