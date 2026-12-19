@@ -17,7 +17,7 @@ Developer account). Branch `feat/launch-essentials`.
 ## 1. Database
 
 Five new migrations (`20261121130000` … `20261121150000`). From the repo root, after
-`npx supabase login` and `npx supabase link --project-ref huvtbvszdttoretofeje`:
+`npx supabase login` and `npx supabase link --project-ref <project-ref>`:
 
 ```sh
 npx supabase db push
@@ -57,7 +57,7 @@ legacy `anon` key) because the function verifies JWTs:
 ```sql
 select cron.schedule('import-edmonton', '0 9 * * *', $$
   select net.http_post(
-    url := 'https://huvtbvszdttoretofeje.supabase.co/functions/v1/import-events',
+    url := 'https://<project-ref>.supabase.co/functions/v1/import-events',
     headers := '{"Content-Type": "application/json", "Authorization": "Bearer <legacy anon key>"}'::jsonb,
     body := '{"city": "Edmonton", "countryCode": "CA"}'::jsonb);
 $$);
