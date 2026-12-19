@@ -273,8 +273,9 @@ export function mapTicketmaster(body: unknown, now = new Date()): EventRow[] {
     // One headliner: name the show after them (like the rest of the catalogue). Festivals and
     // multi-act bills keep the event's own name. The first attraction is the headliner.
     const attractions = event._embedded?.attractions ?? [];
+    const category = ticketmasterCategory(event.classifications);
     const title = clean(event.name);
-    const name = attractions.length === 1 ? clean(attractions[0]?.name) ?? title : title;
+    const name = category !== "festival" && attractions.length === 1 ? clean(attractions[0]?.name) ?? title : title;
     if (!venueName || !startsAt || !name || !plausibleYear(startsAt, now)) continue;
     rows.push({
       name,
@@ -290,10 +291,10 @@ export function mapTicketmaster(body: unknown, now = new Date()): EventRow[] {
       venue_country: countryCode(venue?.country?.countryCode),
       ...coords(venue?.location?.latitude, venue?.location?.longitude),
       local_date: isoDate(start?.localDate) ?? isoDate(startsAt),
-      category: ticketmasterCategory(event.classifications),
+      category,
       ends_at: endsAt(event.dates?.end?.dateTime, startsAt),
       ...ticketmasterPrice(event.priceRanges),
-      ...pickTicketmasterImages(event.images, attractions[0]?.images),
+      ...pickTicketmasterImages(event.images, category === "festival" ? undefined : attractions[0]?.images),
     });
   }
   return rows;
@@ -379,10 +380,13 @@ export function mapSeatGeek(body: unknown, now = new Date()): EventRow[] {
       : new Date(utc).toISOString();
     const performers = Array.isArray(event.performers) ? event.performers : [];
     const headliner = performers.find((p) => p.primary === true) ?? performers[0];
-    const standard = artworkURL(headliner?.image);
-    const full = artworkURL(headliner?.images?.huge) ?? standard;
+    const category = seatgeekCategory(event.type, event.taxonomies);
+    // SeatGeek provides performer photos, which cannot represent an entire festival.
+    const portrait = category === "festival" ? undefined : headliner;
+    const standard = artworkURL(portrait?.image);
+    const full = artworkURL(portrait?.images?.huge) ?? standard;
     const title = clean(event.title);
-    const name = performers.length === 1 ? clean(headliner?.name) ?? title : title;
+    const name = category !== "festival" && performers.length === 1 ? clean(headliner?.name) ?? title : title;
     if (!venueName || !startsAt || !name || !plausibleYear(startsAt, now)) continue;
     rows.push({
       name,
@@ -398,7 +402,7 @@ export function mapSeatGeek(body: unknown, now = new Date()): EventRow[] {
       venue_country: countryCode(venue?.country),
       ...coords(venue?.location?.lat, venue?.location?.lon),
       local_date: local ?? isoDate(startsAt),
-      category: seatgeekCategory(event.type, event.taxonomies),
+      category,
       ends_at: endsAt(typeof event.enddatetime_utc === "string" ? `${event.enddatetime_utc.replace(/Z$/, "")}Z` : null, startsAt),
       // SeatGeek gives no currency; only US venues are known to be USD.
       ...(countryCode(venue?.country) === "US" && cents(event.stats?.lowest_price) !== null

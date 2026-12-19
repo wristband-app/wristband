@@ -188,3 +188,39 @@ select source, count(*) as concerts, count(*) filter (where original) as before_
        count(*) filter (where original or borrowed) as after_count
 from sample group by source order by source;
 ```
+
+### Read-only catalogue sample, 2026-12-19
+
+Take the first 100 events per source with non-null venue_lat, ordered by id
+ascending, across all dates and categories. MusicBrainz returned no rows.
+The source column identifies the stored event, which can carry artwork from
+a different provider after a merge.
+
+| Event source | Sample | Stored thumbnail decoded | No URL | Credit unverified | Additional candidates decoded |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ticketmaster | 100 | 89 | 11 | 0 | 3 |
+| SeatGeek | 100 | 40 | 52 | 8 | 5 |
+| setlist.fm | 100 | 0 | 100 | 0 | 10 |
+
+On this same sample, 129 stored thumbnails decoded and 18 more events had
+a potential match. The latter are a projection. The anonymous catalogue
+cannot confirm the actual artists table match or Wikimedia attribution.
+Use the signed-in Explore response to measure what people see.
+
+To reproduce the projection, keep the same IDs for both passes. For bare
+concerts (including null category), look up Ticketmaster concerts with the
+same artist_name and a full image. Require the concert title to match the
+artist name case-insensitively. Take the first match by ID. Exclude festivals.
+The check fetched HTTPS thumbnails only from s1.ticketm.net and i.ticketweb.com
+without redirects, capped responses at 4 MB and decoded a 64-pixel preview
+with macOS sips. A successful decode cannot rule out generic provider art
+or two artists sharing a name. No app-generated placeholders were counted.
+
+The SHA-256 of the 300 sorted lowercase event IDs joined with LF and no
+trailing newline was
+`f6a49be4380a63d02fa5c339b21f95fed3fa7a6a85ab3366d099160127b5904c`.
+Catalogue changes can shift this sample. Record a fresh baseline when it changes.
+
+Festival imports keep the event title and omit performer portraits. Existing
+stored photos survive sparse updates, so review suspected past mismatches
+against the provider before separately correcting any historical rows.

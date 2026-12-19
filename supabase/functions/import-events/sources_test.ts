@@ -451,6 +451,7 @@ Deno.test("SeatGeek: image, price (US only), end time and festivals", () => {
   assertEquals(rows[1].ends_at, null); // ends before it starts
   assertEquals(rows[1].image_url, null); // http is dropped
   assertEquals(rows[2].category, "festival");
+  assertEquals([rows[2].name, rows[2].image_url, rows[2].thumb_url], ["Show", null, null]);
   assertEquals([rows[2].price_min_cents, rows[2].price_currency], [null, null]);
 });
 
@@ -484,4 +485,23 @@ Deno.test("SeatGeek keeps only the primary act's distinct photo sizes across rep
     [large, standard], [standard, null], [large, null], [null, null],
   ]);
   assertEquals(mapSeatGeek({ events }, now), rows);
+});
+
+Deno.test("Ticketmaster festivals keep the festival title and only use festival artwork", () => {
+  const poster = "https://i.example/festival.jpg";
+  const festival = {
+    id: "festival", name: "Folk Festival",
+    classifications: [{ segment: { name: "Music" }, subGenre: { name: "Folk Festival" } }],
+    dates: { start: { localDate: "2027-08-08" } },
+    _embedded: {
+      venues: [{ name: "Park" }],
+      attractions: [{ name: "First Act", images: [img("https://i.example/act.jpg", "16_9", 1024)] }],
+    },
+  };
+  const events = [festival, { ...festival, id: "with-poster", images: [img(poster, "16_9", 1024)] }];
+  const rows = mapTicketmaster({ _embedded: { events } }, new Date("2026-12-01T00:00:00Z"));
+  assertEquals(rows.map((row) => [row.name, row.image_url, row.thumb_url]), [
+    ["Folk Festival", null, null],
+    ["Folk Festival", poster, poster],
+  ]);
 });
