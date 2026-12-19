@@ -276,6 +276,11 @@ final class ArtistResultsViewModel {
 
     // MARK: Actions
 
+    func applyArtistFollow(_ updated: ArtistRef) {
+        guard updated.id == artist.id else { return }
+        isFollowing = updated.isFollowing
+    }
+
     /// Optimistic: flips at once, rolls back with a toast. A tap while a write is in flight is ignored.
     func toggleFollow() {
         guard !isFollowWriteInFlight else { return }

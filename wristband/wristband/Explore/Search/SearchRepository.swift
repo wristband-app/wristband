@@ -50,7 +50,12 @@ enum SearchRepositoryError: Error, Equatable {
 
 // MARK: - Supabase implementation
 
-struct SupabaseSearchRepository: SearchRepository {
+protocol EventArtistClient: Sendable {
+    func artist(named name: String) async throws -> ArtistRef
+    func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool
+}
+
+struct SupabaseSearchRepository: SearchRepository, EventArtistClient {
 
     private let client: SupabaseClient?
 
@@ -61,6 +66,28 @@ struct SupabaseSearchRepository: SearchRepository {
     /// The repository the app uses.
     static var live: SupabaseSearchRepository {
         SupabaseSearchRepository(client: SupabaseClientProvider.shared)
+    }
+
+    func artist(named name: String) async throws -> ArtistRef {
+        guard let client, let userID = client.auth.currentUser?.id else {
+            throw SearchRepositoryError.notConfigured
+        }
+        nonisolated struct Row: Decodable {
+            let id: UUID
+            let name: String
+        }
+        nonisolated struct Pick: Decodable { let artist_name: String }
+        let key = name.lowercased()
+        let row: Row = try await client.from("artists")
+            .select("id,name")
+            .eq("name_key", value: key)
+            .single().execute().value
+        let picks: [Pick] = try await client.from("favourite_artists")
+            .select("artist_name")
+            .eq("user_id", value: userID.uuidString)
+            .ilike("artist_name", pattern: name.escapedForLike)
+            .execute().value
+        return ArtistRef(id: row.id, name: row.name, isFollowing: picks.contains { $0.artist_name.lowercased() == key })
     }
 
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] {
@@ -388,7 +415,10 @@ struct PreviewSearchRepository: SearchRepository {
     }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
     func event(id: UUID) async throws -> Event {
-        guard let show = SearchFixtures.danielCaesarShows.first(where: { $0.id == id }) else { throw SearchRepositoryError.notConfigured }
+        if id == ExploreFixtures.pastShow.id {
+            return Event.placeholder(id: id, source: "setlistfm")
+        }
+        guard let show = SearchFixtures.danielCaesarShows.first(where: { $0.id == id }) else { return Event.placeholder(id: id) }
         return Event(
             id: show.id, name: show.name, venueName: show.venueName, venueCity: show.city, startsAt: show.startsAt,
             year: show.day.year, source: "seed", sourceId: "seed-\(show.id.uuidString)", artistName: show.name

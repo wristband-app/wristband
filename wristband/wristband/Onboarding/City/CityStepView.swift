@@ -2,7 +2,7 @@
 //  CityStepView.swift
 //  wristband
 //
-//  A12 Where do you see shows? (F9-04), "Step 4 of 6".
+//  A12 Where do you see shows? (F9-04).
 //  Design reference: design/v4/screens/V4City.dc.html. "Use my current location" is deferred.
 //  Off-grid values are HTML values per the 2026-11-14 rule.
 //

@@ -154,6 +154,18 @@ private func waitUntil(_ condition: () -> Bool) async {
 @Suite("ExploreViewModel")
 struct ExploreViewModelTests {
 
+    @Test func venueRoutingChecksSourceBeforeOfferingMaps() async {
+        let search = StubSearchRepository()
+        let model = makeModel(StubExploreRepository(), searchRepository: search)
+        let event = makeEvent("History")
+        #expect(await model.venueLocation(for: event.id) == .unavailable)
+        search.eventResult = .success(.placeholder(id: event.id, source: "setlistfm"))
+        #expect(await model.venueLocation(for: event.id) == .cityOnly)
+        search.eventResult = .success(.placeholder(id: event.id, source: "ticketmaster"))
+        #expect(await model.venueLocation(for: event.id) == .precise)
+        #expect(search.eventIDs == [event.id, event.id, event.id])
+    }
+
     private func makeModel(
         _ repository: StubExploreRepository,
         clock: TestClock = TestClock(),
@@ -394,7 +406,7 @@ struct ExploreViewModelTests {
     // MARK: Fallback centre
 
     private func centre(of model: ExploreViewModel) -> CLLocationCoordinate2D? {
-        model.position.fallbackPosition?.region?.center
+        model.position.region?.center
     }
 
     @Test func aGeocodedCityBecomesTheFallbackCentre() async throws {
@@ -425,6 +437,30 @@ struct ExploreViewModelTests {
 
     // MARK: Lifecycle
 
+    @Test func skippedLocationWaitsForAnExplicitTap() async {
+        var access = ExploreLocationAccess.notDetermined
+        var requests = 0
+        let model = makeModel(StubExploreRepository(), makeLocationSession: {
+            requests += 1
+            return NSObject()
+        }, locationAccess: { access })
+        await model.start()
+        #expect(requests == 0)
+        #expect(model.position.region != nil)
+        model.requestLocation()
+        model.requestLocation()
+        #expect(requests == 1)
+        access = .allowed
+        model.refreshLocationAccess()
+        #expect(model.position.fallbackPosition?.region != nil)
+        #expect(!model.showsLocationRow)
+        access = .denied
+        model.refreshLocationAccess()
+        model.requestLocation()
+        #expect(requests == 1)
+        #expect(model.position.region != nil)
+    }
+
     @Test func startCreatesOneLocationSessionAndStopCancelsTheFetch() async {
         let repository = StubExploreRepository()
         repository.gateNextCalls(1)
@@ -432,7 +468,7 @@ struct ExploreViewModelTests {
         let model = makeModel(repository, makeLocationSession: {
             sessionCount += 1
             return NSObject()
-        })
+        }, locationAccess: { .allowed })
         await model.start()
         await model.start()
         #expect(sessionCount == 1)
