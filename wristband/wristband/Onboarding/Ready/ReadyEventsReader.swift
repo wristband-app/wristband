@@ -62,7 +62,7 @@ struct SupabaseReadyEventsReader: ReadyEventsReader {
             query = query.ilike("venue_city", pattern: city.escapedForLike)
         }
         return try await query
-            .order("starts_at", ascending: false)
+            .order("starts_at", ascending: false, nullsFirst: true) // Match events_starts_at_idx (DESC NULLS FIRST).
             .limit(limit)
             .execute()
             .value

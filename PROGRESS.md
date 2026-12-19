@@ -509,3 +509,21 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Recent events timeout #210
+
+The Swift SDK emits DESC NULLS LAST by default. The existing descending
+events_starts_at_idx uses NULLS FIRST. Request that ordering in Search and
+the two descending onboarding reads. starts_at is NOT NULL, so this preserves
+the displayed order. Date bounds, limits, RLS and timeouts are unchanged.
+
+Compared EXPLAIN (ANALYZE, BUFFERS) on a temporary in-memory PGlite PostgreSQL
+18.3 table of 188,000 synthetic events with the same non-null date and index.
+For a 730-day window with LIMIT 3, NULLS LAST scanned the table and sent
+105,120 matching rows to a top-N sort. NULLS FIRST read three index entries.
+Both returned the same three IDs. This demonstrates the plan difference
+locally. The project targets PostgreSQL 17 and no hosted plan was collected.
+
+Clean main dcb7807 previously timed out after 3.137 seconds. The configured
+live test passed in 0.136 seconds in this run. Debug build and all 1,307
+tests passed on the same binaries. No retries or hosted changes.
