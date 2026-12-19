@@ -509,3 +509,25 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Profile #234
+
+Keep Log a show available in the leading toolbar once a collection exists.
+Reuse the existing search sheet, dismissal refresh and pending-removal handling.
+The empty profile keeps its original button. Scale the Year/Venue/Score control
+from the design width and move it under the title when the row runs out of room.
+Keep the stacked accessibility layout. Added a compact XXXL preview.
+
+Debug and Release builds passed. Profile suites passed. The only failure in
+1,307 tests was EventsRecentLiveTests (57014), also recorded on clean main
+dcb7807. The separate #232 fix is pending. No retry. Signed-in layout and
+VoiceOver interaction still need device verification.
+
+## 2026-12-19 · Local database checks while CI is blocked
+
+The SQL probes for #226, #227 and #231 passed against their migrations on
+in-memory PGlite 18.3 with synthetic users, simulated auth.uid(), the project
+visibility policies and selected supporting migrations. This checked genre
+refreshes, mixed feed pagination and visibility, and viewer-specific Explore
+picks. It did not exercise hosted data, Storage, PostGIS or the complete
+Supabase migration chain. Keep the GitHub Actions gates in place.
