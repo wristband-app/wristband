@@ -491,6 +491,18 @@ None for F0-05/F0-06. Simulator is now iPhone 17 Pro (iOS 26.4). Supabase client
 verification remains F0-08. Schema serial/visibility decisions before F0-07 and
 Apple developer setup before F1-03 remain unresolved.
 
+## 2026-12-19 · Explore venue accuracy #176
+
+The setlist.fm importer accepts announced and past shows. Both use city coordinates.
+Check the selected event’s source with the existing event reader because Explore
+rows omit it. This adds one lookup on detail open. Suppress both Maps entry points
+and venue distance for city-only pins. Offer retry if the source cannot be read.
+No hosted migration is needed.
+
+The historical-only draft hit the known live timeout #210. The final version passed
+Debug, Release and all 1,308 tests, including source selection and lookup failure.
+No signed-in visual check yet.
+
 ## 2026-12-19 · Explore photo coverage (#202)
 
 The map and search queries now resolve missing concert artwork when an exact artist
@@ -537,14 +549,32 @@ All 42 import tests passed. Local PGlite passed the new privilege and boundary
 probe and admitted 30 of 50 requests on one connection. This does not simulate
 multiple database sessions. Full Supabase verification remains with CI.
 
-## 2026-12-19 · Explore venue accuracy #176
+## 2026-12-19 · Provider artwork recovery #202
 
-The setlist.fm importer accepts announced and past shows. Both use city coordinates.
-Check the selected event’s source with the existing event reader because Explore
-rows omit it. This adds one lookup on detail open. Suppress both Maps entry points
-and venue distance for city-only pins. Offer retry if the source cannot be read.
-No hosted migration is needed.
+The event mapper cut artwork URLs at 500 characters even though the database
+accepts 1,000. Preserve the complete URL or skip the candidate. SeatGeek now
+keeps the primary performer's standard image as a fallback when it differs
+from the large photo. Do not borrow a supporting act's image.
 
-The historical-only draft hit the known live timeout #210. The final version passed
-Debug, Release and all 1,308 tests, including source selection and lookup failure.
-No signed-in visual check yet.
+Compared ed9405e and this mapper using identical synthetic regression inputs.
+Ticketmaster returned the intended full URL on 0 of 5 cases before and 5 of 5
+after. SeatGeek returned it on 2 of 4 before and 3 of 4 after, with one
+distinct thumbnail instead of zero. The fourth had no valid primary photo.
+These counts measure URL selection only. No downloads, hosted coverage
+measurement or deployment. See docs/launch/events.md for refresh steps.
+All 52 import and harvest tests passed. No Xcode work for this edge change.
+
+## 2026-12-19 · Map image audit and festival attribution #202
+
+Read-only sample of 300 catalogue events found 129 decodable stored thumbnails,
+eight Wikimedia rows needing credit verification and 163 without image URLs.
+Another 18 had decodable same-name Ticketmaster candidates. See docs/launch/events.md
+for the provider breakdown and limits. This does not establish deployed coverage.
+
+Both mappers could assign a single act's portrait and title to a festival.
+Keep the festival title and allow event artwork only. Existing stored images
+are untouched. All 53 import and harvest tests passed. No deployment or Xcode.
+
+Synced #233 with main through #256. Kept the artwork audit and search limit
+instructions together in the launch guide. All 57 import and harvest tests
+passed with the new search budget and artwork handling combined.
