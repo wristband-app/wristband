@@ -45,6 +45,8 @@ struct ExploreCluster: Identifiable, Hashable, Sendable {
     }
 
     var count: Int { events.count }
+    var featuredImageURL: URL? { events.lazy.compactMap(\.pinImageURL).first }
+
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
     /// "2 events at Rogers Place" when every member shares a venue, else "2 events here".
