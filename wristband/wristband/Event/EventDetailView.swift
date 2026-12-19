@@ -57,6 +57,13 @@ struct EventDetailView: View {
             VStack(spacing: 0) {
                 HeroHeader(event: event)
 
+                if let name = vm.artistName {
+                    artistRow(name)
+                        .padding(.horizontal, Spacing.lg)
+                        .padding(.top, Spacing.md)
+                        .task { await vm.loadArtist() }
+                }
+
                 ScoreBlock(state: vm.scoreState)
                     .padding(.horizontal, Spacing.lg)
                     .padding(.top, Spacing.lg)
@@ -152,6 +159,43 @@ struct EventDetailView: View {
                 didAutoOpenLog = true
                 if vm.shouldAutoOpenLog() { showLogSheet = true }
             }
+        }
+    }
+
+    private func artistRow(_ name: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.sm) {
+                Text(name).wbType(.rowTitle).fixedSize()
+                Spacer(minLength: 0)
+                artistAction
+            }
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Text(name).wbType(.rowTitle).fixedSize(horizontal: false, vertical: true)
+                artistAction
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(Color.wbInk)
+    }
+
+    @ViewBuilder
+    private var artistAction: some View {
+        switch vm.artistState {
+        case .loading:
+            ProgressView().accessibilityLabel("Checking artist follow status")
+        case .unavailable:
+            Button("Retry") { Task { await vm.loadArtist() } }
+                .buttonStyle(.wbPill)
+                .accessibilityLabel("Retry loading artist follow status")
+        case .loaded(let artist):
+            Button(artist.isFollowing ? "Following" : "Follow") {
+                Task { await vm.toggleArtistFollow() }
+            }
+            .buttonStyle(WBPillButtonStyle(artist.isFollowing ? .fill : .ink))
+            .disabled(vm.artistWriteInFlight)
+            .fixedSize()
+            .accessibilityLabel("\(artist.isFollowing ? "Following" : "Follow") \(artist.name)")
+            .accessibilityHint(artist.isFollowing ? "Double tap to unfollow" : "")
         }
     }
 
@@ -636,6 +680,11 @@ private var previewEventWithoutTour: Event {
     return event
 }
 
+private struct PreviewArtistClient: EventArtistClient {
+    func artist(named name: String) async throws -> ArtistRef { ArtistRef(id: UUID(), name: name) }
+    func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
+}
+
 private struct StubScoreReader: EventScoreReader {
     let result: EventScore
     func score(for eventID: UUID) async throws -> EventScore { result }
@@ -697,6 +746,7 @@ private func makePreviewVM(
 ) -> EventDetailViewModel {
     EventDetailViewModel(
         event: previewEvent,
+        artistClient: PreviewArtistClient(),
         scoreReader: StubScoreReader(result: score),
         friendsReader: StubFriendsReader(result: friends),
         savedEventsClient: StubSavedClient(saved: saved)
@@ -725,6 +775,7 @@ private func makePreviewVM(
             event: previewEvent,
             viewModel: EventDetailViewModel(
                 event: previewEvent,
+                artistClient: PreviewArtistClient(),
                 scoreReader: StubScoreReaderUnavailable(),
                 friendsReader: StubFriendsReader(result: previewFriends),
                 savedEventsClient: StubSavedClient()
