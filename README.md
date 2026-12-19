@@ -15,3 +15,9 @@ you rate out of 10, share, and compare with friends.
 
 Local config: copy `wristband/Config.example.xcconfig` to `Config.xcconfig` and fill in
 `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`.
+
+## Rights and security
+
+Wristband reserves all rights to its original code and designs. See [LICENSE](LICENSE)
+for third-party notices. Use your own development project and keep credentials in
+ignored local files. Never include API keys, user records or raw logs in public issues.

@@ -58,8 +58,7 @@ function setup(options: {
   upsertStatus?: number;
   /** MusicBrainz statuses, one per call; 200 after the list runs out. */
   mbStatuses?: number[];
-  /** Searches this user already ran today (the cap counter). */
-  usedToday?: number;
+  budgetResult?: "exhausted" | "error" | "invalid" | "offline";
   /** take_api_budget says no. */
   quotaUsedUp?: boolean;
   /** setlist.fm finds nothing (404). */
@@ -84,8 +83,11 @@ function setup(options: {
       const token = (init?.headers as Record<string, string>).Authorization;
       return token === "Bearer user-jwt" ? respond(200, { id: "u1" }) : respond(403, { error: "no user" });
     }
-    if (url.startsWith(`${BASE}/rest/v1/event_import_runs?select=imported`)) {
-      return respond(200, options.usedToday === undefined ? [] : [{ imported: options.usedToday }]);
+    if (url === `${BASE}/rest/v1/rpc/take_search_budget`) {
+      if (options.budgetResult === "offline") return Promise.reject(new Error("offline"));
+      if (options.budgetResult === "error") return respond(500, true);
+      if (options.budgetResult === "invalid") return respond(200, "true");
+      return respond(200, options.budgetResult !== "exhausted");
     }
     if (url.startsWith(`${BASE}/rest/v1/event_import_runs?select`)) {
       return respond(200, options.lastRun ? [{ ran_at: options.lastRun }] : []);
@@ -178,22 +180,32 @@ Deno.test("a user cannot run a city import: 403", async () => {
   assert(!calls.some((c) => c.url.startsWith("https://app.ticketmaster.com/")));
 });
 
-Deno.test("a user at the daily cap gets 429; below it the count goes up", async () => {
-  const { handler: capped, calls: cappedCalls } = setup({ usedToday: 30 });
-  assertEquals((await capped(post({ q: "Arkells" }))).status, 429);
-  assert(!cappedCalls.some((c) => c.url.startsWith("https://app.ticketmaster.com/")));
-
-  const { handler, calls } = setup({ usedToday: 29 });
+Deno.test("an uncached search reserves exactly one slot for the verified user", async () => {
+  const { handler, calls } = setup();
   assertEquals((await handler(post({ q: "Arkells" }))).status, 200);
-  const counter = calls.filter((c) => c.url.includes("event_import_runs?on_conflict"))
-    .map((c) => JSON.parse(String(c.init?.body)))
-    .find((row) => row.run_key === "user:u1:2026-11-21");
-  assertEquals(counter.imported, 30);
+  const claims = calls.filter((c) => c.url.endsWith("/take_search_budget"));
+  assertEquals(claims.length, 1);
+  assertEquals(claims[0].init?.method, "POST");
+  assertEquals(JSON.parse(String(claims[0].init?.body)), { p_user_id: "u1" });
 });
 
+for (const budgetResult of ["exhausted", "error", "invalid", "offline"] as const) {
+  Deno.test(`search budget ${budgetResult} stops before provider calls or cache writes`, async () => {
+    const { handler, calls } = setup({ budgetResult });
+    const response = await handler(post({ q: "Arkells" }));
+    assertEquals(response.status, budgetResult === "exhausted" ? 429 : 503);
+    assertEquals(await response.json(), {
+      error: budgetResult === "exhausted" ? "daily_limit" : "search_limit_unavailable",
+    });
+    assertEquals(calls.length, 3);
+    assert(calls[2].url.endsWith("/take_search_budget"));
+  });
+}
+
 Deno.test("a cached search doesn't count against the cap", async () => {
-  const { handler, calls } = setup({ usedToday: 30, lastRun: "2026-11-21T02:00:00Z" });
+  const { handler, calls } = setup({ budgetResult: "exhausted", lastRun: "2026-11-21T02:00:00Z" });
   assertEquals((await handler(post({ q: "Arkells" }))).status, 200);
+  assert(!calls.some((c) => c.url.endsWith("/take_search_budget")));
   assert(!calls.some((c) => c.url.includes("event_import_runs?on_conflict")));
 });
 
