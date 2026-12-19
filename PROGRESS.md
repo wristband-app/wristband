@@ -537,6 +537,37 @@ All 42 import tests passed. Local PGlite passed the new privilege and boundary
 probe and admitted 30 of 50 requests on one connection. This does not simulate
 multiple database sessions. Full Supabase verification remains with CI.
 
+## 2026-12-19 · Provider artwork recovery #202
+
+The event mapper cut artwork URLs at 500 characters even though the database
+accepts 1,000. Preserve the complete URL or skip the candidate. SeatGeek now
+keeps the primary performer's standard image as a fallback when it differs
+from the large photo. Do not borrow a supporting act's image.
+
+Compared ed9405e and this mapper using identical synthetic regression inputs.
+Ticketmaster returned the intended full URL on 0 of 5 cases before and 5 of 5
+after. SeatGeek returned it on 2 of 4 before and 3 of 4 after, with one
+distinct thumbnail instead of zero. The fourth had no valid primary photo.
+These counts measure URL selection only. No downloads, hosted coverage
+measurement or deployment. See docs/launch/events.md for refresh steps.
+All 52 import and harvest tests passed. No Xcode work for this edge change.
+
+## 2026-12-19 · Nearby artist recommendations #207
+
+Build on #226 and use its normalized artist genres. Show up to three different
+artists under the dates, with the next local concert for each and a shared
+genre explaining the match. Rank by overlapping genre count, then catalog
+appearances and show date. This follows the search popularity convention.
+Use the same 300 km radius as artist search. Only pass device coordinates
+with permission. The database falls back to the viewer's profile city.
+No area, matches or available RPC means the existing dates stand alone.
+
+Debug and Release builds passed. Both new tests passed, including opening the actual
+recommended event. The full run reused Debug binaries and had one failure in
+1,311 tests. EventsRecentLiveTests timed out with 57014 as on clean main
+dcb7807 (#210). No retry. SQL probes for ranking, city fallback and exclusions
+await CI. AX5 layout awaits visual verification. No hosted changes.
+
 ## 2026-12-19 · Artist genres #206
 
 Show up to three wrapping genre labels above the artist's dates. Fetch them
@@ -555,22 +586,36 @@ reported one failure in 1,309 tests. Both genre tests passed. EventsRecentLiveTe
 hit PostgreSQL 57014 again, matching the saved clean main dcb7807 log (#210).
 No retry. Added an AX5 preview. Device layout still needs visual verification.
 
-Synced #226 with main through #256. Both the genre and search budget probes
-passed together in PGlite using a local auth shim. Full Supabase CI is still
-needed. The app and artist-photos code were unchanged by the merge.
+Synced #226 through #237. The artist genre, search budget and private preference
+probes passed together in PGlite with simulated auth. Kept each probe intact
+and placed artist genres before the budget check to avoid another end-of-file
+conflict. App and edge function code are unchanged.
 
-## 2026-12-19 · Nearby artist recommendations #207
+## 2026-12-19 · Map image audit and festival attribution #202
 
-Build on #226 and use its normalized artist genres. Show up to three different
-artists under the dates, with the next local concert for each and a shared
-genre explaining the match. Rank by overlapping genre count, then catalog
-appearances and show date. This follows the search popularity convention.
-Use the same 300 km radius as artist search. Only pass device coordinates
-with permission. The database falls back to the viewer's profile city.
-No area, matches or available RPC means the existing dates stand alone.
+Read-only sample of 300 catalogue events found 129 decodable stored thumbnails,
+eight Wikimedia rows needing credit verification and 163 without image URLs.
+Another 18 had decodable same-name Ticketmaster candidates. See docs/launch/events.md
+for the provider breakdown and limits. This does not establish deployed coverage.
 
-Debug and Release builds passed. Both new tests passed, including opening the actual
-recommended event. The full run reused Debug binaries and had one failure in
-1,311 tests. EventsRecentLiveTests timed out with 57014 as on clean main
-dcb7807 (#210). No retry. SQL probes for ranking, city fallback and exclusions
-await CI. AX5 layout awaits visual verification. No hosted changes.
+Both mappers could assign a single act's portrait and title to a festival.
+Keep the festival title and allow event artwork only. Existing stored images
+are untouched. All 53 import and harvest tests passed. No deployment or Xcode.
+
+Synced #233 with main through #256. Kept the artwork audit and search limit
+instructions together in the launch guide. All 57 import and harvest tests
+passed with the new search budget and artwork handling combined.
+
+## 2026-12-19 · Discover genre preferences #236
+
+For #147 store each explicitly selected genre separately from artist follows.
+Use lowercase labels up to 64 characters to match #206. Removing the last
+choice leaves no rows. For the picker, add and remove individual choices
+under the signed-in session. Keep them off public profiles.
+
+The migration and preference probe passed locally in PGlite with simulated
+auth claims. Full Supabase CI remains required. No hosted changes. The genre
+picker, event classifications and stories viewer remain separate work.
+
+Synced #237 through #233. The search budget and genre privacy probes passed
+together in PGlite with simulated auth. No hosted changes.
