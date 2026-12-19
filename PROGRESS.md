@@ -502,6 +502,30 @@ The artist-photo Deno suite passed locally. The Supabase CI job runs the SQL pro
 See docs/launch/events.md for a same-sample comparison by source. Hosted coverage
 is unmeasured. Follow up on failed image downloads in the client.
 
+## 2026-12-19 · Event detail artist follows (#129)
+
+Use the artist name on the event, never the show title. Hide the row for missing
+or blank names. Look up the artist by name key and check the signed-in viewer’s
+favourite artists separately from loading scores and log prefill. A failed lookup
+offers Retry. Follow uses the existing case-insensitive follow_artist RPC and
+rolls back on failure. The row moves the action under long names when needed.
+
+The event detail tests cover missing names, reload, unfollow, retry and rollback.
+The existing Supabase guard checks case-insensitive RPC writes. Debug and Release
+passed along with 16 targeted tests and the final 1,310-test suite. The first full
+run hit #210. Marked the two decoded rows nonisolated to clear a concurrency warning.
+
+GitHub declined to start both Supabase jobs for #216 due to account billing or
+spending limits. Keep the merge gates in place and resume after billing recovers.
+No hosted settings were changed.
+
+### #218 review · artist results after a follow
+
+A confirmed follow or unfollow in Event detail now updates the originating artist
+results by artist ID. The existing date refresh on Back does not return follow
+state. The regression test checks the next tap unfollows, a different artist
+cannot change the header, and failed writes never propagate.
+
 ## 2026-12-19 · Artist onboarding test #214
 
 Discover verification saw a search-count failure when typing during the initial
@@ -537,26 +561,32 @@ All 42 import tests passed. Local PGlite passed the new privilege and boundary
 probe and admitted 30 of 50 requests on one connection. This does not simulate
 multiple database sessions. Full Supabase verification remains with CI.
 
-## 2026-12-19 · Event detail artist follows (#129)
+## 2026-12-19 · Provider artwork recovery #202
 
-Use the artist name on the event, never the show title. Hide the row for missing
-or blank names. Look up the artist by name key and check the signed-in viewer’s
-favourite artists separately from loading scores and log prefill. A failed lookup
-offers Retry. Follow uses the existing case-insensitive follow_artist RPC and
-rolls back on failure. The row moves the action under long names when needed.
+The event mapper cut artwork URLs at 500 characters even though the database
+accepts 1,000. Preserve the complete URL or skip the candidate. SeatGeek now
+keeps the primary performer's standard image as a fallback when it differs
+from the large photo. Do not borrow a supporting act's image.
 
-The event detail tests cover missing names, reload, unfollow, retry and rollback.
-The existing Supabase guard checks case-insensitive RPC writes. Debug and Release
-passed along with 16 targeted tests and the final 1,310-test suite. The first full
-run hit #210. Marked the two decoded rows nonisolated to clear a concurrency warning.
+Compared ed9405e and this mapper using identical synthetic regression inputs.
+Ticketmaster returned the intended full URL on 0 of 5 cases before and 5 of 5
+after. SeatGeek returned it on 2 of 4 before and 3 of 4 after, with one
+distinct thumbnail instead of zero. The fourth had no valid primary photo.
+These counts measure URL selection only. No downloads, hosted coverage
+measurement or deployment. See docs/launch/events.md for refresh steps.
+All 52 import and harvest tests passed. No Xcode work for this edge change.
 
-GitHub declined to start both Supabase jobs for #216 due to account billing or
-spending limits. Keep the merge gates in place and resume after billing recovers.
-No hosted settings were changed.
+## 2026-12-19 · Map image audit and festival attribution #202
 
-### #218 review · artist results after a follow
+Read-only sample of 300 catalogue events found 129 decodable stored thumbnails,
+eight Wikimedia rows needing credit verification and 163 without image URLs.
+Another 18 had decodable same-name Ticketmaster candidates. See docs/launch/events.md
+for the provider breakdown and limits. This does not establish deployed coverage.
 
-A confirmed follow or unfollow in Event detail now updates the originating artist
-results by artist ID. The existing date refresh on Back does not return follow
-state. The regression test checks the next tap unfollows, a different artist
-cannot change the header, and failed writes never propagate.
+Both mappers could assign a single act's portrait and title to a festival.
+Keep the festival title and allow event artwork only. Existing stored images
+are untouched. All 53 import and harvest tests passed. No deployment or Xcode.
+
+Synced #233 with main through #256. Kept the artwork audit and search limit
+instructions together in the launch guide. All 57 import and harvest tests
+passed with the new search budget and artwork handling combined.
