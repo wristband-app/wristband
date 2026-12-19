@@ -3538,3 +3538,67 @@ begin
   end;
 end
 $$;
+
+-- #207. Genre overlap wins over popularity, then the earliest local show wins.
+do $$
+declare
+  viewer uuid := gen_random_uuid();
+  target_id uuid;
+  ranked text[];
+  picked uuid;
+begin
+  if has_function_privilege('anon', 'public.similar_shows(uuid,double precision,double precision)', 'execute') then
+    raise exception 'anonymous access to similar shows';
+  end if;
+  begin
+    insert into auth.users(id, aud, role, email)
+      values (viewer, 'authenticated', 'authenticated', 'similar-shows@example.invalid');
+    insert into public.events(name, artist_name, venue_name, venue_city, starts_at,
+                              source, source_id, venue_lat, venue_lng, category)
+      select act, act, 'Probe Hall', 'Probe Town', now() + days * interval '1 day',
+             'rls-probe', act || days::text, lat, -114, case when act <> 'Sim Soon' then 'concert' end
+        from (values ('Sim Target', 1, 51), ('Sim Close', 9, 51),
+                     ('Sim Popular', 8, 51), ('Sim Popular', 5, 51),
+                     ('Sim Soon', 2, 51), ('Sim Later', 3, 51),
+                     ('Sim Past', -2, 51), ('Sim Away', 1, 60), ('Sim Other', 1, 51)
+             ) as samples(act, days, lat);
+    update public.artists set genres = case
+      when name in ('Sim Target','Sim Close','Sim Past','Sim Away') then array['sim-rock','sim-pop']
+      when name = 'Sim Other' then array['sim-folk']
+      else array['sim-rock'] end
+      where name like 'Sim %';
+    select id into strict target_id from public.artists where name = 'Sim Target';
+    select id into strict picked from public.events where source_id = 'Sim Popular5' and source = 'rls-probe';
+
+    set local role authenticated;
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', viewer, 'role', 'authenticated')::text, true);
+    if exists (select from public.similar_shows(target_id)) then
+      raise exception 'recommendation without a location or profile city';
+    end if;
+    select array_agg(s.artist_name order by s.ordinality) into ranked
+      from public.similar_shows(target_id, -114, 51) with ordinality s;
+    if ranked is distinct from array['Sim Close','Sim Popular','Sim Soon'] then
+      raise exception 'unexpected similar artists %', ranked;
+    end if;
+    if not exists (select from public.similar_shows(target_id, -114, 51)
+                    where id = picked and shared_genre = 'sim-rock' and local_date is not null) then
+      raise exception 'incorrect recommended event or genre';
+    end if;
+    reset role;
+    update public.profiles set city = 'Probe Town' where id = viewer;
+    set local role authenticated;
+    if not exists (select from public.similar_shows(target_id) where id = picked) then
+      raise exception 'profile city did not supply a fallback for similar shows';
+    end if;
+    reset role;
+    update public.artists set genres = '{}' where id = target_id;
+    set local role authenticated;
+    if exists (select from public.similar_shows(target_id, -114, 51)) then
+      raise exception 'similar shows appeared without shared genres';
+    end if;
+    reset role;
+    raise exception 'similar shows probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then null;
+  end;
+end
+$$;
