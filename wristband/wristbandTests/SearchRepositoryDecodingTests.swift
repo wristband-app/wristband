@@ -14,6 +14,34 @@ import Foundation
 @Suite("SearchRepositoryDecoding")
 struct SearchRepositoryDecodingTests {
 
+    @Test func artistHeaderKeepsPhotoSizesAndCreditTogether() throws {
+        let photo = try #require(try SearchRPCDecoding.decodeArtistPhoto(Self.data(#"""
+        {"image_url":"https://upload.wikimedia.org/full.jpg","thumb_url":"https://upload.wikimedia.org/small.jpg",
+         "image_credit":"  Alex · CC BY 4.0  ","image_credit_url":"https://commons.wikimedia.org/wiki/File:Alex.jpg"}
+        """#)))
+        #expect(photo.url.lastPathComponent == "full.jpg")
+        #expect(photo.alternate?.lastPathComponent == "small.jpg")
+        #expect(photo.credit?.text == "Alex · CC BY 4.0")
+        #expect(photo.credit?.pageURL?.host() == "commons.wikimedia.org")
+    }
+
+    @Test func artistHeaderRejectsMissingAndUncreditedImages() throws {
+        for json in ["{}", #"{"image_url":"http://img.example/photo"}"#,
+                     #"{"image_url":"https://upload.wikimedia.org/full.jpg","image_credit":" "}"#] {
+            #expect(try SearchRPCDecoding.decodeArtistPhoto(Self.data(json)) == nil)
+        }
+    }
+
+    @Test func artistHeaderUsesThumbnailAndRejectsForeignCreditLink() throws {
+        let photo = try #require(try SearchRPCDecoding.decodeArtistPhoto(Self.data(#"""
+        {"thumb_url":"https://img.example/small.jpg","image_credit":"Alex","image_credit_url":"https://example.org/file"}
+        """#)))
+        #expect(photo.url.lastPathComponent == "small.jpg")
+        #expect(photo.alternate == nil)
+        #expect(photo.credit?.text == "Alex")
+        #expect(photo.credit?.pageURL == nil)
+    }
+
     private static let base = URL(string: "https://example.supabase.co")!
     private static let artistID = "dc000000-0000-4000-8000-000000000001"
     private static let friendID = "11111111-1111-4111-8111-111111111111"

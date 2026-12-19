@@ -2,8 +2,11 @@ import SwiftUI
 
 struct GenrePreferencesView: View {
     @State private var model: GenrePreferences
+    @Environment(\.dismiss) private var dismiss
+    private let inSheet: Bool
 
-    init(store: (any GenrePreferenceStore)? = nil) {
+    init(store: (any GenrePreferenceStore)? = nil, inSheet: Bool = false) {
+        self.inSheet = inSheet
         _model = State(initialValue: GenrePreferences(store: store ?? SupabaseGenrePreferenceStore()))
     }
 
@@ -58,6 +61,15 @@ struct GenrePreferencesView: View {
         .background(Color.wbPaper)
         .navigationTitle("Music genres")
         .navigationBarTitleDisplayMode(.inline)
+        .interactiveDismissDisabled(inSheet && !model.saving.isEmpty)
+        .toolbar {
+            if inSheet {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .disabled(!model.saving.isEmpty)
+                }
+            }
+        }
         .wbToast(Bindable(model).toast)
         .task { await model.load() }
     }
@@ -73,7 +85,7 @@ struct GenrePreferencesView: View {
 }
 
 #if DEBUG
-private struct PreviewGenreStore: GenrePreferenceStore {
+struct PreviewGenreStore: GenrePreferenceStore {
     func genres() async throws -> Set<String> { ["alternative", "rock"] }
     func set(_ genre: String, selected: Bool) async throws {}
 }
@@ -81,5 +93,9 @@ private struct PreviewGenreStore: GenrePreferenceStore {
 #Preview("Music genres AX5") {
     NavigationStack { GenrePreferencesView(store: PreviewGenreStore()) }
         .dynamicTypeSize(.accessibility5)
+}
+
+#Preview("Onboarding genres") {
+    NavigationStack { GenrePreferencesView(store: PreviewGenreStore(), inSheet: true) }
 }
 #endif

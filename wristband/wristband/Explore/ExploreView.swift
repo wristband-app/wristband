@@ -711,6 +711,17 @@ private struct HangingExploreRepository: ExploreRepository {
         .environment(\.dynamicTypeSize, .accessibility3)
 }
 
+#Preview("Search · collapsed artist · AX5") {
+    let viewModel = SearchFixtures.explore(searchRepository: PreviewSearchRepository())
+    return NavigationStack { ExploreView(viewModel: viewModel) }
+        .task {
+            viewModel.search.pickArtist(ArtistRef(id: UUID(), name: "The Last Shadow Puppets and Friends"))
+            await viewModel.resultsTask?.value
+            viewModel.panelDetent = .peek
+        }
+        .environment(\.dynamicTypeSize, .accessibility5)
+}
+
 #Preview("Search · results · Reduce Motion") {
     let (viewModel, settle) = SearchFixtures.exploreResults()
     return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }

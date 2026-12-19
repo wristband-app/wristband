@@ -305,3 +305,16 @@ struct ArtistShow: Identifiable, Hashable, Sendable {
     var friendsThere: [FriendRef] = []
     var friendsThereCount = 0
 }
+
+struct SimilarShow: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let artistName: String
+    let venueName: String
+    let venueCity: String?
+    let day: ShowDay
+    let sharedGenre: String
+
+    var venue: String {
+        [venueName, venueCity].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
