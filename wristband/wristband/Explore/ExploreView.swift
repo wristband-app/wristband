@@ -49,6 +49,7 @@ struct ExploreView: View {
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
+    @Environment(AuthStore.self) private var auth: AuthStore?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -159,6 +160,10 @@ struct ExploreView: View {
         .navigationDestination(item: $viewModel.friendsGoingEvent) { ExploreFriendsGoingView(event: $0, repository: viewModel.repository) }
         .toolbar(.hidden, for: .navigationBar)
         .task { await viewModel.start() }
+        .task(id: viewModel.search.artistResults == nil ? auth?.currentUserID : nil) {
+            guard viewModel.search.artistResults == nil else { return }
+            await viewModel.refreshFollows(for: auth?.currentUserID)
+        }
         #if DEBUG
         .onAppear { if focusesSearchOnAppear { isSearchFocused = true } }
         #endif
@@ -480,7 +485,7 @@ private struct ExploreMap: View {
                     .tag(ExploreMapSelection.event(event.id))
                 case .cluster(let cluster):
                     Annotation(cluster.title, coordinate: cluster.coordinate, anchor: .center) {
-                        ClusterPin(cluster: cluster, onSelect: { onSelectCluster(cluster.id) })
+                        ClusterPin(cluster: cluster, followedArtists: viewModel.followedArtists) { onSelectCluster(cluster.id) }
                     }
                     .annotationTitles(.hidden)
                     .tag(ExploreMapSelection.cluster(cluster.id))
