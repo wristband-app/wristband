@@ -178,9 +178,21 @@ enum ExploreMonthGrid {
     /// but 2000 covers the shows people look for.
     static let earliestMonth = ExploreDay(year: 2000, month: 1, day: 1)
 
+    static func jumpYears(today: ExploreDay) -> [Int] {
+        Array(stride(from: month(today, offset: monthsAhead).year, through: earliestMonth.year, by: -1))
+    }
+
+    static func jumpMonths(in year: Int, today: ExploreDay) -> [ExploreDay] {
+        (1...12).map { ExploreDay(year: year, month: $0, day: 1) }
+            .filter { isAvailable($0, today: today) }
+    }
+
     /// Paging back stops at `earliestMonth`, forward at `monthsAhead` months after today's.
     static func canPage(from shown: ExploreDay, offset: Int, today: ExploreDay) -> Bool {
-        let target = month(shown, offset: offset)
+        isAvailable(month(shown, offset: offset), today: today)
+    }
+
+    private static func isAvailable(_ target: ExploreDay, today: ExploreDay) -> Bool {
         return target >= earliestMonth && target <= month(today, offset: monthsAhead)
     }
 
