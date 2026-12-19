@@ -3533,3 +3533,57 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- Genre preferences (#236) remain private even between signed-in accounts.
+do $$
+declare
+  viewer uuid := gen_random_uuid();
+  other_user uuid := gen_random_uuid();
+begin
+  if has_table_privilege('anon', 'public.genre_preferences', 'SELECT,INSERT,UPDATE,DELETE')
+     or has_table_privilege('authenticated', 'public.genre_preferences', 'UPDATE,TRUNCATE') then
+    raise exception 'Unexpected genre preference grants';
+  end if;
+  insert into auth.users (id, aud, role, email)
+    select id, 'authenticated', 'authenticated', id::text || '@example.test'
+    from unnest(array[viewer, other_user]) as u(id);
+
+  perform set_config('request.jwt.claims', json_build_object('sub', viewer)::text, true);
+  set local role authenticated;
+  insert into public.genre_preferences (genre) values ('indie rock'), ('jazz');
+  begin
+    insert into public.genre_preferences (genre) values ('jazz');
+    raise exception 'Duplicate genre accepted';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.genre_preferences (genre) values (' Jazz ');
+    raise exception 'Unnormalized genre accepted';
+  exception when check_violation then null;
+  end;
+  delete from public.genre_preferences where genre = 'jazz';
+  if (select count(*) from public.genre_preferences where user_id = viewer) <> 1 then
+    raise exception 'Owner could not manage genre choices';
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', other_user)::text, true);
+  if exists (select from public.genre_preferences where user_id = viewer) then
+    raise exception 'Another account could read genre choices';
+  end if;
+  delete from public.genre_preferences where user_id = viewer;
+  if found then raise exception 'Another account deleted genre choices'; end if;
+  begin
+    insert into public.genre_preferences (user_id, genre) values (viewer, 'pop');
+    raise exception 'Another account added genre choices';
+  exception when insufficient_privilege then null;
+  end;
+
+  reset role;
+  delete from auth.users where id = viewer;
+  if exists (select from public.genre_preferences where user_id = viewer) then
+    raise exception 'Deleted account retained genre choices';
+  end if;
+  raise exception 'Roll back genre probe' using errcode = 'WBPRB';
+exception when sqlstate 'WBPRB' then null;
+end
+$$ language plpgsql;
