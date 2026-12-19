@@ -180,3 +180,14 @@ select source, count(*) as concerts, count(*) filter (where original) as before_
        count(*) filter (where original or borrowed) as after_count
 from sample group by source order by source;
 ```
+
+## Search limits
+
+Apply migration 20261219220000 before deploying import-events. Compare the deployed
+handler with the release branch first to preserve any production-only changes.
+The function requires take_search_budget and returns 503 for uncached user searches
+if it cannot verify the allowance. The migration reuses existing daily counters.
+
+Each signed-in user gets 30 uncached imports per UTC day. Cached hits and scheduled
+city imports use no slots. A slot is spent when reserved, even if a provider later
+fails. The 31st request returns 429 (daily_limit). Provider quotas are separate.
