@@ -17,6 +17,18 @@ Debug and Release builds and 139 targeted Explore tests passed. The full suite h
 - Discover stays the public feed (#146, #129, #130). Include everyone’s public logs and enforce visibility and blocks. Explore stays the map. Review My Shows against the approved designs before changing it.
 - Neon reported a quota reset around 11:08 UTC. Continue independent work until then.
 
+### My Shows #219
+
+Keep score ranking as the default. Search the selected scope locally by show,
+artist or venue. Most recent uses the date of the show, with rank breaking ties.
+Search and sorting keep the original scope ranks and summary so clearing a
+query restores the same context. Reuse the Explore search field, retain the
+V4Lineup rows and stack the sort menu below the title when space runs out.
+Festival category support is tracked separately in #221. Debug and Release passed,
+as did all 24 Lineup tests. The only failure in the full 1,310-test run was the
+live recent-events timeout (#210), previously reproduced on main. No signed-in
+visual verification yet.
+
 ## Resume (2026-12-06)
 
 F0–F8 MVP, F9 onboarding, F10 settings and account work, Explore, and F-SEARCH
@@ -599,6 +611,18 @@ before publishing the function. No hosted changes made.
 All 42 import tests passed. Local PGlite passed the new privilege and boundary
 probe and admitted 30 of 50 requests on one connection. This does not simulate
 multiple database sessions. Full Supabase verification remains with CI.
+
+## 2026-12-19 · My Shows review #219
+
+Put Log a show beside local search so people can open event search after their
+first log. Show all time clears the query and scope together when a filter
+has no shows. Left-align the load error with the other states. Keep Festivals
+because #221 supplies actual festival data. Keep deletion in detail for now.
+
+Debug build and both Lineup suites passed. The full run on those binaries had
+one failure in 1,310 tests, the live recent-events timeout (#210). No retry.
+The earlier Release gate covered the preview changes. This follow-up changes
+only the existing view body. Signed-in visual verification remains outstanding.
 
 ## 2026-12-19 · Provider artwork recovery #202
 

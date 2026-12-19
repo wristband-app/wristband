@@ -57,6 +57,59 @@ struct LineupViewModelTests {
         #expect(model.summary == "11 shows ranked · 8.1 average")
     }
 
+    @Test("Venue search preserves score ranks and clearing it keeps the current year")
+    func venueSearch() async {
+        let model = makeModel(reader: loadedReader())
+        await model.load()
+        let ranks = model.rows.filter { $0.item.event.venueName == "The Starlite Room" }.map(\.rank)
+        model.query = "  STARLite "
+        #expect(model.rows.map(\.rank) == ranks)
+        #expect(model.rows.count == 2)
+        model.scope = .thisYear
+        #expect(model.rows.map(\.item.event.name) == ["Low Satellites"])
+        #expect(model.summary == "7 shows ranked · 8.0 average")
+        model.query = "not a match"
+        #expect(model.hasNoMatches)
+        #expect(!model.isEmptyForScope)
+        model.query = "   "
+        #expect(!model.hasNoMatches)
+        #expect(model.rows.count == 7)
+    }
+
+    @Test("Artist search finds a show billed under a different name")
+    func artistSearch() async throws {
+        let item = try #require(ProfileFixtures.wristbands().first)
+        var event = item.event
+        event.artistName = "Northern Lights"
+        let reader = StubProfileReader()
+        reader.wristbands = .success([
+            ProfileWristband(id: item.id, score: item.score, serial: item.serial, event: event)
+        ])
+        let model = makeModel(reader: reader)
+        await model.load()
+        model.query = "northern"
+        #expect(model.rows.map(\.id) == [item.id])
+    }
+
+    @Test("Most recent uses show dates and maintains search after score edits")
+    func recentSearch() async throws {
+        let model = makeModel(reader: loadedReader())
+        await model.load()
+        model.sort = .recent
+        let dates = model.rows.map(\.item.event.startsAt)
+        #expect(dates == dates.sorted(by: >))
+        model.query = "rogers"
+        #expect(model.rows.map(\.item.event.name) == ["Night Fever", "Glass Coast"])
+        let first = try #require(model.rows.first?.item)
+        model.applyEdit(first.edited(score: 1, note: "", visibility: first.visibility))
+        #expect(model.rows.first?.id == first.id)
+        #expect(model.rows.first?.rank == 11)
+        model.sort = .ranked
+        #expect(model.rows.map(\.item.event.name) == ["Glass Coast", "Night Fever"])
+        model.query = "harbor"
+        #expect(model.rows.map(\.item.event.name) == ["Harbor Lights"])
+    }
+
     @Test("V3 load failure then retry succeeds")
     func v3Retry() async {
         let reader = StubProfileReader()

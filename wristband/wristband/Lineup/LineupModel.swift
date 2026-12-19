@@ -22,6 +22,11 @@ enum LineupScope: String, CaseIterable, Identifiable {
     }
 }
 
+enum LineupSort: String, CaseIterable {
+    case ranked = "Top rated"
+    case recent = "Most recent"
+}
+
 struct LineupRow: Identifiable, Equatable {
     /// 1-based position within the current scope.
     let rank: Int
@@ -47,6 +52,22 @@ enum Lineup {
             scoped = []
         }
         return WristbandRanking.ranked(scoped).enumerated().map { LineupRow(rank: $0.offset + 1, item: $0.element) }
+    }
+
+    /// Filtering and reordering keep the score rank within the chosen time range.
+    static func visibleRows(_ ranked: [LineupRow], query: String, sort: LineupSort) -> [LineupRow] {
+        let matches = query.isEmpty ? ranked : ranked.filter { row in
+            let event = row.item.event
+            return event.name.localizedStandardContains(query)
+                || event.venueName.localizedStandardContains(query)
+                || event.artistName?.localizedStandardContains(query) == true
+        }
+        guard sort == .recent else { return matches }
+        return matches.sorted {
+            let lhs = $0.item.event.startsAt
+            let rhs = $1.item.event.startsAt
+            return lhs == rhs ? $0.rank < $1.rank : lhs > rhs
+        }
     }
 
     /// "11 shows ranked · 8.1 average"; nil when there are no rows.
