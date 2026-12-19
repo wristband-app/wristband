@@ -38,6 +38,24 @@ polish (#192), and artist photos (#193–#194).
 Repository cleanup #199 merged in #200. See `ROADMAP.md` for feature definitions
 and `REVISIT.md` for recorded follow-ups.
 
+## 2026-12-19 · Recent events timeout #210
+
+The Swift SDK emits DESC NULLS LAST by default. The existing descending
+events_starts_at_idx uses NULLS FIRST. Request that ordering in Search and
+the two descending onboarding reads. starts_at is NOT NULL, so this preserves
+the displayed order. Date bounds, limits, RLS and timeouts are unchanged.
+
+Compared EXPLAIN (ANALYZE, BUFFERS) on a temporary in-memory PGlite PostgreSQL
+18.3 table of 188,000 synthetic events with the same non-null date and index.
+For a 730-day window with LIMIT 3, NULLS LAST scanned the table and sent
+105,120 matching rows to a top-N sort. NULLS FIRST read three index entries.
+Both returned the same three IDs. This demonstrates the plan difference
+locally. The project targets PostgreSQL 17 and no hosted plan was collected.
+
+Clean main dcb7807 previously timed out after 3.137 seconds. The configured
+live test passed in 0.136 seconds in this run. Debug build and all 1,307
+tests passed on the same binaries. No retries or hosted changes.
+
 ## Historical implementation notes
 
 ### Launch essentials (2026-11-21, branch `feat/launch-essentials`, built on Windows)
