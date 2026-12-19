@@ -154,6 +154,18 @@ private func waitUntil(_ condition: () -> Bool) async {
 @Suite("ExploreViewModel")
 struct ExploreViewModelTests {
 
+    @Test func venueRoutingChecksSourceBeforeOfferingMaps() async {
+        let search = StubSearchRepository()
+        let model = makeModel(StubExploreRepository(), searchRepository: search)
+        let event = makeEvent("History")
+        #expect(await model.venueLocation(for: event.id) == .unavailable)
+        search.eventResult = .success(.placeholder(id: event.id, source: "setlistfm"))
+        #expect(await model.venueLocation(for: event.id) == .cityOnly)
+        search.eventResult = .success(.placeholder(id: event.id, source: "ticketmaster"))
+        #expect(await model.venueLocation(for: event.id) == .precise)
+        #expect(search.eventIDs == [event.id, event.id, event.id])
+    }
+
     private func makeModel(
         _ repository: StubExploreRepository,
         clock: TestClock = TestClock(),

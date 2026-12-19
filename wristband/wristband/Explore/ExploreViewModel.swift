@@ -177,6 +177,7 @@ final class ExploreViewModel {
     private let userLocation: () -> CLLocationCoordinate2D?
     private let savedEvents: any SavedEventsClient
     private let clusterEngine: any ClusterEngine
+    private let searchRepository: any SearchRepository
     private let readLocationAccess: () -> ExploreLocationAccess
 
     private var rsvpInFlight: Set<UUID> = []
@@ -227,6 +228,7 @@ final class ExploreViewModel {
         self.now = now
         self.calendar = calendar
         self.clusterEngine = clusterEngine
+        self.searchRepository = searchRepository
         // The defaults share one manager, so the point and the permission come from the same place.
         let manager = userLocation == nil || locationAccess == nil ? CLLocationManager() : nil
         let resolvedLocation = userLocation ?? { manager?.location?.coordinate }
@@ -242,6 +244,20 @@ final class ExploreViewModel {
         )
         search.extraShows = { [weak self] text in try await self?.fullSearchShows(text) }
         search.onResultsChange = { [weak self] in self?.resultsDidChange() }
+    }
+
+    enum VenueLocation {
+        case checking, precise, cityOnly, unavailable
+    }
+
+    /// Explore rows omit source. setlist.fm supplies city coordinates even for announced shows.
+    func venueLocation(for eventID: UUID) async -> VenueLocation {
+        do {
+            let show = try await searchRepository.event(id: eventID)
+            return show.source == "setlistfm" ? .cityOnly : .precise
+        } catch {
+            return .unavailable
+        }
     }
 
     // MARK: Lifecycle

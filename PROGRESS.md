@@ -38,6 +38,24 @@ polish (#192), and artist photos (#193–#194).
 Repository cleanup #199 merged in #200. See `ROADMAP.md` for feature definitions
 and `REVISIT.md` for recorded follow-ups.
 
+## 2026-12-19 · Recent events timeout #210
+
+The Swift SDK emits DESC NULLS LAST by default. The existing descending
+events_starts_at_idx uses NULLS FIRST. Request that ordering in Search and
+the two descending onboarding reads. starts_at is NOT NULL, so this preserves
+the displayed order. Date bounds, limits, RLS and timeouts are unchanged.
+
+Compared EXPLAIN (ANALYZE, BUFFERS) on a temporary in-memory PGlite PostgreSQL
+18.3 table of 188,000 synthetic events with the same non-null date and index.
+For a 730-day window with LIMIT 3, NULLS LAST scanned the table and sent
+105,120 matching rows to a top-N sort. NULLS FIRST read three index entries.
+Both returned the same three IDs. This demonstrates the plan difference
+locally. The project targets PostgreSQL 17 and no hosted plan was collected.
+
+Clean main dcb7807 previously timed out after 3.137 seconds. The configured
+live test passed in 0.136 seconds in this run. Debug build and all 1,307
+tests passed on the same binaries. No retries or hosted changes.
+
 ## Historical implementation notes
 
 ### Launch essentials (2026-11-21, branch `feat/launch-essentials`, built on Windows)
@@ -503,6 +521,18 @@ None for F0-05/F0-06. Simulator is now iPhone 17 Pro (iOS 26.4). Supabase client
 verification remains F0-08. Schema serial/visibility decisions before F0-07 and
 Apple developer setup before F1-03 remain unresolved.
 
+## 2026-12-19 · Explore venue accuracy #176
+
+The setlist.fm importer accepts announced and past shows. Both use city coordinates.
+Check the selected event’s source with the existing event reader because Explore
+rows omit it. This adds one lookup on detail open. Suppress both Maps entry points
+and venue distance for city-only pins. Offer retry if the source cannot be read.
+No hosted migration is needed.
+
+The historical-only draft hit the known live timeout #210. The final version passed
+Debug, Release and all 1,308 tests, including source selection and lookup failure.
+No signed-in visual check yet.
+
 ## 2026-12-19 · Explore photo coverage (#202)
 
 The map and search queries now resolve missing concert artwork when an exact artist
@@ -639,6 +669,29 @@ These counts measure URL selection only. No downloads, hosted coverage
 measurement or deployment. See docs/launch/events.md for refresh steps.
 All 52 import and harvest tests passed. No Xcode work for this edge change.
 
+## 2026-12-19 · Artist genres #206
+
+Show up to three wrapping genre labels above the artist's dates. Fetch them
+independently so missing metadata or a failed request leaves the shows usable.
+Store the full normalized set on artists for nearby recommendations (#207).
+Only a unique Wikidata match with a MusicBrainz ID qualifies, even when a
+namesake would win the photo ranking. Use the same lookup for the photo batch
+and ten more artists per run so existing photos don't prevent genre enrichment.
+
+Apply the migration before updating artist-photos. No hosted changes made.
+The SQL probe covers access, repeat saves and removal of stale tags. It needs
+Supabase CI because this machine has no local PostgreSQL setup.
+
+Debug and Release builds and 20 Deno tests passed. The full run on the same Debug binaries
+reported one failure in 1,309 tests. Both genre tests passed. EventsRecentLiveTests
+hit PostgreSQL 57014 again, matching the saved clean main dcb7807 log (#210).
+No retry. Added an AX5 preview. Device layout still needs visual verification.
+
+Synced #226 through #237. The artist genre, search budget and private preference
+probes passed together in PGlite with simulated auth. Kept each probe intact
+and placed artist genres before the budget check to avoid another end-of-file
+conflict. App and edge function code are unchanged.
+
 ## 2026-12-19 · Map image audit and festival attribution #202
 
 Read-only sample of 300 catalogue events found 129 decodable stored thumbnails,
@@ -726,6 +779,10 @@ Release compiled with the offline previews excluded.
 Synced #243 with #241 at 2131439. Debug, Release, artist onboarding and
 genre preference tests passed. Only the known live recent-events query
 timed out in 1,317 tests (#210, SQL 57014).
+
+After #241 merged, verified that the Swift changes relative to main match
+the original onboarding patch. Debug, Release and all 1,320 tests passed.
+Signed-in device verification remains open.
 
 ## 2026-12-19 · Discover genre preferences #236
 
