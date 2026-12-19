@@ -59,6 +59,29 @@ struct GridClusterEngineTests {
         #expect(filtered.count == 2)
     }
 
+    @Test func backupSkipsFailedSizesAndRanksRemainingArtwork() {
+        let point = cellCentre(city)
+        var featured = event(at: point)
+        featured.thumbURL = URL(fileURLWithPath: "/broken-thumb.jpg")
+        featured.imageURL = URL(fileURLWithPath: "/broken.jpg")
+        var duplicate = event(at: point, minutes: 1)
+        duplicate.thumbURL = featured.imageURL
+        duplicate.imageURL = featured.thumbURL
+        var popular = event(at: point, minutes: 2)
+        popular.friendsGoingCount = 4
+        popular.thumbURL = URL(fileURLWithPath: "/popular.jpg")
+        var followed = event(at: point, minutes: 3)
+        followed.artistName = "First"
+        followed.thumbURL = featured.thumbURL
+        followed.imageURL = URL(fileURLWithPath: "/working.jpg")
+        let cluster = ExploreCluster(events: [featured, duplicate, popular, followed],
+                                     latitude: 0, longitude: 0, isStacked: true)
+        #expect(cluster.backupImageURL(after: featured, following: []) == popular.thumbURL)
+        #expect(cluster.backupImageURL(after: featured, following: ["first"]) == followed.imageURL)
+        let exhausted = ExploreCluster(events: [featured, duplicate], latitude: 0, longitude: 0, isStacked: true)
+        #expect(exhausted.backupImageURL(after: featured, following: []) == nil)
+    }
+
     /// Map points per screen point at a region's scale.
     private func pointsPerScreenPoint(_ region: MKCoordinateRegion) -> Double {
         region.span.longitudeDelta / 360 * MKMapSize.world.width / Double(viewWidth)

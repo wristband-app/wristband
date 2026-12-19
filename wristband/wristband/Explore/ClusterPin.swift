@@ -27,7 +27,7 @@ struct ClusterPin: View {
 
     var body: some View {
         // The cap wraps the capsule, so its @ScaledMetric reads the capped size too.
-        ClusterCapsule(cluster: cluster, featured: cluster.featuredEvent(following: followedArtists))
+        ClusterCapsule(cluster: cluster, followedArtists: followedArtists)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .frame(maxWidth: GridClusterEngine.clusterFootprint.width)
             .padding(.vertical, Self.hitAreaPadding)
@@ -45,30 +45,23 @@ struct ClusterPin: View {
 private struct ClusterCapsule: View {
 
     let cluster: ExploreCluster
-    let featured: ExploreEvent?
+    let followedArtists: Set<String>
 
     // V6Explore line 51: capsule 32 tall, 6 leading / 12 trailing, 6 gap, 22 count circle, shadow ink 0.18 / r10 / y3
     @ScaledMetric(relativeTo: .caption2) private var countDiameter: CGFloat = 22
 
     var body: some View {
         Group {
-            if let event = featured, let url = event.pinImageURL {
+            if let event = cluster.featuredEvent(following: followedArtists), let url = event.pinImageURL {
                 ExploreArtwork(event: event, url: url) { phase in
-                    if let image = phase.image {
-                        HStack(spacing: ClusterPin.gap) {
-                            image.resizable().scaledToFill()
-                                .frame(width: Spacing.xxl, height: Spacing.xxl)
-                                .clipShape(Circle())
-                            ViewThatFits(in: .horizontal) {
-                                Text("+\(cluster.count - 1) more").fixedSize()
-                                Text("+\(cluster.count - 1)")
-                            }
-                            .wbType(.metaStrong)
-                            .foregroundStyle(Color.wbInk)
-                            .lineLimit(1)
+                    if case .failure = phase,
+                       let backup = cluster.backupImageURL(after: event, following: followedArtists) {
+                        AsyncImage(url: backup) { result in
+                            label(for: result)
                         }
+                        .id(backup)
                     } else {
-                        total
+                        label(for: phase)
                     }
                 }
             } else {
@@ -80,6 +73,26 @@ private struct ClusterCapsule: View {
         .frame(minHeight: ClusterPin.capsuleHeight)
         .background(Capsule().fill(Color.wbPaper))
         .shadow(color: Color.wbInk.opacity(ClusterPin.shadowOpacity), radius: ClusterPin.shadowRadius, y: ClusterPin.shadowY)
+    }
+
+    @ViewBuilder
+    private func label(for phase: AsyncImagePhase) -> some View {
+        if let image = phase.image {
+            HStack(spacing: ClusterPin.gap) {
+                image.resizable().scaledToFill()
+                    .frame(width: Spacing.xxl, height: Spacing.xxl)
+                    .clipShape(Circle())
+                ViewThatFits(in: .horizontal) {
+                    Text("+\(cluster.count - 1) more").fixedSize()
+                    Text("+\(cluster.count - 1)")
+                }
+                .wbType(.metaStrong)
+                .foregroundStyle(Color.wbInk)
+                .lineLimit(1)
+            }
+        } else {
+            total
+        }
     }
 
     private var total: some View {
