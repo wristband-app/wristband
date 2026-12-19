@@ -2,6 +2,10 @@
 
 ## Resume (2026-12-19)
 
+### Explore #175
+
+Tap the month heading to pick a year and then a month. The menu and arrows share the same limits, January 2000 through twelve months ahead. Browsing changes only the displayed month, so a range can start before the jump and finish afterwards. Debug build and all 1,309 tests passed, including both new calendar boundary tests. Visual verification remains outstanding.
+
 ### Explore #204
 
 - Use the earliest show with a photo in the current filtered cluster. The existing start-time and ID order keeps the image stable across input order changes. Show the remaining count beside the photo and the total while loading or on failure.

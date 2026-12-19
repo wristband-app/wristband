@@ -111,12 +111,44 @@ struct ExploreDatePickerSheet: View {
         HStack {
             monthButton(systemImage: "chevron.left", label: "Previous month", enabled: canPage(-1), offset: -1)
             Spacer(minLength: Spacing.xs)
-            Text(monthTitle)
-                .wbType(.groupTitle)
-                .foregroundStyle(Color.wbInk)
+            monthMenu
             Spacer(minLength: Spacing.xs)
             monthButton(systemImage: "chevron.right", label: "Next month", enabled: canPage(1), offset: 1)
         }
+    }
+
+    private var monthMenu: some View {
+        let today = viewModel.today
+        let names = calendar.standaloneMonthSymbols
+        return Menu {
+            ForEach(ExploreMonthGrid.jumpYears(today: today), id: \.self) { year in
+                Menu(String(year)) {
+                    ForEach(ExploreMonthGrid.jumpMonths(in: year, today: today), id: \.self) { target in
+                        let name = names[target.month - 1]
+                        Button { month = target } label: {
+                            if target == month {
+                                Label(name, systemImage: "checkmark")
+                            } else {
+                                Text(name)
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: Spacing.xxs) {
+                Text(monthTitle)
+                    .wbType(.groupTitle)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.down").wbType(.metaStrong)
+            }
+            .foregroundStyle(Color.wbInk)
+            .frame(minHeight: Spacing.touchTarget)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(monthTitle)
+        .accessibilityHint("Choose a year, then a month")
     }
 
     private func monthButton(systemImage: String, label: String, enabled: Bool, offset: Int) -> some View {
