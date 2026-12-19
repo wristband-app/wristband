@@ -11,21 +11,22 @@ import Testing
 @Suite("Onboarding model")
 struct OnboardingModelTests {
 
-    @Test("F9-02 flow is intro then photo; photo is bar step 2")
+    @Test("Onboarding order and progress positions")
     func steps() {
-        #expect(OnboardingStep.allCases == [.intro, .photo, .artists, .city, .friends, .notify, .ready])
+        #expect(OnboardingStep.allCases == [.intro, .photo, .artists, .city, .friends, .location, .notify, .ready])
         #expect(OnboardingStep.intro.progressPosition == nil)
         #expect(OnboardingStep.photo.progressPosition == 2)
         #expect(OnboardingStep.artists.progressPosition == 3)
         #expect(OnboardingStep.city.progressPosition == 4)
         #expect(OnboardingStep.friends.progressPosition == 5)
-        #expect(OnboardingStep.notify.progressPosition == 6)
+        #expect(OnboardingStep.location.progressPosition == 6)
+        #expect(OnboardingStep.notify.progressPosition == 7)
         #expect(OnboardingStep.ready.progressPosition == nil)
     }
 
     @Test("progress numbering")
     func progress() {
-        #expect(OnboardingProgress.totalSteps == 6)
+        #expect(OnboardingProgress.totalSteps == 7)
         #expect(OnboardingProgress.usernamePosition == 1)
     }
 

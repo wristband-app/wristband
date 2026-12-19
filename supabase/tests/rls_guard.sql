@@ -3588,6 +3588,78 @@ exception when sqlstate 'WBPRB' then null;
 end
 $$ language plpgsql;
 
+-- Story photos (#245) require public visibility even when the viewer owns the log.
+do $$
+declare
+  viewer uuid := gen_random_uuid();
+  author uuid := gen_random_uuid();
+  blocked uuid := gen_random_uuid();
+  tag text := gen_random_uuid()::text;
+  first_show uuid;
+  story record;
+begin
+  if has_function_privilege('anon', 'public.discover_stories(text[])', 'execute') then
+    raise exception 'Anonymous story access';
+  end if;
+  insert into auth.users(id, aud, role, email)
+    select id, 'authenticated', 'authenticated', id::text || '@example.invalid'
+      from unnest(array[viewer, author, blocked]) as u(id);
+  insert into public.blocks(blocker_id, blocked_id) values (viewer, blocked);
+  insert into public.events(name, venue_name, starts_at, source, source_id, genres)
+    select 'Story ' || i, 'Hall', now() - i * interval '1 hour', 'rls-probe', tag || i,
+           case when i = 0 then array['other-' || tag] else array[tag] end
+      from generate_series(-1, 13) i;
+  select id into strict first_show from public.events where source_id = tag || '1';
+  insert into public.wristbands(user_id, event_id, score, visibility, created_at)
+    select author, id, 8, 'everyone', now() - interval '1 hour'
+      from public.events where source = 'rls-probe' and source_id like tag || '%';
+  insert into public.wristbands(user_id, event_id, score, visibility) values
+    (viewer, first_show, 8, 'friends'), (blocked, first_show, 9, 'everyone');
+  insert into public.wristband_photos(wristband_id, owner_id, path, position)
+    select w.id, w.user_id, w.user_id::text || '/' || w.id::text || '_1.jpg', 0
+      from public.wristbands w where w.user_id in (author, viewer, blocked);
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', viewer, 'role', 'authenticated')::text, true);
+  if exists (select from public.discover_stories('{}'))
+     or (select count(*) from public.discover_stories(array[tag])) <> 12 then
+    raise exception 'Empty preferences or story limit failed';
+  end if;
+  select * into strict story from public.discover_stories(array[tag,tag]) limit 1;
+  if story.event->>'id' is distinct from first_show::text
+     or jsonb_array_length(story.photos) <> 1
+     or split_part(story.photos->0->>'path', '/', 1) is distinct from author::text then
+    raise exception 'Unexpected story order, genre, block or visibility';
+  end if;
+  reset role;
+  update public.wristbands set visibility = 'everyone' where user_id = viewer and event_id = first_show;
+  insert into public.wristband_photos(wristband_id, owner_id, path, position)
+    select w.id, viewer, viewer::text || '/' || w.id::text || '_' || (i + 1) || '.jpg', i
+      from public.wristbands w cross join generate_series(1, 3) i
+     where w.user_id = viewer and w.event_id = first_show;
+  set local role authenticated;
+  select * into strict story from public.discover_stories(array[tag]) where event->>'id' = first_show::text;
+  if jsonb_array_length(story.photos) <> 4
+     or (select array_agg((pic->>'position')::int order by ord)
+           from jsonb_array_elements(story.photos) with ordinality as p(pic, ord))
+        is distinct from array[0, 1, 2, 3] then
+    raise exception 'Story did not keep the four newest photos in album order';
+  end if;
+  reset role;
+  update public.wristbands set visibility = 'friends' where user_id = viewer and event_id = first_show;
+  update public.events set starts_at = now() - interval '8 days'
+    where genres = array[tag] and id <> first_show and starts_at <= now();
+  delete from public.wristband_photos where owner_id = author and wristband_id in
+    (select id from public.wristbands where event_id = first_show);
+  set local role authenticated;
+  if exists (select from public.discover_stories(array[tag])) then
+    raise exception 'Old, future or photo-less show in stories';
+  end if;
+  raise exception 'Roll back story probe' using errcode = 'WBPRB';
+exception when sqlstate 'WBPRB' then null;
+end
+$$ language plpgsql;
+
 -- Ticketmaster genre metadata (#238) survives sparse and cross-source refreshes.
 do $$
 declare

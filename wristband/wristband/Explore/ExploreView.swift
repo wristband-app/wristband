@@ -150,7 +150,11 @@ struct ExploreView: View {
         }
         .wbToast($viewModel.toast)
         .navigationDestination(item: resultsPushBinding) {
-            EventDetailView(event: $0, openLogOnLoad: viewModel.search.artistResults?.logOnOpen ?? false)
+            let results = viewModel.search.artistResults
+            EventDetailView(
+                event: $0, openLogOnLoad: results?.logOnOpen ?? false,
+                onArtistFollowChanged: results?.applyArtistFollow
+            )
         }
         .navigationDestination(item: $viewModel.friendsGoingEvent) { ExploreFriendsGoingView(event: $0, repository: viewModel.repository) }
         .toolbar(.hidden, for: .navigationBar)
@@ -458,7 +462,7 @@ private struct ExploreMap: View {
             }
         )
         Map(position: $viewModel.position, selection: selection) {
-            UserAnnotation()
+            if viewModel.locationAccess == .allowed { UserAnnotation() }
             ForEach(viewModel.mapItems) { item in
                 switch item {
                 case .event(let event):
@@ -485,7 +489,7 @@ private struct ExploreMap: View {
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
         .mapControls {
-            MapUserLocationButton()
+            if viewModel.locationAccess == .allowed { MapUserLocationButton() }
             MapCompass()
         }
         .onMapCameraChange(frequency: .continuous) { onCameraChange($0.region) }
