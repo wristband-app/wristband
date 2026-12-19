@@ -29,7 +29,7 @@ notifications INSERT ──Database Webhook──▶ send-push ──▶ APNs �
    function in `config.toml`; the webhook secret is the check).
 4. **Webhook**: Database → Webhooks → **Create a new hook**
    - Table `public.notifications`, event **Insert**
-   - Type: HTTP Request, POST, URL `https://huvtbvszdttoretofeje.supabase.co/functions/v1/send-push`
+   - Type: HTTP Request, POST, URL `https://<project-ref>.supabase.co/functions/v1/send-push`
    - HTTP header: `x-webhook-secret: <PUSH_WEBHOOK_SECRET>`
 
 ## Behaviour
