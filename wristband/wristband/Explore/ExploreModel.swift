@@ -198,8 +198,17 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
     /// The small image for a map pin; the full image when the source has no thumbnail.
     var pinImageURL: URL? { thumbURL ?? imageURL }
 
-    /// Photos for the detail carousel. One for now.
-    var photoURLs: [URL] { [imageURL].compactMap { $0 } }
+    var posterImageURL: URL? { imageURL ?? thumbURL }
+
+    func alternateImageURL(after failed: URL) -> URL? {
+        guard imageURL != thumbURL else { return nil }
+        if failed == imageURL { return thumbURL }
+        if failed == thumbURL { return imageURL }
+        return nil
+    }
+
+    /// Two sizes of the same photo count as one carousel item.
+    var photoURLs: [URL] { [posterImageURL].compactMap { $0 } }
 
     // MARK: Card text
 

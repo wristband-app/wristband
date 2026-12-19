@@ -32,6 +32,7 @@ final class ArtistResultsViewModel {
         photo = try? await repository.artistPhoto(id: artist.id)
     }
 
+    private(set) var genreSummary: String?
     private(set) var isFollowing: Bool
     private(set) var loadState: LoadState = .idle
     /// The rows the filters read: deduplicated, in server order. For a capped artist, one year's rows.
@@ -154,6 +155,16 @@ final class ArtistResultsViewModel {
         )
     }
 
+    func loadGenres() async {
+        guard genreSummary == nil,
+              let genres = try? await repository.artistGenres(artistID: artist.id),
+              !Task.isCancelled else { return }
+        let labels = genres.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if !labels.isEmpty {
+            genreSummary = labels.prefix(3).joined(separator: " · ")
+        }
+    }
+
     /// The first load, for the view model's owner to await. Shows the skeleton until the rows land.
     func load() async {
         loadState = .loading
@@ -268,6 +279,11 @@ final class ArtistResultsViewModel {
     }
 
     // MARK: Actions
+
+    func applyArtistFollow(_ updated: ArtistRef) {
+        guard updated.id == artist.id else { return }
+        isFollowing = updated.isFollowing
+    }
 
     /// Optimistic: flips at once, rolls back with a toast. A tap while a write is in flight is ignored.
     func toggleFollow() {

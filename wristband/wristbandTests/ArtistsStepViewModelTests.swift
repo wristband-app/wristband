@@ -14,6 +14,7 @@ private final class FakeStore: FavouriteArtistsStoring, @unchecked Sendable {
     var stored: [String] = []
     var searchable: [String] = []
     var saveError: (any Error)?
+    var duringLoad: (@MainActor () async -> Void)?
     var loadError: (any Error)?
     var searchError: (any Error)?
     private(set) var saves: [Save] = []
@@ -27,8 +28,7 @@ private final class FakeStore: FavouriteArtistsStoring, @unchecked Sendable {
     }
 
     func load(userID: UUID) async throws -> [String] {
-        // Suspend like the old actor hop did, so a query can be typed mid-load (queryDuringLoad).
-        await Task.yield()
+        await duringLoad?()
         loadCalls += 1
         if let loadError { throw loadError }
         return stored
@@ -189,12 +189,14 @@ struct ArtistsStepViewModelTests {
         let store = FakeStore()
         store.configure(searchable: ["Afterglow"])
         let viewModel = makeViewModel(store)
-        async let loading: Void = viewModel.load()
-        await Task.yield()
-        viewModel.query = "after"
-        await viewModel.queryChanged()
-        await loading
-        #expect(await store.searchedQueries == ["after"])
+        store.duringLoad = { [unowned viewModel, unowned store] in
+            #expect(viewModel.phase == .loading)
+            viewModel.query = "after"
+            await viewModel.queryChanged()
+            #expect(store.searchedQueries.isEmpty)
+        }
+        await viewModel.load()
+        #expect(store.searchedQueries == ["after"])
         #expect(viewModel.gridNames.contains("Afterglow"))
         #expect(viewModel.phase == .idle)
     }

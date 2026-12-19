@@ -241,10 +241,22 @@ struct ArtistResultsList: View {
         ScrollViewReader { proxy in
             ScrollView {
                 ArtistResultsHeader(results: results)
-                LazyVStack(spacing: 0) { content }
-                    .padding(.horizontal, Spacing.md)
-                    .padding(.bottom, Spacing.md)
+                LazyVStack(spacing: 0) {
+                    if let genres = results.genreSummary {
+                        Text(genres)
+                            .wbType(.profileHandle)
+                            .foregroundStyle(Color.wbSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, Spacing.xs)
+                            .accessibilityLabel("Genres: \(genres)")
+                    }
+                    content
+                }
+                .padding(.horizontal, Spacing.md)
+                .padding(.bottom, Spacing.md)
             }
+            .task(id: ObjectIdentifier(results)) { await results.loadGenres() }
             .scrollDisabled(isScrollDisabled)
             .scrollDismissesKeyboard(.immediately)
             .onChange(of: results.scrollTarget) { _, target in
@@ -346,6 +358,9 @@ private struct ResultsPanelPreview: View {
     ), configure: { _ in }).environment(\.dynamicTypeSize, .accessibility5)
 }
 
+#Preview("Genres · AX5") {
+    ArtistResultsList(results: previewResults(), isScrollDisabled: false).environment(\.dynamicTypeSize, .accessibility5)
+}
 #Preview("Results · AX3") {
     ResultsPanelPreview(results: previewResults(), configure: { _ in }).environment(\.dynamicTypeSize, .accessibility3)
 }

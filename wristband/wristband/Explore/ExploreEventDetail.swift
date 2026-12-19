@@ -200,6 +200,9 @@ struct ExploreEventDetailBody: View {
     @State private var showsTickets = false
     @State private var showsCalendar = false
     @State private var showsPhotoCredit = false
+    @State private var location: ExploreViewModel.VenueLocation = .checking
+
+    private var canRoute: Bool { location == .precise }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     // V6ExploreEvent lines 118-127
@@ -224,6 +227,7 @@ struct ExploreEventDetailBody: View {
             .padding(.top, Spacing.xs)
             .padding(.bottom, Spacing.md)
         }
+        .task(id: event.id) { await checkLocation() }
         .sheet(isPresented: $showsTickets) {
             if let url = event.ticketURL { SafariView(url: url) }
         }
@@ -233,6 +237,12 @@ struct ExploreEventDetailBody: View {
         .sheet(isPresented: $showsPhotoCredit) {
             if let url = event.photoCredit?.pageURL { SafariView(url: url) }
         }
+    }
+
+    private func checkLocation() async {
+        location = .checking
+        let result = await viewModel.venueLocation(for: event.id)
+        if !Task.isCancelled { location = result }
     }
 
     // MARK: Buttons
@@ -252,11 +262,18 @@ struct ExploreEventDetailBody: View {
                 .buttonStyle(.wbPress)
                 .accessibilityAddTraits(isGoing ? [.isToggle, .isSelected] : .isToggle)
             }
-            Button { openDirections() } label: {
-                capsuleLabel("Directions", symbol: "location.north.fill", foreground: .wbInk, background: .wbFill)
+            if canRoute {
+                Button { openDirections() } label: {
+                    capsuleLabel("Directions", symbol: "location.north.fill", foreground: .wbInk, background: .wbFill)
+                }
+                .buttonStyle(.wbPress)
+                .accessibilityHint("Opens Apple Maps")
+            } else if location == .checking {
+                ProgressView().accessibilityLabel("Checking venue location")
+            } else if location == .unavailable {
+                Button("Retry location check") { Task { await checkLocation() } }
+                    .buttonStyle(.wbPill)
             }
-            .buttonStyle(.wbPress)
-            .accessibilityHint("Opens Apple Maps")
         }
     }
 
@@ -282,8 +299,8 @@ struct ExploreEventDetailBody: View {
             .frame(height: Self.photoHeight)
             .background(ExplorePosterBackground())
             .overlay {
-                if let url = event.imageURL {
-                    AsyncImage(url: url) { phase in
+                if let url = event.posterImageURL {
+                    ExploreArtwork(event: event, url: url) { phase in
                         phase.image?.resizable().scaledToFill()
                     }
                 }
@@ -345,7 +362,30 @@ struct ExploreEventDetailBody: View {
         .accessibilityHint("Shows friends going")
     }
 
+    @ViewBuilder
     private var venueRow: some View {
+        if canRoute {
+            mappedVenue
+        } else {
+            row(showsHairline: true) {
+                icon("mappin")
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(event.calendarLocation).wbType(.exploreRow).foregroundStyle(Color.wbInk)
+                    if location == .cityOnly {
+                        Text("Approximate location · City centre")
+                            .wbType(.caption).foregroundStyle(Color.wbSecondary)
+                    } else if location == .unavailable {
+                        Text("Couldn’t verify the venue location.")
+                            .wbType(.caption).foregroundStyle(Color.wbSecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var mappedVenue: some View {
         Button { event.mapItem.openInMaps() } label: {
             row(showsHairline: true) {
                 icon("mappin")
@@ -437,7 +477,8 @@ private func previewDetail(_ event: ExploreEvent) -> some View {
         ExploreEventDetailHeader(event: event, now: ExploreFixtures.reference, onClose: {})
         ExploreEventDetailBody(event: event, now: ExploreFixtures.reference, viewModel: ExploreViewModel(
             repository: PreviewExploreRepository(), geocode: { _ in nil }, makeLocationSession: { nil },
-            now: { ExploreFixtures.reference }, userLocation: { nil }, locationAccess: { .allowed }
+            now: { ExploreFixtures.reference }, userLocation: { nil }, locationAccess: { .allowed },
+            searchRepository: PreviewSearchRepository()
         ))
     }
     .background(Color.wbPaper)

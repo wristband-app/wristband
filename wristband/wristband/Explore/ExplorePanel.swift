@@ -260,7 +260,9 @@ struct ExplorePanel: View {
 
     @ViewBuilder
     private var listContent: some View {
-        if viewModel.showsLocationRow { ExploreLocationRow() }
+        if viewModel.showsLocationRow {
+            ExploreLocationRow(viewModel: viewModel)
+        }
         if viewModel.status == .failed { failedRow }
         switch viewModel.status {
         case .loading:
@@ -312,14 +314,16 @@ struct ExplorePanel: View {
 
 // MARK: - ExploreLocationRow
 
-/// Shown first in the list while location is off. Opens the app's page in Settings.
+/// Shown first in the list while location is off. Requests access or opens Settings after denial.
 private struct ExploreLocationRow: View {
+    let viewModel: ExploreViewModel
 
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         Button {
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            if viewModel.locationAccess == .notDetermined { viewModel.requestLocation() }
+            else if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
         } label: {
             HStack(spacing: Spacing.sm) {
                 Image(systemName: "location")
@@ -348,7 +352,7 @@ private struct ExploreLocationRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.wbPress)
-        .accessibilityHint("Opens Settings")
+        .accessibilityHint(viewModel.locationAccess == .denied ? "Opens Settings" : "Asks iOS for location access")
     }
 }
 
