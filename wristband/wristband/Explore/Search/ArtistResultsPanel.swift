@@ -3,7 +3,7 @@
 //  wristband
 //
 //  What the Explore panel shows in artist results (V7SearchResults): the header (artist, Follow, When / Near me / Year
-//  filters, the count and sort) inside the panel's drag zone, and the list of dates under it with its loading,
+//  filters, the count and sort) at the top of the scrolling list, and the list of dates under it with its loading,
 //  error and empty states.
 //
 
@@ -16,17 +16,72 @@ struct ArtistResultsHeader: View {
     @Bindable var results: ArtistResultsViewModel
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    private static let avatarDiameter: CGFloat = 56
+    @State private var showingCredit = false
     /// The segments have no padding of their own, so the control is given room for "All / Upcoming 0 / Past 5".
     @ScaledMetric(relativeTo: .body) private var segmentedWidth: CGFloat = 264
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            artistRow
+            if let photo = results.photo {
+                AsyncImage(url: photo.url) { phase in
+                    if case .failure = phase, let alternate = photo.alternate {
+                        AsyncImage(url: alternate) { fallback in
+                            portrait(fallback.image, credit: photo.credit)
+                        }
+                    } else {
+                        portrait(phase.image, credit: photo.credit)
+                    }
+                }
+            } else {
+                artistRow
+            }
             if results.loadState == .loaded {
                 filters
                 countRow
             }
+        }
+        .task(id: results.artist.id) { await results.loadPhoto() }
+        .sheet(isPresented: $showingCredit) {
+            if let page = results.photo?.credit?.pageURL { SafariView(url: page) }
+        }
+    }
+
+    @ViewBuilder
+    private func portrait(_ image: Image?, credit: PhotoCredit?) -> some View {
+        if let image {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                followButton.frame(maxWidth: .infinity, alignment: .trailing)
+                Spacer(minLength: Spacing.xs)
+                Text(results.artist.name).wbType(.title).accessibilityAddTraits(.isHeader)
+                Text(results.headerMeta).wbType(.profileHandle)
+                if let credit {
+                    let caption = Text(credit.captionText).underline(credit.pageURL != nil).wbType(.finePrint)
+                        .accessibilityLabel(credit.accessibilityLabel)
+                    if credit.pageURL != nil {
+                        Button { showingCredit = true } label: {
+                            caption.frame(minHeight: Spacing.touchTarget)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the photo source")
+                    } else {
+                        caption
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Color.wbPaper)
+            .multilineTextAlignment(.leading)
+            .padding(Spacing.md)
+            .frame(maxWidth: .infinity, minHeight: ArtistHeaderStyle.height, alignment: .bottomLeading)
+            .background {
+                image.resizable().scaledToFill()
+                    .overlay(ArtistHeaderStyle.scrim)
+                    .accessibilityHidden(true)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Radius.hero))
+            .padding(.horizontal, Spacing.md)
+        } else {
+            artistRow
         }
     }
 
@@ -35,14 +90,14 @@ struct ArtistResultsHeader: View {
         let isAccessibility = dynamicTypeSize.isAccessibilitySize
         let identity = HStack(spacing: Spacing.sm) {
             AvatarView(
-                url: results.artist.imageURL ?? results.artist.thumbURL, initial: String(results.artist.name.prefix(1)),
-                seed: results.artist.id, diameter: Self.avatarDiameter, type: .artistMonogram
+                url: nil, initial: String(results.artist.name.prefix(1)),
+                seed: results.artist.id, diameter: ArtistHeaderStyle.avatarDiameter, type: .artistMonogram
             )
             VStack(alignment: .leading, spacing: 0) {
                 Text(results.artist.name)
                     .wbType(.title)
                     .foregroundStyle(Color.wbInk)
-                    .lineLimit(isAccessibility ? nil : 1)
+                    .lineLimit(isAccessibility ? nil : 2)
                     .accessibilityAddTraits(.isHeader)
                 Text(results.headerMeta)
                     .wbType(.profileHandle)
@@ -185,6 +240,7 @@ struct ArtistResultsList: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
+                ArtistResultsHeader(results: results)
                 LazyVStack(spacing: 0) {
                     if let genres = results.genreSummary {
                         Text(genres)
@@ -201,6 +257,7 @@ struct ArtistResultsList: View {
                 .padding(.bottom, Spacing.md)
             }
             .task(id: ObjectIdentifier(results)) { await results.loadGenres() }
+            .task(id: ObjectIdentifier(results)) { await results.loadRecommendations() }
             .scrollDisabled(isScrollDisabled)
             .scrollDismissesKeyboard(.immediately)
             .onChange(of: results.scrollTarget) { _, target in
@@ -235,6 +292,41 @@ struct ArtistResultsList: View {
                     .id(show.id)
                 }
             }
+            recommendations
+        }
+    }
+
+    @ViewBuilder
+    private var recommendations: some View {
+        if !results.recommendations.isEmpty {
+            Text("You might also like")
+                .wbType(.groupTitle)
+                .foregroundStyle(Color.wbInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, Spacing.lg)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(results.recommendations) { show in
+                Button {
+                    results.openRecommendation(show)
+                } label: {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        Text(show.artistName).wbType(.headline).foregroundStyle(Color.wbInk)
+                        Text("\(show.day.shortText()), \(String(show.day.year)) · \(show.venue)")
+                            .wbType(.profileHandle)
+                        Text("Also plays \(show.sharedGenre)").wbType(.caption)
+                    }
+                    .foregroundStyle(Color.wbSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, Spacing.sm)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens show details")
+                .disabled(results.openingShowID != nil)
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.wbHairline).frame(height: 1) }
+            }
         }
     }
 
@@ -266,8 +358,8 @@ struct ArtistResultsList: View {
 
 #if DEBUG
 @MainActor
-private func previewResults(repository: any SearchRepository = PreviewSearchRepository()) -> ArtistResultsViewModel {
-    ArtistResultsViewModel(artist: SearchFixtures.danielCaesar, repository: repository, now: { ExploreFixtures.reference })
+private func previewResults(repository: (any SearchRepository)? = nil) -> ArtistResultsViewModel {
+    ArtistResultsViewModel(artist: SearchFixtures.danielCaesar, repository: repository ?? PreviewSearchRepository(), now: { ExploreFixtures.reference })
 }
 
 private struct ResultsPanelPreview: View {
@@ -275,7 +367,6 @@ private struct ResultsPanelPreview: View {
     let configure: (ArtistResultsViewModel) -> Void
     var body: some View {
         VStack(spacing: 0) {
-            ArtistResultsHeader(results: results)
             ArtistResultsList(results: results, isScrollDisabled: false)
         }
         .background(Color.wbPaper)
@@ -296,8 +387,15 @@ private struct ResultsPanelPreview: View {
 }
 #Preview("Results · loading") { ResultsPanelPreview(results: previewResults(repository: HangingSearchRepository()), configure: { _ in }) }
 #Preview("Results · failed") { ResultsPanelPreview(results: previewResults(repository: FailingSearchRepository()), configure: { _ in }) }
-#Preview("Genres · AX5") {
-    ArtistResultsList(results: previewResults(), isScrollDisabled: false).environment(\.dynamicTypeSize, .accessibility5)
+#Preview("Results · long name AX5") {
+    ResultsPanelPreview(results: ArtistResultsViewModel(
+        artist: ArtistRef(id: UUID(), name: "The Last Shadow Puppets and Friends"),
+        repository: PreviewSearchRepository()
+    ), configure: { _ in }).environment(\.dynamicTypeSize, .accessibility5)
+}
+
+#Preview("Genres and recommendations · AX5") {
+    ResultsPanelPreview(results: previewResults(), configure: { $0.period = .upcoming }).environment(\.dynamicTypeSize, .accessibility5)
 }
 #Preview("Results · AX3") {
     ResultsPanelPreview(results: previewResults(), configure: { _ in }).environment(\.dynamicTypeSize, .accessibility3)

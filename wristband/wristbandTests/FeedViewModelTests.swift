@@ -2,48 +2,36 @@
 //  FeedViewModelTests.swift
 //  wristbandTests
 //
-//  F7-02: load / refresh / retry, the new-account decision, carousel isolation and scope.
+//  F7-02: load / refresh / retry, the new-account decision, pagination and navigation.
 //
 
 import Testing
 import Foundation
 @testable import wristband
 
-/// Canned `FeedReader` with result switches, call counters and an optional gate on `friendsFeed`.
+/// Canned `FeedReader` with result switches, call counters and an optional gate on `visibleFeed`.
 final class StubFeedReader: FeedReader, @unchecked Sendable {
     struct StubError: Error {}
 
     var feed: Result<[FeedItem], Error> = .success([])
     var count: Result<Int, Error> = .success(0)
-    var week: Result<[Event], Error> = .success([])
+    var next: FeedCursor?
+    private(set) var cursors: [FeedCursor?] = []
     private(set) var feedCalls = 0
     private(set) var feedLimits: [Int] = []
-    var city: Result<String?, Error> = .success(nil)
-    /// Result for city-filtered calls; the unfiltered `week` is used when nil.
-    var cityWeek: Result<[Event], Error>?
-    private(set) var weekCalls: [(start: Date, days: Int, limit: Int)] = []
-    private(set) var weekCities: [String?] = []
-    /// When set, `friendsFeed` waits for `release()` before returning.
+    /// When set, `visibleFeed` waits for `release()` before returning.
     var gated = false
     private var continuation: CheckedContinuation<Void, Never>?
 
-    func friendsFeed(limit: Int) async throws -> [FeedItem] {
+    func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage {
+        cursors.append(cursor)
         feedCalls += 1
         feedLimits.append(limit)
         if gated { await withCheckedContinuation { continuation = $0 } }
-        return try feed.get()
+        return FeedPage(items: try feed.get(), next: next)
     }
 
     func myWristbandCount() async throws -> Int { try count.get() }
-
-    func thisWeek(from start: Date, days: Int, limit: Int, city: String?) async throws -> [Event] {
-        weekCalls.append((start, days, limit))
-        weekCities.append(city)
-        if city != nil, let cityWeek { return try cityWeek.get() }
-        return try week.get()
-    }
-
-    func myCity() async throws -> String? { try city.get() }
 
     func release() {
         continuation?.resume()
@@ -55,32 +43,26 @@ final class StubFeedReader: FeedReader, @unchecked Sendable {
 @Suite("FeedViewModel")
 struct FeedViewModelTests {
 
-    private static let utc: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        return calendar
-    }()
     private static let now = ISO8601DateFormatter().date(from: "2026-11-18T15:30:00Z")!
 
     private static let items = FeedFixtures.items(now: now)
 
     private func makeModel(_ reader: StubFeedReader) -> FeedViewModel {
-        FeedViewModel(reader: reader, activity: StubActivityReader(), now: { Self.now }, calendar: Self.utc)
+        FeedViewModel(reader: reader, activity: StubActivityReader())
     }
 
     private func makeModel(_ reader: StubFeedReader, unread: StubActivityReader) -> FeedViewModel {
-        FeedViewModel(reader: reader, activity: unread, now: { Self.now }, calendar: Self.utc)
+        FeedViewModel(reader: reader, activity: unread)
     }
 
     private func loadedReader() -> StubFeedReader {
         let reader = StubFeedReader()
         reader.feed = .success(Self.items)
         reader.count = .success(3)
-        reader.week = .success(FeedFixtures.thisWeek())
         return reader
     }
 
-    @Test("load success: items in reader order and the carousel set")
+    @Test("load success: items in reader order")
     func loadSuccess() async {
         let reader = loadedReader()
         let model = makeModel(reader)
@@ -88,63 +70,6 @@ struct FeedViewModelTests {
         await model.load()
         #expect(model.state == .loaded)
         #expect(model.items == Self.items)
-        #expect(model.thisWeek == FeedFixtures.thisWeek())
-    }
-
-    @Test("city with events this week filters the carousel and titles it")
-    func cityFilter() async {
-        let reader = loadedReader()
-        let local = [FeedFixtures.thisWeek()[0]]
-        reader.city = .success("Edmonton")
-        reader.cityWeek = .success(local)
-        let model = makeModel(reader)
-        await model.load()
-        #expect(model.thisWeek == local)
-        #expect(model.thisWeekTitle == "This week in Edmonton")
-        #expect(reader.weekCities == ["Edmonton"])
-    }
-
-    @Test("city with no events falls back to the unfiltered carousel")
-    func cityFallback() async {
-        let reader = loadedReader()
-        reader.city = .success("Edmonton")
-        reader.cityWeek = .success([])
-        let model = makeModel(reader)
-        await model.load()
-        #expect(model.thisWeek == FeedFixtures.thisWeek())
-        #expect(model.thisWeekTitle == "This week")
-        #expect(reader.weekCities == ["Edmonton", nil])
-    }
-
-    @Test("a failed city-filtered request falls back to the unfiltered carousel")
-    func cityRequestFailureFallsBack() async {
-        let reader = loadedReader()
-        reader.city = .success("Edmonton")
-        reader.cityWeek = .failure(StubFeedReader.StubError())
-        let model = makeModel(reader)
-        await model.load()
-        #expect(model.thisWeek == FeedFixtures.thisWeek())
-        #expect(model.thisWeekTitle == "This week")
-    }
-
-    @Test("no city makes one unfiltered call")
-    func noCity() async {
-        let reader = loadedReader()
-        let model = makeModel(reader)
-        await model.load()
-        #expect(model.thisWeekTitle == "This week")
-        #expect(reader.weekCities == [nil])
-    }
-
-    @Test("a failed city read counts as no city and the feed still loads")
-    func cityReadFails() async {
-        let reader = loadedReader()
-        reader.city = .failure(StubFeedReader.StubError())
-        let model = makeModel(reader)
-        await model.load()
-        #expect(model.state == .loaded)
-        #expect(model.thisWeek == FeedFixtures.thisWeek())
-        #expect(reader.weekCities == [nil])
     }
 
     @Test("empty feed with no own wristbands is a new account; with wristbands it is not")
@@ -175,17 +100,6 @@ struct FeedViewModelTests {
         await second.load()
         #expect(second.state == .failed)
         #expect(!second.isNewAccount)
-    }
-
-    @Test("a carousel failure leaves the feed loaded and the carousel empty")
-    func weekFailureIsIsolated() async {
-        let reader = loadedReader()
-        reader.week = .failure(StubFeedReader.StubError())
-        let model = makeModel(reader)
-        await model.load()
-        #expect(model.state == .loaded)
-        #expect(model.items.count == 3)
-        #expect(model.thisWeek.isEmpty)
     }
 
     @Test("refresh calls the reader again and replaces the items")
@@ -238,24 +152,55 @@ struct FeedViewModelTests {
         #expect(model.state == .loaded)
     }
 
-    @Test("the carousel asks for 7 days from the start of today")
-    func weekWindow() async {
+    @Test("paging keeps separate logs for the same show and removes overlap by wristband ID")
+    func pagingAndRefresh() async throws {
         let reader = loadedReader()
         let model = makeModel(reader)
+        let sample = try #require(Self.items.first)
+        let posts = (0..<51).map { index in
+            FeedItem(id: UUID(), ownerID: UUID(), ownerDisplayName: nil, ownerUsername: nil,
+                     score: 8, note: nil, createdAt: Self.now.addingTimeInterval(-Double(index)), event: sample.event)
+        }
+        let boundary = try #require(posts.prefix(50).last)
+        let cursor = FeedCursor(timestamp: "2026-11-18T15:29:11.123456+00:00", id: boundary.id)
+        reader.next = cursor
+        reader.feed = .success(Array(posts.prefix(50)))
         await model.load()
-        let call = reader.weekCalls.first
-        #expect(call?.start == ISO8601DateFormatter().date(from: "2026-11-18T00:00:00Z"))
-        #expect(call?.days == 7)
-        #expect(call?.limit == 10)
+        #expect(model.hasMore)
+        reader.feed = .failure(StubFeedReader.StubError())
+        await model.loadMore()
+        #expect(model.items == Array(posts.prefix(50)))
+        #expect(model.toast != nil)
+        reader.next = nil
+        reader.feed = .success(Array(posts.suffix(2)))
+        await model.loadMore()
+        #expect(model.items == posts)
+        #expect(!model.hasMore)
+        await model.loadMore()
+        reader.feed = .success([sample])
+        await model.refresh()
+        #expect(model.items == [sample])
+        #expect(reader.cursors == [nil, cursor, cursor, nil])
     }
 
-    @Test("changing scope does not fetch")
-    func scopeDoesNotFetch() async {
+    @Test("removing an earlier row keeps the next older post reachable")
+    func deletedPostDoesNotShiftThePageBoundary() async throws {
         let reader = loadedReader()
         let model = makeModel(reader)
+        var posts = Self.items
+        let boundary = try #require(posts.prefix(2).last)
+        let cursor = FeedCursor(timestamp: "2026-11-17T13:30:00.123456+00:00", id: boundary.id)
+        reader.feed = .success(Array(posts.prefix(2)))
+        reader.next = cursor
         await model.load()
-        model.scope = .everyone
-        #expect(reader.feedCalls == 1)
+
+        posts.removeFirst()
+        reader.feed = .success(Array(posts.drop(while: { $0.id != cursor.id }).dropFirst()))
+        reader.next = nil
+        await model.loadMore()
+        #expect(reader.cursors == [nil, cursor])
+        #expect(model.items == Self.items)
+        #expect(!model.hasMore)
     }
 
     @Test("the feed asks the reader for at most 50 items")
@@ -277,18 +222,7 @@ struct FeedViewModelTests {
         #expect(model.toast == nil)
     }
 
-    @Test("refresh while Everyone is selected keeps the scope and still reloads the carousel")
-    func refreshInEveryoneKeepsScope() async {
-        let reader = loadedReader()
-        let model = makeModel(reader)
-        await model.load()
-        model.scope = .everyone
-        await model.refresh()
-        #expect(model.scope == .everyone)
-        #expect(reader.weekCalls.count == 2)
-    }
-
-    @Test("a new account that gains a friend's wristband stops being new on refresh")
+    @Test("a new account that gains a public post stops being new on refresh")
     func newAccountToLoaded() async {
         let reader = StubFeedReader()
         let model = makeModel(reader)

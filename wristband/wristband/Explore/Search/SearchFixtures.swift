@@ -144,6 +144,7 @@ enum SearchFixtures {
 
 /// Canned dates for one artist, with distances far from anyone (the Near me empty state); everything else is canned too.
 struct FixedShowsSearchRepository: SearchRepository {
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] { [] }
     func artistGenres(artistID: UUID) async throws -> [String] { [] }
     let shows: [ArtistShow]
     private let base = PreviewSearchRepository()
@@ -151,6 +152,7 @@ struct FixedShowsSearchRepository: SearchRepository {
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] {
         try await base.suggestedArtists(limit: limit, nearLatitude: nearLatitude, nearLongitude: nearLongitude)
     }
+    func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { shows }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
     func event(id: UUID) async throws -> Event { try await base.event(id: id) }
@@ -158,9 +160,11 @@ struct FixedShowsSearchRepository: SearchRepository {
 
 /// Never answers, for the loading states.
 struct HangingSearchRepository: SearchRepository {
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] { [] }
     func artistGenres(artistID: UUID) async throws -> [String] { try await hang() }
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { try await hang() }
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { try await hang() }
+    func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { try await hang() }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { try await hang() }
     func event(id: UUID) async throws -> Event { try await hang() }
@@ -172,10 +176,12 @@ struct HangingSearchRepository: SearchRepository {
 
 /// Always throws, for the error states (and the hosted database before the search migrations are pushed).
 struct FailingSearchRepository: SearchRepository {
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] { [] }
     func artistGenres(artistID: UUID) async throws -> [String] { throw Failure() }
     struct Failure: Error {}
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { throw Failure() }
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { throw Failure() }
+    func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { throw Failure() }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { throw Failure() }
     func event(id: UUID) async throws -> Event { throw Failure() }

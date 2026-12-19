@@ -5,7 +5,7 @@
 //  Reusable progress-step indicator for onboarding screens (F1-04).
 //  Structure mirrors V4Username.dc.html line 24:
 //    44pt height, 12pt horizontal padding, 44pt placeholders on each side,
-//    6 equal-width 4pt-tall capsules with 4pt gaps and 8pt internal padding;
+//    equal-width 4pt-tall capsules with 4pt gaps and 8pt internal padding;
 //    the `current`-th capsule is Ink, the rest are Hairline.
 //
 //  Later onboarding steps (photo, city, interests…) reuse this component
@@ -77,24 +77,24 @@ struct OnboardingDotsPlaceholder: View {
 
 // MARK: - Previews
 
-#Preview("OnboardingProgressDots — step 1 of 6") {
-    OnboardingProgressDots(current: 1, total: 6)
+#Preview("OnboardingProgressDots — step 1") {
+    OnboardingProgressDots(current: 1, total: OnboardingProgress.totalSteps)
         .background(Color.wbPaper)
 }
 
-#Preview("OnboardingProgressDots — step 3 of 6") {
-    OnboardingProgressDots(current: 3, total: 6)
+#Preview("OnboardingProgressDots — step 3") {
+    OnboardingProgressDots(current: 3, total: OnboardingProgress.totalSteps)
         .background(Color.wbPaper)
 }
 
 #Preview("OnboardingProgressDots — AX5") {
-    OnboardingProgressDots(current: 1, total: 6)
+    OnboardingProgressDots(current: 1, total: OnboardingProgress.totalSteps)
         .background(Color.wbPaper)
         .environment(\.dynamicTypeSize, .accessibility5)
 }
 
 #Preview("OnboardingProgressDots — Back and Skip") {
-    OnboardingProgressDots(current: 2, total: 6, leading: {
+    OnboardingProgressDots(current: 2, total: OnboardingProgress.totalSteps, leading: {
         Image(systemName: "chevron.left").frame(width: 44, height: 44)
     }, trailing: {
         OnboardingSkipButton(hint: "Skips this step") {}
@@ -103,7 +103,7 @@ struct OnboardingDotsPlaceholder: View {
 }
 
 #Preview("OnboardingProgressDots — Back and Skip, AX5") {
-    OnboardingProgressDots(current: 2, total: 6, leading: {
+    OnboardingProgressDots(current: 2, total: OnboardingProgress.totalSteps, leading: {
         Image(systemName: "chevron.left").frame(width: 44, height: 44)
     }, trailing: {
         OnboardingSkipButton(hint: "Skips this step") {}

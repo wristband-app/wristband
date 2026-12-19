@@ -4,7 +4,7 @@
 //
 //  State for the Feed (F7-02). Load / refresh / retry follow `ProfileViewModel`: first load
 //  moves `.loading` to `.loaded` or `.failed`; a refresh keeps what is on screen and toasts
-//  when it fails. The carousel is best-effort and never fails the feed.
+//  when it fails.
 //
 
 import Foundation
@@ -19,12 +19,12 @@ final class FeedViewModel {
 
     private(set) var state: LoadState = .loading
     private(set) var items: [FeedItem] = []
-    private(set) var thisWeek: [Event] = []
-    /// Set only when the carousel shows that city's events.
-    private(set) var thisWeekCity: String?
-    var thisWeekTitle: String { thisWeekCity.map { "This week in \($0)" } ?? "This week" }
+    private(set) var isLoadingMore = false
+    var hasMore: Bool { nextCursor != nil }
+    private var nextCursor: FeedCursor?
+    private var feedGeneration = 0
+    private static let pageSize = 50
     private(set) var ownWristbandCount = 0
-    var scope: FeedScope = .friends
     var toast: WBToastContent?
     /// Pushed onto Feed's NavigationStack. Cleared by NavigationStack on pop.
     var pushedEvent: Event?
@@ -36,13 +36,11 @@ final class FeedViewModel {
     var isActivityPresented = false
     /// Pushes Friend profile onto Feed's NavigationStack. Cleared by NavigationStack on pop.
     var pushedFriend: FriendRef?
-    /// Nothing from friends and nothing of your own: the V4States "nothing collected" layout.
+    /// No community posts and nothing of your own: the V4States "nothing collected" layout.
     var isNewAccount: Bool { state == .loaded && items.isEmpty && ownWristbandCount == 0 }
 
     private let reader: any FeedReader
     private let activity: any ActivityReader
-    private let now: () -> Date
-    private let calendar: Calendar
     private var isLoading = false
     /// Bumped when Activity opens, so an unread count fetched before the tap can't bring the dot back.
     private var unreadGeneration = 0
@@ -51,14 +49,10 @@ final class FeedViewModel {
 
     init(
         reader: (any FeedReader)? = nil,
-        activity: (any ActivityReader)? = nil,
-        now: @escaping () -> Date = { Date() },
-        calendar: Calendar = .current
+        activity: (any ActivityReader)? = nil
     ) {
         self.reader = reader ?? SupabaseFeedReader.live
         self.activity = activity ?? SupabaseActivityReader.live
-        self.now = now
-        self.calendar = calendar
     }
 
     /// True while any screen is pushed on top of the Feed. A true-to-false change is a pop.
@@ -113,41 +107,39 @@ final class FeedViewModel {
         await load()
     }
 
-    /// False when the feed or the own-wristband count failed. The carousel is optional.
-    private func fetch() async -> Bool {
-        let startOfToday = calendar.startOfDay(for: now())
-        async let feed = reader.friendsFeed(limit: 50)
-        async let count = reader.myWristbandCount()
-        async let week = fetchThisWeek(from: startOfToday)
-        let generation = unreadGeneration
-        async let unread = fetchHasUnread()
+    func loadMore() async {
+        guard let cursor = nextCursor, !isLoading, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        let generation = feedGeneration
         do {
-            let (newItems, newCount) = try await (feed, count)
-            items = newItems
-            ownWristbandCount = newCount
-            (thisWeek, thisWeekCity) = await week
-            applyUnread(await unread, generation: generation)
-            return true
+            let page = try await reader.visibleFeed(after: cursor, limit: Self.pageSize)
+            guard generation == feedGeneration else { return }
+            var seen = Set(items.map(\.id))
+            items.append(contentsOf: page.items.filter { seen.insert($0.id).inserted })
+            nextCursor = page.next
         } catch {
-            _ = await week
-            applyUnread(await unread, generation: generation)
-            return false
+            guard generation == feedGeneration else { return }
+            toast = WBToastContent(message: "We couldn't load more posts.", variant: .error)
         }
     }
 
-    /// The viewer's city when it has events this week, else everything. A failed city read means no city.
-    private func fetchThisWeek(from start: Date) async -> (events: [Event], city: String?) {
+    private func fetch() async -> Bool {
+        feedGeneration += 1
+        async let feed = reader.visibleFeed(after: nil, limit: Self.pageSize)
+        async let count = reader.myWristbandCount()
+        let generation = unreadGeneration
+        async let unread = fetchHasUnread()
         do {
-            let city = try? await reader.myCity()
-            if let city, !city.isEmpty,
-               let local = try? await reader.thisWeek(from: start, days: 7, limit: 10, city: city),
-               !local.isEmpty {
-                return (local, city)
-            }
-            return (try await reader.thisWeek(from: start, days: 7, limit: 10, city: nil), nil)
+            let (page, newCount) = try await (feed, count)
+            items = page.items
+            ownWristbandCount = newCount
+            nextCursor = page.next
+            applyUnread(await unread, generation: generation)
+            return true
         } catch {
-            Self.logger.error("This week failed: \(error.localizedDescription)")
-            return ([], nil)
+            applyUnread(await unread, generation: generation)
+            return false
         }
     }
 

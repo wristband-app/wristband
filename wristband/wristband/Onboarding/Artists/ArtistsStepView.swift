@@ -2,7 +2,7 @@
 //  ArtistsStepView.swift
 //  wristband
 //
-//  A11 Favourite artists (F9-03b), "Step 3 of 6".
+//  A11 Favourite artists (F9-03b).
 //  Design reference: design/v4/screens/V4Artists.dc.html. Inline search field because onboarding
 //  has no NavigationStack. Off-grid values are HTML values per the 2026-11-14 rule.
 //
@@ -24,10 +24,13 @@ struct ArtistsStepView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: ArtistsStepViewModel
     @FocusState private var isSearchFocused: Bool
+    @State private var showingGenres = false
+    private let genreStore: (any GenrePreferenceStore)?
     private let onBack: () -> Void
     private let onDone: () -> Void
 
     init(userID: UUID?, onBack: @escaping () -> Void, onDone: @escaping () -> Void) {
+        genreStore = userID.map { SupabaseGenrePreferenceStore(userID: $0) }
         _viewModel = State(initialValue: ArtistsStepViewModel(
             store: SupabaseFavouriteArtistsStore(client: SupabaseClientProvider.shared),
             userID: userID
@@ -39,6 +42,7 @@ struct ArtistsStepView: View {
 #if DEBUG
     /// Previews: an injected view model keeps them offline.
     init(viewModel: ArtistsStepViewModel, onBack: @escaping () -> Void = {}, onDone: @escaping () -> Void = {}) {
+        genreStore = PreviewGenreStore()
         _viewModel = State(initialValue: viewModel)
         self.onBack = onBack
         self.onDone = onDone
@@ -67,8 +71,22 @@ struct ArtistsStepView: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
                     headerBlock
+                    if genreStore != nil {
+                        Button {
+                            isSearchFocused = false
+                            showingGenres = true
+                        } label: {
+                            Label("Choose music genres", systemImage: "music.note.list")
+                                .wbType(.body)
+                                .foregroundStyle(Color.wbInk)
+                                .frame(minHeight: Spacing.touchTarget)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(viewModel.controlsLocked)
+                        .accessibilityHint("Optional. Genre choices save separately from artists.")
+                    }
                     searchField(text: $viewModel.query)
-                        .padding(.top, Self.searchTopGap)
+                        .padding(.top, genreStore == nil ? Self.searchTopGap : Spacing.xs)
                     searchNotes
                     grid
                         .padding(.top, Self.gridTopGap)
@@ -82,6 +100,13 @@ struct ArtistsStepView: View {
         }
         .background(Color.wbPaper)
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .sheet(isPresented: $showingGenres) {
+            if let genreStore {
+                NavigationStack {
+                    GenrePreferencesView(store: genreStore, inSheet: true)
+                }
+            }
+        }
         .task { await viewModel.load() }
         .task(id: viewModel.query) { await viewModel.queryChanged() }
         .onChange(of: viewModel.resultAnnouncement) { _, text in

@@ -19,6 +19,10 @@ final class LineupViewModel {
     var scope: LineupScope = .allTime {
         didSet { recompute() }
     }
+    var query = "" { didSet { updateVisibleRows() } }
+    var sort: LineupSort = .ranked { didSet { updateVisibleRows() } }
+    private var ranked: [LineupRow] = []
+    var hasNoMatches: Bool { !ranked.isEmpty && rows.isEmpty }
     private(set) var rows: [LineupRow] = []
     private(set) var summary: String?
 
@@ -36,7 +40,7 @@ final class LineupViewModel {
 
     var state: ProfileViewModel.LoadState { source.state }
     var hasNoWristbands: Bool { source.isEmpty }
-    var isEmptyForScope: Bool { source.state == .loaded && !source.wristbands.isEmpty && rows.isEmpty }
+    var isEmptyForScope: Bool { source.state == .loaded && !source.wristbands.isEmpty && ranked.isEmpty }
 
     func load() async {
         await source.load()
@@ -64,8 +68,13 @@ final class LineupViewModel {
     }
 
     func recompute() {
-        rows = Lineup.rows(source.wristbands, scope: scope, now: now(), calendar: calendar)
-        summary = Lineup.summary(rows)
+        ranked = Lineup.rows(source.wristbands, scope: scope, now: now(), calendar: calendar)
+        summary = Lineup.summary(ranked)
+        updateVisibleRows()
+    }
+
+    private func updateVisibleRows() {
+        rows = Lineup.visibleRows(ranked, query: query, sort: sort, calendar: calendar)
     }
 
     func spokenLabel(_ row: LineupRow) -> String {
