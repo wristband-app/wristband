@@ -502,6 +502,30 @@ The artist-photo Deno suite passed locally. The Supabase CI job runs the SQL pro
 See docs/launch/events.md for a same-sample comparison by source. Hosted coverage
 is unmeasured. Follow up on failed image downloads in the client.
 
+## 2026-12-19 · Event detail artist follows (#129)
+
+Use the artist name on the event, never the show title. Hide the row for missing
+or blank names. Look up the artist by name key and check the signed-in viewer’s
+favourite artists separately from loading scores and log prefill. A failed lookup
+offers Retry. Follow uses the existing case-insensitive follow_artist RPC and
+rolls back on failure. The row moves the action under long names when needed.
+
+The event detail tests cover missing names, reload, unfollow, retry and rollback.
+The existing Supabase guard checks case-insensitive RPC writes. Debug and Release
+passed along with 16 targeted tests and the final 1,310-test suite. The first full
+run hit #210. Marked the two decoded rows nonisolated to clear a concurrency warning.
+
+GitHub declined to start both Supabase jobs for #216 due to account billing or
+spending limits. Keep the merge gates in place and resume after billing recovers.
+No hosted settings were changed.
+
+### #218 review · artist results after a follow
+
+A confirmed follow or unfollow in Event detail now updates the originating artist
+results by artist ID. The existing date refresh on Back does not return follow
+state. The regression test checks the next tap unfollows, a different artist
+cannot change the header, and failed writes never propagate.
+
 ## 2026-12-19 · Artist onboarding test #214
 
 Discover verification saw a search-count failure when typing during the initial
