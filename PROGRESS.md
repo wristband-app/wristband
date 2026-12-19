@@ -669,6 +669,29 @@ These counts measure URL selection only. No downloads, hosted coverage
 measurement or deployment. See docs/launch/events.md for refresh steps.
 All 52 import and harvest tests passed. No Xcode work for this edge change.
 
+## 2026-12-19 · Artist genres #206
+
+Show up to three wrapping genre labels above the artist's dates. Fetch them
+independently so missing metadata or a failed request leaves the shows usable.
+Store the full normalized set on artists for nearby recommendations (#207).
+Only a unique Wikidata match with a MusicBrainz ID qualifies, even when a
+namesake would win the photo ranking. Use the same lookup for the photo batch
+and ten more artists per run so existing photos don't prevent genre enrichment.
+
+Apply the migration before updating artist-photos. No hosted changes made.
+The SQL probe covers access, repeat saves and removal of stale tags. It needs
+Supabase CI because this machine has no local PostgreSQL setup.
+
+Debug and Release builds and 20 Deno tests passed. The full run on the same Debug binaries
+reported one failure in 1,309 tests. Both genre tests passed. EventsRecentLiveTests
+hit PostgreSQL 57014 again, matching the saved clean main dcb7807 log (#210).
+No retry. Added an AX5 preview. Device layout still needs visual verification.
+
+Synced #226 through #237. The artist genre, search budget and private preference
+probes passed together in PGlite with simulated auth. Kept each probe intact
+and placed artist genres before the budget check to avoid another end-of-file
+conflict. App and edge function code are unchanged.
+
 ## 2026-12-19 · Map image audit and festival attribution #202
 
 Read-only sample of 300 catalogue events found 129 decodable stored thumbnails,

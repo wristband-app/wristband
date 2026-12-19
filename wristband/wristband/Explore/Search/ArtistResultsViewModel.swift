@@ -19,6 +19,7 @@ import OSLog
 final class ArtistResultsViewModel {
 
     let artist: ArtistRef
+    private(set) var genreSummary: String?
     private(set) var isFollowing: Bool
     private(set) var loadState: LoadState = .idle
     /// The rows the filters read: deduplicated, in server order. For a capped artist, one year's rows.
@@ -139,6 +140,16 @@ final class ArtistResultsViewModel {
             artistID: artist.id, year: year, period: .all, nearMe: false, sort: .newest,
             nearLatitude: point?.latitude, nearLongitude: point?.longitude
         )
+    }
+
+    func loadGenres() async {
+        guard genreSummary == nil,
+              let genres = try? await repository.artistGenres(artistID: artist.id),
+              !Task.isCancelled else { return }
+        let labels = genres.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if !labels.isEmpty {
+            genreSummary = labels.prefix(3).joined(separator: " · ")
+        }
     }
 
     /// The first load, for the view model's owner to await. Shows the skeleton until the rows land.
