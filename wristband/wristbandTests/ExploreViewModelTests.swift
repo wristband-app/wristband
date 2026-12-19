@@ -21,6 +21,14 @@ private struct StubFailure: Error {}
 /// upcoming calls until `releaseAll()`.
 private final class StubExploreRepository: ExploreRepository, @unchecked Sendable {
     var results: [Result<[ExploreEvent], Error>]
+    var pickResult: Result<[ExplorePick], Error> = .success([])
+    private(set) var pickRequests: [ExplorePickRequest] = []
+
+    func picks(for request: ExplorePickRequest) async throws -> [ExplorePick] {
+        pickRequests.append(request)
+        return try pickResult.get()
+    }
+
     var city: Result<String?, Error> = .success(nil)
     private(set) var queries: [ExploreQuery] = []
     private var gatesToHold = 0
@@ -174,6 +182,26 @@ struct ExploreViewModelTests {
             recentSearches: RecentSearchesStore(defaults: UserDefaults(suiteName: "ExploreVMTests.\(UUID())") ?? .standard, key: RecentSearchesStore.mapDefaultsKey),
             searchDebounce: .zero
         )
+    }
+
+    @Test func recommendationsUseTheInjectedRepositoryAndClearOnAccountChange() async throws {
+        let event = makeEvent("A")
+        let repository = StubExploreRepository([.success([event])])
+        let model = await loadedModel(repository)
+        let pick = ExplorePick(id: event.id, reason: "You follow A")
+        repository.pickResult = .success([pick])
+        let first = try #require(model.pickRequest(for: UUID()))
+        await model.loadPicks(first)
+        #expect(model.picks?.matches == [pick])
+
+        repository.pickResult = .failure(ExploreRepositoryError.notConfigured)
+        let second = try #require(model.pickRequest(for: UUID()))
+        await model.loadPicks(second)
+        #expect(model.picks?.matches == [])
+        #expect(model.listEvents == [event])
+        await model.loadPicks(model.pickRequest(for: nil))
+        #expect(model.picks == nil)
+        #expect(repository.pickRequests == [first, second])
     }
 
     // MARK: Refetch

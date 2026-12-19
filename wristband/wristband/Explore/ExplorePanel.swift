@@ -40,13 +40,10 @@ struct ExplorePanel: View {
     private static let scrollTopID = "explore-panel-top"
 
     @Environment(AuthStore.self) private var auth: AuthStore?
-    @State private var picks: ExplorePicks?
     @State private var showPicks = true
 
     private var pickRequest: ExplorePickRequest? {
-        guard !viewModel.isLoading else { return nil }
-        return ExplorePickRequest(viewer: auth?.currentUserID, events: viewModel.events,
-                                  now: viewModel.currentDate, stacked: viewModel.stack != nil)
+        viewModel.pickRequest(for: auth?.currentUserID)
     }
 
     @GestureState private var isDragging = false
@@ -194,7 +191,7 @@ struct ExplorePanel: View {
     private var sortMenu: some View {
         let sort = viewModel.filters.sort
         return Menu {
-            if let picks, picks.request == pickRequest, !picks.matches.isEmpty {
+            if let picks = viewModel.picks, picks.request == pickRequest, !picks.matches.isEmpty {
                 Toggle("Show picks first", isOn: $showPicks)
             }
             Picker("Sort", selection: Binding(get: { sort }, set: {
@@ -242,10 +239,7 @@ struct ExplorePanel: View {
                 .padding(.bottom, Spacing.md)
             }
             .task(id: pickRequest) { [request = pickRequest] in
-                guard let request else { picks = nil; return }
-                let matches = try? await SupabaseExploreRepository.live.picks(for: request)
-                guard !Task.isCancelled else { return }
-                picks = ExplorePicks(request: request, matches: matches ?? [])
+                await viewModel.loadPicks(request)
             }
             .scrollDisabled(isPeek)
             .scrollDismissesKeyboard(.immediately)
@@ -264,7 +258,7 @@ struct ExplorePanel: View {
             emptyBlock
         case .none, .failed:
             let events = viewModel.listEvents
-            let sections = showPicks ? picks?.sections(for: pickRequest, events: events) : nil
+            let sections = showPicks ? viewModel.picks?.sections(for: pickRequest, events: events) : nil
             if let featured = sections?.featured, !featured.isEmpty {
                 sectionTitle("For you")
                 ForEach(featured) { pick in

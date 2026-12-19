@@ -548,3 +548,16 @@ Debug, Release and the recommendation suite passed. The full run reused Debug
 binaries and had one failure in 1,312 tests, the live #210 timeout also seen
 on clean main dcb7807. No retry. Supabase CI needs to run the ranking and
 privacy probes. Signed-in visual verification remains open. No hosted changes.
+
+## 2026-12-19 · Explore picks review #231
+
+The panel previously used the shared Supabase client even when the map used
+a stub. ExploreViewModel now owns the request and result, using the injected
+ExploreRepository. A generation check ignores superseded responses. The panel
+only starts the task and renders matching results. Preview repositories serve
+empty picks locally.
+
+Debug and Release passed. The new test verified the injected calls, account changes,
+failure fallback and sign-out. The only failure in 1,313 tests was #210
+(Postgres 57014). This branch does not include the separate fix in #232.
+No retry.

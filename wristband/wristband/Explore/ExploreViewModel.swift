@@ -129,6 +129,25 @@ final class ExploreViewModel {
         mapItems = items
     }
 
+    private(set) var picks: ExplorePicks?
+    private var pickGeneration = 0
+
+    func pickRequest(for viewer: UUID?) -> ExplorePickRequest? {
+        guard !isLoading else { return nil }
+        return ExplorePickRequest(viewer: viewer, events: events, now: currentDate, stacked: stack != nil)
+    }
+
+    func loadPicks(_ request: ExplorePickRequest?) async {
+        pickGeneration += 1
+        let generation = pickGeneration
+        if picks?.request != request { picks = nil }
+        guard let request else { return }
+        let matches = try? await repository.picks(for: request)
+        guard !Task.isCancelled, generation == pickGeneration,
+              request == pickRequest(for: request.viewer) else { return }
+        picks = ExplorePicks(request: request, matches: matches ?? [])
+    }
+
     /// The cards: the stack's events in stack order, or every event.
     var listEvents: [ExploreEvent] {
         guard let stack else { return events }
