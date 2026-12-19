@@ -563,3 +563,7 @@ Debug and all feed suites passed. Of 1,300 tests, only #210 failed with the
 SQL 57014 timeout reproduced on main dcb7807. No retry. Verify on a signed-in
 device after the owner applies the prerequisites. No hosted changes.
 Release compiled with previews excluded.
+
+PR #248 review moved the two-point photo ring to StrokeWidth.storyRing
+in Shared/Design. The build and feed suites passed. Only the known #210
+timeout failed in 1,300 tests. GitHub billing prevented the original CI run.

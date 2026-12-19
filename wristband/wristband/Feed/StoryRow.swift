@@ -24,7 +24,7 @@ struct StoryRow: View {
                                         .frame(width: diameter, height: diameter)
                                         .clipShape(Circle())
                                         .padding(Spacing.xxs)
-                                        .overlay(Circle().strokeBorder(Color.wbOrange, lineWidth: 2))
+                                        .overlay(Circle().strokeBorder(Color.wbOrange, lineWidth: StrokeWidth.storyRing))
                                     Text(story.event.artistName ?? story.event.name)
                                         .wbType(.metaStrong)
                                         .multilineTextAlignment(.center)
