@@ -45,7 +45,7 @@ struct ExploreCluster: Identifiable, Hashable, Sendable {
     }
 
     var count: Int { events.count }
-    var featuredImageURL: URL? { events.lazy.compactMap(\.pinImageURL).first }
+    var featuredEvent: ExploreEvent? { events.first { $0.pinImageURL != nil } }
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 

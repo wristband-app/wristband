@@ -75,7 +75,7 @@ struct EventPin: View {
                 )
             )
             if let url = event.pinImageURL {
-                AsyncImage(url: url) { phase in
+                ExploreArtwork(event: event, url: url) { phase in
                     phase.image?.resizable().scaledToFill()
                 }
             }

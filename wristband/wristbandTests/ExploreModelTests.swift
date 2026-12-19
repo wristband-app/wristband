@@ -52,6 +52,22 @@ struct ExploreModelTests {
         #expect(event(cents: nil, currency: nil).pinImageURL == nil)
     }
 
+    @Test func failedArtworkUsesOnlyTheOtherSizeOfTheSamePhoto() throws {
+        let thumb = URL(fileURLWithPath: "/small.jpg")
+        let full = URL(fileURLWithPath: "/large.jpg")
+        let show = event(cents: nil, currency: nil, thumb: thumb, image: full)
+        let pin = try #require(show.pinImageURL)
+        #expect(show.alternateImageURL(after: pin) == full)
+        let poster = try #require(show.posterImageURL)
+        #expect(show.alternateImageURL(after: poster) == thumb)
+        #expect(show.photoURLs == [full])
+        let smallOnly = event(cents: nil, currency: nil, thumb: thumb)
+        #expect(smallOnly.photoURLs == [thumb])
+        #expect(smallOnly.alternateImageURL(after: thumb) == nil)
+        let duplicate = event(cents: nil, currency: nil, thumb: full, image: full)
+        #expect(duplicate.alternateImageURL(after: full) == nil)
+    }
+
     @Test func photoURLsHoldTheImageOrNothing() throws {
         let image = try #require(URL(string: "https://img.example/big.jpg"))
         #expect(event(cents: nil, currency: nil, image: image).photoURLs == [image])
