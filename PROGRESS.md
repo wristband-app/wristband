@@ -12,7 +12,8 @@ Debug and Release builds and 139 targeted Explore tests passed. The full suite h
 
 ### Next decisions
 
-- #202 comes next. Explore currently looks up credits only for images already copied onto events. Check exact artist matches at read time for missing artwork in both map and search, preserve credits, and measure the same sample before and after. Hosted database changes remain owner-only.
+- #202 now uses the other size of the same photo once on download failure. This keeps the artist credit and the cluster count correct. If both fail, retain the existing poster or count. PR #212 supplies missing concert artwork at read time after the owner applies the migration. Hosted coverage remains unmeasured.
+- #202 verification passed Debug, Release, 82 targeted tests and the final 1,307-test suite. The initial full run hit #210 and Release caught a preview referencing a Debug-only fixture. Guarding that preview fixed Release. The live query remains intermittent.
 - Discover stays the public feed (#146, #129, #130). Include everyone’s public logs and enforce visibility and blocks. Explore stays the map. Review My Shows against the approved designs before changing it.
 - Neon reported a quota reset around 11:08 UTC. Continue independent work until then.
 

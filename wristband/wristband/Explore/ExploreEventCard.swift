@@ -61,8 +61,8 @@ struct ExploreEventCard: View {
             .frame(height: Self.photoHeight)
             .background(ExplorePosterBackground())
             .overlay {
-                if let url = event.imageURL {
-                    AsyncImage(url: url) { phase in
+                if let url = event.posterImageURL {
+                    ExploreArtwork(event: event, url: url) { phase in
                         phase.image?.resizable().scaledToFill()
                     }
                 }
