@@ -509,3 +509,17 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Music genres in Settings #240
+
+Use the Settings account section for private Discover interests. Start with
+15 music labels and include saved choices outside that list, so a person can
+remove or reselect them. Save one change per tap. Keep the previous value if
+a write fails. Allow an empty set. The store binds requests to the account
+that opened the screen. The auth checkout remains separate.
+
+Requires #237 on the database before rollout. No hosted changes or signed-in
+device test. Onboarding and the stories viewer are separate parts of #147.
+Debug build and both preference tests passed. The only failure in 1,309 tests
+was #210 (SQL 57014), also recorded on main dcb7807. No retry.
+Release build passed with the preview excluded.
