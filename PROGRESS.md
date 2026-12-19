@@ -501,3 +501,11 @@ events and works for previously imported shows once the owner applies the migrat
 The artist-photo Deno suite passed locally. The Supabase CI job runs the SQL probes.
 See docs/launch/events.md for a same-sample comparison by source. Hosted coverage
 is unmeasured. Follow up on failed image downloads in the client.
+
+## 2026-12-19 · Artist onboarding test #214
+
+Discover verification saw a search-count failure when typing during the initial
+artist load. The same test passed on main dcb7807. Two task yields did not guarantee
+the order. The fake store now triggers input inside load and checks that search
+waits for completion. Production code is unchanged. Debug build, 14 targeted tests
+and all 1,306 tests passed. Recheck Discover against this change.
