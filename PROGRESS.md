@@ -509,3 +509,21 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Artist genres #206
+
+Show up to three wrapping genre labels above the artist's dates. Fetch them
+independently so missing metadata or a failed request leaves the shows usable.
+Store the full normalized set on artists for nearby recommendations (#207).
+Only a unique Wikidata match with a MusicBrainz ID qualifies, even when a
+namesake would win the photo ranking. Use the same lookup for the photo batch
+and ten more artists per run so existing photos don't prevent genre enrichment.
+
+Apply the migration before updating artist-photos. No hosted changes made.
+The SQL probe covers access, repeat saves and removal of stale tags. It needs
+Supabase CI because this machine has no local PostgreSQL setup.
+
+Debug and Release builds and 20 Deno tests passed. The full run on the same Debug binaries
+reported one failure in 1,309 tests. Both genre tests passed. EventsRecentLiveTests
+hit PostgreSQL 57014 again, matching the saved clean main dcb7807 log (#210).
+No retry. Added an AX5 preview. Device layout still needs visual verification.

@@ -3501,3 +3501,40 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- Genre refreshes must never change photo eligibility or expose a write path to app users.
+do $$
+declare
+  artist_id uuid;
+  batch jsonb;
+begin
+  if has_function_privilege('authenticated', 'public.artist_metadata_save(jsonb)', 'execute')
+     or has_function_privilege('anon', 'public.artist_metadata_save(jsonb)', 'execute')
+     or has_function_privilege('authenticated', 'public.artist_metadata_queue(int)', 'execute')
+     or has_function_privilege('anon', 'public.artist_metadata_queue(int)', 'execute') then
+    raise exception 'artist metadata RPCs must be private';
+  end if;
+  begin
+    insert into public.artists(name, image_url)
+      values ('Probe genres ' || gen_random_uuid(), 'https://example.org/artist.jpg')
+      returning id into artist_id;
+    batch := jsonb_build_array(jsonb_build_object(
+      'id', artist_id, 'genres_only', true, 'genres', array['indie rock', 'rock']));
+    perform public.artist_metadata_save(batch);
+    perform public.artist_metadata_save(batch);
+    if not exists (
+      select from public.artists where id = artist_id and genres = array['indie rock', 'rock']
+        and genres_checked_at is not null and photo_checked_at is null
+        and image_url = 'https://example.org/artist.jpg'
+    ) then raise exception 'genre refresh failed or modified photo state'; end if;
+
+    perform public.artist_metadata_save(jsonb_build_array(jsonb_build_object('id', artist_id)));
+    if not exists (select from public.artists where id = artist_id and cardinality(genres) = 0
+                   and photo_checked_at is not null and image_url = 'https://example.org/artist.jpg')
+    then raise exception 'ambiguous refresh retained tags or changed the photo'; end if;
+    raise exception 'genre probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$;
