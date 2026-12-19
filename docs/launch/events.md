@@ -146,3 +146,32 @@ fetches (no new API calls) and are all nullable.
 - **Wikimedia (Wikidata, Commons)**: photos are credited (author and licence under the Explore detail
   photo, linking to the Commons file page, plus Settings → Photo credits). Send a User-Agent with a contact
   (`MB_USER_AGENT`), keep calls sequential and use only standard thumbnail widths (1280 and 330).
+
+## Explore photo coverage
+
+Map and search resolve a missing concert photo from the exact case-insensitive artist
+name when both event URLs are absent. This covers past shows and photos found after
+import. No backfill job is needed. Removing the artist photo removes the fallback
+on the next fetch. Festivals keep their own artwork.
+
+This read-only comparison uses the same geocoded concerts for both columns. It counts
+URLs eligible for display, excluding uncredited Wikimedia copies. It cannot establish
+whether the image host still serves the bytes. Check failed downloads separately.
+
+```sql
+with sample as (
+  select e.source,
+         e.image_url is not null and
+           (e.image_url !~ '^https://(upload|thumb)\.wikimedia\.org/'
+            or (e.image_url = a.image_url and a.image_credit is not null)) as original,
+         e.image_url is null and e.thumb_url is null and a.image_url is not null and
+           (a.image_url !~ '^https://(upload|thumb)\.wikimedia\.org/'
+            or a.image_credit is not null) as borrowed
+  from public.events e
+  left join public.artists a on a.name_key = lower(e.artist_name)
+  where e.location is not null and coalesce(e.category, 'concert') = 'concert'
+)
+select source, count(*) as concerts, count(*) filter (where original) as before_count,
+       count(*) filter (where original or borrowed) as after_count
+from sample group by source order by source;
+```
