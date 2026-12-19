@@ -61,6 +61,17 @@ struct SupabaseExploreRepository: ExploreRepository {
         SupabaseExploreRepository(client: SupabaseClientProvider.shared)
     }
 
+    func picks(for request: ExplorePickRequest) async throws -> [ExplorePick] {
+        guard let client, client.auth.currentUser?.id == request.viewer else {
+            throw ExploreRepositoryError.notConfigured
+        }
+        let rows: [ExplorePick] = try await client
+            .rpc("explore_picks", params: ["event_ids": request.eventIDs])
+            .execute().value
+        guard client.auth.currentUser?.id == request.viewer else { throw CancellationError() }
+        return rows
+    }
+
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent] {
         guard let client else { throw ExploreRepositoryError.notConfigured }
         let data = try await client

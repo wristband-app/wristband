@@ -39,6 +39,16 @@ struct ExplorePanel: View {
     private static let tabBarOverhang: CGFloat = 200
     private static let scrollTopID = "explore-panel-top"
 
+    @Environment(AuthStore.self) private var auth: AuthStore?
+    @State private var picks: ExplorePicks?
+    @State private var showPicks = true
+
+    private var pickRequest: ExplorePickRequest? {
+        guard !viewModel.isLoading else { return nil }
+        return ExplorePickRequest(viewer: auth?.currentUserID, events: viewModel.events,
+                                  now: viewModel.currentDate, stacked: viewModel.stack != nil)
+    }
+
     @GestureState private var isDragging = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -184,7 +194,13 @@ struct ExplorePanel: View {
     private var sortMenu: some View {
         let sort = viewModel.filters.sort
         return Menu {
-            Picker("Sort", selection: Binding(get: { sort }, set: { viewModel.setSort($0) })) {
+            if let picks, picks.request == pickRequest, !picks.matches.isEmpty {
+                Toggle("Show picks first", isOn: $showPicks)
+            }
+            Picker("Sort", selection: Binding(get: { sort }, set: {
+                showPicks = false
+                viewModel.setSort($0)
+            })) {
                 ForEach(ExploreSort.allCases, id: \.self) { option in
                     if option == .closest && !viewModel.hasUserLocation {
                         // Without a location the server can't order by distance.
@@ -225,6 +241,12 @@ struct ExplorePanel: View {
                 .padding(.horizontal, Spacing.md)
                 .padding(.bottom, Spacing.md)
             }
+            .task(id: pickRequest) { [request = pickRequest] in
+                guard let request else { picks = nil; return }
+                let matches = try? await SupabaseExploreRepository.live.picks(for: request)
+                guard !Task.isCancelled else { return }
+                picks = ExplorePicks(request: request, matches: matches ?? [])
+            }
             .scrollDisabled(isPeek)
             .scrollDismissesKeyboard(.immediately)
             .onChange(of: viewModel.filters) { proxy.scrollTo(Self.scrollTopID, anchor: .top) }
@@ -241,16 +263,37 @@ struct ExplorePanel: View {
         case .empty:
             emptyBlock
         case .none, .failed:
-            ForEach(viewModel.listEvents) { event in
-                ExploreEventCard(
-                    event: event,
-                    now: viewModel.currentDate,
-                    onSelect: { onSelectEvent(event.id) },
-                    onToggleSaved: { viewModel.toggleSaved(event.id) },
-                    onToggleInterested: { viewModel.toggleInterested(event.id) }
-                )
+            let events = viewModel.listEvents
+            let sections = showPicks ? picks?.sections(for: pickRequest, events: events) : nil
+            if let featured = sections?.featured, !featured.isEmpty {
+                sectionTitle("For you")
+                ForEach(featured) { pick in
+                    if let event = events.first(where: { $0.id == pick.id }) {
+                        card(event, reason: pick.reason)
+                    }
+                }
+                if sections?.rest.isEmpty == false { sectionTitle("More in this area") }
             }
+            ForEach(sections?.rest ?? events) { event in card(event) }
         }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .wbType(.groupTitle)
+            .foregroundStyle(Color.wbInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func card(_ event: ExploreEvent, reason: String? = nil) -> some View {
+        ExploreEventCard(
+            event: event, now: viewModel.currentDate,
+            onSelect: { onSelectEvent(event.id) },
+            onToggleSaved: { viewModel.toggleSaved(event.id) },
+            onToggleInterested: { viewModel.toggleInterested(event.id) },
+            reason: reason
+        )
     }
 
     private var emptyBlock: some View {

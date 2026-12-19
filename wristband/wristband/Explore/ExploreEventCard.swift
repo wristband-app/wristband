@@ -19,6 +19,7 @@ struct ExploreEventCard: View {
     let onSelect: () -> Void
     let onToggleSaved: () -> Void
     let onToggleInterested: () -> Void
+    var reason: String? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -46,7 +47,7 @@ struct ExploreEventCard: View {
         }
         .buttonStyle(.wbPress)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(event.cardAccessibilityLabel(now: now))
+        .accessibilityLabel([event.cardAccessibilityLabel(now: now), reason].compactMap { $0 }.joined(separator: ". "))
         .accessibilityHint("Shows details")
         .overlay(alignment: .topTrailing) {
             stateCircles.padding(Self.photoInset - Self.circleHitInset)
@@ -164,6 +165,12 @@ struct ExploreEventCard: View {
                     .wbType(.detailNames)
                     .foregroundStyle(Color.wbInk)
             }
+            if let reason {
+                Text(reason)
+                    .wbType(.profileHandle)
+                    .foregroundStyle(Color.wbInkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let friendsText = event.friendsGoingText { friendsRow(friendsText) }
         }
     }
@@ -229,8 +236,8 @@ struct ExploreEventCardSkeleton: View {
 // MARK: - Previews
 
 #if DEBUG
-private func previewCard(_ event: ExploreEvent) -> some View {
-    ExploreEventCard(event: event, now: ExploreFixtures.reference, onSelect: {}, onToggleSaved: {}, onToggleInterested: {})
+private func previewCard(_ event: ExploreEvent, reason: String? = nil) -> some View {
+    ExploreEventCard(event: event, now: ExploreFixtures.reference, onSelect: {}, onToggleSaved: {}, onToggleInterested: {}, reason: reason)
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.md)
         .background(Color.wbPaper)
@@ -261,7 +268,7 @@ private var previewBareEvent: ExploreEvent {
 }
 
 #Preview("Card · AX5") {
-    ScrollView { previewCard(ExploreFixtures.nightFever) }
+    ScrollView { previewCard(ExploreFixtures.nightFever, reason: "You follow Night Fever") }
         .environment(\.dynamicTypeSize, .accessibility5)
 }
 

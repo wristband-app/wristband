@@ -527,3 +527,24 @@ Debug and Release builds and 20 Deno tests passed. The full run on the same Debu
 reported one failure in 1,309 tests. Both genre tests passed. EventsRecentLiveTests
 hit PostgreSQL 57014 again, matching the saved clean main dcb7807 log (#210).
 No retry. Added an AX5 preview. Device layout still needs visual verification.
+
+## 2026-12-19 · Explore picks #208
+
+Build on #226. A separate authenticated query accepts only upcoming concert
+IDs from the current map results. This keeps personalized reasons out of the
+map cache and leaves the existing artwork and cluster queries intact.
+Rank onboarding picks and follows first (both use favourite_artists), then
+artists from the viewer's own shows rated at least 6/10, then shared genres.
+The score cutoff avoids treating a low rating as an endorsement. Keep the
+input order for ties. Return up to five matches and exclude logged events.
+
+For you and More in this area use the same live cards without duplicate IDs.
+Explicit sorting disables promotion. Show picks first restores it. Skip venue
+stacks, signed-out sessions and missing results. Stale responses cannot supply
+reasons for another viewer or another set of concerts. The regular list stays
+available if the RPC is missing or fails.
+
+Debug, Release and the recommendation suite passed. The full run reused Debug
+binaries and had one failure in 1,312 tests, the live #210 timeout also seen
+on clean main dcb7807. No retry. Supabase CI needs to run the ranking and
+privacy probes. Signed-in visual verification remains open. No hosted changes.

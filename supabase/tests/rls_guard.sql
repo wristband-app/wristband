@@ -3538,3 +3538,63 @@ begin
   end;
 end
 $$;
+
+-- #208. The input array stands in for the map's area, date and category filters.
+do $$
+declare
+  viewer uuid := gen_random_uuid();
+  stranger uuid := gen_random_uuid();
+  shows uuid[] := array(select gen_random_uuid() from generate_series(1, 12));
+  visible uuid[];
+  picks uuid[];
+  reasons text[];
+begin
+  if has_function_privilege('anon', 'public.explore_picks(uuid[])', 'execute') then
+    raise exception 'anonymous callers can read Explore picks';
+  end if;
+  begin
+    insert into auth.users(id, aud, role, email) values
+      (viewer, 'authenticated', 'authenticated', 'picks-viewer@example.invalid'),
+      (stranger, 'authenticated', 'authenticated', 'picks-other@example.invalid');
+    insert into public.events(id, name, artist_name, venue_name, starts_at, category, source, source_id)
+      select shows[n], act, act, 'Probe Hall',
+             now() + case when n = 6 then interval '-1 day' else interval '1 day' end,
+             case when n = 7 then 'festival' else 'concert' end,
+             'rls-probe', 'picks-' || n
+        from unnest(array['Pick Similar','Pick Logged','Pick Follow','Pick Logged','Pick Stranger',
+                          'Pick Follow','Pick Follow','Pick Low','Pick Low','Pick Follow',
+                          'Pick Follow','Pick Follow']) with ordinality as sample(act, n);
+    update public.artists set genres = array['probe jazz'] where name in ('Pick Similar', 'Pick Follow');
+    insert into public.wristbands(user_id, event_id, score, visibility)
+      values (stranger, shows[5], 10, 'everyone');
+    insert into public.favourite_artists(user_id, artist_name) values (stranger, 'Pick Stranger');
+    visible := shows[1:9] || array[shows[3], shows[10]];
+    set local role authenticated;
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', viewer, 'role', 'authenticated')::text, true);
+    if exists (select from public.explore_picks(visible)) then
+      raise exception 'Explore used another account for a new viewer';
+    end if;
+    insert into public.wristbands(user_id, event_id, score) values
+      (viewer, shows[4], 6), (viewer, shows[8], 5);
+    insert into public.favourite_artists(user_id, artist_name) values (viewer, 'pick follow');
+    select array_agg(p.id order by p.ordinality), array_agg(p.reason order by p.ordinality)
+      into picks, reasons from public.explore_picks(visible) with ordinality p;
+    if picks is distinct from array[shows[3], shows[10], shows[2], shows[1]]
+       or reasons is distinct from array['You follow Pick Follow', 'You follow Pick Follow',
+                                         'You logged Pick Logged', 'Matches your interest in probe jazz'] then
+      raise exception 'unexpected Explore picks or reasons: %, %', picks, reasons;
+    end if;
+    if (select count(*) from public.explore_picks(shows)) <> 5 then
+      raise exception 'Explore pick limit failed';
+    end if;
+    delete from public.favourite_artists where user_id = viewer;
+    select array_agg(p.id) into picks from public.explore_picks(visible) p;
+    if picks is distinct from array[shows[2]] then
+      raise exception 'Explore retained unfollowed artist or genre';
+    end if;
+    reset role;
+    raise exception 'Explore picks probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then null;
+  end;
+end
+$$;
