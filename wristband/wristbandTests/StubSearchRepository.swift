@@ -36,6 +36,14 @@ final class StubSearchRepository: SearchRepository, @unchecked Sendable {
 
     init(_ results: [Result<[SearchHit], Error>] = [.success([])]) { self.results = results }
 
+    var similarResult: Result<[SimilarShow], Error> = .success([])
+    private(set) var similarRequests: [SimilarShowsQuery] = []
+
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] {
+        similarRequests.append(query)
+        return try similarResult.get()
+    }
+
     var genreResult: Result<[String], Error> = .success([])
     private(set) var genreRequests: [UUID] = []
 

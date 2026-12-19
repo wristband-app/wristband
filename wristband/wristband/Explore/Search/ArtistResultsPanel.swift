@@ -201,6 +201,7 @@ struct ArtistResultsList: View {
                 .padding(.bottom, Spacing.md)
             }
             .task(id: ObjectIdentifier(results)) { await results.loadGenres() }
+            .task(id: ObjectIdentifier(results)) { await results.loadRecommendations() }
             .scrollDisabled(isScrollDisabled)
             .scrollDismissesKeyboard(.immediately)
             .onChange(of: results.scrollTarget) { _, target in
@@ -234,6 +235,41 @@ struct ArtistResultsList: View {
                     )
                     .id(show.id)
                 }
+            }
+            recommendations
+        }
+    }
+
+    @ViewBuilder
+    private var recommendations: some View {
+        if !results.recommendations.isEmpty {
+            Text("You might also like")
+                .wbType(.groupTitle)
+                .foregroundStyle(Color.wbInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, Spacing.lg)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(results.recommendations) { show in
+                Button {
+                    results.openRecommendation(show)
+                } label: {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        Text(show.artistName).wbType(.headline).foregroundStyle(Color.wbInk)
+                        Text("\(show.day.shortText()), \(String(show.day.year)) · \(show.venue)")
+                            .wbType(.profileHandle)
+                        Text("Also plays \(show.sharedGenre)").wbType(.caption)
+                    }
+                    .foregroundStyle(Color.wbSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, Spacing.sm)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens show details")
+                .disabled(results.openingShowID != nil)
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.wbHairline).frame(height: 1) }
             }
         }
     }
@@ -296,8 +332,8 @@ private struct ResultsPanelPreview: View {
 }
 #Preview("Results · loading") { ResultsPanelPreview(results: previewResults(repository: HangingSearchRepository()), configure: { _ in }) }
 #Preview("Results · failed") { ResultsPanelPreview(results: previewResults(repository: FailingSearchRepository()), configure: { _ in }) }
-#Preview("Genres · AX5") {
-    ArtistResultsList(results: previewResults(), isScrollDisabled: false).environment(\.dynamicTypeSize, .accessibility5)
+#Preview("Genres and recommendations · AX5") {
+    ResultsPanelPreview(results: previewResults(), configure: { $0.period = .upcoming }).environment(\.dynamicTypeSize, .accessibility5)
 }
 #Preview("Results · AX3") {
     ResultsPanelPreview(results: previewResults(), configure: { _ in }).environment(\.dynamicTypeSize, .accessibility3)

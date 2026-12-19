@@ -748,6 +748,26 @@ These counts measure URL selection only. No downloads, hosted coverage
 measurement or deployment. See docs/launch/events.md for refresh steps.
 All 52 import and harvest tests passed. No Xcode work for this edge change.
 
+## 2026-12-19 · Nearby artist recommendations #207
+
+Build on #226 and use its normalized artist genres. Show up to three different
+artists under the dates, with the next local concert for each and a shared
+genre explaining the match. Rank by overlapping genre count, then catalog
+appearances and show date. This follows the search popularity convention.
+Use the same 300 km radius as artist search. Only pass device coordinates
+with permission. The database falls back to the viewer's profile city.
+No area, matches or available RPC means the existing dates stand alone.
+
+Debug and Release builds passed. Both new tests passed, including opening the actual
+recommended event. The full run reused Debug binaries and had one failure in
+1,311 tests. EventsRecentLiveTests timed out with 57014 as on clean main
+dcb7807 (#210). No retry. SQL probes for ranking, city fallback and exclusions
+await CI. AX5 layout awaits visual verification. No hosted changes.
+
+After #226 merged, used its original head to reconcile #229 with main.
+Verified the same additions and deletions, including the location permission
+check. Debug, Release and all 1,320 tests passed. Fresh CI covers PostGIS.
+
 ## 2026-12-19 · Artist genres #206
 
 Show up to three wrapping genre labels above the artist's dates. Fetch them
@@ -841,6 +861,28 @@ After syncing #241 through #246, the Settings patch was unchanged. Debug,
 Release and GenrePreferencesTests passed. Only the #210 live query timed
 out (57014) among 1,317 tests.
 
+## 2026-12-19 · Optional onboarding genres #242
+
+Offer the same picker as Settings (#241) from the artist step. Keep the
+existing progress count, Skip and three-artist minimum. The sheet keeps the
+artist draft in place. Save genres independently on tap, even if the user
+later skips artists. Hide the entry without an onboarding account and bind
+the store to that account. Allow closing after load failure. Wait for writes
+before dismissing so errors stay visible. No hosted deployment. Requires #237.
+
+Debug compiled. The artist and genre suites passed on the same binaries.
+The only failure in 1,309 tests was #210, the recent-events SQL timeout
+also recorded on main dcb7807. No retry. Signed-in device checks remain open.
+Release compiled with the offline previews excluded.
+
+Synced #243 with #241 at 2131439. Debug, Release, artist onboarding and
+genre preference tests passed. Only the known live recent-events query
+timed out in 1,317 tests (#210, SQL 57014).
+
+After #241 merged, verified that the Swift changes relative to main match
+the original onboarding patch. Debug, Release and all 1,320 tests passed.
+Signed-in device verification remains open.
+
 ## 2026-12-19 · Discover genre preferences #236
 
 For #147 store each explicitly selected genre separately from artist follows.
@@ -885,3 +927,7 @@ tests was #210 (57014 on the live recent-events query).
 Synced with #216 at 5f9946f. Retained the genre import and mixed-feed SQL
 probes separately. Debug, Release and all 1,321 unit tests passed. The combined
 Supabase checks remain pending in CI.
+
+After #216 landed on main, verified all six conflicting Swift files on main
+matched the previous feed base. Preserved the mixed feed patch and SQL probes.
+Debug, Release and all 1,323 unit tests passed against 3ef61dc.
