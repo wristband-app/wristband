@@ -533,3 +533,18 @@ A confirmed follow or unfollow in Event detail now updates the originating artis
 results by artist ID. The existing date refresh on Back does not return follow
 state. The regression test checks the next tap unfollows, a different artist
 cannot change the header, and failed writes never propagate.
+
+## 2026-12-19 · Event detail photos #253
+
+Keep the V4Event gradient while artwork loads or when no candidate works.
+Fetch the event by ID so Discover and search can share the same header
+without expanding their list payloads. Try each HTTPS URL once. Only look
+up an exact artist name after both event sizes fail and the show is a
+concert or has no category. Ignore uncredited Wikimedia copies and link
+the current Commons attribution below the image. Use a dark wash behind
+the title at all text sizes. No hosted changes.
+
+Debug and all three cover tests passed. The only failure in 1,314 tests
+was the live SQL timeout #210, reproduced on main dcb7807. No retry.
+Signed-in device verification remains open, including the AX5 layout.
+Release build passed.
