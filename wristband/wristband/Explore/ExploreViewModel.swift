@@ -242,6 +242,30 @@ final class ExploreViewModel {
         search.onResultsChange = { [weak self] in self?.resultsDidChange() }
     }
 
+    private(set) var followedArtists: Set<String> = []
+    private var followOwner: UUID?
+
+    func refreshFollows(
+        for viewer: UUID?,
+        load: (UUID) async throws -> [String] = { id in
+            try await SupabaseFavouriteArtistsStore(client: SupabaseClientProvider.shared).load(userID: id)
+        }
+    ) async {
+        if viewer != followOwner {
+            followedArtists = []
+            followOwner = viewer
+        }
+        guard let viewer else { return }
+        do {
+            let names = try await load(viewer)
+            guard !Task.isCancelled, viewer == followOwner else { return }
+            followedArtists = Set(names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() })
+        } catch {
+            // A transient failure keeps this viewer’s last successful preferences.
+            if !Task.isCancelled { exploreLogger.error("Could not refresh followed artists for Explore") }
+        }
+    }
+
     // MARK: Lifecycle
 
     /// Holds the when-in-use location session, centres on the onboarding city once when the

@@ -2,6 +2,18 @@
 
 ## Resume (2026-12-19)
 
+### Explore #205
+
+Choose artwork only from the filtered cluster. Prefer followed artists, then
+friends going, then friends interested. Keep the existing date and ID order for
+ties. Genre and global popularity are absent from the Explore payload. Refresh
+follows on map appearance and after leaving artist results, never on each pan.
+Keep successful preferences during transient errors and clear them on viewer change.
+
+Debug, Release and 141 targeted tests passed. The full run had one failure among
+1,309 tests, the live recent-events timeout (#210), previously reproduced on main.
+GitHub billing blocked #216, #217 and #218. Keep CI gates in place. No deployment.
+
 ### Explore #204
 
 - Use the earliest show with a photo in the current filtered cluster. The existing start-time and ID order keeps the image stable across input order changes. Show the remaining count beside the photo and the total while loading or on failure.

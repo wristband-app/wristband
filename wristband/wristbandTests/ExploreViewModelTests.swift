@@ -154,6 +154,26 @@ private func waitUntil(_ condition: () -> Bool) async {
 @Suite("ExploreViewModel")
 struct ExploreViewModelTests {
 
+    @Test func clusterFollowsAreScopedToTheSignedInViewer() async {
+        let model = makeModel(StubExploreRepository())
+        let viewer = UUID()
+        await model.refreshFollows(for: viewer) { id in
+            #expect(id == viewer)
+            return ["  First ", "FIRST", "Second"]
+        }
+        #expect(model.followedArtists == ["first", "second"])
+        await model.refreshFollows(for: viewer) { _ in throw StubFailure() }
+        #expect(model.followedArtists == ["first", "second"])
+        await model.refreshFollows(for: viewer) { _ in ["Second"] }
+        #expect(model.followedArtists == ["second"])
+        await model.refreshFollows(for: UUID()) { _ in throw StubFailure() }
+        #expect(model.followedArtists.isEmpty)
+        await model.refreshFollows(for: nil) { _ in
+            Issue.record("Signed-out map queried personal preferences")
+            return []
+        }
+    }
+
     private func makeModel(
         _ repository: StubExploreRepository,
         clock: TestClock = TestClock(),

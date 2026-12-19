@@ -45,7 +45,21 @@ struct ExploreCluster: Identifiable, Hashable, Sendable {
     }
 
     var count: Int { events.count }
-    var featuredEvent: ExploreEvent? { events.first { $0.pinImageURL != nil } }
+
+    func featuredEvent(following artists: Set<String>) -> ExploreEvent? {
+        // Members are already ordered by date and ID. Keep the first show on ties.
+        var winner: ExploreEvent?
+        var best = (-1, 0, 0)
+        for event in events where event.pinImageURL != nil {
+            let followed = event.artistName.map { artists.contains($0.lowercased()) } ?? false
+            let rank = (followed ? 1 : 0, event.friendsGoingCount, event.friendsInterestedCount)
+            if rank > best {
+                winner = event
+                best = rank
+            }
+        }
+        return winner
+    }
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 

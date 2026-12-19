@@ -12,6 +12,7 @@ import SwiftUI
 struct ClusterPin: View {
 
     let cluster: ExploreCluster
+    var followedArtists: Set<String> = []
     let onSelect: () -> Void
 
     // V6Explore line 51: capsule 32 tall, 6 leading / 12 trailing, 6 gap, 22 count circle, shadow ink 0.18 / r10 / y3
@@ -26,7 +27,7 @@ struct ClusterPin: View {
 
     var body: some View {
         // The cap wraps the capsule, so its @ScaledMetric reads the capped size too.
-        ClusterCapsule(cluster: cluster)
+        ClusterCapsule(cluster: cluster, featured: cluster.featuredEvent(following: followedArtists))
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .frame(maxWidth: GridClusterEngine.clusterFootprint.width)
             .padding(.vertical, Self.hitAreaPadding)
@@ -44,13 +45,14 @@ struct ClusterPin: View {
 private struct ClusterCapsule: View {
 
     let cluster: ExploreCluster
+    let featured: ExploreEvent?
 
     // V6Explore line 51: capsule 32 tall, 6 leading / 12 trailing, 6 gap, 22 count circle, shadow ink 0.18 / r10 / y3
     @ScaledMetric(relativeTo: .caption2) private var countDiameter: CGFloat = 22
 
     var body: some View {
         Group {
-            if let event = cluster.featuredEvent, let url = event.pinImageURL {
+            if let event = featured, let url = event.pinImageURL {
                 ExploreArtwork(event: event, url: url) { phase in
                     if let image = phase.image {
                         HStack(spacing: ClusterPin.gap) {
