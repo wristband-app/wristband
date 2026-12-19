@@ -175,6 +175,18 @@ struct ExploreDatesTests {
         #expect(!ExploreMonthGrid.canPage(from: day(12, 1, year: 2027), offset: 1, today: today))
     }
 
+    @Test func monthJumpIncludesAllOf2000AndOnlyAvailableMonthsInTheLastYear() {
+        let today = day(2, 28)
+        let years = ExploreMonthGrid.jumpYears(today: today)
+        #expect(years == Array((2000...2027).reversed()))
+        #expect(ExploreMonthGrid.jumpMonths(in: 2000, today: today) == (1...12).map { day($0, 1, year: 2000) })
+        #expect(ExploreMonthGrid.jumpMonths(in: 2027, today: today) == [day(1, 1, year: 2027), day(2, 1, year: 2027)])
+    }
+
+    @Test func monthJumpOffersNoYearsWhenTheCalendarPredatesTheHistoryLimit() {
+        #expect(ExploreMonthGrid.jumpYears(today: day(1, 1, year: 1970)).isEmpty)
+    }
+
     @Test func aPastRangeIsLabelledWithItsYear() {
         let zone = calendar()
         let now = wednesday(zone)

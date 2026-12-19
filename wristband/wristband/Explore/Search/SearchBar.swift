@@ -18,6 +18,8 @@ struct SearchBar: View {
     let onSubmit: () -> Void
     let onCancel: () -> Void
     let onClear: () -> Void
+    var prompt: LocalizedStringKey = "Artists, shows, venues"
+    var searchLabel: LocalizedStringKey = "Search artists, shows, venues"
 
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = SearchBar.baseHeight
     @ScaledMetric(relativeTo: .body) private var clearIconSide: CGFloat = 20
@@ -67,7 +69,7 @@ struct SearchBar: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(Color.wbSecondary)
                 .accessibilityHidden(true)
-            TextField("", text: $query, prompt: Text("Artists, shows, venues").foregroundStyle(Color.wbSecondary))
+            TextField("", text: $query, prompt: Text(prompt).foregroundStyle(Color.wbSecondary))
                 .wbType(.noteBody)
                 .foregroundStyle(Color.wbInk)
                 .focused(isFocused)
@@ -75,7 +77,7 @@ struct SearchBar: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .onSubmit(onSubmit)
-                .accessibilityLabel("Search artists, shows, venues")
+                .accessibilityLabel(Text(searchLabel))
                 .accessibilityAddTraits(.isSearchField)
             if !query.isEmpty {
                 Button(action: onClear) {

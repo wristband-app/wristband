@@ -49,6 +49,7 @@ struct ExploreView: View {
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
+    @Environment(AuthStore.self) private var auth: AuthStore?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -150,11 +151,19 @@ struct ExploreView: View {
         }
         .wbToast($viewModel.toast)
         .navigationDestination(item: resultsPushBinding) {
-            EventDetailView(event: $0, openLogOnLoad: viewModel.search.artistResults?.logOnOpen ?? false)
+            let results = viewModel.search.artistResults
+            EventDetailView(
+                event: $0, openLogOnLoad: results?.logOnOpen ?? false,
+                onArtistFollowChanged: results?.applyArtistFollow
+            )
         }
         .navigationDestination(item: $viewModel.friendsGoingEvent) { ExploreFriendsGoingView(event: $0, repository: viewModel.repository) }
         .toolbar(.hidden, for: .navigationBar)
         .task { await viewModel.start() }
+        .task(id: viewModel.search.artistResults == nil ? auth?.currentUserID : nil) {
+            guard viewModel.search.artistResults == nil else { return }
+            await viewModel.refreshFollows(for: auth?.currentUserID)
+        }
         #if DEBUG
         .onAppear { if focusesSearchOnAppear { isSearchFocused = true } }
         #endif
@@ -458,7 +467,7 @@ private struct ExploreMap: View {
             }
         )
         Map(position: $viewModel.position, selection: selection) {
-            UserAnnotation()
+            if viewModel.locationAccess == .allowed { UserAnnotation() }
             ForEach(viewModel.mapItems) { item in
                 switch item {
                 case .event(let event):
@@ -476,7 +485,7 @@ private struct ExploreMap: View {
                     .tag(ExploreMapSelection.event(event.id))
                 case .cluster(let cluster):
                     Annotation(cluster.title, coordinate: cluster.coordinate, anchor: .center) {
-                        ClusterPin(cluster: cluster, onSelect: { onSelectCluster(cluster.id) })
+                        ClusterPin(cluster: cluster, followedArtists: viewModel.followedArtists) { onSelectCluster(cluster.id) }
                     }
                     .annotationTitles(.hidden)
                     .tag(ExploreMapSelection.cluster(cluster.id))
@@ -485,7 +494,7 @@ private struct ExploreMap: View {
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
         .mapControls {
-            MapUserLocationButton()
+            if viewModel.locationAccess == .allowed { MapUserLocationButton() }
             MapCompass()
         }
         .onMapCameraChange(frequency: .continuous) { onCameraChange($0.region) }
@@ -700,6 +709,17 @@ private struct HangingExploreRepository: ExploreRepository {
     let (viewModel, settle) = SearchFixtures.exploreResults()
     return NavigationStack { ExploreView(viewModel: viewModel) }.task { await settle() }
         .environment(\.dynamicTypeSize, .accessibility3)
+}
+
+#Preview("Search · collapsed artist · AX5") {
+    let viewModel = SearchFixtures.explore(searchRepository: PreviewSearchRepository())
+    return NavigationStack { ExploreView(viewModel: viewModel) }
+        .task {
+            viewModel.search.pickArtist(ArtistRef(id: UUID(), name: "The Last Shadow Puppets and Friends"))
+            await viewModel.resultsTask?.value
+            viewModel.panelDetent = .peek
+        }
+        .environment(\.dynamicTypeSize, .accessibility5)
 }
 
 #Preview("Search · results · Reduce Motion") {

@@ -36,6 +36,22 @@ final class StubSearchRepository: SearchRepository, @unchecked Sendable {
 
     init(_ results: [Result<[SearchHit], Error>] = [.success([])]) { self.results = results }
 
+    var similarResult: Result<[SimilarShow], Error> = .success([])
+    private(set) var similarRequests: [SimilarShowsQuery] = []
+
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] {
+        similarRequests.append(query)
+        return try similarResult.get()
+    }
+
+    var genreResult: Result<[String], Error> = .success([])
+    private(set) var genreRequests: [UUID] = []
+
+    func artistGenres(artistID: UUID) async throws -> [String] {
+        genreRequests.append(artistID)
+        return try genreResult.get()
+    }
+
     func gateNextSuggests(_ count: Int) { gatesToHold = count }
 
     func releaseAll() {
@@ -73,6 +89,7 @@ final class StubSearchRepository: SearchRepository, @unchecked Sendable {
         all.forEach { $0.resume() }
     }
 
+    func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] {
         showQueries.append(query)
         let result = artistShowsResults[min(showQueries.count, artistShowsResults.count) - 1]

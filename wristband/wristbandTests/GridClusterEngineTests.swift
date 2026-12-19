@@ -29,12 +29,57 @@ struct GridClusterEngineTests {
         let expected = try #require(early.imageURL)
         for members in [[late, missing, early], [early, late, missing]] {
             let cluster = ExploreCluster(events: members, latitude: 0, longitude: 0, isStacked: true)
-            #expect(cluster.featuredEvent?.pinImageURL == expected)
+            #expect(cluster.featuredEvent(following: [])?.pinImageURL == expected)
             #expect(cluster.events.map(\.id) == [missing.id, early.id, late.id])
             #expect(cluster.count == 3)
         }
         let empty = ExploreCluster(events: [missing, event(at: point)], latitude: 0, longitude: 0, isStacked: true)
-        #expect(empty.featuredEvent == nil)
+        #expect(empty.featuredEvent(following: []) == nil)
+    }
+
+    @Test func clusterPhotoUsesFollowsThenAttendanceWithinFilteredMembers() {
+        let point = cellCentre(city)
+        var early = event(at: point)
+        early.artistName = "First"
+        early.imageURL = URL(fileURLWithPath: "/first.jpg")
+        var popular = event(at: point, minutes: 10)
+        popular.artistName = "Local Band"
+        popular.friendsGoingCount = 3
+        popular.thumbURL = URL(fileURLWithPath: "/popular.jpg")
+        var missing = event(at: point, minutes: 20)
+        missing.artistName = "First"
+        missing.friendsGoingCount = 8
+        let cluster = ExploreCluster(events: [popular, missing, early], latitude: 0, longitude: 0, isStacked: true)
+        #expect(cluster.featuredEvent(following: [])?.id == popular.id)
+        #expect(cluster.featuredEvent(following: ["first"])?.id == early.id)
+        #expect(cluster.featuredEvent(following: ["first", "local band"])?.id == popular.id)
+        #expect(cluster.events.map(\.id) == [early.id, popular.id, missing.id])
+        let filtered = ExploreCluster(events: [missing, popular], latitude: 0, longitude: 0, isStacked: true)
+        #expect(filtered.featuredEvent(following: ["first"])?.id == popular.id)
+        #expect(filtered.count == 2)
+    }
+
+    @Test func backupSkipsFailedSizesAndRanksRemainingArtwork() {
+        let point = cellCentre(city)
+        var featured = event(at: point)
+        featured.thumbURL = URL(fileURLWithPath: "/broken-thumb.jpg")
+        featured.imageURL = URL(fileURLWithPath: "/broken.jpg")
+        var duplicate = event(at: point, minutes: 1)
+        duplicate.thumbURL = featured.imageURL
+        duplicate.imageURL = featured.thumbURL
+        var popular = event(at: point, minutes: 2)
+        popular.friendsGoingCount = 4
+        popular.thumbURL = URL(fileURLWithPath: "/popular.jpg")
+        var followed = event(at: point, minutes: 3)
+        followed.artistName = "First"
+        followed.thumbURL = featured.thumbURL
+        followed.imageURL = URL(fileURLWithPath: "/working.jpg")
+        let cluster = ExploreCluster(events: [featured, duplicate, popular, followed],
+                                     latitude: 0, longitude: 0, isStacked: true)
+        #expect(cluster.backupImageURL(after: featured, following: []) == popular.thumbURL)
+        #expect(cluster.backupImageURL(after: featured, following: ["first"]) == followed.imageURL)
+        let exhausted = ExploreCluster(events: [featured, duplicate], latitude: 0, longitude: 0, isStacked: true)
+        #expect(exhausted.backupImageURL(after: featured, following: []) == nil)
     }
 
     /// Map points per screen point at a region's scale.

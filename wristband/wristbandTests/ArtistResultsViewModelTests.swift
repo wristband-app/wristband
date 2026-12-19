@@ -27,6 +27,68 @@ struct ArtistResultsViewModelTests {
         return repository
     }
 
+    @Test func recommendationsUseTheVenueDayAndOpenTheRecommendedEvent() async throws {
+        let id = UUID()
+        let data = Data("""
+        [{"id":"\(id)","artist_name":"Cleo Sol","venue_name":"Hall","venue_city":"Edmonton",
+          "local_date":"2027-04-19","shared_genre":"neo soul"}]
+        """.utf8)
+        let repository = stub()
+        repository.similarResult = .success(try SearchRPCDecoding.decodeSimilarShows(data))
+        repository.eventResult = .success(Event.placeholder(id: id))
+        let results = make(repository, point: .init(latitude: 53.5, longitude: -113.5))
+        await results.loadRecommendations()
+        #expect(repository.similarRequests == [SimilarShowsQuery(artist: results.artist.id, near_lng: -113.5, near_lat: 53.5)])
+        let match = try #require(results.recommendations.first)
+        #expect(match.day == ShowDay(isoDate: "2027-04-19"))
+        #expect(match.venue == "Hall, Edmonton")
+        #expect(match.sharedGenre == "neo soul")
+        results.openRecommendation(match)
+        await results.openTask?.value
+        #expect(repository.eventIDs == [id])
+        #expect(results.pushedEvent?.id == id)
+        #expect(!results.logOnOpen)
+    }
+
+    @Test func missingCoordinatesAndUnavailableRecommendationsPreserveArtistDates() async {
+        let repository = stub()
+        let results = make(repository)
+        await results.load()
+        let original = results.visibleShows
+        await results.loadRecommendations()
+        #expect(repository.similarRequests == [SimilarShowsQuery(artist: results.artist.id, near_lng: nil, near_lat: nil)])
+        #expect(results.recommendations.isEmpty)
+        repository.similarResult = .failure(StubSearchRepository.Failure())
+        await results.loadRecommendations()
+        #expect(results.recommendations.isEmpty)
+        #expect(results.visibleShows == original)
+    }
+
+    @Test func genresPreserveLongLabelsAndLimitTheSummaryToThree() async {
+        let repository = stub()
+        repository.genreResult = .success([" Neo soul ", "", "Alternative R&B", "Contemporary rhythm and blues", "Pop"])
+        let results = make(repository)
+        await results.loadGenres()
+        await results.loadGenres()
+        #expect(repository.genreRequests == [results.artist.id])
+        #expect(results.genreSummary == "Neo soul · Alternative R&B · Contemporary rhythm and blues")
+        #expect(results.loadState == .idle)
+    }
+
+    @Test func missingOrUnavailableGenresLeaveShowResultsIntact() async {
+        let repository = stub()
+        let results = make(repository)
+        await results.load()
+        let visible = results.visibleShows.map(\.id)
+        await results.loadGenres()
+        #expect(results.genreSummary == nil)
+        repository.genreResult = .failure(SearchRepositoryError.notConfigured)
+        await results.loadGenres()
+        #expect(results.genreSummary == nil)
+        #expect(results.loadState == .loaded)
+        #expect(results.visibleShows.map(\.id) == visible)
+    }
+
     /// 500 days, newest first, spread over `yearsBack` years from 2026.
     private func cappedRows(daysPerYear: Int) throws -> [ArtistShow] {
         try (0..<500).map { index in

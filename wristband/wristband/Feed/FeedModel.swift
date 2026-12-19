@@ -2,27 +2,9 @@
 //  FeedModel.swift
 //  wristband
 //
-//  Data types for the Feed (F7-02): the scope control, one friend's wristband (`FeedItem`)
-//  and the short relative time shown on each card (`FeedTime`).
-//
-
 import Foundation
 
-/// The Friends / Everyone segmented control. Everyone is not live in the MVP (no public feed).
-enum FeedScope: String, CaseIterable, Identifiable {
-    case friends, everyone
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .friends: return "Friends"
-        case .everyone: return "Everyone"
-        }
-    }
-}
-
-/// One wristband logged by someone the viewer follows.
+/// One visible wristband in the community feed.
 struct FeedItem: Identifiable, Hashable, Sendable {
     /// `wristbands.id`.
     let id: UUID
@@ -144,12 +126,5 @@ enum FeedFixtures {
         ]
     }
 
-    static func thisWeek() -> [Event] {
-        [
-            event(10, "Paper Lanterns", "Midway", "2026-11-27T19:00:00Z"),
-            event(11, "Juniper Static", "The Starlite Room", "2026-11-28T19:00:00Z"),
-            event(12, "Field Notes", "Winspear Centre", "2026-12-04T19:00:00Z"),
-        ]
-    }
 }
 #endif

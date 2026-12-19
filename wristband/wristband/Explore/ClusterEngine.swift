@@ -45,7 +45,33 @@ struct ExploreCluster: Identifiable, Hashable, Sendable {
     }
 
     var count: Int { events.count }
-    var featuredEvent: ExploreEvent? { events.first { $0.pinImageURL != nil } }
+
+    func featuredEvent(following artists: Set<String>, excluding failed: Set<URL> = []) -> ExploreEvent? {
+        // Members are already ordered by date and ID. Keep the first show on ties.
+        var winner: ExploreEvent?
+        var best = (-1, 0, 0)
+        for event in events {
+            guard let url = event.pinImageURL else { continue }
+            if failed.contains(url) {
+                guard let alternate = event.alternateImageURL(after: url), !failed.contains(alternate) else { continue }
+            }
+            let followed = event.artistName.map { artists.contains($0.lowercased()) } ?? false
+            let rank = (followed ? 1 : 0, event.friendsGoingCount, event.friendsInterestedCount)
+            if rank > best {
+                winner = event
+                best = rank
+            }
+        }
+        return winner
+    }
+
+    /// Spend at most one additional request after both sizes of the featured photo fail.
+    func backupImageURL(after event: ExploreEvent, following artists: Set<String>) -> URL? {
+        let failed = Set([event.thumbURL, event.imageURL].compactMap { $0 })
+        guard let backup = featuredEvent(following: artists, excluding: failed),
+              let url = backup.pinImageURL else { return nil }
+        return failed.contains(url) ? backup.alternateImageURL(after: url) : url
+    }
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
