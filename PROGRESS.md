@@ -744,6 +744,24 @@ backend changes in #246 are the stories migration and its probe. Story privacy,
 genre preferences, event ingestion and search budget probes passed together
 in PGlite with simulated authentication and selected schema columns.
 
+## 2026-12-19 · Music genres in Settings #240
+
+Use the Settings account section for private Discover interests. Start with
+15 music labels and include saved choices outside that list, so a person can
+remove or reselect them. Save one change per tap. Keep the previous value if
+a write fails. Allow an empty set. The store binds requests to the account
+that opened the screen. The auth checkout remains separate.
+
+Requires #237 on the database before rollout. No hosted changes or signed-in
+device test. Onboarding and the stories viewer are separate parts of #147.
+Debug build and both preference tests passed. The only failure in 1,309 tests
+was #210 (SQL 57014), also recorded on main dcb7807. No retry.
+Release build passed with the preview excluded.
+
+After syncing #241 through #246, the Settings patch was unchanged. Debug,
+Release and GenrePreferencesTests passed. Only the #210 live query timed
+out (57014) among 1,317 tests.
+
 ## 2026-12-19 · Discover genre preferences #236
 
 For #147 store each explicitly selected genre separately from artist follows.
