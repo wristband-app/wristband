@@ -522,3 +522,18 @@ the harvest window still need a separate backfill. No hosted changes.
 All 51 import and harvest tests passed. A local PGlite probe with the events
 table and simulated later columns passed insert, refresh and merge checks.
 Full Supabase CI is required before merge.
+
+## 2026-12-19 · Discover story photos #245
+
+For #147 use one circle per show and its first public concert photo as the
+cover. Match the caller's selected genre labels against #239. No choices or
+matches means no row above the feed. Use the show's start time to keep old
+concerts out even when someone logs them today. Limit the row to 12 shows
+from the past week and each album to four photos, matching the existing
+photo strip. Prefer newer logs and preserve photo order within each log.
+
+Use the viewer's session, wristband visibility and block policies. Even a
+viewer's own friends-only photos are excluded. The local PGlite probe passed
+with simulated auth and the photo read policies, including five photos
+competing for four slots. Full Supabase CI remains required. No deployment.
+The client still needs the row, viewer and event navigation.
