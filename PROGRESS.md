@@ -807,7 +807,6 @@ await CI. AX5 layout awaits visual verification. No hosted changes.
 After #226 merged, used its original head to reconcile #229 with main.
 Verified the same additions and deletions, including the location permission
 check. Debug, Release and all 1,320 tests passed. Fresh CI covers PostGIS.
-
 ## 2026-12-19 · Artist genres #206
 
 Show up to three wrapping genre labels above the artist's dates. Fetch them
@@ -831,6 +830,42 @@ probes passed together in PGlite with simulated auth. Kept each probe intact
 and placed artist genres before the budget check to avoid another end-of-file
 conflict. App and edge function code are unchanged.
 
+## 2026-12-19 · Explore picks #208
+
+Build on #226. A separate authenticated query accepts only upcoming concert
+IDs from the current map results. This keeps personalized reasons out of the
+map cache and leaves the existing artwork and cluster queries intact.
+Rank onboarding picks and follows first (both use favourite_artists), then
+artists from the viewer's own shows rated at least 6/10, then shared genres.
+The score cutoff avoids treating a low rating as an endorsement. Keep the
+input order for ties. Return up to five matches and exclude logged events.
+
+For you and More in this area use the same live cards without duplicate IDs.
+Explicit sorting disables promotion. Show picks first restores it. Skip venue
+stacks, signed-out sessions and missing results. Stale responses cannot supply
+reasons for another viewer or another set of concerts. The regular list stays
+available if the RPC is missing or fails.
+
+Debug, Release and the recommendation suite passed. The full run reused Debug
+binaries and had one failure in 1,312 tests, the live #210 timeout also seen
+on clean main dcb7807. No retry. Supabase CI needs to run the ranking and
+privacy probes. Signed-in visual verification remains open. No hosted changes.
+
+## 2026-12-19 · Explore picks review #231
+
+The panel previously used the shared Supabase client even when the map used
+a stub. ExploreViewModel now owns the request and result, using the injected
+ExploreRepository. A generation check ignores superseded responses. The panel
+only starts the task and renders matching results. Preview repositories serve
+empty picks locally.
+
+Debug and Release passed. The new test verified the injected calls, account changes,
+failure fallback and sign-out. The only failure in 1,313 tests was #210
+(Postgres 57014). This branch does not include the separate fix in #232.
+No retry.
+
+Sync with #226 preserved the app code and SQL probes. The search budget, genre
+and Explore picks probes passed together in PGlite with a local auth shim.
 ## 2026-12-19 · Map image audit and festival attribution #202
 
 Read-only sample of 300 catalogue events found 129 decodable stored thumbnails,

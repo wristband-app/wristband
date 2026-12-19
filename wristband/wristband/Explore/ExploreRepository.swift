@@ -29,6 +29,7 @@ private nonisolated(unsafe) let iso8601Fractional: ISO8601DateFormatter = {
 // MARK: - Protocol
 
 protocol ExploreRepository: Sendable {
+    func picks(for request: ExplorePickRequest) async throws -> [ExplorePick]
     /// Events in the query's box (upcoming only unless the query has a date window), with friends going and the viewer's own RSVP.
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent]
     /// Events from anywhere matching the query: upcoming first, nearest to its origin first, then past ones, most recent first.
@@ -59,6 +60,17 @@ struct SupabaseExploreRepository: ExploreRepository {
     /// The repository the app uses.
     static var live: SupabaseExploreRepository {
         SupabaseExploreRepository(client: SupabaseClientProvider.shared)
+    }
+
+    func picks(for request: ExplorePickRequest) async throws -> [ExplorePick] {
+        guard let client, client.auth.currentUser?.id == request.viewer else {
+            throw ExploreRepositoryError.notConfigured
+        }
+        let rows: [ExplorePick] = try await client
+            .rpc("explore_picks", params: ["event_ids": request.eventIDs])
+            .execute().value
+        guard client.auth.currentUser?.id == request.viewer else { throw CancellationError() }
+        return rows
     }
 
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent] {
@@ -363,6 +375,7 @@ struct PreviewExploreRepository: ExploreRepository {
     }
     func setRSVP(eventID: UUID, status: RSVPStatus?) async throws {}
     func friendsGoing(eventID: UUID) async throws -> [PersonResult] { PreviewPeopleSearch.people }
+    func picks(for request: ExplorePickRequest) async throws -> [ExplorePick] { [] }
     func myCity() async throws -> String? { city }
 }
 #endif
