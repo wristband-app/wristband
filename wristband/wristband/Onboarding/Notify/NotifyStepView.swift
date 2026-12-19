@@ -2,7 +2,7 @@
 //  NotifyStepView.swift
 //  wristband
 //
-//  A14 Know when it matters (F9-06), "Step 6 of 6".
+//  A14 Know when it matters (F9-06).
 //  Design reference: design/v4/screens/V4Notify.dc.html. Off-grid values are HTML values.
 //  "Not now" never touches the notification centre.
 //
@@ -41,7 +41,7 @@ struct NotifyStepView: View {
     var body: some View {
         VStack(spacing: 0) {
             OnboardingProgressDots(
-                current: OnboardingStep.notify.progressPosition ?? 6,
+                current: OnboardingStep.notify.progressPosition ?? OnboardingProgress.totalSteps,
                 total: OnboardingProgress.totalSteps,
                 leading: { backButton },
                 trailing: { OnboardingDotsPlaceholder() }
@@ -81,7 +81,7 @@ struct NotifyStepView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Back")
-        .accessibilityHint("Returns to find friends")
+        .accessibilityHint("Returns to location access")
     }
 
     private var headerBlock: some View {

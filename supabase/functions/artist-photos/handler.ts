@@ -1,8 +1,8 @@
 // artist-photos: gives photo-less artists a photo from Wikidata + Wikimedia Commons, every 20 minutes.
 //
-// Each run takes up to 50 photo-less artists (public.artist_photo_queue), looks their names up on
+// Each run looks up 50 photo candidates and up to 10 additional artists due for genre refresh on
 // Wikidata (items with a MusicBrainz artist ID whose en/mul label equals the name), fetches the
-// Commons image, thumbnail, author and licence, and saves everything with public.artist_photo_save
+// Commons photo and credit, and saves those alongside genre labels with public.artist_metadata_save
 // (which only fills artists that still have no image, so Ticketmaster photos always win).
 // 1 SPARQL POST + 2 Commons GETs per run, sequential. If any upstream call fails nothing is saved.
 //
@@ -34,13 +34,14 @@ const COMMONS_URL = "https://commons.wikimedia.org/w/api.php";
 const WIKIMEDIA_HOST = /^https:\/\/(upload|thumb)\.wikimedia\.org\//;
 const COMMONS_FILE_PAGE = /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/;
 
-type Queued = { id: string; name: string };
-type Candidate = { links: number; files: string[] };
+type Queued = { id: string; name: string; genres_only: boolean };
+type Candidate = { links: number; files: string[]; genres: Set<string> };
 type SparqlBinding = {
   name?: { value: string };
   item?: { value: string };
   links?: { value: string };
   image?: { value: string };
+  genre?: { value: string };
 };
 type Page = {
   title: string;
@@ -182,7 +183,7 @@ export function makeHandler(deps: PhotoDeps): (request: Request) => Promise<Resp
     }
 
     try {
-      const queue = (await rpc<Queued[] | null>("artist_photo_queue", { p_limit: BATCH })) ?? [];
+      const queue = (await rpc<Queued[] | null>("artist_metadata_queue", { p_limit: BATCH })) ?? [];
       if (queue.length === 0) {
         deps.log({ fn: "artist-photos", ok: true, checked: 0, ms: deps.now() - started });
         return json(200, { checked: 0 });
@@ -195,13 +196,18 @@ export function makeHandler(deps: PhotoDeps): (request: Request) => Promise<Resp
       let sparqlMs = 0;
       if (names.length > 0) {
         const values = names.map((n) => `${sparqlLiteral(n)}@en ${sparqlLiteral(n)}@mul`).join(" ");
-        const query = `SELECT ?name ?item ?links ?image WHERE {
+        const query = `SELECT ?name ?item ?links ?image ?genre WHERE {
   hint:Query hint:optimizer "None" .
   VALUES ?name { ${values} }
   ?item rdfs:label ?name .
   ?item wdt:P434 [] .
   ?item wikibase:sitelinks ?links .
   OPTIONAL { ?item wdt:P18 ?image }
+  OPTIONAL {
+    ?item wdt:P136 ?style .
+    ?style rdfs:label ?genre .
+    FILTER(LANG(?genre) = "en")
+  }
 }`;
         const sparqlStart = deps.now();
         const result = await upstreamJSON("sparql", SPARQL_URL, {
@@ -219,7 +225,9 @@ export function makeHandler(deps: PhotoDeps): (request: Request) => Promise<Resp
           const item = binding.item?.value;
           if (!name || !item) continue;
           const candidates = byName.get(name) ?? new Map<string, Candidate>();
-          const candidate = candidates.get(item) ?? { links: Number(binding.links?.value) || 0, files: [] };
+          const candidate = candidates.get(item) ?? { links: Number(binding.links?.value) || 0, files: [], genres: new Set<string>() };
+          const genre = binding.genre?.value?.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase();
+          if (genre && genre.length <= 64 && !/\p{Cc}/u.test(genre)) candidate.genres.add(genre);
           const file = binding.image?.value ? fileTitle(binding.image.value) : null;
           if (file && !candidate.files.includes(file)) candidate.files.push(file);
           candidates.set(item, candidate);
@@ -230,6 +238,7 @@ export function makeHandler(deps: PhotoDeps): (request: Request) => Promise<Resp
       let ambiguous = 0;
       const fileFor = new Map<string, string>(); // queued artist id -> Commons file title
       for (const artist of searchable) {
+        if (artist.genres_only) continue;
         const pick = pickFile(byName.get(artist.name.trim().toLowerCase()) ?? new Map());
         if (pick.ambiguous) ambiguous++;
         if (pick.file) fileFor.set(artist.id, pick.file);
@@ -267,16 +276,26 @@ export function makeHandler(deps: PhotoDeps): (request: Request) => Promise<Resp
       // ---- Save: exactly one entry per queued artist ----
       const rows = queue.map((artist) => {
         const photo = photos.get(fileFor.get(artist.id) ?? "");
-        return photo ? { id: artist.id, ...photo } : { id: artist.id };
+        // A popular namesake can win a photo, but cannot establish a genre match.
+        const matches = byName.get(artist.name.trim().toLowerCase());
+        const match = matches?.size === 1 ? matches.values().next().value : undefined;
+        const genres = match ? [...match.genres].sort() : [];
+        return {
+          id: artist.id, ...photo,
+          ...(artist.genres_only && { genres_only: true }),
+          ...(genres.length > 0 && { genres }),
+        };
       });
-      await rpc("artist_photo_save", { p_rows: rows });
+      await rpc("artist_metadata_save", { p_rows: rows });
 
       const found = rows.filter((r) => "image_url" in r).length;
+      const checked = queue.filter((artist) => !artist.genres_only).length;
       deps.log({
-        fn: "artist-photos", ok: true, checked: rows.length, photos: found, misses: rows.length - found,
+        fn: "artist-photos", ok: true, checked, photos: found, misses: checked - found,
+        tagged: rows.filter((r) => r.genres?.length).length,
         ambiguous, restricted, sparqlMs, ms: deps.now() - started,
       });
-      return json(200, { checked: rows.length, photos: found });
+      return json(200, { checked, photos: found });
     } catch (error) {
       const failure = error instanceof StepError ? error : new StepError("unknown", 0, String(error));
       deps.log({
