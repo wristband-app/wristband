@@ -49,7 +49,7 @@ final class ExploreViewModel {
 
     // MARK: State
 
-    var position: MapCameraPosition = .userLocation(fallback: .region(ExploreViewModel.edmontonRegion))
+    var position: MapCameraPosition = .region(ExploreViewModel.edmontonRegion)
     var selectedEventID: UUID? {
         didSet {
             guard oldValue != selectedEventID else { return }
@@ -177,6 +177,7 @@ final class ExploreViewModel {
     private let userLocation: () -> CLLocationCoordinate2D?
     private let savedEvents: any SavedEventsClient
     private let clusterEngine: any ClusterEngine
+    private let searchRepository: any SearchRepository
     private let readLocationAccess: () -> ExploreLocationAccess
 
     private var rsvpInFlight: Set<UUID> = []
@@ -227,13 +228,16 @@ final class ExploreViewModel {
         self.now = now
         self.calendar = calendar
         self.clusterEngine = clusterEngine
+        self.searchRepository = searchRepository
         // The defaults share one manager, so the point and the permission come from the same place.
         let manager = userLocation == nil || locationAccess == nil ? CLLocationManager() : nil
         let resolvedLocation = userLocation ?? { manager?.location?.coordinate }
         self.userLocation = resolvedLocation
         let readAccess = locationAccess ?? { manager.map { ExploreLocationAccess($0.authorizationStatus) } ?? .denied }
         readLocationAccess = readAccess
-        self.locationAccess = readAccess()
+        let access = readAccess()
+        self.locationAccess = access
+        if access == .allowed { position = .userLocation(fallback: .region(Self.edmontonRegion)) }
         search = SearchViewModel(
             repository: searchRepository, recents: recentSearches, debounce: searchDebounce,
             nearPoint: { resolvedLocation() }, now: now, calendar: calendar
@@ -266,14 +270,28 @@ final class ExploreViewModel {
         }
     }
 
+    enum VenueLocation {
+        case checking, precise, cityOnly, unavailable
+    }
+
+    /// Explore rows omit source. setlist.fm supplies city coordinates even for announced shows.
+    func venueLocation(for eventID: UUID) async -> VenueLocation {
+        do {
+            let show = try await searchRepository.event(id: eventID)
+            return show.source == "setlistfm" ? .cityOnly : .precise
+        } catch {
+            return .unavailable
+        }
+    }
+
     // MARK: Lifecycle
 
     /// Holds the when-in-use location session, centres on the onboarding city once when the
     /// user hasn't moved the camera, and refetches the last box (a tab switch may have cancelled
     /// it; the cache answers within its lifetime). Failures leave the Edmonton default.
     func start() async {
-        if locationSession == nil { locationSession = makeLocationSession() }
         refreshLocationAccess()
+        if locationAccess == .allowed { startLocationSession() }
         if let lastBox { scheduleFetch(lastBox, debounce: false) }
         guard !didResolveCity else { return }
         do {
@@ -286,7 +304,7 @@ final class ExploreViewModel {
                 center: center,
                 span: MKCoordinateSpan(latitudeDelta: Self.cityLatitudeSpan, longitudeDelta: Self.cityLongitudeSpan)
             )
-            position = .userLocation(fallback: .region(region))
+            position = locationAccess == .allowed ? .userLocation(fallback: .region(region)) : .region(region)
         } catch {
             exploreLogger.error("Could not load the city for the map: \(error)")
         }
@@ -397,12 +415,33 @@ final class ExploreViewModel {
         stack = nil
     }
 
+    /// When onboarding was skipped, only an explicit tap can start a permission request.
+    func requestLocation() {
+        guard locationAccess == .notDetermined else { return }
+        startLocationSession()
+    }
+
+    private func startLocationSession() {
+        if locationSession == nil { locationSession = makeLocationSession() }
+    }
+
     /// Re-reads the permission (the view calls it when the app becomes active). Gaining it drops the
     /// cached regions and refetches, so distances and Closest appear without a relaunch.
     func refreshLocationAccess() {
         let previous = locationAccess
         locationAccess = readLocationAccess()
-        guard locationAccess == .allowed, previous != .allowed else { return }
+        guard previous != locationAccess else { return }
+        if locationAccess == .allowed {
+            startLocationSession()
+            if !position.positionedByUser, let region = position.region {
+                position = .userLocation(fallback: .region(region))
+            }
+        } else {
+            locationSession = nil
+            if let fallback = position.fallbackPosition { position = fallback }
+            cache = [:]
+            return
+        }
         cache = [:]
         if let lastBox { scheduleFetch(lastBox, debounce: false, bypassCache: true) }
     }

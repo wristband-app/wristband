@@ -27,6 +27,7 @@ export type EventRow = {
   venue_lng: number | null;
   local_date: string | null; // YYYY-MM-DD where the show happened
   category: EventCategory | null;
+  genres?: string[];
   ends_at: string | null; // ISO 8601, UTC; only when parseable and not before starts_at
   price_min_cents: number | null; // set together with price_currency
   price_currency: string | null; // ISO 4217
@@ -55,6 +56,13 @@ function isoDate(value: unknown): string | null {
 
 function httpsURL(value: unknown): string | null {
   return typeof value === "string" && value.startsWith("https://") ? value.slice(0, 500) : null;
+}
+
+// Keep signed URLs intact. The events image columns allow 1,000 characters.
+function artworkURL(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 1000 || !value.startsWith("https://") || /[\s\\]/u.test(value)) return null;
+  const url = URL.parse(value);
+  return url && !url.username && !url.password ? value : null;
 }
 
 function coordinate(value: unknown, limit: number): number | null {
@@ -193,7 +201,7 @@ function usableImages(images: unknown): { url: string; ratio: unknown; width: nu
   if (!Array.isArray(images)) return [];
   const pool: { url: string; ratio: unknown; width: number }[] = [];
   for (const image of images as TMImage[]) {
-    const url = httpsURL(image?.url);
+    const url = artworkURL(image?.url);
     if (!url || image.fallback === true) continue;
     pool.push({ url, ratio: image.ratio, width: typeof image.width === "number" ? image.width : 0 });
   }
@@ -250,6 +258,21 @@ export function ticketmasterPrice(priceRanges: unknown): { price_min_cents: numb
   return best ?? { price_min_cents: null, price_currency: null };
 }
 
+function ticketmasterGenres(classifications: unknown): string[] {
+  const labels = new Set<string>();
+  if (!Array.isArray(classifications)) return [];
+  for (const item of classifications as TMClassification[]) {
+    if (item?.segment?.name !== "Music") continue;
+    for (const value of [item.genre?.name, item.subGenre?.name]) {
+      if (typeof value !== "string") continue;
+      const label = value.normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase();
+      if (!label || label === "undefined" || label === "other" || label.length > 64 || /\p{Cc}/u.test(label)) continue;
+      labels.add(label);
+    }
+  }
+  return [...labels];
+}
+
 export function mapTicketmaster(body: unknown, now = new Date()): EventRow[] {
   const events = (body as { _embedded?: { events?: TMEvent[] } } | null)?._embedded?.events;
   if (!Array.isArray(events)) return [];
@@ -266,10 +289,13 @@ export function mapTicketmaster(body: unknown, now = new Date()): EventRow[] {
     // One headliner: name the show after them (like the rest of the catalogue). Festivals and
     // multi-act bills keep the event's own name. The first attraction is the headliner.
     const attractions = event._embedded?.attractions ?? [];
+    const category = ticketmasterCategory(event.classifications);
     const title = clean(event.name);
-    const name = attractions.length === 1 ? clean(attractions[0]?.name) ?? title : title;
+    const name = category !== "festival" && attractions.length === 1 ? clean(attractions[0]?.name) ?? title : title;
     if (!venueName || !startsAt || !name || !plausibleYear(startsAt, now)) continue;
+    const genres = ticketmasterGenres(event.classifications);
     rows.push({
+      ...(genres.length ? { genres } : {}),
       name,
       venue_name: venueName,
       venue_city: clean(venue?.city?.name, 120),
@@ -283,10 +309,10 @@ export function mapTicketmaster(body: unknown, now = new Date()): EventRow[] {
       venue_country: countryCode(venue?.country?.countryCode),
       ...coords(venue?.location?.latitude, venue?.location?.longitude),
       local_date: isoDate(start?.localDate) ?? isoDate(startsAt),
-      category: ticketmasterCategory(event.classifications),
+      category,
       ends_at: endsAt(event.dates?.end?.dateTime, startsAt),
       ...ticketmasterPrice(event.priceRanges),
-      ...pickTicketmasterImages(event.images, attractions[0]?.images),
+      ...pickTicketmasterImages(event.images, category === "festival" ? undefined : attractions[0]?.images),
     });
   }
   return rows;
@@ -372,8 +398,13 @@ export function mapSeatGeek(body: unknown, now = new Date()): EventRow[] {
       : new Date(utc).toISOString();
     const performers = Array.isArray(event.performers) ? event.performers : [];
     const headliner = performers.find((p) => p.primary === true) ?? performers[0];
+    const category = seatgeekCategory(event.type, event.taxonomies);
+    // SeatGeek provides performer photos, which cannot represent an entire festival.
+    const portrait = category === "festival" ? undefined : headliner;
+    const standard = artworkURL(portrait?.image);
+    const full = artworkURL(portrait?.images?.huge) ?? standard;
     const title = clean(event.title);
-    const name = performers.length === 1 ? clean(headliner?.name) ?? title : title;
+    const name = category !== "festival" && performers.length === 1 ? clean(headliner?.name) ?? title : title;
     if (!venueName || !startsAt || !name || !plausibleYear(startsAt, now)) continue;
     rows.push({
       name,
@@ -389,14 +420,14 @@ export function mapSeatGeek(body: unknown, now = new Date()): EventRow[] {
       venue_country: countryCode(venue?.country),
       ...coords(venue?.location?.lat, venue?.location?.lon),
       local_date: local ?? isoDate(startsAt),
-      category: seatgeekCategory(event.type, event.taxonomies),
+      category,
       ends_at: endsAt(typeof event.enddatetime_utc === "string" ? `${event.enddatetime_utc.replace(/Z$/, "")}Z` : null, startsAt),
       // SeatGeek gives no currency; only US venues are known to be USD.
       ...(countryCode(venue?.country) === "US" && cents(event.stats?.lowest_price) !== null
         ? { price_min_cents: cents(event.stats?.lowest_price), price_currency: "USD" }
         : { price_min_cents: null, price_currency: null }),
-      image_url: httpsURL(headliner?.images?.huge) ?? httpsURL(headliner?.image),
-      thumb_url: null,
+      image_url: full,
+      thumb_url: standard !== full ? standard : null,
     });
   }
   return rows;

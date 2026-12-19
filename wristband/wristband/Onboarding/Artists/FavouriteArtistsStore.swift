@@ -67,7 +67,7 @@ struct SupabaseFavouriteArtistsStore: FavouriteArtistsStoring {
         let rows: [EventArtistRow] = try await client.from("events")
             .select("artist_name,name")
             .or("artist_name.ilike.\(pattern),and(artist_name.is.null,name.ilike.\(pattern))")
-            .order("starts_at", ascending: false)
+            .order("starts_at", ascending: false, nullsFirst: true) // Match events_starts_at_idx (DESC NULLS FIRST).
             .limit(limit)
             .execute().value
         return Self.distinctSuggestions(rows)

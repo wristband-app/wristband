@@ -7,7 +7,7 @@
 //  Spec: .pipeline/f1-username/spec.md
 //
 //  Layout mirrors the HTML flex structure (V4Username.dc.html):
-//    • 44pt OnboardingProgressDots strip (step 1 of 6).
+//    • 44pt OnboardingProgressDots strip (step 1).
 //    • GeometryReader + ScrollView so the flex spacer works at default text
 //      sizes and content remains reachable at AX5 Dynamic Type.
 //    • Spacer(minLength: 0) between suggestions and Continue to keep Continue
