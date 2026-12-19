@@ -840,6 +840,28 @@ After syncing #241 through #246, the Settings patch was unchanged. Debug,
 Release and GenrePreferencesTests passed. Only the #210 live query timed
 out (57014) among 1,317 tests.
 
+## 2026-12-19 · Optional onboarding genres #242
+
+Offer the same picker as Settings (#241) from the artist step. Keep the
+existing progress count, Skip and three-artist minimum. The sheet keeps the
+artist draft in place. Save genres independently on tap, even if the user
+later skips artists. Hide the entry without an onboarding account and bind
+the store to that account. Allow closing after load failure. Wait for writes
+before dismissing so errors stay visible. No hosted deployment. Requires #237.
+
+Debug compiled. The artist and genre suites passed on the same binaries.
+The only failure in 1,309 tests was #210, the recent-events SQL timeout
+also recorded on main dcb7807. No retry. Signed-in device checks remain open.
+Release compiled with the offline previews excluded.
+
+Synced #243 with #241 at 2131439. Debug, Release, artist onboarding and
+genre preference tests passed. Only the known live recent-events query
+timed out in 1,317 tests (#210, SQL 57014).
+
+After #241 merged, verified that the Swift changes relative to main match
+the original onboarding patch. Debug, Release and all 1,320 tests passed.
+Signed-in device verification remains open.
+
 ## 2026-12-19 · Discover genre preferences #236
 
 For #147 store each explicitly selected genre separately from artist follows.
