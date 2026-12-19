@@ -75,13 +75,17 @@ struct OnboardingViewModelTests {
         #expect(store.pendingStep(for: id) == .artists)
     }
 
-    @Test("advance on friends moves to notify and persists it")
-    func advanceFromFriendsToNotify() {
+    @Test("location resumes between friends and notifications")
+    func resumeLocationAfterFriends() {
         let store = isolatedStore()
         let id = UUID()
         store.save(.friends, for: id)
         let viewModel = OnboardingViewModel(userID: id, progress: store)
-        #expect(viewModel.advance() == .notify)
+        #expect(viewModel.advance() == .location)
+        #expect(store.pendingStep(for: id) == .location)
+        let resumed = OnboardingViewModel(userID: id, progress: store)
+        #expect(resumed.step == .location)
+        #expect(resumed.advance() == .notify)
         #expect(store.pendingStep(for: id) == .notify)
     }
 
@@ -106,12 +110,15 @@ struct OnboardingViewModelTests {
         #expect(store.pendingStep(for: id) == nil)
     }
 
-    @Test("goBack from notify returns to friends")
+    @Test("goBack from notify returns through location to friends")
     func goBackFromNotify() {
         let store = isolatedStore()
         let id = UUID()
         store.save(.notify, for: id)
         let viewModel = OnboardingViewModel(userID: id, progress: store)
+        viewModel.goBack()
+        #expect(viewModel.step == .location)
+        #expect(store.pendingStep(for: id) == .location)
         viewModel.goBack()
         #expect(viewModel.step == .friends)
         #expect(store.pendingStep(for: id) == .friends)

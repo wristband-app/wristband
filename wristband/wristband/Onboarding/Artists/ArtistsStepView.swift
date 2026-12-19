@@ -2,7 +2,7 @@
 //  ArtistsStepView.swift
 //  wristband
 //
-//  A11 Favourite artists (F9-03b), "Step 3 of 6".
+//  A11 Favourite artists (F9-03b).
 //  Design reference: design/v4/screens/V4Artists.dc.html. Inline search field because onboarding
 //  has no NavigationStack. Off-grid values are HTML values per the 2026-11-14 rule.
 //

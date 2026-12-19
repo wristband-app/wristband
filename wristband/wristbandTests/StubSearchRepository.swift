@@ -36,6 +36,14 @@ final class StubSearchRepository: SearchRepository, @unchecked Sendable {
 
     init(_ results: [Result<[SearchHit], Error>] = [.success([])]) { self.results = results }
 
+    var genreResult: Result<[String], Error> = .success([])
+    private(set) var genreRequests: [UUID] = []
+
+    func artistGenres(artistID: UUID) async throws -> [String] {
+        genreRequests.append(artistID)
+        return try genreResult.get()
+    }
+
     func gateNextSuggests(_ count: Int) { gatesToHold = count }
 
     func releaseAll() {
