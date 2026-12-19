@@ -23,6 +23,8 @@ struct EventDetailView: View {
     let event: Event
 
     @State private var vm: EventDetailViewModel
+    @State private var cover: EventCover?
+    private var loadCover: ((UUID) async -> EventCover?)?
     // F4-01: drives the Log sheet presentation.
     @State private var showLogSheet: Bool = false
     // F4-03: drives the Reveal full-screen cover presentation.
@@ -43,6 +45,7 @@ struct EventDetailView: View {
     init(event: Event, openLogOnLoad: Bool = false, onArtistFollowChanged: ((ArtistRef) -> Void)? = nil) {
         self.event = event
         self.openLogOnLoad = openLogOnLoad
+        loadCover = EventCover.load
         _vm = State(initialValue: EventDetailViewModel(event: event, onArtistFollowChanged: onArtistFollowChanged))
     }
 
@@ -55,7 +58,20 @@ struct EventDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                HeroHeader(event: event)
+                HeroHeader(cover: cover, event: event)
+                    .task(id: event.id) {
+                        guard cover == nil, let loadCover else { return }
+                        let result = await loadCover(event.id)
+                        if !Task.isCancelled { cover = result }
+                    }
+                if let credit = cover?.credit, let page = credit.pageURL {
+                    Link(credit.captionText, destination: page)
+                        .wbType(.finePrint)
+                        .foregroundStyle(Color.wbSecondary)
+                        .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget, alignment: .leading)
+                        .padding(.horizontal, Spacing.lg)
+                        .accessibilityLabel(credit.accessibilityLabel)
+                }
 
                 if let name = vm.artistName {
                     artistRow(name)
@@ -216,6 +232,7 @@ struct EventDetailView: View {
 // MARK: - HeroHeader
 
 private struct HeroHeader: View {
+    let cover: EventCover?
 
     let event: Event
 
@@ -232,6 +249,17 @@ private struct HeroHeader: View {
                 startRadiusFraction: 0,
                 endRadiusFraction: 1
             )
+
+            .overlay {
+                if let cover {
+                    Image(uiImage: cover.image)
+                        .resizable()
+                        .scaledToFill()
+                        .overlay(Color.wbNight.opacity(0.62))
+                        .accessibilityHidden(true)
+                }
+            }
+            .clipped()
 
             // 2. Top linear overlay — V4Event line 25.
             // height: 130px; gradient rgba(14,14,17,0.42) → transparent
@@ -830,3 +858,12 @@ private func makePreviewVM(
     }
     .environment(\.dynamicTypeSize, .accessibility5)
 }
+
+#if DEBUG
+#Preview("Concert photo · AX5") {
+    ScrollView {
+        HeroHeader(cover: EventCover(image: PreviewImage.sample, credit: nil), event: previewEvent)
+    }
+    .dynamicTypeSize(.accessibility5)
+}
+#endif
