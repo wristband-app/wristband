@@ -364,7 +364,10 @@ struct PreviewSearchRepository: SearchRepository {
     }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
     func event(id: UUID) async throws -> Event {
-        guard let show = SearchFixtures.danielCaesarShows.first(where: { $0.id == id }) else { throw SearchRepositoryError.notConfigured }
+        if id == ExploreFixtures.pastShow.id {
+            return Event.placeholder(id: id, source: "setlistfm")
+        }
+        guard let show = SearchFixtures.danielCaesarShows.first(where: { $0.id == id }) else { return Event.placeholder(id: id) }
         return Event(
             id: show.id, name: show.name, venueName: show.venueName, venueCity: show.city, startsAt: show.startsAt,
             year: show.day.year, source: "seed", sourceId: "seed-\(show.id.uuidString)", artistName: show.name

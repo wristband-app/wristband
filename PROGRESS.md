@@ -521,6 +521,18 @@ None for F0-05/F0-06. Simulator is now iPhone 17 Pro (iOS 26.4). Supabase client
 verification remains F0-08. Schema serial/visibility decisions before F0-07 and
 Apple developer setup before F1-03 remain unresolved.
 
+## 2026-12-19 · Explore venue accuracy #176
+
+The setlist.fm importer accepts announced and past shows. Both use city coordinates.
+Check the selected event’s source with the existing event reader because Explore
+rows omit it. This adds one lookup on detail open. Suppress both Maps entry points
+and venue distance for city-only pins. Offer retry if the source cannot be read.
+No hosted migration is needed.
+
+The historical-only draft hit the known live timeout #210. The final version passed
+Debug, Release and all 1,308 tests, including source selection and lookup failure.
+No signed-in visual check yet.
+
 ## 2026-12-19 · Explore photo coverage (#202)
 
 The map and search queries now resolve missing concert artwork when an exact artist
