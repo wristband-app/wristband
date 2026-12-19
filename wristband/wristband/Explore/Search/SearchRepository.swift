@@ -35,6 +35,7 @@ protocol SearchRepository: Sendable {
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist]
     func artistPhoto(id: UUID) async throws -> ArtistPhoto?
     func artistGenres(artistID: UUID) async throws -> [String]
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow]
     /// One row per date for the artist.
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow]
     /// Idempotent; returns the new state. Callers update optimistically and roll back on throw.
@@ -109,6 +110,12 @@ struct SupabaseSearchRepository: SearchRepository, EventArtistClient {
             .select("image_url,thumb_url,image_credit,image_credit_url")
             .eq("id", value: id.uuidString).single().execute().data
         return try SearchRPCDecoding.decodeArtistPhoto(data)
+    }
+
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] {
+        guard let client else { throw SearchRepositoryError.notConfigured }
+        let data = try await client.rpc("similar_shows", params: query).execute().data
+        return try SearchRPCDecoding.decodeSimilarShows(data)
     }
 
     func artistGenres(artistID: UUID) async throws -> [String] {
@@ -207,6 +214,12 @@ struct FollowArtistRPCParams: Encodable, Equatable {
 
 // MARK: - RPC decoding
 
+nonisolated struct SimilarShowsQuery: Encodable, Equatable {
+    let artist: UUID
+    let near_lng: Double?
+    let near_lat: Double?
+}
+
 private nonisolated struct GenreRow: Decodable {
     let genres: [String]
 }
@@ -297,6 +310,22 @@ enum SearchRPCDecoding {
 
     static func decodeSuggestedArtists(_ data: Data) throws -> [SuggestedArtist] {
         try decoder().decode([SuggestedRow].self, from: data).compactMap(suggested)
+    }
+
+    static func decodeSimilarShows(_ data: Data) throws -> [SimilarShow] {
+        struct Row: Decodable {
+            let id: UUID
+            let artistName: String
+            let venueName: String
+            let venueCity: String?
+            let localDate: String
+            let sharedGenre: String
+        }
+        return try decoder().decode([Row].self, from: data).compactMap { row in
+            guard let day = ShowDay(isoDate: row.localDate) else { return nil }
+            return SimilarShow(id: row.id, artistName: row.artistName, venueName: row.venueName,
+                               venueCity: row.venueCity, day: day, sharedGenre: row.sharedGenre)
+        }
     }
 
     static func decodeArtistShows(_ data: Data, avatarBase: URL? = SupabaseClientProvider.projectURL) throws -> [ArtistShow] {
@@ -391,6 +420,12 @@ struct PreviewSearchRepository: SearchRepository {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("artist-header.png")
         try PreviewImage.sample.pngData()?.write(to: url)
         return ArtistPhoto(url: url, alternate: nil, credit: PhotoCredit(text: "Sample photo"))
+    }
+
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] {
+        guard let day = ShowDay(isoDate: "2027-04-19") else { return [] }
+        return [SimilarShow(id: UUID(), artistName: "Cleo Sol", venueName: "Northern Alberta Jubilee Auditorium",
+                            venueCity: "Edmonton", day: day, sharedGenre: "neo soul")]
     }
 
     func artistGenres(artistID: UUID) async throws -> [String] {

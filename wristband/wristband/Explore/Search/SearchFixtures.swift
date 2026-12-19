@@ -144,6 +144,7 @@ enum SearchFixtures {
 
 /// Canned dates for one artist, with distances far from anyone (the Near me empty state); everything else is canned too.
 struct FixedShowsSearchRepository: SearchRepository {
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] { [] }
     func artistGenres(artistID: UUID) async throws -> [String] { [] }
     let shows: [ArtistShow]
     private let base = PreviewSearchRepository()
@@ -159,6 +160,7 @@ struct FixedShowsSearchRepository: SearchRepository {
 
 /// Never answers, for the loading states.
 struct HangingSearchRepository: SearchRepository {
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] { [] }
     func artistGenres(artistID: UUID) async throws -> [String] { try await hang() }
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { try await hang() }
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { try await hang() }
@@ -174,6 +176,7 @@ struct HangingSearchRepository: SearchRepository {
 
 /// Always throws, for the error states (and the hosted database before the search migrations are pushed).
 struct FailingSearchRepository: SearchRepository {
+    func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] { [] }
     func artistGenres(artistID: UUID) async throws -> [String] { throw Failure() }
     struct Failure: Error {}
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { throw Failure() }

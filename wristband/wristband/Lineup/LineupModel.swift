@@ -55,12 +55,19 @@ enum Lineup {
     }
 
     /// Filtering and reordering keep the score rank within the chosen time range.
-    static func visibleRows(_ ranked: [LineupRow], query: String, sort: LineupSort) -> [LineupRow] {
-        let matches = query.isEmpty ? ranked : ranked.filter { row in
+    static func visibleRows(
+        _ ranked: [LineupRow], query: String, sort: LineupSort, calendar: Calendar
+    ) -> [LineupRow] {
+        let terms = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        let matches = terms.isEmpty ? ranked : ranked.filter { row in
             let event = row.item.event
-            return event.name.localizedStandardContains(query)
-                || event.venueName.localizedStandardContains(query)
-                || event.artistName?.localizedStandardContains(query) == true
+            let fields = [event.name, event.venueName, event.artistName, event.venueCity, event.tourName]
+                .compactMap { $0 }
+            return terms.allSatisfy { term in
+                // A partial number such as "2" should still find Day 2 without matching every year.
+                fields.contains { $0.localizedStandardContains(term) }
+                    || (term.count == 4 && term == String(year(of: row, calendar: calendar)))
+            }
         }
         guard sort == .recent else { return matches }
         return matches.sorted {

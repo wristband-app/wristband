@@ -2,6 +2,27 @@
 
 ## Resume (2026-12-19)
 
+### Explore #205
+
+Choose artwork only from the filtered cluster. Prefer followed artists, then
+friends going, then friends interested. Keep the existing date and ID order for
+ties. Genre and global popularity are absent from the Explore payload. Refresh
+follows on map appearance and after leaving artist results, never on each pan.
+Keep successful preferences during transient errors and clear them on viewer change.
+
+Debug, Release and 141 targeted tests passed. The full run had one failure among
+1,309 tests, the live recent-events timeout (#210), previously reproduced on main.
+GitHub billing blocked #216, #217 and #218. Keep CI gates in place. No deployment.
+
+If both sizes of the featured artwork fail, try one distinct URL from the
+next ranked show in the filtered cluster. This limits extra downloads while
+panning. Keep the total until a photo loads. The build and new ranking test
+passed. Of 1,310 tests, only #210 failed (same SQL 57014 timeout as main).
+
+Synced #220 with main after #224 and #232 landed. Preserved the follow refresh
+and venue-source checks in ExploreViewModel and both regression tests. Debug,
+Release and all 1,319 tests passed. The live recent-events query took 0.132 s.
+
 ### Explore #204
 
 - Use the earliest show with a photo in the current filtered cluster. The existing start-time and ID order keeps the image stable across input order changes. Show the remaining count beside the photo and the total while loading or on failure.
@@ -30,6 +51,10 @@ all 1,309 tests passed after this change. Visual verification remains outstandin
 After #226 merged, retained independent photo and genre loading and placed the
 credited header above the genre labels and dates. Both AX5 previews remain.
 Debug, Release and all 1,321 tests passed. No signed-in visual check.
+
+After #229 merged, kept photo and similar-show requests independent and retained
+the long-name and recommendations AX5 previews. Debug, Release and all 1,333
+unit tests passed. Signed-in visual verification remains outstanding.
 
 ### Next decisions
 
@@ -589,6 +614,25 @@ results by artist ID. The existing date refresh on Back does not return follow
 state. The regression test checks the next tap unfollows, a different artist
 cannot change the header, and failed writes never propagate.
 
+## 2026-12-19 · Event detail photos #253
+
+Keep the V4Event gradient while artwork loads or when no candidate works.
+Fetch the event by ID so Discover and search can share the same header
+without expanding their list payloads. Try each HTTPS URL once. Only look
+up an exact artist name after both event sizes fail and the show is a
+concert or has no category. Ignore uncredited Wikimedia copies and link
+the current Commons attribution below the image. Use a dark wash behind
+the title at all text sizes. No hosted changes.
+
+Debug and all three cover tests passed. The only failure in 1,314 tests
+was the live SQL timeout #210, reproduced on main dcb7807. No retry.
+Signed-in device verification remains open, including the AX5 layout.
+Release build passed.
+
+After #218 landed, kept EventCover.load beside the artist-follow callback.
+Synced through #235 and #252. Debug and Release compiled. The only failure
+in 1,315 tests was the same #210 live query timeout (57014).
+
 ## 2026-12-19 · Artist onboarding test #214
 
 Discover verification saw a search-count failure when typing during the initial
@@ -675,6 +719,24 @@ one failure in 1,310 tests, the live recent-events timeout (#210). No retry.
 The earlier Release gate covered the preview changes. This follow-up changes
 only the existing view body. Signed-in visual verification remains outstanding.
 
+## 2026-12-19 · My Shows search #249
+
+Build on #222. Match each search term anywhere in the show, artist, tour,
+venue, city or displayed year. Require all four digits for the year so
+"2" can still find a festival's second day. Preserve the selected scope,
+score ranks and sort. Give My Shows a local prompt and VoiceOver label
+while keeping the existing defaults in Explore.
+
+Debug compiled. Both Lineup suites passed, including the time zone boundary
+and repeated show tests. The only failure in 1,312 tests was #210, the same
+SQL 57014 timeout recorded on main dcb7807. No retry. The overlapping files
+combine cleanly with #223 in a three-way text merge. No combined build or
+signed-in device check yet.
+
+After #222 merged, verified the Swift diff against main matches the original
+#250 patch exactly. Debug, Release and both Lineup suites passed. The sole
+failure in 1,317 tests was the known #210 live query timeout (57014).
+
 ## 2026-12-19 · Provider artwork recovery #202
 
 The event mapper cut artwork URLs at 500 characters even though the database
@@ -689,6 +751,26 @@ distinct thumbnail instead of zero. The fourth had no valid primary photo.
 These counts measure URL selection only. No downloads, hosted coverage
 measurement or deployment. See docs/launch/events.md for refresh steps.
 All 52 import and harvest tests passed. No Xcode work for this edge change.
+
+## 2026-12-19 · Nearby artist recommendations #207
+
+Build on #226 and use its normalized artist genres. Show up to three different
+artists under the dates, with the next local concert for each and a shared
+genre explaining the match. Rank by overlapping genre count, then catalog
+appearances and show date. This follows the search popularity convention.
+Use the same 300 km radius as artist search. Only pass device coordinates
+with permission. The database falls back to the viewer's profile city.
+No area, matches or available RPC means the existing dates stand alone.
+
+Debug and Release builds passed. Both new tests passed, including opening the actual
+recommended event. The full run reused Debug binaries and had one failure in
+1,311 tests. EventsRecentLiveTests timed out with 57014 as on clean main
+dcb7807 (#210). No retry. SQL probes for ranking, city fallback and exclusions
+await CI. AX5 layout awaits visual verification. No hosted changes.
+
+After #226 merged, used its original head to reconcile #229 with main.
+Verified the same additions and deletions, including the location permission
+check. Debug, Release and all 1,320 tests passed. Fresh CI covers PostGIS.
 
 ## 2026-12-19 · Artist genres #206
 
@@ -764,6 +846,24 @@ After #239 merged, retained the import tests from main and verified the only
 backend changes in #246 are the stories migration and its probe. Story privacy,
 genre preferences, event ingestion and search budget probes passed together
 in PGlite with simulated authentication and selected schema columns.
+
+## 2026-12-19 · Music genres in Settings #240
+
+Use the Settings account section for private Discover interests. Start with
+15 music labels and include saved choices outside that list, so a person can
+remove or reselect them. Save one change per tap. Keep the previous value if
+a write fails. Allow an empty set. The store binds requests to the account
+that opened the screen. The auth checkout remains separate.
+
+Requires #237 on the database before rollout. No hosted changes or signed-in
+device test. Onboarding and the stories viewer are separate parts of #147.
+Debug build and both preference tests passed. The only failure in 1,309 tests
+was #210 (SQL 57014), also recorded on main dcb7807. No retry.
+Release build passed with the preview excluded.
+
+After syncing #241 through #246, the Settings patch was unchanged. Debug,
+Release and GenrePreferencesTests passed. Only the #210 live query timed
+out (57014) among 1,317 tests.
 
 ## 2026-12-19 · Discover genre preferences #236
 
