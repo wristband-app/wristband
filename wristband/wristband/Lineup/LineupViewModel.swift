@@ -22,7 +22,6 @@ final class LineupViewModel {
     var query = "" { didSet { updateVisibleRows() } }
     var sort: LineupSort = .ranked { didSet { updateVisibleRows() } }
     private var ranked: [LineupRow] = []
-    private var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     var hasNoMatches: Bool { !ranked.isEmpty && rows.isEmpty }
     private(set) var rows: [LineupRow] = []
     private(set) var summary: String?
@@ -75,7 +74,7 @@ final class LineupViewModel {
     }
 
     private func updateVisibleRows() {
-        rows = Lineup.visibleRows(ranked, query: searchTerm, sort: sort)
+        rows = Lineup.visibleRows(ranked, query: query, sort: sort, calendar: calendar)
     }
 
     func spokenLabel(_ row: LineupRow) -> String {

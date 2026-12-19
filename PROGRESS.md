@@ -533,3 +533,17 @@ Debug build and both Lineup suites passed. The full run on those binaries had
 one failure in 1,310 tests, the live recent-events timeout (#210). No retry.
 The earlier Release gate covered the preview changes. This follow-up changes
 only the existing view body. Signed-in visual verification remains outstanding.
+
+## 2026-12-19 · My Shows search #249
+
+Build on #222. Match each search term anywhere in the show, artist, tour,
+venue, city or displayed year. Require all four digits for the year so
+"2" can still find a festival's second day. Preserve the selected scope,
+score ranks and sort. Give My Shows a local prompt and VoiceOver label
+while keeping the existing defaults in Explore.
+
+Debug compiled. Both Lineup suites passed, including the time zone boundary
+and repeated show tests. The only failure in 1,312 tests was #210, the same
+SQL 57014 timeout recorded on main dcb7807. No retry. The overlapping files
+combine cleanly with #223 in a three-way text merge. No combined build or
+signed-in device check yet.

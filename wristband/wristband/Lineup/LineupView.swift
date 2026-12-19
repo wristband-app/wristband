@@ -202,9 +202,10 @@ struct LineupView: View {
             showsCancel: false,
             onSubmit: { searching = false },
             onCancel: { searching = false },
-            onClear: { viewModel.query = "" }
+            onClear: { viewModel.query = "" },
+            prompt: "Search my shows",
+            searchLabel: "Search my shows by artist, show, tour, venue, city or year"
         )
-        .accessibilityHint("Filters your logged shows")
     }
 
     private var scopeBinding: Binding<LineupScope> {
