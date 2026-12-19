@@ -523,3 +523,16 @@ GitHub logs and discussions. Some failed or cancelled runs had no accessible log
 Read-only production inspection found RLS on all public tables. Search quotas
 are best effort under concurrency and database errors. Verify a strict atomic
 limit before relying on it for cost control. No production changes were made.
+
+## 2026-12-19 · Strict search limit
+
+Preserve the existing allowance of 30 uncached searches per user per UTC day.
+Reserve each attempt with a conditional upsert in a service-role-only RPC
+before contacting providers. Reject exhausted budgets with 429 and unavailable
+budgets with 503. Keep cached results free. Deploy the database migration first.
+The previously inspected production handler differs from main, so reconcile it
+before publishing the function. No hosted changes made.
+
+All 42 import tests passed. Local PGlite passed the new privilege and boundary
+probe and admitted 30 of 50 requests on one connection. This does not simulate
+multiple database sessions. Full Supabase verification remains with CI.
