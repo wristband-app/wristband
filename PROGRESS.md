@@ -1,13 +1,28 @@
 # Progress
 
+## Resume (2026-12-19)
+
+### Explore #204
+
+- Use the earliest show with a photo in the current filtered cluster. The existing start-time and ID order keeps the image stable across input order changes. Show the remaining count beside the photo and the total while loading or on failure.
+- Keep the existing tap behavior. Zoom when pins can separate and list shows when they share a location. VoiceOver announces the full count and action.
+- Keep the authentication checkout untouched. Use a separate shipping checkout and exclude the package resolver’s automatic lockfile change from commits.
+
+Debug and Release builds and 139 targeted Explore tests passed. The full suite had one failure in 1,306 tests. Clean main at 3f6bef5 reproduced the same single failure in 1,305 tests. The live recent-events query timed out with Postgres 57014 (#210). Keep that test enabled and track the database problem separately. The map has not been checked visually on a signed-in device.
+
+### Next decisions
+
+- #202 comes next. Explore currently looks up credits only for images already copied onto events. Check exact artist matches at read time for missing artwork in both map and search, preserve credits, and measure the same sample before and after. Hosted database changes remain owner-only.
+- Discover stays the public feed (#146, #129, #130). Include everyone’s public logs and enforce visibility and blocks. Explore stays the map. Review My Shows against the approved designs before changing it.
+- Neon reported a quota reset around 11:08 UTC. Continue independent work until then.
+
 ## Resume (2026-12-06)
 
 F0–F8 MVP, F9 onboarding, F10 settings and account work, Explore, and F-SEARCH
 have merged. Recent additions include the Free search filter (#191), accessibility
 polish (#192), and artist photos (#193–#194).
 
-The current ticket is #199, repository cleanup. The coordinator will run the Xcode
-build and tests on the combined changes. See `ROADMAP.md` for feature definitions
+Repository cleanup #199 merged in #200. See `ROADMAP.md` for feature definitions
 and `REVISIT.md` for recorded follow-ups.
 
 ## Historical implementation notes

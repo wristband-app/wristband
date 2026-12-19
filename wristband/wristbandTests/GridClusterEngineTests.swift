@@ -19,6 +19,24 @@ struct GridClusterEngineTests {
     private let viewWidth: CGFloat = 393
     private let city = ExploreViewModel.edmontonRegion
 
+    @Test func clusterFeaturesEarliestPhotoWithoutDroppingOtherShows() throws {
+        let point = cellCentre(city)
+        let missing = event(at: point)
+        var early = event(at: point, minutes: 1)
+        early.imageURL = URL(string: "https://example.org/early.jpg")
+        var late = event(at: point, minutes: 2)
+        late.thumbURL = URL(string: "https://example.org/late.jpg")
+        let expected = try #require(early.imageURL)
+        for members in [[late, missing, early], [early, late, missing]] {
+            let cluster = ExploreCluster(events: members, latitude: 0, longitude: 0, isStacked: true)
+            #expect(cluster.featuredImageURL == expected)
+            #expect(cluster.events.map(\.id) == [missing.id, early.id, late.id])
+            #expect(cluster.count == 3)
+        }
+        let empty = ExploreCluster(events: [missing, event(at: point)], latitude: 0, longitude: 0, isStacked: true)
+        #expect(empty.featuredImageURL == nil)
+    }
+
     /// Map points per screen point at a region's scale.
     private func pointsPerScreenPoint(_ region: MKCoordinateRegion) -> Double {
         region.span.longitudeDelta / 360 * MKMapSize.world.width / Double(viewWidth)
