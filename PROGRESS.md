@@ -523,3 +523,17 @@ device test. Onboarding and the stories viewer are separate parts of #147.
 Debug build and both preference tests passed. The only failure in 1,309 tests
 was #210 (SQL 57014), also recorded on main dcb7807. No retry.
 Release build passed with the preview excluded.
+
+## 2026-12-19 · Optional onboarding genres #242
+
+Offer the same picker as Settings (#241) from the artist step. Keep the
+existing progress count, Skip and three-artist minimum. The sheet keeps the
+artist draft in place. Save genres independently on tap, even if the user
+later skips artists. Hide the entry without an onboarding account and bind
+the store to that account. Allow closing after load failure. Wait for writes
+before dismissing so errors stay visible. No hosted deployment. Requires #237.
+
+Debug compiled. The artist and genre suites passed on the same binaries.
+The only failure in 1,309 tests was #210, the recent-events SQL timeout
+also recorded on main dcb7807. No retry. Signed-in device checks remain open.
+Release compiled with the offline previews excluded.

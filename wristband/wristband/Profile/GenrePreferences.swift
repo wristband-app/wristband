@@ -10,7 +10,12 @@ protocol GenrePreferenceStore {
 
 struct SupabaseGenrePreferenceStore: GenrePreferenceStore {
     private let client = SupabaseClientProvider.shared
-    private let userID = SupabaseClientProvider.shared?.auth.currentUser?.id
+    private let userID: UUID?
+
+    init(userID: UUID? = SupabaseClientProvider.shared?.auth.currentUser?.id) {
+        self.userID = userID
+    }
+
     private enum Failure: Error { case unavailable }
     private struct Row: Decodable { let genre: String }
 
