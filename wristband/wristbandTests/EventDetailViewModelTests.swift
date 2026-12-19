@@ -158,6 +158,29 @@ struct EventDetailViewModelTests {
         #expect(!client.following)
     }
 
+    @Test("A detail follow updates only the matching artist and the next results tap unfollows")
+    func artistFollowReturnsToResults() async {
+        var show = sampleEvent
+        show.artistName = "Night Fever"
+        let client = StubEventArtistClient()
+        let repository = StubSearchRepository()
+        let results = ArtistResultsViewModel(
+            artist: ArtistRef(id: client.id, name: "Night Fever"), repository: repository
+        )
+        let detail = EventDetailViewModel(
+            event: show, artistClient: client, onArtistFollowChanged: results.applyArtistFollow
+        )
+        await detail.loadArtist()
+        await detail.toggleArtistFollow()
+        #expect(results.isFollowing)
+        results.applyArtistFollow(ArtistRef(id: UUID(), name: "Another Artist"))
+        #expect(results.isFollowing)
+        results.toggleFollow()
+        await results.followTask?.value
+        #expect(repository.followCalls == [false])
+        #expect(!results.isFollowing)
+    }
+
     @Test("Artist load can retry and a failed unfollow rolls back the optimistic state")
     func artistFollowRollback() async {
         var show = sampleEvent
@@ -165,7 +188,9 @@ struct EventDetailViewModelTests {
         let client = StubEventArtistClient()
         client.failLoad = true
         client.following = true
-        let vm = EventDetailViewModel(event: show, artistClient: client)
+        let vm = EventDetailViewModel(event: show, artistClient: client, onArtistFollowChanged: { _ in
+            Issue.record("A failed write must not notify artist results")
+        })
         await vm.loadArtist()
         guard case .unavailable = vm.artistState else { Issue.record("Expected retry"); return }
         client.failLoad = false

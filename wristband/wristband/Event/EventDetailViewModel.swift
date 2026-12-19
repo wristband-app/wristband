@@ -101,6 +101,7 @@ final class EventDetailViewModel {
 
     let event: Event
     private let artistClient: any EventArtistClient
+    private let onArtistFollowChanged: ((ArtistRef) -> Void)?
     private let scoreReader: any EventScoreReader
     private let friendsReader: any FriendsEventWristbandsReader
     private let savedEventsClient: any SavedEventsClient
@@ -128,6 +129,7 @@ final class EventDetailViewModel {
     init(
         event: Event,
         artistClient: (any EventArtistClient)? = nil,
+        onArtistFollowChanged: ((ArtistRef) -> Void)? = nil,
         scoreReader: (any EventScoreReader)? = nil,
         friendsReader: (any FriendsEventWristbandsReader)? = nil,
         savedEventsClient: (any SavedEventsClient)? = nil,
@@ -139,6 +141,7 @@ final class EventDetailViewModel {
     ) {
         self.event = event
         self.artistClient = artistClient ?? SupabaseSearchRepository.live
+        self.onArtistFollowChanged = onArtistFollowChanged
         self.scoreReader = scoreReader ?? SupabaseEventScoreReader(
             client: SupabaseClientProvider.shared
         )
@@ -195,6 +198,7 @@ final class EventDetailViewModel {
         do {
             updated.isFollowing = try await artistClient.setFollowing(updated.isFollowing, artistID: current.id)
             artistState = .loaded(updated)
+            onArtistFollowChanged?(updated)
         } catch {
             artistState = .loaded(current)
             saveError = WBToastContent(message: "Couldn’t update who you follow. Try again.", variant: .error)

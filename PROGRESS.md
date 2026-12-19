@@ -526,3 +526,10 @@ run hit #210. Marked the two decoded rows nonisolated to clear a concurrency war
 GitHub declined to start both Supabase jobs for #216 due to account billing or
 spending limits. Keep the merge gates in place and resume after billing recovers.
 No hosted settings were changed.
+
+### #218 review · artist results after a follow
+
+A confirmed follow or unfollow in Event detail now updates the originating artist
+results by artist ID. The existing date refresh on Back does not return follow
+state. The regression test checks the next tap unfollows, a different artist
+cannot change the header, and failed writes never propagate.

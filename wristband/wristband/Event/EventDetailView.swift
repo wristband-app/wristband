@@ -40,10 +40,10 @@ struct EventDetailView: View {
     @Environment(AppShell.self) private var appShell: AppShell?
 
     /// Production init. Creates a view model with live Supabase readers.
-    init(event: Event, openLogOnLoad: Bool = false) {
+    init(event: Event, openLogOnLoad: Bool = false, onArtistFollowChanged: ((ArtistRef) -> Void)? = nil) {
         self.event = event
         self.openLogOnLoad = openLogOnLoad
-        _vm = State(initialValue: EventDetailViewModel(event: event))
+        _vm = State(initialValue: EventDetailViewModel(event: event, onArtistFollowChanged: onArtistFollowChanged))
     }
 
     /// Preview / test init. Accepts a pre-configured view model with stubbed readers.
