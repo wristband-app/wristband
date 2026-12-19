@@ -3518,3 +3518,35 @@ begin
   end;
 end
 $$ language plpgsql;
+
+-- Search budget. Roll back the synthetic counters even on a successful probe.
+do $$
+declare
+  caller uuid := gen_random_uuid();
+  counter_key text := 'user:' || caller::text || ':' || to_char(now() at time zone 'UTC', 'YYYY-MM-DD');
+begin
+  if has_function_privilege('anon', 'public.take_search_budget(uuid)', 'execute')
+     or has_function_privilege('authenticated', 'public.take_search_budget(uuid)', 'execute')
+     or not has_function_privilege('service_role', 'public.take_search_budget(uuid)', 'execute') then
+    raise exception 'invalid search budget privileges';
+  end if;
+  begin
+    insert into public.event_import_runs (run_key, imported) values (counter_key, 29);
+    if public.take_search_budget(caller) is not true then
+      raise exception 'last search should be accepted';
+    end if;
+    if public.take_search_budget(caller) is not false then
+      raise exception 'search over the limit should be denied';
+    end if;
+    if (select imported from public.event_import_runs where run_key = counter_key) is distinct from 30 then
+      raise exception 'existing count must stop at 30';
+    end if;
+    if public.take_search_budget(gen_random_uuid()) is not true then
+      raise exception 'another user should have their own allowance';
+    end if;
+    raise exception 'search budget probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$ language plpgsql;

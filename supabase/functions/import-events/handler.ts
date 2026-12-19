@@ -7,7 +7,7 @@
 // Called by the app when a search comes back thin, and optionally on a schedule for each city.
 // The gateway verifies the caller's JWT (config.toml), and the handler then requires a real
 // signed-in user (the anon key is rejected). {city} imports are service-role only, and each user
-// gets DAILY_SEARCH_CAP uncached searches a day. Writes use the service key, read from the
+// gets 30 uncached searches a day. Writes use the service key, read from the
 // environment, because clients can't write events. Each search / city is fetched at most once a
 // day (event_import_runs), which keeps us inside Ticketmaster's 5,000 calls/day and
 // MusicBrainz's 1 call/second. Ticketmaster, setlist.fm and SeatGeek calls are also counted in
@@ -45,7 +45,6 @@ export type HandlerDeps = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CALL_TIMEOUT_MS = 8000;
 const CITY_PAGES = 2;
-const DAILY_SEARCH_CAP = 30;
 /** MusicBrainz answers 503 when an IP goes over 1 call/sec — shared cloud IPs hit this. */
 const RETRY_DELAYS_MS = [1200, 2500];
 /** Whole daily quotas (UTC day); the scheduled harvest stops lower, leaving the rest for searches. */
@@ -176,32 +175,24 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
       deps.log({ fn: "import-events", step: "runs", ok: false, error: String(error) });
     }
 
-    // Per-user daily cap. Cached hits returned above and don't count. A read-then-write race can
-    // let a burst slip a few searches past the cap; fine for quota protection.
+    // Reserve one uncached search before spending any provider quota.
     if (userId) {
-      const capKey = `user:${userId}:${new Date(deps.now()).toISOString().slice(0, 10)}`;
-      let used = 0;
-      let readFailed = false;
       try {
-        const rows = await getJSON(
-          `${baseURL}/rest/v1/event_import_runs?select=imported&run_key=eq.${encodeURIComponent(capKey)}`,
-          restHeaders(key),
-        ) as { imported?: number }[];
-        used = rows?.[0]?.imported ?? 0;
-      } catch (error) {
-        deps.log({ fn: "import-events", step: "cap", ok: false, error: String(error) });
-        readFailed = true; // allow the search, but don't overwrite the real count with a guess
-      }
-      if (used >= DAILY_SEARCH_CAP) return json(429, { error: "daily_limit" });
-      if (!readFailed) try {
-        const response = await timed(`${baseURL}/rest/v1/event_import_runs?on_conflict=run_key`, {
+        const response = await timed(`${baseURL}/rest/v1/rpc/take_search_budget`, {
           method: "POST",
-          headers: restHeaders(key, { Prefer: "resolution=merge-duplicates,return=minimal" }),
-          body: JSON.stringify({ run_key: capKey, ran_at: new Date(deps.now()).toISOString(), imported: used + 1 }),
+          headers: restHeaders(key),
+          body: JSON.stringify({ p_user_id: userId }),
         });
-        await response.body?.cancel();
+        if (!response.ok) {
+          await response.body?.cancel();
+          throw new Error(`Search budget HTTP ${response.status}`);
+        }
+        const allowed: unknown = await response.json();
+        if (allowed === false) return json(429, { error: "daily_limit" });
+        if (allowed !== true) throw new Error("Invalid search budget response");
       } catch (error) {
         deps.log({ fn: "import-events", step: "cap", ok: false, error: String(error) });
+        return json(503, { error: "search_limit_unavailable" });
       }
     }
 

@@ -29,12 +29,12 @@ struct GridClusterEngineTests {
         let expected = try #require(early.imageURL)
         for members in [[late, missing, early], [early, late, missing]] {
             let cluster = ExploreCluster(events: members, latitude: 0, longitude: 0, isStacked: true)
-            #expect(cluster.featuredImageURL == expected)
+            #expect(cluster.featuredEvent?.pinImageURL == expected)
             #expect(cluster.events.map(\.id) == [missing.id, early.id, late.id])
             #expect(cluster.count == 3)
         }
         let empty = ExploreCluster(events: [missing, event(at: point)], latitude: 0, longitude: 0, isStacked: true)
-        #expect(empty.featuredImageURL == nil)
+        #expect(empty.featuredEvent == nil)
     }
 
     /// Map points per screen point at a region's scale.

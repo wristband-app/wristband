@@ -17,8 +17,9 @@ with no follows and two authors at the same show. Photos and artist posts belong
 
 Debug and Release builds and 34 targeted tests passed. The initial full run hit
 the onboarding race in #214. With #215 applied, all 1,296 tests passed. The cursor fix passed both builds,
-36 focused tests and all 1,298 tests. Merge #215 first and verify the Supabase
-visibility probes in CI.
+36 focused tests and all 1,298 tests. After syncing main through #256, Debug and Release passed.
+The sole failure in 1,299 tests was #210, the same live EventsRecentLiveTests
+statement timeout (57014) recorded on main dcb7807. Verify visibility probes in CI.
 
 ### Explore #204
 
@@ -30,7 +31,8 @@ Debug and Release builds and 139 targeted Explore tests passed. The full suite h
 
 ### Next decisions
 
-- #202 comes next. Explore currently looks up credits only for images already copied onto events. Check exact artist matches at read time for missing artwork in both map and search, preserve credits, and measure the same sample before and after. Hosted database changes remain owner-only.
+- #202 now uses the other size of the same photo once on download failure. This keeps the artist credit and the cluster count correct. If both fail, retain the existing poster or count. PR #212 supplies missing concert artwork at read time after the owner applies the migration. Hosted coverage remains unmeasured.
+- #202 verification passed Debug, Release, 82 targeted tests and the final 1,307-test suite. The initial full run hit #210 and Release caught a preview referencing a Debug-only fixture. Guarding that preview fixed Release. The live query remains intermittent.
 - Discover stays the public feed (#146, #129, #130). Include everyone’s public logs and enforce visibility and blocks. Explore stays the map. Review My Shows against the approved designs before changing it.
 - Neon reported a quota reset around 11:08 UTC. Continue independent work until then.
 
@@ -300,7 +302,7 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
   opacity instead of scale, following HTML. Disabled state continues to use Fill
   + Secondary, never opacity. Resolves old open question 11.
 - **2026-11-14 — Supabase client details supplied:** hosted project reference
-  `huvtbvszdttoretofeje` and its default publishable key were provided by the user.
+  and its default publishable key were provided by the user.
   Keep key only in ignored local configuration; no secret/service-role key needed.
   Live connection and RLS verification remain F0-08 work.
 
@@ -308,7 +310,7 @@ F7-04 #32 · F7-05 #33 · F8-01 #34
   typography-only; callers choose foreground colour and uppercase. The visible font
   licences screen is deferred to F10/F12 while OFL files ship in the app now.
 
-- **2026-11-14 — Tracker: GitHub Issues** in `jordanantonio/wristband`. Planner
+- **2026-11-14 — Tracker: GitHub Issues** in `wristband-app/wristband`. Planner
   drafts tickets; user publishes them after approval.
 - **2026-11-14 — MVP auth is Sign in with Apple only.** F1 ships A00 Splash, A04
   Welcome (Apple button only, no Google / email), A09 Username, and sign out. Email
@@ -526,3 +528,30 @@ artist load. The same test passed on main dcb7807. Two task yields did not guara
 the order. The fake store now triggers input inside load and checks that search
 waits for completion. Production code is unchanged. Debug build, 14 targeted tests
 and all 1,306 tests passed. Recheck Discover against this change.
+
+## 2026-12-19 · Publication review
+
+Keep the repository private until the owner reviews historical email exposure.
+Replace personal contact details in design examples and use project placeholders
+in launch docs. Existing commits and PRs retain their original metadata.
+Reserve rights to original work and preserve third-party notices. No permission
+to relicense third-party assets is assumed.
+
+Gitleaks 8.30.1 found no confirmed credentials in the Git history or available
+GitHub logs and discussions. Some failed or cancelled runs had no accessible log.
+Read-only production inspection found RLS on all public tables. Search quotas
+are best effort under concurrency and database errors. Verify a strict atomic
+limit before relying on it for cost control. No production changes were made.
+
+## 2026-12-19 · Strict search limit
+
+Preserve the existing allowance of 30 uncached searches per user per UTC day.
+Reserve each attempt with a conditional upsert in a service-role-only RPC
+before contacting providers. Reject exhausted budgets with 429 and unavailable
+budgets with 503. Keep cached results free. Deploy the database migration first.
+The previously inspected production handler differs from main, so reconcile it
+before publishing the function. No hosted changes made.
+
+All 42 import tests passed. Local PGlite passed the new privilege and boundary
+probe and admitted 30 of 50 requests on one connection. This does not simulate
+multiple database sessions. Full Supabase verification remains with CI.
