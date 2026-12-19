@@ -15,19 +15,20 @@ final class StubFeedReader: FeedReader, @unchecked Sendable {
 
     var feed: Result<[FeedItem], Error> = .success([])
     var count: Result<Int, Error> = .success(0)
-    private(set) var offsets: [Int] = []
+    var next: FeedCursor?
+    private(set) var cursors: [FeedCursor?] = []
     private(set) var feedCalls = 0
     private(set) var feedLimits: [Int] = []
     /// When set, `visibleFeed` waits for `release()` before returning.
     var gated = false
     private var continuation: CheckedContinuation<Void, Never>?
 
-    func visibleFeed(offset: Int, limit: Int) async throws -> [FeedItem] {
-        offsets.append(offset)
+    func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage {
+        cursors.append(cursor)
         feedCalls += 1
         feedLimits.append(limit)
         if gated { await withCheckedContinuation { continuation = $0 } }
-        return try feed.get()
+        return FeedPage(items: try feed.get(), next: next)
     }
 
     func myWristbandCount() async throws -> Int { try count.get() }
@@ -160,6 +161,9 @@ struct FeedViewModelTests {
             FeedItem(id: UUID(), ownerID: UUID(), ownerDisplayName: nil, ownerUsername: nil,
                      score: 8, note: nil, createdAt: Self.now.addingTimeInterval(-Double(index)), event: sample.event)
         }
+        let boundary = try #require(posts.prefix(50).last)
+        let cursor = FeedCursor(timestamp: "2026-11-18T15:29:11.123456+00:00", id: boundary.id)
+        reader.next = cursor
         reader.feed = .success(Array(posts.prefix(50)))
         await model.load()
         #expect(model.hasMore)
@@ -167,6 +171,7 @@ struct FeedViewModelTests {
         await model.loadMore()
         #expect(model.items == Array(posts.prefix(50)))
         #expect(model.toast != nil)
+        reader.next = nil
         reader.feed = .success(Array(posts.suffix(2)))
         await model.loadMore()
         #expect(model.items == posts)
@@ -175,7 +180,27 @@ struct FeedViewModelTests {
         reader.feed = .success([sample])
         await model.refresh()
         #expect(model.items == [sample])
-        #expect(reader.offsets == [0, 50, 50, 0])
+        #expect(reader.cursors == [nil, cursor, cursor, nil])
+    }
+
+    @Test("removing an earlier row keeps the next older post reachable")
+    func deletedPostDoesNotShiftThePageBoundary() async throws {
+        let reader = loadedReader()
+        let model = makeModel(reader)
+        var posts = Self.items
+        let boundary = try #require(posts.prefix(2).last)
+        let cursor = FeedCursor(timestamp: "2026-11-17T13:30:00.123456+00:00", id: boundary.id)
+        reader.feed = .success(Array(posts.prefix(2)))
+        reader.next = cursor
+        await model.load()
+
+        posts.removeFirst()
+        reader.feed = .success(Array(posts.drop(while: { $0.id != cursor.id }).dropFirst()))
+        reader.next = nil
+        await model.loadMore()
+        #expect(reader.cursors == [nil, cursor])
+        #expect(model.items == Self.items)
+        #expect(!model.hasMore)
     }
 
     @Test("the feed asks the reader for at most 50 items")

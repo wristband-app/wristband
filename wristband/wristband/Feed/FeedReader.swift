@@ -5,10 +5,25 @@
 import Foundation
 import Supabase
 
+struct FeedCursor: Equatable, Sendable {
+    // Keep Postgres microseconds intact. A round trip through Date can lose precision.
+    let timestamp: String
+    let id: UUID
+
+    var olderRowsFilter: String {
+        "created_at.lt.\"\(timestamp)\",and(created_at.eq.\"\(timestamp)\",id.lt.\(id.uuidString))"
+    }
+}
+
+struct FeedPage: Sendable {
+    let items: [FeedItem]
+    let next: FeedCursor?
+}
+
 // MARK: - Protocol
 
 protocol FeedReader: Sendable {
-    func visibleFeed(offset: Int, limit: Int) async throws -> [FeedItem]
+    func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage
     /// How many wristbands the viewer owns (decides the new-account empty state).
     func myWristbandCount() async throws -> Int
 }
@@ -33,7 +48,7 @@ struct SupabaseFeedReader: FeedReader {
         SupabaseFeedReader(client: SupabaseClientProvider.shared)
     }
 
-    func visibleFeed(offset: Int, limit: Int) async throws -> [FeedItem] {
+    func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage {
         let (client, userID) = try session()
 
         struct Row: Decodable {
@@ -48,22 +63,27 @@ struct SupabaseFeedReader: FeedReader {
             let note: String?
             let note_hidden: Bool
             let created_at: Date
+            let cursor_time: String
             let user_id: UUID
             let owner: Owner
             let event: Event
         }
 
         // RLS enforces visibility and blocks. The viewer's own collection lives in My Shows.
-        let rows: [Row] = try await client
+        var query = client
             .from("wristbands")
-            .select("id,score,note,note_hidden,created_at,user_id,owner:profiles!inner(id,username,display_name,avatar_url),event:events(\(Event.selectColumns))")
+            .select("id,score,note,note_hidden,created_at,cursor_time:created_at,user_id,owner:profiles!inner(id,username,display_name,avatar_url),event:events(\(Event.selectColumns))")
             .neq("user_id", value: userID.uuidString)
+        if let cursor {
+            query = query.or(cursor.olderRowsFilter)
+        }
+        let rows: [Row] = try await query
             .order("created_at", ascending: false)
             .order("id", ascending: false)
-            .range(from: offset, to: offset + limit - 1)
+            .limit(limit)
             .execute()
             .value
-        return rows.map {
+        let items = rows.map {
             FeedItem(
                 id: $0.id, ownerID: $0.user_id, ownerDisplayName: $0.owner.display_name,
                 ownerUsername: $0.owner.username, score: $0.score,
@@ -72,6 +92,8 @@ struct SupabaseFeedReader: FeedReader {
                 ownerAvatarURL: AvatarStorage.publicURL(path: $0.owner.avatar_url)
             )
         }
+        let next = rows.count == limit ? rows.last.map { FeedCursor(timestamp: $0.cursor_time, id: $0.id) } : nil
+        return FeedPage(items: items, next: next)
     }
 
     func myWristbandCount() async throws -> Int {
@@ -102,11 +124,11 @@ struct PreviewFeedReader: FeedReader {
     enum Mode { case loaded, newAccount, empty, loading, failing }
     var mode: Mode = .loaded
 
-    func visibleFeed(offset: Int, limit: Int) async throws -> [FeedItem] {
+    func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage {
         try await gate()
         switch mode {
-        case .newAccount, .empty: return []
-        default: return FeedFixtures.items()
+        case .newAccount, .empty: return FeedPage(items: [], next: nil)
+        default: return FeedPage(items: FeedFixtures.items(), next: nil)
         }
     }
 

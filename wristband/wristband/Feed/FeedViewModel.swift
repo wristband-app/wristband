@@ -20,8 +20,8 @@ final class FeedViewModel {
     private(set) var state: LoadState = .loading
     private(set) var items: [FeedItem] = []
     private(set) var isLoadingMore = false
-    private(set) var hasMore = false
-    private var nextOffset = 0
+    var hasMore: Bool { nextCursor != nil }
+    private var nextCursor: FeedCursor?
     private var feedGeneration = 0
     private static let pageSize = 50
     private(set) var ownWristbandCount = 0
@@ -108,18 +108,16 @@ final class FeedViewModel {
     }
 
     func loadMore() async {
-        guard hasMore, !isLoading, !isLoadingMore else { return }
+        guard let cursor = nextCursor, !isLoading, !isLoadingMore else { return }
         isLoadingMore = true
         defer { isLoadingMore = false }
         let generation = feedGeneration
         do {
-            let page = try await reader.visibleFeed(offset: nextOffset, limit: Self.pageSize)
+            let page = try await reader.visibleFeed(after: cursor, limit: Self.pageSize)
             guard generation == feedGeneration else { return }
-            // Fresh posts can move an already displayed row into the next page.
             var seen = Set(items.map(\.id))
-            items.append(contentsOf: page.filter { seen.insert($0.id).inserted })
-            nextOffset += page.count
-            hasMore = page.count == Self.pageSize
+            items.append(contentsOf: page.items.filter { seen.insert($0.id).inserted })
+            nextCursor = page.next
         } catch {
             guard generation == feedGeneration else { return }
             toast = WBToastContent(message: "We couldn't load more posts.", variant: .error)
@@ -128,16 +126,15 @@ final class FeedViewModel {
 
     private func fetch() async -> Bool {
         feedGeneration += 1
-        async let feed = reader.visibleFeed(offset: 0, limit: Self.pageSize)
+        async let feed = reader.visibleFeed(after: nil, limit: Self.pageSize)
         async let count = reader.myWristbandCount()
         let generation = unreadGeneration
         async let unread = fetchHasUnread()
         do {
-            let (newItems, newCount) = try await (feed, count)
-            items = newItems
+            let (page, newCount) = try await (feed, count)
+            items = page.items
             ownWristbandCount = newCount
-            nextOffset = newItems.count
-            hasMore = newItems.count == Self.pageSize
+            nextCursor = page.next
             applyUnread(await unread, generation: generation)
             return true
         } catch {
