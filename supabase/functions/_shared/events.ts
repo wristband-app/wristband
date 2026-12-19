@@ -57,6 +57,13 @@ function httpsURL(value: unknown): string | null {
   return typeof value === "string" && value.startsWith("https://") ? value.slice(0, 500) : null;
 }
 
+// Keep signed URLs intact. The events image columns allow 1,000 characters.
+function artworkURL(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 1000 || !value.startsWith("https://") || /[\s\\]/u.test(value)) return null;
+  const url = URL.parse(value);
+  return url && !url.username && !url.password ? value : null;
+}
+
 function coordinate(value: unknown, limit: number): number | null {
   const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
   return Number.isFinite(n) && Math.abs(n) <= limit && n !== 0 ? n : null;
@@ -193,7 +200,7 @@ function usableImages(images: unknown): { url: string; ratio: unknown; width: nu
   if (!Array.isArray(images)) return [];
   const pool: { url: string; ratio: unknown; width: number }[] = [];
   for (const image of images as TMImage[]) {
-    const url = httpsURL(image?.url);
+    const url = artworkURL(image?.url);
     if (!url || image.fallback === true) continue;
     pool.push({ url, ratio: image.ratio, width: typeof image.width === "number" ? image.width : 0 });
   }
@@ -372,6 +379,8 @@ export function mapSeatGeek(body: unknown, now = new Date()): EventRow[] {
       : new Date(utc).toISOString();
     const performers = Array.isArray(event.performers) ? event.performers : [];
     const headliner = performers.find((p) => p.primary === true) ?? performers[0];
+    const standard = artworkURL(headliner?.image);
+    const full = artworkURL(headliner?.images?.huge) ?? standard;
     const title = clean(event.title);
     const name = performers.length === 1 ? clean(headliner?.name) ?? title : title;
     if (!venueName || !startsAt || !name || !plausibleYear(startsAt, now)) continue;
@@ -395,8 +404,8 @@ export function mapSeatGeek(body: unknown, now = new Date()): EventRow[] {
       ...(countryCode(venue?.country) === "US" && cents(event.stats?.lowest_price) !== null
         ? { price_min_cents: cents(event.stats?.lowest_price), price_currency: "USD" }
         : { price_min_cents: null, price_currency: null }),
-      image_url: httpsURL(headliner?.images?.huge) ?? httpsURL(headliner?.image),
-      thumb_url: null,
+      image_url: full,
+      thumb_url: standard !== full ? standard : null,
     });
   }
   return rows;

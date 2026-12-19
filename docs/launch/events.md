@@ -127,7 +127,7 @@ fetches (no new API calls) and are all nullable.
 | `category` | classification: Music = concert, Sports, Arts & Theatre = theatre, anything "festival" = festival | type / taxonomies: `festival` types are kept and become festival, otherwise concert | null |
 | `ends_at` | `dates.end.dateTime` | `enddatetime_utc` | null |
 | `price_min_cents` + `price_currency` | lowest `priceRanges.min` with its currency | `stats.lowest_price`, US venues only (USD; SeatGeek gives no currency) | null |
-| `image_url` / `thumb_url` | best non-fallback 16:9 image near 1024 px / smallest at least 200 px | headliner image / null | null |
+| `image_url` / `thumb_url` | best non-fallback 16:9 image near 1024 px / smallest at least 200 px | headliner huge or standard / distinct standard image | null |
 
 - `doors_at` is written only by the dev seed for now.
 - Images are hotlinked from the source CDN. Nothing is copied to Storage.
@@ -148,6 +148,19 @@ fetches (no new API calls) and are all nullable.
   (`MB_USER_AGENT`), keep calls sequential and use only standard thumbnail widths (1280 and 330).
 
 ## Explore photo coverage
+
+Both import and harvest keep complete HTTPS artwork URLs up to the database
+limit of 1,000 characters. Truncating a signed URL can invalidate it. When
+Ticketmaster has no usable event artwork, the mapper checks the first
+attraction. SeatGeek keeps a second size from the same primary performer
+when available. That gives the app another URL to try if one size fails.
+
+For existing rows, update both edge functions and let the scheduled city
+harvest revisit shows in its window. Reimport older shows through the usual
+source import when available. The update fills provider URLs by source and
+source ID. A missing incoming URL preserves the stored value. A provider
+that no longer returns a show cannot repair that row through reimport.
+
 
 Map and search resolve a missing concert photo from the exact case-insensitive artist
 name when both event URLs are absent. This covers past shows and photos found after
