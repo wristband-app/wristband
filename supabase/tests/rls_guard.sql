@@ -3587,3 +3587,31 @@ begin
 exception when sqlstate 'WBPRB' then null;
 end
 $$ language plpgsql;
+
+-- Ticketmaster genre metadata (#238) survives sparse and cross-source refreshes.
+do $$
+declare
+  sid text := gen_random_uuid()::text;
+  show_row jsonb := jsonb_build_object('source', 'ticketmaster', 'source_id', sid,
+    'name', sid, 'venue_name', 'Genre Hall', 'starts_at', '2026-12-01T02:00:00Z');
+begin
+  perform public.ingest_events(jsonb_build_array(show_row || '{"genres":["Rock","rock","Undefined",42]}'::jsonb));
+  if not exists (select from public.events where source_id = sid and genres = array['rock']) then
+    raise exception 'Missing or duplicate genres on insert';
+  end if;
+  perform public.ingest_events(jsonb_build_array(show_row || '{"genres":["pop"]}'::jsonb, show_row));
+  if not exists (select from public.events where source_id = sid and genres = array['pop']) then
+    raise exception 'Genre refresh or sparse update failed';
+  end if;
+  show_row := show_row || jsonb_build_object('name', 'Second ' || sid, 'source_id', 'second-' || sid);
+  perform public.ingest_events(jsonb_build_array(
+    show_row || '{"source":"seatgeek"}'::jsonb,
+    show_row || '{"genres":["jazz"]}'::jsonb));
+  if not exists (select from public.events where source = 'seatgeek'
+                 and source_id = 'second-' || sid and genres = array['jazz']) then
+    raise exception 'Missing genres on merged event';
+  end if;
+  raise exception 'Roll back genre import probe' using errcode = 'WBPRB';
+exception when sqlstate 'WBPRB' then null;
+end
+$$ language plpgsql;

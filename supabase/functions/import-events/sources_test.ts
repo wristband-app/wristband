@@ -505,3 +505,19 @@ Deno.test("Ticketmaster festivals keep the festival title and only use festival 
     ["Folk Festival", poster, poster],
   ]);
 });
+
+Deno.test("Ticketmaster keeps distinct music labels, ignoring placeholders and non-music genres", () => {
+  const music = (genre: unknown, subGenre: unknown) => ({
+    segment: { name: "Music" }, genre: { name: genre }, subGenre: { name: subGenre },
+  });
+  const event = {
+    id: "tm-genres", name: "Show", dates: { start: { dateTime: "2026-12-05T02:00:00Z" } },
+    _embedded: { venues: [{ name: "Hall" }] },
+    classifications: [
+      music("Rock", " Indie  Rock "), music("rock", "Undefined"), music("Other", 42),
+      music("x".repeat(65), null), { segment: { name: "Sports" }, genre: { name: "Hockey" } },
+    ],
+  };
+  const rows = mapTicketmaster({ _embedded: { events: [event] } }, new Date("2026-12-01T00:00:00Z"));
+  assertEquals(rows[0].genres, ["rock", "indie rock"]);
+});

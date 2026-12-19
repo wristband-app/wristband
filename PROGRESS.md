@@ -567,6 +567,23 @@ Synced #233 with main through #256. Kept the artwork audit and search limit
 instructions together in the launch guide. All 57 import and harvest tests
 passed with the new search budget and artwork handling combined.
 
+## 2026-12-19 · Event genres for Discover #238
+
+Import music genre and subgenre labels from Ticketmaster through the shared
+search and harvest mapper. Match the lowercase, 64-character labels used by
+#236. Ignore placeholders. Keep prior labels when a refresh has none. When a
+Ticketmaster show matches an existing event, save its labels on that event.
+
+Existing shows acquire labels when imported again. Historical shows outside
+the harvest window still need a separate backfill. No hosted changes.
+All 51 import and harvest tests passed. A local PGlite probe with the events
+table and simulated later columns passed insert, refresh and merge checks.
+Full Supabase CI is required before merge.
+
+After syncing #239 with #233 and #237, all 58 import and harvest tests passed.
+The search budget, preference isolation and event genre probes passed together
+in PGlite with simulated auth and selected schema columns.
+
 ## 2026-12-19 · Discover genre preferences #236
 
 For #147 store each explicitly selected genre separately from artist follows.
