@@ -16,6 +16,7 @@ struct LineupView: View {
     @State private var viewModel: LineupViewModel
     @State private var selected: ProfileWristband?
     @Namespace private var zoomNamespace
+    @FocusState private var searching: Bool
 
     @Environment(AppShell.self) private var shell: AppShell?
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
@@ -37,6 +38,7 @@ struct LineupView: View {
                 content
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .contentMargins(.horizontal, Spacing.lg, for: .scrollContent) // V4Lineup: padding 0 20px
         .navigationDestination(item: $selected) { item in
             if reduceMotion {
@@ -110,11 +112,18 @@ struct LineupView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: 44) // V4Lineup: 44px top spacer
-            Text("My Shows")
-                .wbType(.largeTitle)
-                .foregroundStyle(Color.wbInk)
-                .accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Spacing.sm) {
+                    title.fixedSize()
+                    Spacer(minLength: 0)
+                    if showsScope { sortMenu.fixedSize() }
+                }
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    title
+                    if showsScope { sortMenu }
+                }
+            }
+            .padding(.top, Spacing.touchTarget)
             if viewModel.state == .loading {
                 Text("00 shows ranked · 0.0 average")
                     .wbType(.body)
@@ -129,16 +138,57 @@ struct LineupView: View {
                     .padding(.top, Spacing.xxs)
             }
             if showsScope {
+                searchField.padding(.top, Spacing.md)
                 WBSegmentedControl(
                     selection: scopeBinding,
                     options: LineupScope.allCases,
                     title: \.title,
-                    accessibilityLabel: "Time range"
+                    accessibilityLabel: "Show filter"
                 )
-                .padding(.top, Spacing.md)
+                .padding(.top, Spacing.sm)
                 .padding(.bottom, Spacing.xs)
             }
         }
+    }
+
+    private var title: some View {
+        Text("My Shows")
+            .wbType(.largeTitle)
+            .foregroundStyle(Color.wbInk)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("Sort shows", selection: Bindable(viewModel).sort) {
+                ForEach(LineupSort.allCases, id: \.self) { sort in
+                    Text(sort.rawValue).tag(sort)
+                }
+            }
+        } label: {
+            HStack(spacing: Spacing.xxs) {
+                Text(viewModel.sort.rawValue)
+                Image(systemName: "chevron.down")
+            }
+            .wbType(.exploreSort)
+            .foregroundStyle(Color.wbInk)
+            .frame(minHeight: Spacing.touchTarget)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Sort shows")
+        .accessibilityValue(viewModel.sort.rawValue)
+    }
+
+    private var searchField: some View {
+        SearchBar(
+            query: Bindable(viewModel).query,
+            isFocused: $searching,
+            showsCancel: false,
+            onSubmit: { searching = false },
+            onCancel: { searching = false },
+            onClear: { viewModel.query = "" }
+        )
+        .accessibilityHint("Filters your logged shows")
     }
 
     private var scopeBinding: Binding<LineupScope> {
@@ -166,6 +216,18 @@ struct LineupView: View {
                 emptyState
             } else if viewModel.isEmptyForScope {
                 scopeEmptyState
+            } else if viewModel.hasNoMatches {
+                VStack(alignment: .leading, spacing: Spacing.sm) {
+                    Text("No matching shows")
+                        .wbType(.headline)
+                        .foregroundStyle(Color.wbInk)
+                    Button("Clear search") {
+                        viewModel.query = ""
+                        searching = false
+                    }
+                        .buttonStyle(.wbFill)
+                }
+                .padding(.top, Spacing.xl)
             } else {
                 rowList
             }
@@ -180,7 +242,10 @@ struct LineupView: View {
                     year: viewModel.year(of: row),
                     spokenLabel: viewModel.spokenLabel(row),
                     zoomNamespace: zoomNamespace
-                ) { selected = row.item }
+                ) {
+                    searching = false
+                    selected = row.item
+                }
             }
         }
         .wbAnimation(Motion.standard, value: viewModel.rows)
@@ -254,6 +319,8 @@ private struct LineupPreview: View {
     var mode: PreviewProfileReader.Mode = .loaded
     var scope: LineupScope = .allTime
     var removesFirst = false
+    var query = ""
+    var sort: LineupSort = .ranked
 
     var body: some View {
         let source = ProfileViewModel(
@@ -267,6 +334,8 @@ private struct LineupPreview: View {
             .task {
                 await model.load()
                 model.scope = scope
+                model.sort = sort
+                model.query = query
                 if removesFirst, let first = model.rows.first { model.remove(first.id) }
             }
             .environment(AppShell())
@@ -276,6 +345,8 @@ private struct LineupPreview: View {
 }
 
 #Preview("Lineup · loaded") { LineupPreview() }
+#Preview("My Shows · recent venue matches") { LineupPreview(query: "Rogers", sort: .recent) }
+#Preview("My Shows · no matches") { LineupPreview(query: "Winter Garden") }
 #Preview("Lineup · This year") { LineupPreview(scope: .thisYear) }
 #Preview("Lineup · Festivals") { LineupPreview(scope: .festivals) }
 #Preview("Lineup · removing") { LineupPreview(removesFirst: true) }
