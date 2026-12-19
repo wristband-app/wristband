@@ -25,6 +25,21 @@ enum ProfileReaderError: Error, Equatable {
 
 // MARK: - Supabase implementation
 
+/// Profile reads include the category alongside the standard event columns.
+nonisolated struct ProfileEventRow: Decodable {
+    let event: Event
+    let category: EventCategory?
+
+    private enum CodingKeys: String, CodingKey { case category }
+
+    init(from decoder: Decoder) throws {
+        event = try Event(from: decoder)
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        let value = try fields.decodeIfPresent(String.self, forKey: .category)
+        category = value.flatMap(EventCategory.init(rawValue:))
+    }
+}
+
 struct SupabaseProfileReader: ProfileReader {
 
     private let client: SupabaseClient?
@@ -78,19 +93,19 @@ struct SupabaseProfileReader: ProfileReader {
             let note: String?
             let note_hidden: Bool
             let visibility: String
-            let event: Event
+            let event: ProfileEventRow
         }
 
         let rows: [Row] = try await client
             .from("wristbands")
-            .select("id,score,serial,created_at,note,note_hidden,visibility,event:events(\(Event.selectColumns))")
+            .select("id,score,serial,created_at,note,note_hidden,visibility,event:events(\(Event.selectColumns),category)")
             .eq("user_id", value: ownerID.uuidString)
             .execute()
             .value
         // PostgREST orders embedded resources, not parents, so sort here (date desc, serial desc).
         return rows
             .map { ProfileWristband(
-                id: $0.id, score: $0.score, serial: $0.serial, event: $0.event,
+                id: $0.id, score: $0.score, serial: $0.serial, event: $0.event.event, category: $0.event.category,
                 note: ownerIsViewer ? $0.note : NoteVisibility.shown($0.note, hidden: $0.note_hidden),
                 visibility: LogVisibility(rawValue: $0.visibility) ?? .friends
             ) }

@@ -37,6 +37,25 @@ final class StubProfileReader: ProfileReader, @unchecked Sendable {
 @Suite("ProfileReader")
 struct ProfileReaderTests {
 
+    @Test("Embedded profile events decode missing, null, known and future categories")
+    func profileEventCategories() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let cases: [(String, EventCategory?)] = [
+            ("", nil), (#","category":null"#, nil), (#","category":"other""#, nil),
+            (#","category":"concert""#, .concert), (#","category":"festival""#, .festival)
+        ]
+        for (field, expected) in cases {
+            let json = """
+            {"id":"1458db86-ea79-45d5-b916-cddec70d690a","name":"Show","venue_name":"Hall",
+             "starts_at":"2026-06-01T12:00:00Z","year":2026,"source":"test","source_id":"1"\(field)}
+            """
+            let row = try decoder.decode(ProfileEventRow.self, from: Data(json.utf8))
+            #expect(row.event.name == "Show")
+            #expect(row.category == expected)
+        }
+    }
+
     @Test("SupabaseProfileReader with a nil client throws notConfigured from every method")
     func nilClientThrows() async {
         let reader = SupabaseProfileReader(client: nil)

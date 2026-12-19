@@ -96,9 +96,28 @@ struct LineupModelTests {
         #expect(ahead.isEmpty)
     }
 
-    @Test("T7 festivals is always empty")
+    @Test("T7 untagged shows stay out of Festivals")
     func t7Festivals() {
         #expect(Lineup.rows(ProfileFixtures.wristbands(), scope: .festivals, now: now2026, calendar: Self.utc).isEmpty)
+    }
+
+    @Test("Festivals uses only tagged shows and retains the tag across edits")
+    func rankedFestivals() {
+        var first = Self.item("Day one", score: 7, startsAt: now2026, serial: 1)
+        first.category = .festival
+        var second = Self.item("Day two", score: 8, startsAt: now2026, serial: 2)
+        second.category = .festival
+        var concert = Self.item("Festival Hall", score: 10, startsAt: now2026, serial: 3)
+        concert.category = .concert
+        let unknown = Self.item("Folk Fest", score: 9, startsAt: now2026, serial: 4)
+        let items = [first, concert, unknown, second]
+        let rows = Lineup.rows(items, scope: .festivals, now: now2026, calendar: Self.utc)
+        #expect(rows.map(\.id) == [second.id, first.id])
+        #expect(rows.map(\.rank) == [1, 2])
+        let edited = first.edited(score: 10, note: "Encore", visibility: first.visibility)
+        let updated = Lineup.rows([edited, second], scope: .festivals, now: now2026, calendar: Self.utc)
+        #expect(updated.map(\.id) == [first.id, second.id])
+        #expect(Lineup.rows(items, scope: .allTime, now: now2026, calendar: Self.utc).count == 4)
     }
 
     @Test("T8 summary text")

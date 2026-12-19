@@ -10,6 +10,15 @@
 
 Debug and Release builds and 139 targeted Explore tests passed. The full suite had one failure in 1,306 tests. Clean main at 3f6bef5 reproduced the same single failure in 1,305 tests. The live recent-events query timed out with Postgres 57014 (#210). Keep that test enabled and track the database problem separately. The map has not been checked visually on a signed-in device.
 
+### My Shows festival scope #221
+
+Read the category only on profile event embeds. Festivals includes explicit
+festival tags even after score edits. No title matching or inference for missing
+and unknown categories. The shared Event projection remains unchanged for search
+and other RPCs. Debug build passed. The full run reused those binaries. ProfileReader,
+Lineup model and LineupViewModel passed. The only failure in 1,309 tests was
+the live recent-events timeout #210, also reproduced on main.
+
 ### Next decisions
 
 - #202 now uses the other size of the same photo once on download failure. This keeps the artist credit and the cluster count correct. If both fail, retain the existing poster or count. PR #212 supplies missing concert artwork at read time after the owner applies the migration. Hosted coverage remains unmeasured.

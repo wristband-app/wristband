@@ -43,8 +43,7 @@ enum Lineup {
             let year = calendar.component(.year, from: now)
             scoped = items.filter { calendar.component(.year, from: $0.event.startsAt) == year }
         case .festivals:
-            // F11: filter on events.kind once it exists
-            scoped = []
+            scoped = items.filter { $0.category == .festival }
         }
         return WristbandRanking.ranked(scoped).enumerated().map { LineupRow(rank: $0.offset + 1, item: $0.element) }
     }

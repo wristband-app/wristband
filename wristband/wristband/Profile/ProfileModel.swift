@@ -64,6 +64,7 @@ struct ProfileWristband: Identifiable, Hashable, Sendable {
     let score: Int
     let serial: Int
     let event: Event
+    var category: EventCategory? = nil
     /// Added for the detail screen (F5-02); after `event` so existing call sites still compile.
     var note: String? = nil
     var visibility: LogVisibility = .friends
@@ -71,7 +72,7 @@ struct ProfileWristband: Identifiable, Hashable, Sendable {
     /// Same wristband with new edit values. A note that is blank after trimming becomes nil.
     func edited(score: Int, note: String, visibility: LogVisibility) -> ProfileWristband {
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ProfileWristband(id: id, score: score, serial: serial, event: event,
+        return ProfileWristband(id: id, score: score, serial: serial, event: event, category: category,
                                 note: trimmed.isEmpty ? nil : note, visibility: visibility)
     }
 

@@ -232,18 +232,11 @@ struct LineupView: View {
     }
 
     private var scopeEmptyState: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text(viewModel.scope == .festivals ? "No festivals yet." : "No shows this year yet.")
-                .wbType(.headline)
-                .foregroundStyle(Color.wbInk)
-            if viewModel.scope == .festivals {
-                Text("Festival tagging is coming in a later update.")
-                    .wbType(.body)
-                    .foregroundStyle(Color.wbSecondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, Spacing.md)
+        Text(viewModel.scope == .festivals ? "No festivals yet." : "No shows this year yet.")
+            .wbType(.headline)
+            .foregroundStyle(Color.wbInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Spacing.md)
     }
 }
 
