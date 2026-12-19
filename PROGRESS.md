@@ -26,6 +26,24 @@ polish (#192), and artist photos (#193–#194).
 Repository cleanup #199 merged in #200. See `ROADMAP.md` for feature definitions
 and `REVISIT.md` for recorded follow-ups.
 
+## 2026-12-19 · Recent events timeout #210
+
+The Swift SDK emits DESC NULLS LAST by default. The existing descending
+events_starts_at_idx uses NULLS FIRST. Request that ordering in Search and
+the two descending onboarding reads. starts_at is NOT NULL, so this preserves
+the displayed order. Date bounds, limits, RLS and timeouts are unchanged.
+
+Compared EXPLAIN (ANALYZE, BUFFERS) on a temporary in-memory PGlite PostgreSQL
+18.3 table of 188,000 synthetic events with the same non-null date and index.
+For a 730-day window with LIMIT 3, NULLS LAST scanned the table and sent
+105,120 matching rows to a top-N sort. NULLS FIRST read three index entries.
+Both returned the same three IDs. This demonstrates the plan difference
+locally. The project targets PostgreSQL 17 and no hosted plan was collected.
+
+Clean main dcb7807 previously timed out after 3.137 seconds. The configured
+live test passed in 0.136 seconds in this run. Debug build and all 1,307
+tests passed on the same binaries. No retries or hosted changes.
+
 ## Historical implementation notes
 
 ### Launch essentials (2026-11-21, branch `feat/launch-essentials`, built on Windows)
@@ -537,20 +555,32 @@ All 42 import tests passed. Local PGlite passed the new privilege and boundary
 probe and admitted 30 of 50 requests on one connection. This does not simulate
 multiple database sessions. Full Supabase verification remains with CI.
 
-## 2026-12-19 · Recent events timeout #210
+## 2026-12-19 · Provider artwork recovery #202
 
-The Swift SDK emits DESC NULLS LAST by default. The existing descending
-events_starts_at_idx uses NULLS FIRST. Request that ordering in Search and
-the two descending onboarding reads. starts_at is NOT NULL, so this preserves
-the displayed order. Date bounds, limits, RLS and timeouts are unchanged.
+The event mapper cut artwork URLs at 500 characters even though the database
+accepts 1,000. Preserve the complete URL or skip the candidate. SeatGeek now
+keeps the primary performer's standard image as a fallback when it differs
+from the large photo. Do not borrow a supporting act's image.
 
-Compared EXPLAIN (ANALYZE, BUFFERS) on a temporary in-memory PGlite PostgreSQL
-18.3 table of 188,000 synthetic events with the same non-null date and index.
-For a 730-day window with LIMIT 3, NULLS LAST scanned the table and sent
-105,120 matching rows to a top-N sort. NULLS FIRST read three index entries.
-Both returned the same three IDs. This demonstrates the plan difference
-locally. The project targets PostgreSQL 17 and no hosted plan was collected.
+Compared ed9405e and this mapper using identical synthetic regression inputs.
+Ticketmaster returned the intended full URL on 0 of 5 cases before and 5 of 5
+after. SeatGeek returned it on 2 of 4 before and 3 of 4 after, with one
+distinct thumbnail instead of zero. The fourth had no valid primary photo.
+These counts measure URL selection only. No downloads, hosted coverage
+measurement or deployment. See docs/launch/events.md for refresh steps.
+All 52 import and harvest tests passed. No Xcode work for this edge change.
 
-Clean main dcb7807 previously timed out after 3.137 seconds. The configured
-live test passed in 0.136 seconds in this run. Debug build and all 1,307
-tests passed on the same binaries. No retries or hosted changes.
+## 2026-12-19 · Map image audit and festival attribution #202
+
+Read-only sample of 300 catalogue events found 129 decodable stored thumbnails,
+eight Wikimedia rows needing credit verification and 163 without image URLs.
+Another 18 had decodable same-name Ticketmaster candidates. See docs/launch/events.md
+for the provider breakdown and limits. This does not establish deployed coverage.
+
+Both mappers could assign a single act's portrait and title to a festival.
+Keep the festival title and allow event artwork only. Existing stored images
+are untouched. All 53 import and harvest tests passed. No deployment or Xcode.
+
+Synced #233 with main through #256. Kept the artwork audit and search limit
+instructions together in the launch guide. All 57 import and harvest tests
+passed with the new search budget and artwork handling combined.
