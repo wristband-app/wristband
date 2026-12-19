@@ -548,6 +548,28 @@ Read-only production inspection found RLS on all public tables. Search quotas
 are best effort under concurrency and database errors. Verify a strict atomic
 limit before relying on it for cost control. No production changes were made.
 
+## 2026-12-19 · Profile #234
+
+Keep Log a show available in the leading toolbar once a collection exists.
+Reuse the existing search sheet, dismissal refresh and pending-removal handling.
+The empty profile keeps its original button. Scale the Year/Venue/Score control
+from the design width and move it under the title when the row runs out of room.
+Keep the stacked accessibility layout. Added a compact XXXL preview.
+
+Debug and Release builds passed. Profile suites passed. The only failure in
+1,307 tests was EventsRecentLiveTests (57014), also recorded on clean main
+dcb7807. The separate #232 fix is pending. No retry. Signed-in layout and
+VoiceOver interaction still need device verification.
+
+## 2026-12-19 · Local database checks while CI is blocked
+
+The SQL probes for #226, #227 and #231 passed against their migrations on
+in-memory PGlite 18.3 with synthetic users, simulated auth.uid(), the project
+visibility policies and selected supporting migrations. This checked genre
+refreshes, mixed feed pagination and visibility, and viewer-specific Explore
+picks. It did not exercise hosted data, Storage, PostGIS or the complete
+Supabase migration chain. Keep the GitHub Actions gates in place.
+
 ## 2026-12-19 · Strict search limit
 
 Preserve the existing allowance of 30 uncached searches per user per UTC day.
