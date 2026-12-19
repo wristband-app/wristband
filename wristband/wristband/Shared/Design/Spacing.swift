@@ -30,3 +30,8 @@ enum Spacing {
     /// 44pt — minimum touch target height.
     static let touchTarget: CGFloat = 44
 }
+
+/// Outline widths in points, independent of the spacing grid.
+enum StrokeWidth {
+    static let storyRing: CGFloat = 2
+}

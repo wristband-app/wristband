@@ -1006,3 +1006,30 @@ Supabase checks remain pending in CI.
 After #216 landed on main, verified all six conflicting Swift files on main
 matched the previous feed base. Preserved the mixed feed patch and SQL probes.
 Debug, Release and all 1,323 unit tests passed against 3ef61dc.
+
+## 2026-12-19 · Discover stories #147
+
+Build on the mixed feed (#227). Read the current viewer's genre preferences
+(#237) and use the public story query (#246). Skip the query for empty choices.
+Keep this work independent of the feed request and ignore late responses from
+older refreshes. Hide the row on failure, leaving the community feed intact.
+Use the authenticated photo loader. Each circle opens a single show album.
+Use manual paging without autoplay or seen tracking. Open event detail after
+the cover dismisses. See docs/design/references/discover-stories.md.
+
+Debug and all feed suites passed. Of 1,300 tests, only #210 failed with the
+SQL 57014 timeout reproduced on main dcb7807. No retry. Verify on a signed-in
+device after the owner applies the prerequisites. No hosted changes.
+Release compiled with previews excluded.
+
+PR #248 review moved the two-point photo ring to StrokeWidth.storyRing
+in Shared/Design. The build and feed suites passed. Only the known #210
+timeout failed in 1,300 tests. GitHub billing prevented the original CI run.
+
+Synced #248 with #227 at 2ca0c5d. Only progress notes conflicted. Debug and
+Release passed. The sole failure among 1,301 tests was #210 (SQL 57014).
+Repository visibility is now public at the owner's request.
+
+Synced #248 with #227 at 5934f12. Kept both progress entries and verified
+the story viewer patch was unchanged. Debug and Release builds and all 1,322
+unit tests passed. Signed-in visual verification remains outstanding.

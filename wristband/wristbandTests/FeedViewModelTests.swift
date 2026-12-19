@@ -15,6 +15,13 @@ final class StubFeedReader: FeedReader, @unchecked Sendable {
 
     var feed: Result<[FeedPost], Error> = .success([])
     var count: Result<Int, Error> = .success(0)
+    var storyResult: Result<[DiscoverStory], Error> = .success([])
+    private(set) var storyCalls = 0
+    func stories() async throws -> [DiscoverStory] {
+        storyCalls += 1
+        return try storyResult.get()
+    }
+
     var next: FeedCursor?
     private(set) var cursors: [FeedCursor?] = []
     private(set) var feedCalls = 0
@@ -60,6 +67,28 @@ struct FeedViewModelTests {
         reader.feed = .success(Self.items)
         reader.count = .success(3)
         return reader
+    }
+
+    @Test func optionalStoriesRefreshIndependentlyAndDropStalePhotos() async throws {
+        let reader = StubFeedReader()
+        let model = makeModel(reader)
+        let event = try #require(Self.items.first?.event)
+        let photo = WristbandPhoto(id: UUID(), wristbandID: UUID(), path: "sample", position: 0)
+        let story = DiscoverStory(event: event, photos: [photo])
+        reader.storyResult = .success([DiscoverStory(event: event, photos: []), story])
+        await model.load()
+        await model.loadStories()
+        await model.loadStories()
+        #expect(reader.storyCalls == 1)
+        #expect(model.stories == [story])
+        #expect(!model.isNewAccount)
+        reader.feed = .success(Self.items)
+        reader.storyResult = .failure(StubFeedReader.StubError())
+        await model.refresh()
+        await model.loadStories()
+        #expect(model.stories.isEmpty)
+        #expect(model.items == Self.items)
+        #expect(model.state == .loaded)
     }
 
     @Test("load success: items in reader order")

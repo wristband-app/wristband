@@ -13,6 +13,8 @@ import SwiftUI
 struct FeedView: View {
 
     @State private var viewModel: FeedViewModel
+    @State private var selectedStory: DiscoverStory?
+    @State private var eventAfterDismissal: Event?
 
     @Environment(AppShell.self) private var shell: AppShell?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -48,6 +50,18 @@ struct FeedView: View {
         }
         .refreshable { await viewModel.refresh() }
         .task { await viewModel.load() }
+        .task(id: viewModel.feedGeneration) { await viewModel.loadStories() }
+        .fullScreenCover(item: $selectedStory, onDismiss: {
+            if let event = eventAfterDismissal {
+                eventAfterDismissal = nil
+                viewModel.openEvent(event)
+            }
+        }) { story in
+            StoryViewer(story: story, onOpenEvent: {
+                eventAfterDismissal = story.event
+                selectedStory = nil
+            })
+        }
         .onChange(of: shell?.selectedTab) { _, newTab in
             if newTab == .feed {
                 Task { await viewModel.refresh() }
@@ -118,7 +132,10 @@ struct FeedView: View {
 
     @ViewBuilder
     private var loaded: some View {
-        if viewModel.items.isEmpty {
+        if !viewModel.stories.isEmpty {
+            StoryRow(stories: viewModel.stories, onSelect: { selectedStory = $0 })
+        }
+        if viewModel.items.isEmpty && viewModel.stories.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text("No posts yet.")
                     .wbType(.headline)
