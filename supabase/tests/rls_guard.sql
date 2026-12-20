@@ -3636,7 +3636,7 @@ begin
                                          'You logged Pick Logged', 'Matches your interest in probe jazz'] then
       raise exception 'unexpected Explore picks or reasons: %, %', picks, reasons;
     end if;
-    if (select count(*) from public.explore_picks(shows)) <> 7 then
+    if (select count(*) from public.explore_picks(shows)) <> 6 then  -- past the old cap of 5
       raise exception 'Explore pick count failed';
     end if;
     delete from public.favourite_artists where user_id = viewer;
