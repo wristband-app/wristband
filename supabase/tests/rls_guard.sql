@@ -3556,6 +3556,41 @@ begin
 end
 $$;
 
+-- The genre lane fills the run and checks followed artists, then artists with upcoming shows, first.
+do $$
+declare
+  fan uuid := gen_random_uuid();
+  tag text := left(replace(gen_random_uuid()::text, '-', ''), 8);
+  queued text[];
+begin
+  begin
+    -- Isolate the probe: everything else is already checked, so only probe artists are due.
+    update public.artists set genres_checked_at = now(), photo_checked_at = now();
+    insert into auth.users (id, aud, role, email)
+      values (fan, 'authenticated', 'authenticated', 'rls-probe-genre-queue@example.invalid');
+    insert into public.artists (name, image_url)
+      select 'Probe Queue ' || tag || ' ' || g, 'https://example.org/artist.jpg' from generate_series(1, 12) g;
+    insert into public.favourite_artists (user_id, artist_name) values (fan, 'Probe Queue ' || tag || ' 12');
+    insert into public.events (name, venue_name, starts_at, source, source_id, artist_name)
+      values ('Probe queue show', 'Probe Venue', now() + interval '3 days', 'rls-probe', 'probe-genre-queue-' || tag,
+              'Probe Queue ' || tag || ' 11');
+
+    select array_agg(q.name order by q.ord) filter (where q.genres_only) into queued
+      from public.artist_metadata_queue(50) with ordinality as q(id, name, genres_only, ord)
+     where q.name like 'Probe Queue ' || tag || ' %';
+    if cardinality(queued) is distinct from 12 then
+      raise exception 'genre lane did not fill the run past 10 artists: %', queued;
+    end if;
+    if queued[1] <> 'Probe Queue ' || tag || ' 12' or queued[2] <> 'Probe Queue ' || tag || ' 11' then
+      raise exception 'genre lane did not put followed, then upcoming, artists first: %', queued;
+    end if;
+    raise exception 'genre queue probe done' using errcode = 'WBPRB';
+  exception when sqlstate 'WBPRB' then
+    null;
+  end;
+end
+$$;
+
 -- #208. The input array stands in for the map's area, date and category filters.
 do $$
 declare
@@ -3601,13 +3636,30 @@ begin
                                          'You logged Pick Logged', 'Matches your interest in probe jazz'] then
       raise exception 'unexpected Explore picks or reasons: %, %', picks, reasons;
     end if;
-    if (select count(*) from public.explore_picks(shows)) <> 5 then
-      raise exception 'Explore pick limit failed';
+    if (select count(*) from public.explore_picks(shows)) <> 6 then  -- past the old cap of 5
+      raise exception 'Explore pick count failed';
     end if;
     delete from public.favourite_artists where user_id = viewer;
     select array_agg(p.id) into picks from public.explore_picks(visible) p;
     if picks is distinct from array[shows[2]] then
       raise exception 'Explore retained unfollowed artist or genre';
+    end if;
+    -- Explicit genre_preferences also match events.genres and stay private to the viewer.
+    reset role;
+    update public.events set genres = array['probe synth'] where id = shows[5];
+    insert into public.genre_preferences(user_id, genre) values (stranger, 'probe synth');
+    set local role authenticated;
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', viewer, 'role', 'authenticated')::text, true);
+    select array_agg(p.id) into picks from public.explore_picks(visible) p;
+    if picks is distinct from array[shows[2]] then
+      raise exception 'Explore leaked another account genre preference';
+    end if;
+    insert into public.genre_preferences(user_id, genre) values (viewer, 'probe synth');
+    select array_agg(p.id order by p.ordinality), array_agg(p.reason order by p.ordinality)
+      into picks, reasons from public.explore_picks(visible) with ordinality p;
+    if picks is distinct from array[shows[2], shows[5]]
+       or reasons is distinct from array['You logged Pick Logged', 'Matches your interest in probe synth'] then
+      raise exception 'Explore did not match genre_preferences against events.genres: %, %', picks, reasons;
     end if;
     reset role;
     raise exception 'Explore picks probe done' using errcode = 'WBPRB';
