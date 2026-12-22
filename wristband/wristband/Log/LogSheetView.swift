@@ -12,7 +12,7 @@
 //    RatingSlider    — 0–10 wbOrange Slider + axis labels + VoiceOver adjustable
 //    NoteField       — "NOTE · OPTIONAL" overline + multiline TextField on wbFill
 //    LogPhotosField  — PhotosPicker add tile, thumbnails, remove buttons (DF-2c)
-//    VisibilityRow   — hairline + "Who can see this" Menu (Friends / Everyone)
+//    VisibilityRow   — hairline + "Who can see this" Menu (Friends / Everyone / Only me)
 //    StickyActionBar — orange "Collect wristband" bottom button
 //
 //  Nothing writes to Supabase in F4-01. Collect calls the onCollect closure and
@@ -319,7 +319,7 @@ private struct NoteField: View {
 
 // MARK: - VisibilityRow
 
-/// Hairline-topped row with a "Who can see this" label and a Friends/Everyone Menu.
+/// Hairline-topped row with a "Who can see this" label and a Friends/Everyone/Only me Menu.
 private struct VisibilityRow: View {
 
     @Binding var visibility: LogVisibility
@@ -335,10 +335,11 @@ private struct VisibilityRow: View {
 
                 Spacer()
 
-                // Friends / Everyone picker (V4Log lines 60–62, Assumption A10).
+                // Friends / Everyone picker (V4Log lines 60–62, Assumption A10), plus Only me.
                 Menu {
                     Button("Friends")  { visibility = .friends }
                     Button("Everyone") { visibility = .everyone }
+                    Button("Only me")  { visibility = .onlyMe }
                 } label: {
                     HStack(spacing: Spacing.xxs) { // 4pt gap (V4Log line 62)
                         Text(visibility.label)
