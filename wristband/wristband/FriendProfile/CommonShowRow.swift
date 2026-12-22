@@ -85,15 +85,17 @@ struct CommonShowRow: View {
         }
     }
 
-    private func scoreLine(_ label: String, _ score: Int, lineLimit: Int?) -> some View {
+    private func scoreLine(_ label: String, _ score: Int?, lineLimit: Int?) -> some View {
         let name = Text(verbatim: "\(label) ").font(.wbMeta).foregroundStyle(Color.wbSecondary)
-        let number = Text("\(score)").font(.wbMetaStrong).foregroundStyle(Color.wbInk)
+        let number = Text(score.map(String.init) ?? "–").font(.wbMetaStrong).foregroundStyle(Color.wbInk)
         return Text("\(name)\(number)").lineLimit(lineLimit)
     }
 
     private var spokenLabel: String {
         let date = event.startsAt.formatted(.dateTime.month(.wide).day().year())
-        return "\(event.name), \(event.venueName), \(date). \(friendFirstName) scored \(show.theirScore), you scored \(show.myScore)."
+        let theirs = show.theirScore.map { "\($0)" } ?? "unrated"
+        let mine = show.myScore.map { "\($0)" } ?? "unrated"
+        return "\(event.name), \(event.venueName), \(date). \(friendFirstName) scored \(theirs), you scored \(mine)."
     }
 }
 

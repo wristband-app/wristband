@@ -88,7 +88,7 @@ struct SupabaseProfileReader: ProfileReader {
     static func wristbands(client: SupabaseClient, ownerID: UUID, ownerIsViewer: Bool = true) async throws -> [ProfileWristband] {
         struct Row: Decodable {
             let id: UUID
-            let score: Int
+            let score: Int?
             let serial: Int
             let note: String?
             let note_hidden: Bool

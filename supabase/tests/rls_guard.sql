@@ -4081,3 +4081,81 @@ exception when others then
   raise;
 end
 $$;
+
+-- Unrated logs store NULL. A rating outside 0..10 is still rejected.
+-- Likes and replies follow wristband visibility: a stranger cannot like or
+-- reply to a private log, and the owner can.
+do $$
+declare
+  v_owner uuid := gen_random_uuid();
+  v_stranger uuid := gen_random_uuid();
+  v_event uuid;
+  v_private_event uuid;
+  v_public uuid;
+  v_private uuid;
+  v_count int;
+  v_blocked boolean := false;
+begin
+  insert into auth.users (id, aud, role, email)
+    values (v_owner, 'authenticated', 'authenticated', 'rls-probe-social-owner@example.invalid'),
+           (v_stranger, 'authenticated', 'authenticated', 'rls-probe-social-stranger@example.invalid');
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe social', 'Probe Venue', '2026-01-01 00:00:00+00', 'rls-probe', 'probe-event-social')
+  returning id into v_event;
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe social private', 'Probe Venue', '2026-01-02 00:00:00+00', 'rls-probe', 'probe-event-social-private')
+  returning id into v_private_event;
+
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_owner, v_event, null, 'everyone')
+  returning id into v_public;
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_owner, v_private_event, 8, 'private')
+  returning id into v_private;
+
+  begin
+    insert into public.wristbands (user_id, event_id, score, visibility)
+      values (v_stranger, v_event, 11, 'everyone');
+  exception when check_violation then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'wristbands: score 11 was accepted';
+  end if;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_stranger), true);
+  insert into public.wristband_likes (user_id, wristband_id) values (v_stranger, v_public);
+  insert into public.wristband_replies (wristband_id, user_id, body)
+    values (v_public, v_stranger, 'great night');
+  v_blocked := false;
+  begin
+    insert into public.wristband_likes (user_id, wristband_id) values (v_stranger, v_private);
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    reset role;
+    raise exception 'private wristband: stranger liked a hidden log';
+  end if;
+  reset role;
+
+  select count(*) into v_count from public.wristband_replies where wristband_id = v_public;
+  if v_count <> 1 then
+    raise exception 'public wristband: expected 1 reply, got %', v_count;
+  end if;
+
+  delete from public.wristbands where event_id in (v_event, v_private_event);
+  delete from public.events where id in (v_event, v_private_event);
+  delete from public.profiles where id in (v_owner, v_stranger);
+  delete from auth.users where id in (v_owner, v_stranger);
+exception when others then
+  reset role;
+  delete from public.wristbands where user_id in (v_owner, v_stranger);
+  delete from public.events where source_id in ('probe-event-social', 'probe-event-social-private');
+  delete from public.profiles where id in (v_owner, v_stranger);
+  delete from auth.users where id in (v_owner, v_stranger);
+  raise;
+end
+$$;

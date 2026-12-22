@@ -527,7 +527,7 @@ private struct FriendWristbandRow: View {
             .layoutPriority(1)
 
             // Score chip — V4Event line 54: 34pt circle, 1.5pt wbInk stroke.
-            Text("\(entry.score)")
+            Text(entry.score.map(String.init) ?? "–")
                 .wbType(.rowScore)
                 .foregroundStyle(Color.wbInk)
                 // Fixed 34pt chip; the row's accessibility label carries the score.
@@ -541,7 +541,7 @@ private struct FriendWristbandRow: View {
         }
         .padding(.vertical, Spacing.xs)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(entry.displayName). Rated \(entry.score) out of 10. \(noteText).")
+        .accessibilityLabel(entry.score.map { "\(entry.displayName). Rated \($0) out of 10. \(noteText)." } ?? "\(entry.displayName). Unrated. \(noteText).")
     }
 
     private var noteText: String {

@@ -13,6 +13,8 @@ import SwiftUI
 struct FeedView: View {
 
     @State private var viewModel: FeedViewModel
+    @State private var social = WristbandSocialStore()
+    @State private var repliesFor: ReplyTarget?
     @State private var selectedStory: DiscoverStory?
     @State private var eventAfterDismissal: Event?
 
@@ -51,6 +53,16 @@ struct FeedView: View {
         .refreshable { await viewModel.refresh() }
         .task { await viewModel.load() }
         .task(id: viewModel.feedGeneration) { await viewModel.loadStories() }
+        .task(id: viewModel.items.map(\.id)) {
+            let ids = viewModel.items.compactMap { post -> UUID? in
+                if case .community(let item) = post { return item.id }
+                return nil
+            }
+            await social.loadCounts(for: ids)
+        }
+        .sheet(item: $repliesFor) { target in
+            WristbandRepliesSheet(wristbandID: target.id, social: social)
+        }
         .fullScreenCover(item: $selectedStory, onDismiss: {
             if let event = eventAfterDismissal {
                 eventAfterDismissal = nil
@@ -162,7 +174,10 @@ struct FeedView: View {
                                 username: item.ownerUsername, avatarURL: item.ownerAvatarURL
                             ))
                         },
-                        onIWasThere: { viewModel.openEvent(item.event, log: true) }
+                        onIWasThere: { viewModel.openEvent(item.event, log: true) },
+                        social: social.counts(for: item.id),
+                        onLike: { Task { await social.toggleLike(wristbandID: item.id) } },
+                        onReplies: { repliesFor = ReplyTarget(id: item.id) }
                     )
                     .padding(.horizontal, Spacing.lg)
                 case .artist(let artist):
@@ -198,6 +213,10 @@ struct FeedView: View {
     }
 
     private static let emptyStateHeightShare: CGFloat = 0.7
+}
+
+private struct ReplyTarget: Identifiable {
+    let id: UUID
 }
 
 // MARK: - Skeleton

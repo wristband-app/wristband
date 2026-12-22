@@ -21,7 +21,7 @@ struct ProfileInsightsTests {
     }()
     private static let posix = Locale(identifier: "en_US_POSIX")
 
-    private func item(_ name: String, _ venue: String, _ date: String, _ score: Int,
+    private func item(_ name: String, _ venue: String, _ date: String, _ score: Int?,
                       city: String? = "Edmonton", serial: Int = 1) -> ProfileWristband {
         let startsAt = ISO8601DateFormatter().date(from: date)!
         let event = Event(id: UUID(), name: name, venueName: venue, venueCity: city, startsAt: startsAt,
@@ -69,7 +69,13 @@ struct ProfileInsightsTests {
         ([8, 9], 85), ([7, 8, 8], 77), ([8, 8, 8, 9], 83), ([9], 90),
     ])
     func averageRounding(scores: [Int], expected: Int) {
-        #expect(ProfileInsights.averageTenths(scores) == expected)
+        #expect(ProfileInsights.averageTenths(scores.map { Optional($0) }) == expected)
+    }
+
+    @Test("averageTenths ignores unrated logs")
+    func averageSkipsUnrated() {
+        #expect(ProfileInsights.averageTenths([8, nil, 10]) == 90)
+        #expect(ProfileInsights.averageTenths([nil, nil]) == nil)
     }
 
     @Test("averageTenths of nothing is nil, and tenths format with a point")
@@ -121,6 +127,13 @@ struct ProfileInsightsTests {
 
         let onlyHigh = ProfileInsights.groups([items[0]], by: .score, calendar: Self.utc)
         #expect(onlyHigh.map(\.title) == ["All-timers"])
+
+        let unrated = ProfileInsights.groups(
+            [item("G", "V", "2026-01-07T12:00:00Z", nil)],
+            by: .score,
+            calendar: Self.utc
+        )
+        #expect(unrated.map(\.title) == ["Unrated"])
     }
 
     // MARK: Taste cards

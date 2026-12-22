@@ -3,7 +3,7 @@
 //  wristband
 //
 //  One community wristband in the Feed (V4Home lines 59-66): avatar row, the ink band, the
-//  optional note and the "I was there too" pill. Likes and comments are not shown (no data).
+//  optional note, likes, one-level replies, and the "I was there too" pill.
 //
 
 import SwiftUI
@@ -15,6 +15,9 @@ struct FeedCardView: View {
     let onOpenEvent: () -> Void
     let onOpenFriend: () -> Void
     let onIWasThere: () -> Void
+    var social: WristbandSocialCounts = WristbandSocialCounts()
+    var onLike: () -> Void = {}
+    var onReplies: () -> Void = {}
     var loader: any WristbandPhotoLoading = WristbandPhotoLoader.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -33,6 +36,23 @@ struct FeedCardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             FeedPhotoStrip(photos: item.photos, loader: loader, onOpenEvent: onOpenEvent)
+            let socialActions = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+                : AnyLayout(HStackLayout(spacing: Spacing.sm))
+            socialActions {
+                Button(action: onLike) {
+                    Text(social.liked ? "Liked · \(social.likeCount)" : "Like · \(social.likeCount)")
+                        .frame(minHeight: Spacing.touchTarget)
+                }
+                .buttonStyle(.wbTextInk)
+                .accessibilityLabel(social.liked ? "Unlike, \(social.likeCount) likes" : "Like, \(social.likeCount) likes")
+                Button(action: onReplies) {
+                    Text(social.replyCount == 1 ? "1 reply" : "\(social.replyCount) replies")
+                        .frame(minHeight: Spacing.touchTarget)
+                }
+                .buttonStyle(.wbTextInk)
+                .accessibilityHint("Opens replies")
+            }
             Button(action: onIWasThere) {
                 Label("I was there too", systemImage: "plus")
             }

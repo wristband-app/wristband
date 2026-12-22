@@ -94,7 +94,7 @@ struct LineupRowView: View {
     }
 
     private var score: some View {
-        Text("\(row.item.score)")
+        Text(row.item.score.map(String.init) ?? "–")
             .wbType(.statValue)
             .foregroundStyle(Color.wbInk)
             .monospacedDigit()

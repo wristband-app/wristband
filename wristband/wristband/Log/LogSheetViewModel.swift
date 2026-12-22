@@ -53,8 +53,8 @@ final class LogSheetViewModel {
 
     // MARK: - Draft state
 
-    /// The user's score, 0–10. Defaults to 9 (V4Log HTML initial state).
-    var score: Int = 9
+    /// The user's score, 0–10. Nil until the user rates the show.
+    var score: Int? = nil
     /// The user's optional note.
     var note: String = ""
     /// Who can see this log entry. Defaults to `.friends` (V4Log default + DB default).
@@ -158,13 +158,19 @@ final class LogSheetViewModel {
         score = min(10, max(0, next))
     }
 
+    /// Clears the rating so the log can be saved unrated.
+    func clearScore() {
+        score = nil
+    }
+
     /// Increments or decrements the score for VoiceOver adjustable actions.
     ///
-    /// Overshooting at 0 or 10 is a no-op (the value stays clamped).
+    /// The first adjustment on an unrated log starts at 9. Overshooting at 0 or 10 is a no-op.
     func adjustScore(_ direction: AccessibilityAdjustmentDirection) {
+        let current = score ?? 9
         switch direction {
-        case .increment: setScore(score + 1)
-        case .decrement: setScore(score - 1)
+        case .increment: setScore(score == nil ? 9 : current + 1)
+        case .decrement: setScore(score == nil ? 9 : current - 1)
         @unknown default: break
         }
     }
@@ -207,7 +213,11 @@ final class LogSheetViewModel {
         self.init(processor: processor)
         keptPhotos = prefill.photos ?? []
         photosEditable = prefill.photos != nil
-        setScore(prefill.score)
+        if let score = prefill.score {
+            setScore(score)
+        } else {
+            clearScore()
+        }
         note = prefill.note
         visibility = prefill.visibility
     }

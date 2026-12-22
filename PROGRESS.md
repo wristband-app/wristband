@@ -2,9 +2,9 @@
 
 ## Resume (2026-12-22)
 
-### Private wristband visibility
+### Latest feature branch
 
-Logs can be Friends, Everyone, or Only me (`private`). Only the owner can read a private wristband or its photos. Private scores stay out of `event_score`, and a private insert does not notify followers. Hosted `db push` is still an owner step.
+Guest walkthrough, Only me visibility, unrated logs (`score` nullable, ratings stay 0–10), likes and one-level replies, and the launch owner steps. Hosted `db push` and Anonymous sign-ins are still owner steps.
 
 ## Resume (2026-12-19)
 
