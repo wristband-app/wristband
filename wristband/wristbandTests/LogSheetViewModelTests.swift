@@ -37,10 +37,10 @@ struct LogSheetViewModelTests {
 
     // MARK: - Default values
 
-    @Test("defaults: score 9, note empty, visibility friends")
+    @Test("defaults: unrated, note empty, visibility friends")
     func defaults() {
         let vm = LogSheetViewModel()
-        #expect(vm.score == 9,                    "score should default to 9 (V4Log HTML initial state)")
+        #expect(vm.score == nil,                  "a new log starts unrated")
         #expect(vm.note == "",                    "note should default to empty string")
         #expect(vm.visibility == .friends,        "visibility should default to .friends")
     }
@@ -109,6 +109,21 @@ struct LogSheetViewModelTests {
         #expect(vm.score == 4)
     }
 
+    @Test("clearScore returns the log to unrated")
+    func clearScoreReturnsToUnrated() {
+        let vm = LogSheetViewModel()
+        vm.setScore(8)
+        vm.clearScore()
+        #expect(vm.score == nil)
+    }
+
+    @Test("the first VoiceOver adjustment on an unrated log starts at 9")
+    func adjustFromUnratedStartsAtNine() {
+        let vm = LogSheetViewModel()
+        vm.adjustScore(.increment)
+        #expect(vm.score == 9)
+    }
+
     // MARK: - ratingWord(for:)
 
     @Test("ratingWord returns expected string for each score 0…10",
@@ -155,11 +170,11 @@ struct LogSheetViewModelTests {
         #expect(draft.visibility == .everyone,    "visibility must copy current vm.visibility")
     }
 
-    @Test("makeDraft with default state produces score 9, empty note, friends visibility")
+    @Test("makeDraft with default state produces an unrated log, empty note, friends visibility")
     func makeDraftDefaults() {
         let vm = LogSheetViewModel()
         let draft = vm.makeDraft(for: stubEvent)
-        #expect(draft.score      == 9,        "default score is 9")
+        #expect(draft.score      == nil,      "default score is unrated")
         #expect(draft.note       == "",       "default note is empty")
         #expect(draft.visibility == .friends, "default visibility is .friends")
     }

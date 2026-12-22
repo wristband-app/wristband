@@ -104,7 +104,7 @@ struct ActivityNotificationRow: Decodable, Sendable {
         enum CodingKeys: String, CodingKey { case username, displayName = "display_name", avatarPath = "avatar_url" }
     }
     struct Wristband: Decodable, Sendable {
-        let score: Int
+        let score: Int?
         let event: Event?
     }
 

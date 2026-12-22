@@ -65,7 +65,7 @@ final class PendingWristbandWrite {
     var id: UUID
     var userID: UUID
     var eventID: UUID
-    var score: Int
+    var score: Int?
     var note: String
     var visibility: String
     var enqueuedAt: Date
@@ -74,7 +74,7 @@ final class PendingWristbandWrite {
         id: UUID,
         userID: UUID,
         eventID: UUID,
-        score: Int,
+        score: Int?,
         note: String,
         visibility: String,
         enqueuedAt: Date

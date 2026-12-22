@@ -54,7 +54,7 @@ struct FeedItem: Identifiable, Equatable, Sendable {
     let ownerID: UUID
     let ownerDisplayName: String?
     let ownerUsername: String?
-    let score: Int
+    let score: Int?
     let note: String?
     let createdAt: Date
     let event: Event

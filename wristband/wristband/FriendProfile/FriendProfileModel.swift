@@ -80,8 +80,8 @@ struct FriendHeader: Equatable, Sendable {
 /// A show you both logged.
 struct CommonShow: Identifiable, Equatable, Sendable {
     let event: Event
-    let theirScore: Int
-    let myScore: Int
+    let theirScore: Int?
+    let myScore: Int?
     var id: UUID { event.id }
 }
 

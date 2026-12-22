@@ -70,13 +70,19 @@ struct LogSheetView: View {
 
                     RatingBlock(
                         score: vm.score,
-                        word: LogSheetViewModel.ratingWord(for: vm.score)
+                        word: vm.score.map(LogSheetViewModel.ratingWord(for:)) ?? "Not rated"
                     )
                     .padding(.top, Spacing.xl) // V4Log line 44: 26px → Spacing.xl (24)
 
+                    if vm.score != nil {
+                        Button("Clear rating") { vm.clearScore() }
+                            .buttonStyle(.wbTextInk)
+                            .padding(.top, Spacing.xs)
+                    }
+
                     RatingSlider(
                         scoreBinding: Binding(
-                            get: { Double(vm.score) },
+                            get: { Double(vm.score ?? 9) },
                             set: { vm.setScore(Int($0)) }
                         ),
                         score: vm.score,
@@ -174,7 +180,7 @@ private struct LogTopHeader: View {
 private struct HeroPreview: View {
 
     let event: Event
-    let score: Int
+    let score: Int?
     /// Serial from the existing wristband row (edit path). `nil` on a new log.
     /// Shown as "NO. 0024" on the hero — Assumption A3 in the F4-02 spec.
     var serial: Int? = nil
@@ -202,7 +208,7 @@ private struct HeroPreview: View {
 /// At AX5 sizes the two columns stack vertically to prevent wrapping of the large number.
 private struct RatingBlock: View {
 
-    let score: Int
+    let score: Int?
     let word: String
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -230,7 +236,7 @@ private struct RatingBlock: View {
 
             // Right column: 64pt score digit + "/10" (V4Log line 46).
             HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
-                Text("\(score)")
+                Text(score.map(String.init) ?? "–")
                     .wbType(.logScore)   // F4-01: 64pt ExtraBold -3.0 tracking (V4Log line 46)
                     .foregroundStyle(Color.wbOrange) // V4Log line 46: color #E4410A = wbOrange
                 Text("/10")
@@ -240,7 +246,7 @@ private struct RatingBlock: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Your rating. \(word). \(score) out of 10.")
+        .accessibilityLabel(score.map { "Your rating. \(word). \($0) out of 10." } ?? "Your rating. Not rated.")
     }
 }
 
@@ -253,7 +259,7 @@ private struct RatingBlock: View {
 private struct RatingSlider: View {
 
     @Binding var scoreBinding: Double
-    let score: Int
+    let score: Int?
     let onAdjust: (AccessibilityAdjustmentDirection) -> Void
 
     var body: some View {
@@ -279,7 +285,7 @@ private struct RatingSlider: View {
         // Per AC-6: `.accessibilityAdjustableAction` on the wrapper + `.accessibilityElement(children: .ignore)`.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Rating")
-        .accessibilityValue("\(score) out of 10")
+        .accessibilityValue(score.map { "\($0) out of 10" } ?? "Not rated")
         .accessibilityAdjustableAction { direction in
             onAdjust(direction)
         }

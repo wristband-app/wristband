@@ -14,8 +14,8 @@ import Foundation
 /// prefill fetch. `serial` is kept solely for the hero preview ("NO. 0024") and is
 /// never written back to the draft.
 struct LogDraftPrefill: Sendable, Equatable {
-    /// The existing score, 0–10.
-    let score: Int
+    /// The existing score, 0–10, or nil when the log is unrated.
+    let score: Int?
     /// The existing note. Empty string when the row stored NULL.
     let note: String
     /// The existing visibility setting.

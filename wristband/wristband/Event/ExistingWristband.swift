@@ -14,8 +14,8 @@ import Foundation
 /// `visibility` is kept as a raw `String` so an unexpected server value does not
 /// crash the client; callers convert to `LogVisibility(rawValue:) ?? .friends`.
 struct ExistingWristband: Sendable, Equatable {
-    /// The user's score, 0–10.
-    let score: Int
+    /// The user's score, 0–10, or nil when the log is unrated.
+    let score: Int?
     /// The user's optional note. `nil` if no note was stored.
     let note: String?
     /// Raw visibility string as stored in `wristbands.visibility`.
