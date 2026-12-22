@@ -3992,3 +3992,92 @@ begin
   end;
 end
 $$;
+
+-- Private wristbands: owner only. Followers and strangers cannot read the row
+-- or its photos. Private scores stay out of event_score. A private insert
+-- does not notify followers.
+do $$
+declare
+  v_owner uuid := gen_random_uuid();
+  v_follower uuid := gen_random_uuid();
+  v_stranger uuid := gen_random_uuid();
+  v_event uuid;
+  v_wb uuid;
+  v_count int;
+  v_score_count int;
+begin
+  insert into auth.users (id, aud, role, email)
+    values (v_owner, 'authenticated', 'authenticated', 'rls-probe-private-owner@example.invalid'),
+           (v_follower, 'authenticated', 'authenticated', 'rls-probe-private-follower@example.invalid'),
+           (v_stranger, 'authenticated', 'authenticated', 'rls-probe-private-stranger@example.invalid');
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe private', 'Probe Venue', '2026-01-01 00:00:00+00', 'rls-probe', 'probe-event-private')
+  returning id into v_event;
+  insert into public.follows (follower_id, followee_id) values (v_follower, v_owner);
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_owner, v_event, 9, 'private')
+  returning id into v_wb;
+  select count(*) into v_count from public.wristbands where id = v_wb;
+  if v_count <> 1 then
+    reset role;
+    raise exception 'private wristband: owner saw % rows (expected 1)', v_count;
+  end if;
+  reset role;
+
+  insert into public.wristband_photos (wristband_id, owner_id, path, position)
+    values (v_wb, v_owner, v_owner::text || '/' || v_wb::text || '_1.jpg', 0);
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_follower), true);
+  select count(*) into v_count from public.wristbands where id = v_wb;
+  if v_count <> 0 then
+    reset role;
+    raise exception 'private wristband: follower saw % rows (expected 0)', v_count;
+  end if;
+  select count(*) into v_count from public.wristband_photos where wristband_id = v_wb;
+  if v_count <> 0 then
+    reset role;
+    raise exception 'private wristband: follower saw % photo rows (expected 0)', v_count;
+  end if;
+  select es.count into v_score_count from public.event_score(v_event) es;
+  if v_score_count <> 0 then
+    reset role;
+    raise exception 'private wristband: event_score counted % private ratings (expected 0)', v_score_count;
+  end if;
+  reset role;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_stranger), true);
+  select count(*) into v_count from public.wristbands where id = v_wb;
+  reset role;
+  if v_count <> 0 then
+    raise exception 'private wristband: stranger saw % rows (expected 0)', v_count;
+  end if;
+
+  select count(*) into v_count from public.notifications
+    where actor_id = v_owner and wristband_id = v_wb;
+  if v_count <> 0 then
+    raise exception 'private wristband: followers got % notifications (expected 0)', v_count;
+  end if;
+
+  delete from public.wristbands where id = v_wb;
+  delete from public.follows where follower_id = v_follower;
+  delete from public.events where id = v_event;
+  delete from public.profiles where id in (v_owner, v_follower, v_stranger);
+  delete from auth.users where id in (v_owner, v_follower, v_stranger);
+exception when others then
+  reset role;
+  delete from public.wristbands where user_id in (v_owner, v_follower, v_stranger);
+  delete from public.follows where follower_id = v_follower;
+  delete from public.events where id = v_event;
+  delete from public.profiles where id in (v_owner, v_follower, v_stranger);
+  delete from auth.users where id in (v_owner, v_follower, v_stranger);
+  raise;
+end
+$$;

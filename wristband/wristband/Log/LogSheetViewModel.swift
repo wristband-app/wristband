@@ -20,12 +20,14 @@ import UIKit
 enum LogVisibility: String, CaseIterable, Sendable, Equatable {
     case friends  = "friends"
     case everyone = "everyone"
+    case onlyMe   = "private"
 
     /// Display label shown in the visibility picker.
     var label: String {
         switch self {
         case .friends:  return "Friends"
         case .everyone: return "Everyone"
+        case .onlyMe:   return "Only me"
         }
     }
 }

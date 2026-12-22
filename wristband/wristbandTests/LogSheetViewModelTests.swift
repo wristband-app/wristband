@@ -170,12 +170,14 @@ struct LogSheetViewModelTests {
     func logVisibilityRawValues() {
         #expect(LogVisibility.friends.rawValue  == "friends",  "must match DB CHECK constraint value")
         #expect(LogVisibility.everyone.rawValue == "everyone", "must match DB CHECK constraint value")
+        #expect(LogVisibility.onlyMe.rawValue   == "private",  "must match DB CHECK constraint value")
     }
 
     @Test("LogVisibility labels are user-readable strings")
     func logVisibilityLabels() {
         #expect(LogVisibility.friends.label  == "Friends")
         #expect(LogVisibility.everyone.label == "Everyone")
+        #expect(LogVisibility.onlyMe.label   == "Only me")
     }
 
     // MARK: - init(prefill:)
