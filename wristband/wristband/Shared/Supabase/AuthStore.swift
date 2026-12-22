@@ -52,31 +52,45 @@ final class AuthStore {
     /// Device-level minimum-age outcome (AgeGate.swift), checked right after sign-in.
     let ageGate = AgeGateStore()
 
+    /// Temporary VM / Debug walkthrough. True after Continue as guest, including a
+    /// local guest when Supabase is missing or anonymous sign-in is unavailable.
+    var isGuest = false
+
     // MARK: - Computed
 
     /// `true` when signed in but the age check has not passed on this device. Read only at sign-in
     /// and at launch, so an existing session is never interrupted mid-use.
-    var needsAgeCheck: Bool { Self.needsAgeCheck(isSignedIn: isSignedIn, status: ageGate.status) }
+    /// Guest walkthroughs skip the check so the VM can reach the shell immediately.
+    var needsAgeCheck: Bool {
+        if isGuest { return false }
+        return Self.needsAgeCheck(isSignedIn: isSignedIn, status: ageGate.status)
+    }
 
     nonisolated static func needsAgeCheck(isSignedIn: Bool, status: AgeGateStatus) -> Bool {
         isSignedIn && status != .passed
     }
 
-    /// `true` when there is an active session. Used by `AppRouter.advanceFromSplash`.
-    var isSignedIn: Bool { currentUser != nil }
+    /// `true` when there is an active session or a local guest walkthrough.
+    /// Used by `AppRouter.advanceFromSplash`.
+    var isSignedIn: Bool { currentUser != nil || isGuest }
 
     /// The signed-in user's id, so views need not import the Auth module.
-    var currentUserID: UUID? { currentUser?.id }
+    /// Local guests without a Supabase session use `Self.localGuestID`.
+    var currentUserID: UUID? {
+        if let id = currentUser?.id { return id }
+        return isGuest ? Self.localGuestID : nil
+    }
 
     /// `true` when signed in, the profile has been loaded, and `username` is still NULL.
     /// Used by `AppRouter` to route first-time Apple sign-in users to the username screen.
-    var needsUsername: Bool { isSignedIn && isProfileLoaded && currentUsername == nil }
+    /// Guests skip the picker and keep a generated `guest…` name.
+    var needsUsername: Bool { isSignedIn && isProfileLoaded && currentUsername == nil && !isGuest }
 
     /// `true` when signed in with a username and an onboarding step is still pending.
     /// The flag is only written when a username is saved in this app, so existing
-    /// accounts (no flag) never see onboarding.
+    /// accounts (no flag) never see onboarding. Guests skip onboarding.
     var needsOnboarding: Bool {
-        guard isSignedIn, currentUsername != nil, let id = currentUser?.id else { return false }
+        guard !isGuest, isSignedIn, currentUsername != nil, let id = currentUser?.id else { return false }
         return onboardingProgress.pendingStep(for: id) != nil
     }
 
@@ -91,6 +105,11 @@ final class AuthStore {
     private let client: SupabaseClient?
     /// Per-user pending onboarding step (F9). Handed to `OnboardingView`.
     let onboardingProgress: OnboardingProgressStore
+    /// Persists a local guest walkthrough across launches on this device.
+    private let guestDefaults: UserDefaults
+    static let guestDefaultsKey = "wb.debug.guest"
+    /// Stable id for a local guest when there is no Supabase session.
+    static let localGuestID = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
     // nonisolated(unsafe): Task<Void,Never> is Sendable; cancel() is safe from deinit.
     // `unsafe` is required because this is a stored var; nonisolated alone only applies to
     // immutable stored properties or non-stored declarations.
@@ -102,17 +121,25 @@ final class AuthStore {
     // MARK: - Init / deinit
 
     init(client: SupabaseClient? = SupabaseClientProvider.shared,
-         onboardingProgress: OnboardingProgressStore = OnboardingProgressStore()) {
+         onboardingProgress: OnboardingProgressStore = OnboardingProgressStore(),
+         guestDefaults: UserDefaults = .standard) {
         self.client = client
         self.onboardingProgress = onboardingProgress
+        self.guestDefaults = guestDefaults
         if let client {
             currentUser = client.auth.currentUser
+            if currentUser?.isAnonymous == true {
+                isGuest = true
+            }
             authTask = Task { [weak self] in
                 for await (_, session) in client.auth.authStateChanges {
                     guard let self else { return }
                     let reload = Self.needsProfileReload(from: self.currentUser?.id, to: session?.user.id,
                                                          isProfileLoaded: self.isProfileLoaded)
                     self.currentUser = session?.user
+                    if session?.user.isAnonymous == true {
+                        self.isGuest = true
+                    }
                     guard reload else { continue }
                     // Reset profile state when the user changes and reload.
                     self.isProfileLoaded = false
@@ -121,6 +148,20 @@ final class AuthStore {
                 }
             }
         }
+        // Unit tests share the host app's UserDefaults. Skip restore unless a test
+        // injects its own suite, so existing signed-out AuthStore tests stay signed out.
+        let runningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if guestDefaults !== UserDefaults.standard || !runningTests {
+            restoreLocalGuestIfNeeded()
+        }
+    }
+
+    /// Reopens a local guest walkthrough after relaunch when there is no Supabase user.
+    private func restoreLocalGuestIfNeeded() {
+        guard currentUser == nil, guestDefaults.bool(forKey: Self.guestDefaultsKey) else { return }
+        isGuest = true
+        currentUsername = currentUsername ?? "guest"
+        isProfileLoaded = true
     }
 
     deinit {
@@ -250,6 +291,83 @@ final class AuthStore {
         }
     }
 
+    // MARK: - Guest walkthrough
+
+    /// Temporary Debug path: enter the app without Sign in with Apple.
+    ///
+    /// Prefers an anonymous Supabase session so Feed, Explore, log and profile
+    /// keep working. If that is unavailable, opens a local guest shell so the
+    /// VM can still walk the tabs. Remove this before shipping.
+    func continueAsGuest(router: AppRouter) async {
+        isLoading = true
+        lastError = nil
+        defer { isLoading = false }
+
+        if let client {
+            do {
+                let session = try await client.auth.signInAnonymously()
+                currentUser = session.user
+                isGuest = true
+                isProfileLoaded = false
+                currentUsername = nil
+                await ensureProfileLoaded()
+                await assignGuestUsernameIfNeeded()
+            } catch {
+                logger.error("Guest anonymous sign-in failed: \(error)")
+                enterLocalGuest()
+            }
+        } else {
+            enterLocalGuest()
+        }
+
+        guestDefaults.set(true, forKey: Self.guestDefaultsKey)
+        passAgeGateForGuest()
+        router.advanceAfterSignIn(
+            needsUsername: needsUsername,
+            needsOnboarding: needsOnboarding,
+            needsAgeCheck: needsAgeCheck
+        )
+    }
+
+    /// Local guest used when the hosted project cannot mint an anonymous session.
+    private func enterLocalGuest() {
+        isGuest = true
+        currentUser = nil
+        currentUsername = "guest"
+        isProfileLoaded = true
+        lastError = nil
+    }
+
+    /// Gives an anonymous session a unique username so routing can skip A09.
+    private func assignGuestUsernameIfNeeded() async {
+        guard currentUsername == nil, let client, let userID = currentUser?.id else {
+            if currentUsername == nil { currentUsername = "guest" }
+            return
+        }
+        let suffix = userID.uuidString.replacingOccurrences(of: "-", with: "").prefix(8).lowercased()
+        let candidate = "guest\(suffix)"
+        do {
+            try await client
+                .from("profiles")
+                .update(["username": candidate])
+                .eq("id", value: userID.uuidString)
+                .execute()
+            currentUsername = candidate
+        } catch {
+            logger.error("Guest username save failed: \(error)")
+            currentUsername = candidate
+        }
+        isProfileLoaded = true
+    }
+
+    /// Marks the device age gate passed so guest routing is not blocked on Welcome.
+    private func passAgeGateForGuest() {
+        guard ageGate.status != .passed else { return }
+        let birthday = Calendar(identifier: .gregorian)
+            .date(byAdding: .year, value: -21, to: .now) ?? .now
+        _ = ageGate.confirm(birthday: birthday)
+    }
+
     // MARK: - Sign out
 
     /// Signs out the current user, clears all local auth state, and routes back to splash.
@@ -286,7 +404,9 @@ final class AuthStore {
         currentUser = nil
         currentUsername = nil
         isProfileLoaded = false
+        isGuest = false
         lastError = nil
+        guestDefaults.removeObject(forKey: Self.guestDefaultsKey)
 
         router.returnToSplash()
     }
