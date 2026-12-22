@@ -75,6 +75,9 @@ struct SupabaseExploreRepository: ExploreRepository {
 
     func events(_ query: ExploreQuery) async throws -> [ExploreEvent] {
         guard let client else { throw ExploreRepositoryError.notConfigured }
+        if LocalGuestReads.isActive(client) {
+            return try await GuestExploreEvents.events(client: client, query: query)
+        }
         let data = try await client
             .rpc("explore_events", params: ExploreRPCParams(query))
             .execute()
@@ -84,6 +87,9 @@ struct SupabaseExploreRepository: ExploreRepository {
 
     func search(_ query: ExploreSearchQuery) async throws -> [ExploreEvent] {
         guard let client else { throw ExploreRepositoryError.notConfigured }
+        if LocalGuestReads.isActive(client) {
+            return try await GuestExploreEvents.search(client: client, query: query)
+        }
         let data = try await client
             .rpc("explore_search", params: ExploreSearchRPCParams(query))
             .execute()
@@ -92,6 +98,7 @@ struct SupabaseExploreRepository: ExploreRepository {
     }
 
     func myCity() async throws -> String? {
+        if LocalGuestReads.isActive(client) { return nil }
         guard let client, let userID = client.auth.currentUser?.id else {
             throw ExploreRepositoryError.notConfigured
         }
@@ -106,6 +113,7 @@ struct SupabaseExploreRepository: ExploreRepository {
     }
 
     func friendsGoing(eventID: UUID) async throws -> [PersonResult] {
+        if LocalGuestReads.isActive(client) { return [] }
         guard let client, let userID = client.auth.currentUser?.id else {
             throw ExploreRepositoryError.notConfigured
         }
@@ -350,6 +358,144 @@ enum ExploreFriendsDecoding {
             )
         }
     }
+}
+
+// MARK: - Local guest public events
+
+/// Reads `public.events` with the publishable key. Used when Continue as guest
+/// cannot mint a session, so the map still shows upcoming shows.
+enum GuestExploreEvents {
+    private static let selectColumns =
+        "id,name,category,venue_name,venue_city,venue_lat,venue_lng,starts_at,doors_at,ends_at,price_min_cents,price_currency,source_url,image_url,thumb_url,artist_name"
+
+    static func events(client: SupabaseClient, query: ExploreQuery) async throws -> [ExploreEvent] {
+        var builder = client.from("events")
+            .select(selectColumns)
+            .gte("venue_lat", value: query.minLatitude)
+            .lte("venue_lat", value: query.maxLatitude)
+            .gte("venue_lng", value: query.minLongitude)
+            .lte("venue_lng", value: query.maxLongitude)
+        if let from = query.from {
+            builder = builder.gte("starts_at", value: iso8601.string(from: from))
+        } else {
+            builder = builder.gte("starts_at", value: iso8601.string(from: Date().addingTimeInterval(-4 * 60 * 60)))
+        }
+        if let to = query.to {
+            builder = builder.lte("starts_at", value: iso8601.string(from: to))
+        }
+        if !query.categories.isEmpty {
+            builder = builder.in("category", values: query.categories.map(\.rawValue).sorted())
+        }
+        if query.freeOnly {
+            builder = builder.eq("price_min_cents", value: 0)
+        }
+        let data = try await builder
+            .order("starts_at", ascending: true)
+            .limit(min(max(query.limit, 1), 200))
+            .execute()
+            .data
+        var events = try decode(data)
+        if query.sort == .closest, let lat = query.userLatitude, let lng = query.userLongitude {
+            events = events.map { event in
+                var copy = event
+                copy.distanceMeters = distanceMeters(
+                    fromLat: lat, fromLng: lng, toLat: event.latitude, toLng: event.longitude
+                )
+                return copy
+            }
+            .sorted { ($0.distanceMeters ?? .greatestFiniteMagnitude) < ($1.distanceMeters ?? .greatestFiniteMagnitude) }
+        }
+        return events
+    }
+
+    static func search(client: SupabaseClient, query: ExploreSearchQuery) async throws -> [ExploreEvent] {
+        let pattern = "%" + query.text.escapedForLike + "%"
+        var builder = client.from("events")
+            .select(selectColumns)
+            .or("name.ilike.\(pattern),venue_name.ilike.\(pattern),artist_name.ilike.\(pattern),venue_city.ilike.\(pattern)")
+        if let from = query.from {
+            builder = builder.gte("starts_at", value: iso8601.string(from: from))
+        }
+        if let to = query.to {
+            builder = builder.lte("starts_at", value: iso8601.string(from: to))
+        }
+        if !query.categories.isEmpty {
+            builder = builder.in("category", values: query.categories.map(\.rawValue).sorted())
+        }
+        let data = try await builder
+            .order("starts_at", ascending: true)
+            .limit(min(max(query.limit, 1), 20))
+            .execute()
+            .data
+        return try decode(data)
+    }
+
+    private static func decode(_ data: Data) throws -> [ExploreEvent] {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let string = try container.decode(String.self)
+            guard let date = iso8601Fractional.date(from: string) ?? iso8601.date(from: string) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Cannot decode date string: \(string)")
+            }
+            return date
+        }
+        return try decoder.decode([GuestExploreEventRow].self, from: data).compactMap { row in
+            guard let lat = row.venueLat, let lng = row.venueLng else { return nil }
+            return ExploreEvent(
+                id: row.id,
+                name: row.name,
+                category: row.category.flatMap(EventCategory.init(rawValue:)) ?? .concert,
+                venueName: row.venueName,
+                venueCity: row.venueCity,
+                latitude: lat,
+                longitude: lng,
+                startsAt: row.startsAt,
+                doorsAt: row.doorsAt,
+                endsAt: row.endsAt,
+                priceMinCents: row.priceMinCents,
+                priceCurrency: row.priceCurrency,
+                ticketURL: httpsURL(row.sourceUrl),
+                imageURL: httpsURL(row.imageUrl),
+                thumbURL: httpsURL(row.thumbUrl),
+                artistName: row.artistName
+            )
+        }
+    }
+
+    private static func httpsURL(_ string: String?) -> URL? {
+        guard let string, let url = URL(string: string), url.scheme == "https" else { return nil }
+        return url
+    }
+
+    private static func distanceMeters(fromLat: Double, fromLng: Double, toLat: Double, toLng: Double) -> Double {
+        let earth = 6_371_000.0
+        let dLat = (toLat - fromLat) * .pi / 180
+        let dLng = (toLng - fromLng) * .pi / 180
+        let a = sin(dLat / 2) * sin(dLat / 2)
+            + cos(fromLat * .pi / 180) * cos(toLat * .pi / 180) * sin(dLng / 2) * sin(dLng / 2)
+        return 2 * earth * asin(min(1, sqrt(a)))
+    }
+}
+
+private struct GuestExploreEventRow: Decodable {
+    let id: UUID
+    let name: String
+    let category: String?
+    let venueName: String
+    let venueCity: String?
+    let venueLat: Double?
+    let venueLng: Double?
+    let startsAt: Date
+    let doorsAt: Date?
+    let endsAt: Date?
+    let priceMinCents: Int?
+    let priceCurrency: String?
+    let sourceUrl: String?
+    let imageUrl: String?
+    let thumbUrl: String?
+    let artistName: String?
 }
 
 // MARK: - Preview repository

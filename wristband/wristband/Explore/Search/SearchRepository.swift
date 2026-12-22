@@ -93,18 +93,23 @@ struct SupabaseSearchRepository: SearchRepository, EventArtistClient {
 
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] {
         guard let client else { throw SearchRepositoryError.notConfigured }
+        if LocalGuestReads.isActive(client) {
+            return try await GuestSearchReads.suggest(client: client, query: query)
+        }
         let data = try await client.rpc("search_suggest", params: SearchSuggestRPCParams(query)).execute().data
         return try SearchRPCDecoding.decodeHits(data)
     }
 
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] {
         guard let client else { throw SearchRepositoryError.notConfigured }
+        if LocalGuestReads.isActive(client) { return [] }
         let params = SuggestedArtistsRPCParams(limit: limit, nearLatitude: nearLatitude, nearLongitude: nearLongitude)
         let data = try await client.rpc("suggested_artists", params: params).execute().data
         return try SearchRPCDecoding.decodeSuggestedArtists(data)
     }
 
     func artistPhoto(id: UUID) async throws -> ArtistPhoto? {
+        if LocalGuestReads.isActive(client) { return nil }
         guard let client else { throw SearchRepositoryError.notConfigured }
         let data = try await client.from("artists")
             .select("image_url,thumb_url,image_credit,image_credit_url")
@@ -113,12 +118,14 @@ struct SupabaseSearchRepository: SearchRepository, EventArtistClient {
     }
 
     func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow] {
+        if LocalGuestReads.isActive(client) { return [] }
         guard let client else { throw SearchRepositoryError.notConfigured }
         let data = try await client.rpc("similar_shows", params: query).execute().data
         return try SearchRPCDecoding.decodeSimilarShows(data)
     }
 
     func artistGenres(artistID: UUID) async throws -> [String] {
+        if LocalGuestReads.isActive(client) { return [] }
         guard let client else { throw SearchRepositoryError.notConfigured }
         let row: GenreRow = try await client.from("artists")
             .select("genres").eq("id", value: artistID.uuidString).single().execute().value
@@ -126,6 +133,7 @@ struct SupabaseSearchRepository: SearchRepository, EventArtistClient {
     }
 
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] {
+        if LocalGuestReads.isActive(client) { return [] }
         guard let client else { throw SearchRepositoryError.notConfigured }
         let data = try await client.rpc("artist_shows", params: ArtistShowsRPCParams(query)).execute().data
         return try SearchRPCDecoding.decodeArtistShows(data)
@@ -143,6 +151,93 @@ struct SupabaseSearchRepository: SearchRepository, EventArtistClient {
     func event(id: UUID) async throws -> Event {
         guard let client else { throw SearchRepositoryError.notConfigured }
         return try await client.from("events").select(Event.selectColumns).eq("id", value: id.uuidString).single().execute().value
+    }
+}
+
+// MARK: - Local guest public search
+
+/// Typeahead over `public.events` when Continue as guest has no session.
+enum GuestSearchReads {
+    private struct Row: Decodable {
+        let id: UUID
+        let name: String
+        let venueName: String
+        let venueCity: String?
+        let venueLat: Double?
+        let venueLng: Double?
+        let startsAt: Date
+        let artistName: String?
+        let thumbUrl: String?
+        let imageUrl: String?
+    }
+
+    static func suggest(client: SupabaseClient, query: SearchSuggestQuery) async throws -> [SearchHit] {
+        let text = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = "%" + text.escapedForLike + "%"
+        let data = try await client.from("events")
+            .select("id,name,venue_name,venue_city,venue_lat,venue_lng,starts_at,artist_name,thumb_url,image_url")
+            .or("name.ilike.\(pattern),venue_name.ilike.\(pattern),artist_name.ilike.\(pattern),venue_city.ilike.\(pattern)")
+            .order("starts_at", ascending: true)
+            .limit(min(max(query.limit, 1), 20))
+            .execute()
+            .data
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let string = try container.decode(String.self)
+            let fractional = ISO8601DateFormatter()
+            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            let plain = ISO8601DateFormatter()
+            plain.formatOptions = [.withInternetDateTime]
+            guard let date = fractional.date(from: string) ?? plain.date(from: string) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Cannot decode date string: \(string)")
+            }
+            return date
+        }
+        let rows = try decoder.decode([Row].self, from: data)
+        let kinds = query.kinds
+        var hits: [SearchHit] = []
+        var seenVenues = Set<String>()
+        for row in rows {
+            if kinds.isEmpty || kinds.contains(.show) {
+                let city = row.venueCity ?? ""
+                let title = city.isEmpty ? row.name : "\(row.artistName ?? row.name) · \(city)"
+                hits.append(SearchHit(
+                    id: "show:\(row.id.uuidString.lowercased())",
+                    kind: .show,
+                    entityID: row.id,
+                    title: title,
+                    meta: row.venueName,
+                    imageURL: httpsURL(row.thumbUrl) ?? httpsURL(row.imageUrl),
+                    startsAt: row.startsAt,
+                    venueName: row.venueName,
+                    city: row.venueCity,
+                    latitude: row.venueLat,
+                    longitude: row.venueLng
+                ))
+            }
+            if kinds.isEmpty || kinds.contains(.venue) {
+                let key = "\(row.venueName.lowercased())|\((row.venueCity ?? "").lowercased())"
+                if seenVenues.insert(key).inserted {
+                    hits.append(SearchHit(
+                        id: "venue:\(key)",
+                        kind: .venue,
+                        title: row.venueName,
+                        meta: row.venueCity.map { "Venue · \($0)" } ?? "Venue",
+                        city: row.venueCity,
+                        latitude: row.venueLat,
+                        longitude: row.venueLng
+                    ))
+                }
+            }
+        }
+        return Array(hits.prefix(min(max(query.limit, 1), 20)))
+    }
+
+    private static func httpsURL(_ string: String?) -> URL? {
+        guard let string, let url = URL(string: string), url.scheme == "https" else { return nil }
+        return url
     }
 }
 
