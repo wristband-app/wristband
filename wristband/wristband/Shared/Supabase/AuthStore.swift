@@ -296,8 +296,8 @@ final class AuthStore {
     /// Temporary Debug path: enter the app without Sign in with Apple.
     ///
     /// Prefers an anonymous Supabase session so Feed, Explore, log and profile
-    /// keep working. If that is unavailable, opens a local guest shell so the
-    /// VM can still walk the tabs. Remove this before shipping.
+    /// keep working. If that is unavailable, opens a local guest that can still
+    /// browse public events. Remove this before shipping.
     func continueAsGuest(router: AppRouter) async {
         isLoading = true
         lastError = nil

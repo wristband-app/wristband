@@ -110,6 +110,9 @@ struct SupabaseFeedReader: FeedReader {
     }
 
     func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage {
+        if LocalGuestReads.isActive(client) {
+            return FeedPage(items: [], next: nil)
+        }
         let (client, userID) = try session()
 
         let rows: [FeedRow]
@@ -130,6 +133,7 @@ struct SupabaseFeedReader: FeedReader {
     }
 
     func myWristbandCount() async throws -> Int {
+        if LocalGuestReads.isActive(client) { return 0 }
         let (client, userID) = try session()
         // The user_id filter is required: RLS also returns other people's visible rows.
         let count = try await client
@@ -142,6 +146,7 @@ struct SupabaseFeedReader: FeedReader {
     }
 
     func stories() async throws -> [DiscoverStory] {
+        if LocalGuestReads.isActive(client) { return [] }
         struct Choice: Decodable { let genre: String }
         let (client, userID) = try session()
         let choices: [Choice] = try await client.from("genre_preferences")

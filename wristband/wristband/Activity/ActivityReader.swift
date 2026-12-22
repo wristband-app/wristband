@@ -49,6 +49,7 @@ struct SupabaseActivityReader: ActivityReader {
     }
 
     func recent(limit: Int) async throws -> [ActivityItem] {
+        if LocalGuestReads.isActive(client) { return [] }
         let (client, userID) = try session()
         // The FK hint is required: notifications has two foreign keys to profiles.
         let rows: [ActivityNotificationRow] = try await client
@@ -64,6 +65,7 @@ struct SupabaseActivityReader: ActivityReader {
     }
 
     func unreadCount() async throws -> Int {
+        if LocalGuestReads.isActive(client) { return 0 }
         let (client, userID) = try session()
         let count = try await client
             .from("notifications")
@@ -77,6 +79,7 @@ struct SupabaseActivityReader: ActivityReader {
     }
 
     func markRead(ids: [UUID], olderThan: Date?) async throws {
+        if LocalGuestReads.isActive(client) { return }
         let (client, userID) = try session()
         let readAt = ["read_at": iso8601WithFractions.string(from: Date())]
         if !ids.isEmpty {

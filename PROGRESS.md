@@ -4,7 +4,7 @@
 
 ### Latest feature branch
 
-Guest walkthrough, Only me visibility, unrated logs (`score` nullable, ratings stay 0–10), likes and one-level replies, and the launch owner steps. Hosted `db push` and Anonymous sign-ins are still owner steps.
+Guest walkthrough, Only me visibility, unrated logs (`score` nullable, ratings stay 0–10), likes and one-level replies, and the launch owner steps. Hosted `db push` and Anonymous sign-ins are still owner steps. Until Anonymous sign-ins are on, Continue as guest opens a local guest that can browse public events; Feed, Profile and logging stay empty without a session.
 
 ## Resume (2026-12-19)
 

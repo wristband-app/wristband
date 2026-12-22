@@ -54,6 +54,11 @@ struct SupabaseProfileReader: ProfileReader {
     }
 
     func myProfile() async throws -> ProfileHeader {
+        if LocalGuestReads.isActive(client) {
+            return ProfileHeader(
+                userID: AuthStore.localGuestID, username: "guest", displayName: "Guest", city: nil
+            )
+        }
         let (client, userID) = try session()
 
         struct Row: Decodable {
@@ -77,6 +82,7 @@ struct SupabaseProfileReader: ProfileReader {
     }
 
     func myWristbands() async throws -> [ProfileWristband] {
+        if LocalGuestReads.isActive(client) { return [] }
         let (client, userID) = try session()
         return try await Self.wristbands(client: client, ownerID: userID)
     }
@@ -115,6 +121,7 @@ struct SupabaseProfileReader: ProfileReader {
     }
 
     func myFollowCounts() async throws -> FollowCounts {
+        if LocalGuestReads.isActive(client) { return FollowCounts(followers: 0, following: 0) }
         let (client, userID) = try session()
 
         let followers = try await client
