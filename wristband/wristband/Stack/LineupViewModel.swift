@@ -71,9 +71,7 @@ final class LineupViewModel {
     func recompute() {
         ranked = Lineup.rows(source.wristbands, scope: scope, now: now(), calendar: calendar)
         summary = Lineup.summary(ranked)
-        tower = source.wristbands
-            .sorted { $0.event.startsAt < $1.event.startsAt }
-            .map { WristbandTower.Band(id: $0.id, style: $0.wristband.style) }
+        tower = source.wristbands.towerBands
         updateVisibleRows()
     }
 

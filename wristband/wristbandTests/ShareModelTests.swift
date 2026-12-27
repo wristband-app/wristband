@@ -2,7 +2,7 @@
 //  ShareModelTests.swift
 //  wristbandTests
 //
-//  F8-01: ShareLayout order, labels, content flags and string helpers.
+//  Which stickers are offered, and the export file name.
 //
 
 import Testing
@@ -26,28 +26,12 @@ struct ShareModelTests {
         Wristband(eventName: "Night Fever", venueName: "Rogers Place", date: Self.nov7, score: score, serial: 24)
     }
 
-    @Test("layouts are wristband, score, mini in that order")
-    func order() {
-        #expect(ShareLayout.allCases == [.wristband, .score, .mini])
-    }
-
-    @Test("accessibility labels")
-    func labels() {
-        #expect(ShareLayout.allCases.map(\.accessibilityLabel) == [
-            "Layout: wristband", "Layout: score", "Layout: mini wristband",
-        ])
-    }
-
-    @Test("score shows only when there is a score")
-    func scoreFlag() {
-        #expect(ShareLayout.score.showsScore(for: wristband(score: 9)))
-        #expect(!ShareLayout.score.showsScore(for: wristband(score: nil)))
-    }
-
-    @Test("scoreMeta and miniDate strings")
-    func strings() {
-        #expect(ShareLayout.scoreMeta(venue: "Rogers Place", date: Self.nov7, calendar: Self.utc) == "Rogers Place · Nov 7, 2026")
-        #expect(ShareLayout.miniDate(Self.nov7, calendar: Self.utc) == "NOV 07 2026")
+    @Test("Stack needs a stack and Score needs a score")
+    func available() {
+        let bands = [WristbandTower.Band(id: UUID(), style: BandStyle(seed: "a"))]
+        #expect(ShareLayout.available(for: wristband(score: 9), bands: bands) == [.band, .stack, .score])
+        #expect(ShareLayout.available(for: wristband(score: 9), bands: []) == [.band, .score])
+        #expect(ShareLayout.available(for: wristband(score: nil), bands: []) == [.band])
     }
 
     @Test("file name is a slug of the event name")

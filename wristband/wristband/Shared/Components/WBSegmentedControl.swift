@@ -14,6 +14,8 @@ struct WBSegmentedControl<Option: Hashable & Identifiable>: View {
     @Binding var selection: Option
     let options: [Option]
     let title: (Option) -> String
+    /// A step darker on a page that is already Fill.
+    var trackColor: Color = .wbFill
     let accessibilityLabel: String
 
     @Namespace private var pillNamespace
@@ -30,7 +32,7 @@ struct WBSegmentedControl<Option: Hashable & Identifiable>: View {
             }
         }
         .padding(4) // v8 Stack
-        .background(Color.wbFill, in: .rect(cornerRadius: 26, style: .continuous))
+        .background(trackColor, in: .rect(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
     }

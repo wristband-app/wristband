@@ -79,6 +79,8 @@ struct WristbandTower: View {
     var pageColor: Color = .wbPaper
     /// Drawn in white: the band that was just collected, on a page in its own colour.
     var highlighted: UUID? = nil
+    /// Off for exported images, which are drawn in one pass.
+    var dropsIn = true
     let label: String
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -101,8 +103,8 @@ struct WristbandTower: View {
         ZStack(alignment: .bottom) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, band in
                 ring(band, seat: hidden + index)
-                    .offset(y: hasLanded || reduceMotion ? 0 : -140 * scale)
-                    .opacity(hasLanded ? 1 : 0)
+                    .offset(y: hasLanded || reduceMotion || !dropsIn ? 0 : -140 * scale)
+                    .opacity(hasLanded || !dropsIn ? 1 : 0)
                     .animation(
                         Motion.resolved(Motion.arrival, reduceMotion: reduceMotion)
                             .delay(reduceMotion ? 0 : Double(index) * 0.045),

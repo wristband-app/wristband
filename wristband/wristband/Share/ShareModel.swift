@@ -2,8 +2,8 @@
 //  ShareModel.swift
 //  wristband
 //
-//  Share to story (F8-01). The three export layouts, the exported PNG, and save errors.
-//  Design: design/v4/screens/V4Share.dc.html. The HTML's "stub" layout is called `mini` here.
+//  Share to story: the three stickers, the exported PNG, and save errors.
+//  Design: design/v8/Share.dc.html.
 //
 
 import SwiftUI
@@ -11,50 +11,37 @@ import UniformTypeIdentifiers
 
 // MARK: - ShareLayout
 
-/// The export layouts, in tile order. (V4Share's fourth tile, "My top 3", is deferred.)
+/// The stickers, in picker order.
 enum ShareLayout: String, CaseIterable, Identifiable {
-    case wristband
-    case score
-    case mini
+    case band = "Band"
+    case stack = "Stack"
+    case score = "Score"
 
     var id: String { rawValue }
 
-    /// VoiceOver label of the layout tile.
-    var accessibilityLabel: String {
-        switch self {
-        case .wristband: "Layout: wristband"
-        case .score:     "Layout: score"
-        case .mini:      "Layout: mini wristband"
+    /// Stack needs the stack, Score needs a score.
+    static func available(for wristband: Wristband, bands: [WristbandTower.Band]) -> [ShareLayout] {
+        allCases.filter {
+            switch $0 {
+            case .band: true
+            case .stack: !bands.isEmpty
+            case .score: wristband.score != nil
+            }
         }
     }
+}
 
-    /// The score is drawn only when there is one.
-    func showsScore(for wristband: Wristband) -> Bool { wristband.score != nil }
+// MARK: - ShareContent
 
-    // MARK: String helpers (pinned to en_US_POSIX + Gregorian, like WristbandView.stubMonth)
-
-    /// "Rogers Place · Nov 7, 2026"
-    static func scoreMeta(
-        venue: String,
-        date: Date,
-        calendar: Calendar = Calendar(identifier: .gregorian)
-    ) -> String {
-        "\(venue) · \(format(date, "MMM d, yyyy", calendar))"
-    }
-
-    /// "NOV 07 2026"
-    static func miniDate(_ date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> String {
-        format(date, "MMM dd yyyy", calendar).uppercased()
-    }
-
-    private static func format(_ date: Date, _ pattern: String, _ calendar: Calendar) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = pattern
-        return formatter.string(from: date)
-    }
+/// Everything one export draws.
+struct ShareContent {
+    var layout: ShareLayout = .band
+    let wristband: Wristband
+    /// The viewer's stack, oldest first. Empty hides the Stack sticker.
+    var bands: [WristbandTower.Band] = []
+    var photo: UIImage?
+    /// Just the sticker on a transparent page, to paste over something else.
+    var isSticker = false
 }
 
 // MARK: - SharedStoryImage

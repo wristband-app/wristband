@@ -2,51 +2,77 @@
 //  ShareViewModel.swift
 //  wristband
 //
-//  State for the Share screen: selected layout, its rendered image, copy/save actions and toasts.
-//  Only the selected layout's image is held (three 1080×1920 bitmaps would be about 25 MB).
+//  State for the Share screen: the sticker, the photo behind it, the rendered image, and toasts.
+//  Only the current image is held (each 1080×1920 bitmap is about 8 MB).
 //
 
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
 @Observable
 final class ShareViewModel {
 
-    typealias Renderer = @MainActor (ShareLayout, Wristband) -> SharedStoryImage?
+    typealias Renderer = @MainActor (ShareContent) -> SharedStoryImage?
 
-    let wristband: Wristband
-    private(set) var selected: ShareLayout = .wristband
+    private(set) var content: ShareContent
+    /// The full story image, ready for the share sheet or Photos.
     private(set) var image: SharedStoryImage?
     var toast: WBToastContent?
+    var pickerItem: PhotosPickerItem?
     private var isSaving = false
+
+    var layouts: [ShareLayout] { ShareLayout.available(for: content.wristband, bands: content.bands) }
+    var layout: ShareLayout {
+        get { content.layout }
+        set {
+            guard newValue != content.layout else { return }
+            content.layout = newValue
+            image = renderer(content)
+        }
+    }
 
     private let renderer: Renderer
     private let copyToPasteboard: (Data) -> Void
     private let photoSaver: any PhotoSaving
 
     init(
-        wristband: Wristband,
-        renderer: @escaping Renderer = { ShareRenderer.render(layout: $0, wristband: $1) },
+        content: ShareContent,
+        renderer: @escaping Renderer = { ShareRenderer.render($0) },
         copyToPasteboard: @escaping (Data) -> Void = {
             UIPasteboard.general.setData($0, forPasteboardType: UTType.png.identifier)
         },
         photoSaver: any PhotoSaving = PhotoLibrarySaver()
     ) {
-        self.wristband = wristband
+        self.content = content
         self.renderer = renderer
         self.copyToPasteboard = copyToPasteboard
         self.photoSaver = photoSaver
-        image = renderer(.wristband, wristband)
+        image = renderer(content)
     }
 
-    func select(_ layout: ShareLayout) {
-        guard layout != selected else { return }
-        selected = layout
-        image = renderer(layout, wristband)
+    func loadPicked() async {
+        guard let item = pickerItem else { return }
+        setPhoto(from: try? await item.loadTransferable(type: Data.self))
     }
 
+    /// Shrinks the photo first: a 48 MP original would be about 190 MB in memory.
+    func setPhoto(from data: Data?) {
+        guard let data, let resized = try? ResizedJPEG.make(
+            from: data, maxPixel: 1920, squareCrop: false, maxBytes: .max, qualities: [0.9]
+        ), let photo = UIImage(data: resized) else {
+            toast = WBToastContent(message: "Couldn't open that photo. Try another one.", variant: .error)
+            return
+        }
+        content.photo = photo
+        image = renderer(content)
+    }
+
+    /// Copies the sticker alone, on a transparent page.
     func copySticker() {
-        guard let image else { return }
+        var sticker = content
+        sticker.isSticker = true
+        guard let image = renderer(sticker) else { return }
         copyToPasteboard(image.data)
         toast = WBToastContent(message: "Copied. Paste it into your story.", variant: .success)
     }

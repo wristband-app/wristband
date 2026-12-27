@@ -83,7 +83,9 @@ struct WristbandDetailView: View {
                 .presentationBackground(Color.wbPaper)
         }
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showLog) { _, new in new }
-        .fullScreenCover(isPresented: $showShare) { ShareView(wristband: vm.item.wristband) }
+        .fullScreenCover(isPresented: $showShare) { 
+            ShareView(wristband: vm.item.wristband, bands: vm.collection.towerBands)
+        }
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showShare) { _, new in new }
         .navigationDestination(isPresented: $showEvent) { EventDetailView(event: vm.item.event) }
         .onChange(of: showEvent) { old, new in

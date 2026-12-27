@@ -82,3 +82,11 @@ enum Lineup {
         calendar.component(.year, from: row.item.event.startsAt)
     }
 }
+
+extension [ProfileWristband] {
+    /// The stack as drawn: oldest at the bottom.
+    var towerBands: [WristbandTower.Band] {
+        sorted { $0.event.startsAt < $1.event.startsAt }
+            .map { WristbandTower.Band(id: $0.id, style: $0.wristband.style) }
+    }
+}

@@ -29,7 +29,7 @@ final class WristbandDetailViewModel {
     var toast: WBToastContent?
     var pendingWritesStore: (any PendingWristbandWriting)?
 
-    private var collection: [ProfileWristband]
+    private(set) var collection: [ProfileWristband]
     private let scoreReader: any EventScoreReader
     private let friendsReader: any FriendsEventWristbandsReader
     private let userWristbandReader: any UserWristbandReader

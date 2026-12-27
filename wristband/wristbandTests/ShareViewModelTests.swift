@@ -18,6 +18,8 @@ struct ShareViewModelTests {
 
     private final class RenderLog {
         var layouts: [ShareLayout] = []
+        var stickers: [Bool] = []
+        var photos: [Bool] = []
     }
 
     private struct FakeSaver: PhotoSaving {
@@ -36,22 +38,24 @@ struct ShareViewModelTests {
         let renders = renders ?? RenderLog()
         let saver = saver ?? FakeSaver()
         return ShareViewModel(
-            wristband: band,
-            renderer: { layout, band in
-                renders.layouts.append(layout)
-                return image ? SharedStoryImage(data: Data([1, 2, 3]), uiImage: UIImage(), eventName: band.eventName) : nil
+            content: ShareContent(wristband: band),
+            renderer: { content in
+                renders.layouts.append(content.layout)
+                renders.stickers.append(content.isSticker)
+                renders.photos.append(content.photo != nil)
+                return image ? SharedStoryImage(data: Data([1, 2, 3]), uiImage: UIImage(), eventName: content.wristband.eventName) : nil
             },
             copyToPasteboard: pasted,
             photoSaver: saver
         )
     }
 
-    @Test("init renders the wristband layout once")
+    @Test("init renders the band sticker once")
     func initRenders() {
         let renders = RenderLog()
         let model = makeModel(renders: renders)
-        #expect(model.selected == .wristband)
-        #expect(renders.layouts == [.wristband])
+        #expect(model.layout == .band)
+        #expect(renders.layouts == [.band])
         #expect(model.image != nil)
     }
 
@@ -59,20 +63,33 @@ struct ShareViewModelTests {
     func selectRenders() {
         let renders = RenderLog()
         let model = makeModel(renders: renders)
-        model.select(.score)
-        model.select(.score)
-        #expect(model.selected == .score)
-        #expect(renders.layouts == [.wristband, .score])
+        model.layout = .score
+        model.layout = .score
+        #expect(model.layout == .score)
+        #expect(renders.layouts == [.band, .score])
     }
 
-    @Test("copySticker hands the PNG data to the pasteboard and shows the toast")
+    @Test("copySticker hands a transparent PNG to the pasteboard and shows the toast")
     func copy() {
         var pasted: Data?
-        let model = makeModel(pasted: { pasted = $0 })
+        let renders = RenderLog()
+        let model = makeModel(renders: renders, pasted: { pasted = $0 })
         model.copySticker()
         #expect(pasted == Data([1, 2, 3]))
+        #expect(renders.stickers == [false, true])
         #expect(model.toast?.message == "Copied. Paste it into your story.")
         #expect(model.toast?.variant == .success)
+    }
+
+    @Test("a picked photo goes behind the sticker; an unreadable one says so")
+    func photo() {
+        let renders = RenderLog()
+        let model = makeModel(renders: renders)
+        model.setPhoto(from: UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) })
+        #expect(renders.photos == [false, true])
+        model.setPhoto(from: Data([0]))
+        #expect(renders.photos == [false, true])
+        #expect(model.toast?.variant == .error)
     }
 
     @Test("save success")

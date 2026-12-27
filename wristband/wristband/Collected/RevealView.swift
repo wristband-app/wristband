@@ -133,7 +133,10 @@ struct RevealView: View {
         .task { await play() }
         .wbAnimation(Motion.standard, value: line)
         .sensoryFeedback(Haptics.land(), trigger: landHaptic)
-        .fullScreenCover(isPresented: $showShare) { ShareView(wristband: wristband) }
+        .fullScreenCover(isPresented: $showShare) { 
+            // One band means the stack never loaded (offline), so "1 show" could be wrong.
+            ShareView(wristband: wristband, bands: bands.count > 1 ? bands : [])
+        }
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showShare) { _, new in new }
     }
 
@@ -148,10 +151,7 @@ struct RevealView: View {
             isQueued ? "Got it. \(wristband.eventName) is saved on this phone.\(notice)" : "Collected. \(line)\(notice)"
         ).post()
 
-        bands = stack
-            .filter { $0.event.id != wristband.eventID }
-            .sorted { $0.event.startsAt < $1.event.startsAt }
-            .map { .init(id: $0.id, style: $0.wristband.style) }
+        bands = stack.filter { $0.event.id != wristband.eventID }.towerBands
         // Let the old bands settle first.
         if !bands.isEmpty { try? await Task.sleep(for: .seconds(0.7)) }
         bands.append(.init(id: Self.newBandID, style: wristband.style))
