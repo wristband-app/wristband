@@ -44,6 +44,9 @@ final class StubFeedReader: FeedReader, @unchecked Sendable {
         return unlogged
     }
 
+    var loggedIDs: Set<UUID> = []
+    func logged(in eventIDs: [UUID]) async throws -> Set<UUID> { loggedIDs.intersection(eventIDs) }
+
     func release() {
         continuation?.resume()
         continuation = nil
@@ -70,6 +73,18 @@ struct FeedViewModelTests {
         let reader = StubFeedReader()
         reader.feed = .success(Self.items)
         return reader
+    }
+
+    @Test("shows you already logged are known, so the feed doesn't ask again")
+    func loggedShows() async {
+        let reader = loadedReader()
+        reader.loggedIDs = [Self.items[0].event.id]
+        let model = makeModel(reader)
+        await model.load()
+        #expect(model.logged == [Self.items[0].event.id])
+        reader.loggedIDs = []
+        await model.refresh()
+        #expect(model.logged.isEmpty)
     }
 
     @Test func optionalStoriesRefreshIndependentlyAndDropStalePhotos() async throws {

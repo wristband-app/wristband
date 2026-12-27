@@ -21,6 +21,8 @@ final class FeedViewModel {
     private(set) var items: [FeedPost] = []
     var cards: [FeedCard] { FeedCard.grouped(items) }
     /// The show the "Were you there?" card asks about.
+    /// Shows on screen that you have a wristband for, so the feed doesn't ask about them.
+    private(set) var logged: Set<UUID> = []
     private(set) var lastNight: Event?
     private(set) var isLoadingMore = false
     var hasMore: Bool { nextCursor != nil }
@@ -148,6 +150,8 @@ final class FeedViewModel {
         do {
             let page = try await reader.visibleFeed(after: cursor, limit: Self.pageSize)
             guard generation == feedGeneration else { return }
+            logged.formUnion(await fetchLogged(page.items))
+            guard generation == feedGeneration else { return }
             var seen = Set(items.map(\.id))
             items.append(contentsOf: page.items.filter { seen.insert($0.id).inserted })
             nextCursor = page.next
@@ -165,6 +169,7 @@ final class FeedViewModel {
         async let asked = fetchLastNight()
         do {
             let page = try await feed
+            logged = await fetchLogged(page.items)
             items = page.items
             nextCursor = page.next
             lastNight = await asked
@@ -174,6 +179,13 @@ final class FeedViewModel {
             applyUnread(await unread, generation: generation)
             return false
         }
+    }
+
+    /// Optional: on a failure the card still offers "I was there too", which opens your log to edit.
+    private func fetchLogged(_ posts: [FeedPost]) async -> Set<UUID> {
+        let ids = Array(Set(posts.map(\.event.id)))
+        guard !ids.isEmpty else { return [] }
+        return (try? await reader.logged(in: ids)) ?? []
     }
 
     /// Optional: a failure just means no question today.

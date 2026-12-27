@@ -125,7 +125,7 @@ struct SearchStartContent: View {
                 .foregroundStyle(Color.wbInk)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Shows near you from the last few days")
+            Text("Shows from the last few days")
                 .wbType(.meta)
                 .foregroundStyle(Color.wbSecondary)
                 .padding(.top, Spacing.xxs)

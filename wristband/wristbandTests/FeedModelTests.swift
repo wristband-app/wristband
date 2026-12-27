@@ -75,7 +75,9 @@ struct FeedModelTests {
             post(0, "Maya Chen", score: 9, event: 0),
             post(1, "Priya Nair", score: 7, event: 1),
             post(2, "Dev Patel", score: 10, note: "Loud.", event: 0),
+            // The first show already has a card with people on it, so only the other one stays.
             .artist(ArtistPost(event: FeedFixtures.items()[0].event, createdAt: .now, average: nil, photos: [])),
+            .artist(ArtistPost(event: FeedFixtures.items()[2].event, createdAt: .now, average: nil, photos: [])),
             post(3, "Sam Okafor", score: nil, event: 0),
         ]
         let cards = FeedCard.grouped(posts)

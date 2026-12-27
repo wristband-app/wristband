@@ -87,9 +87,12 @@ protocol FeedReader: Sendable {
     func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage
     /// Shows the viewer saved or said they're going to that started in `[start, end)` and have no wristband yet, newest first.
     func unloggedShows(from start: Date, to end: Date) async throws -> [Event]
+    /// Which of these shows the viewer already has a wristband for.
+    func logged(in eventIDs: [UUID]) async throws -> Set<UUID>
 }
 
 extension FeedReader {
+    func logged(in eventIDs: [UUID]) async throws -> Set<UUID> { [] }
     func unloggedShows(from start: Date, to end: Date) async throws -> [Event] { [] }
 }
 
@@ -160,6 +163,10 @@ struct SupabaseFeedReader: FeedReader {
             .execute().value
         let done = Set(logged.map(\.event_id))
         return shows.filter { !done.contains($0.id) }.sorted { $0.startsAt > $1.startsAt }
+    }
+
+    func logged(in eventIDs: [UUID]) async throws -> Set<UUID> {
+        Set(try await SupabaseWristbandsReader(client: client).loggedScores(in: eventIDs).keys)
     }
 
     func stories() async throws -> [DiscoverStory] {

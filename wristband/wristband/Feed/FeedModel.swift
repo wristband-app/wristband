@@ -47,7 +47,6 @@ enum FeedPost: Identifiable, Equatable, Sendable {
     }
 }
 
-/// One visible wristband in the community feed.
 /// One card in the feed: everyone you can see who was at a show, or an artist's show.
 enum FeedCard: Identifiable, Equatable {
     case show(FeedShow)
@@ -60,7 +59,8 @@ enum FeedCard: Identifiable, Equatable {
         }
     }
 
-    /// Posts about the same show share a card, in the place of the newest one.
+    /// Posts about the same show share a card, in the place of the newest one. The show's own
+    /// (artist) card steps aside when people you can see were there.
     static func grouped(_ posts: [FeedPost]) -> [FeedCard] {
         var cards: [FeedCard] = []
         var seats: [UUID: Int] = [:]
@@ -78,7 +78,9 @@ enum FeedCard: Identifiable, Equatable {
                 }
             }
         }
-        return cards
+        return cards.filter { card in
+            if case .artist(let post) = card { seats[post.event.id] == nil } else { true }
+        }
     }
 }
 
@@ -134,6 +136,7 @@ enum LastNight {
     }
 }
 
+/// One visible wristband in the community feed.
 struct FeedItem: Identifiable, Equatable, Sendable {
     /// `wristbands.id`.
     let id: UUID

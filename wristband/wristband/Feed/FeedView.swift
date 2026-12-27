@@ -170,6 +170,7 @@ struct FeedView: View {
                         FeedCardView(
                             show: show,
                             now: now,
+                            isLogged: viewModel.logged.contains(show.event.id),
                             onOpenEvent: { viewModel.openEvent(show.event) },
                             onOpenFriend: { viewModel.openFriend($0) },
                             onIWasThere: { viewModel.openEvent(show.event, log: true) },

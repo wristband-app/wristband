@@ -13,6 +13,8 @@ struct FeedCardView: View {
 
     let show: FeedShow
     let now: Date
+    /// You have a wristband for this show too.
+    var isLogged = false
     let onOpenEvent: () -> Void
     let onOpenFriend: (FriendRef) -> Void
     let onIWasThere: () -> Void
@@ -114,9 +116,17 @@ struct FeedCardView: View {
                 .accessibilityLabel(social.replyCount == 1 ? "1 reply" : "\(social.replyCount) replies")
                 .accessibilityHint("Opens replies")
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            Button("I was there too", action: onIWasThere)
-                .buttonStyle(WBPillButtonStyle(.fill))
-                .accessibilityHint("Opens the Log sheet for \(show.event.name).")
+            if isLogged {
+                Label("You too", systemImage: "checkmark")
+                    .wbType(.pillLabel)
+                    .foregroundStyle(Color.wbSecondary)
+                    .accessibilityLabel("You were there too")
+                    .transition(.opacity)
+            } else {
+                Button("I was there too", action: onIWasThere)
+                    .buttonStyle(WBPillButtonStyle(.fill))
+                    .accessibilityHint("Opens the Log sheet for \(show.event.name).")
+            }
         }
     }
 
@@ -229,6 +239,7 @@ struct ArtistFeedCard: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
             : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.sm))
         return layout {
+            ShowTile(event: event, side: 76)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(event.artistName ?? event.name)
                     .wbType(.title)
