@@ -24,7 +24,7 @@ struct ShareCanvasView: View {
             VStack(spacing: Spacing.md) {
                 sticker
                     .id(content.layout)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .transition(.wbPop(0.6))
                 Text("wristband")
                     .font(.wbWordmark(size: 24, relativeTo: .caption))
                     .foregroundStyle(Color.white)

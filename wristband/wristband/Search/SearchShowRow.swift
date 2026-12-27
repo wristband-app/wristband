@@ -58,13 +58,13 @@ struct SearchShowRow: View {
                 .wbType(.rowScore)
                 .foregroundStyle(Color.wbInk)
                 .frame(minWidth: Spacing.touchTarget)
-                .transition(.scale(scale: 0.4).combined(with: .opacity))
+                .transition(.wbPop(0.4))
         } else if isLogged {
             Image(systemName: "checkmark")
                 .wbType(.headline)
                 .foregroundStyle(Color.wbInk)
                 .frame(minWidth: Spacing.touchTarget)
-                .transition(.scale(scale: 0.4).combined(with: .opacity))
+                .transition(.wbPop(0.4))
         } else {
             Button("Log", action: onLog)
                 .buttonStyle(WBPillButtonStyle(.fill))

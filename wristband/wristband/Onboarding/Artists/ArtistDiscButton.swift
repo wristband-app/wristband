@@ -59,10 +59,10 @@ struct ArtistDiscButton: View {
                         .frame(width: Self.badgeDiameter, height: Self.badgeDiameter)
                         .background(Color.wbInk, in: .circle)
                         .accessibilityHidden(true)
-                        .transition(.scale(scale: 0.3).combined(with: .opacity))
+                        .transition(.wbPop(0.3))
                 }
             }
-            .scaleEffect(isSelected ? 0.9 : 1)
+            .wbMotionScale(isSelected ? 0.9 : 1)
             .wbAnimation(Motion.arrival, value: isSelected)
     }
 

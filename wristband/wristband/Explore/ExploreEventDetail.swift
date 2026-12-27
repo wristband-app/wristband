@@ -113,7 +113,7 @@ struct ExploreEventDetailBody: View {
                         size: .row, variant: .notLogged
                     )
                     .padding(.top, Spacing.md)
-                    .transition(.scale(scale: 0.8, anchor: .top).combined(with: .opacity))
+                    .transition(.wbPop(0.8, anchor: .top))
                 }
                 photo.padding(.top, Spacing.md)
                 if let credit = event.photoCredit { creditCaption(credit).padding(.top, Spacing.xxs) }

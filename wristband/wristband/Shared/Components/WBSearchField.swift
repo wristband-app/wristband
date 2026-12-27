@@ -40,7 +40,7 @@ struct WBSearchField: View {
                     .frame(width: Spacing.touchTarget, height: Spacing.touchTarget)
                     .contentShape(.rect)
                     .padding(.trailing, -Spacing.sm)
-                    .transition(.scale(scale: 0.5).combined(with: .opacity))
+                    .transition(.wbPop(0.5))
             }
         }
         .padding(.horizontal, Spacing.lg)

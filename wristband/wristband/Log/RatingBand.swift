@@ -74,7 +74,7 @@ struct RatingBand: View {
             .frame(width: 46, height: 46)
             .background(Color.wbInk, in: .circle)
             .background { Circle().fill(.white).padding(-4) }
-            .scaleEffect(isDragging ? 1.14 : 1)
+            .wbMotionScale(isDragging ? 1.14 : 1)
             .position(x: x(of: score), y: height / 2)
     }
 

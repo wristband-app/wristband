@@ -67,7 +67,7 @@ struct OnboardingTopBar: View {
             .frame(width: 23, height: 11)
             .rotationEffect(.degrees(index.isMultiple(of: 2) ? -7 : 7))
             .frame(width: 30, height: 18)
-            .scaleEffect(isFilled || index != current - 1 ? 1 : 0.5)
+            .wbMotionScale(isFilled || index != current - 1 ? 1 : 0.5)
             .wbAnimation(Motion.arrival, value: filled)
     }
 }

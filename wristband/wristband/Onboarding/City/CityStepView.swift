@@ -119,7 +119,7 @@ struct CityStepView: View {
                         .wbType(.headline)
                         .foregroundStyle(Color.wbInk)
                         .accessibilityHidden(true)
-                        .transition(.scale(scale: 0.3).combined(with: .opacity))
+                        .transition(.wbPop(0.3))
                 }
             }
             .padding(.horizontal, Spacing.lg)

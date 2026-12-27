@@ -34,7 +34,8 @@ arriving once. Reuse them before inventing another.
   spring), e.g. `.transition(.move(edge: .bottom))` both ways, not a fade out.
 - **Reduce Motion** (`@Environment(\.accessibilityReduceMotion)`): replace springs, scale
   and flights with `Motion.reduced` cross-fades (`.transition(.opacity)`). The arrival
-  becomes a fade-in; the haptic still fires.
+  becomes a fade-in; the haptic still fires. `.wbAnimation` only swaps the curve, so use
+  `.wbMotionScale`, `.wbMotionRotation` and `.transition(.wbPop(_:))`, which drop the movement itself.
 - No looping, decorative or attention-seeking animation.
 
 ## Haptics: exactly these, nothing else

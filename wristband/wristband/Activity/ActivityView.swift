@@ -33,7 +33,7 @@ struct ActivityView: View {
                 if viewModel.showsPermissionBanner {
                     NotificationsOffBanner(onOpenSettings: openNotificationSettings, onDismiss: viewModel.dismissBanner)
                         .padding(.top, Spacing.md)
-                        .transition(.scale(scale: 0.95).combined(with: .opacity))
+                        .transition(.wbPop(0.95))
                 }
                 content
             }

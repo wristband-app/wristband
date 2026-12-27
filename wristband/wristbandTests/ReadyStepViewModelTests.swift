@@ -78,14 +78,14 @@ struct ReadyStepViewModelTests {
         }
     }
 
-    @Test("failed logged read still loads; failed events read gives empty; failed profile runs anywhere")
+    @Test("failed logged read offers nothing, so a log can't be overwritten; failed events read gives empty; failed profile runs anywhere")
     func failures() async {
         let a = event("a")
         let reader = StubReadyReader(profile: .success(ReadyProfile()))
         reader.configure(anywhere: [a], logged: .failure(.init()))
         let viewModel = ReadyStepViewModel(reader: reader)
         await viewModel.load()
-        #expect(loadedEvents(viewModel) == [a])
+        #expect(loadedEvents(viewModel) == [])
 
         reader.configure(eventsFail: true)
         await viewModel.load()

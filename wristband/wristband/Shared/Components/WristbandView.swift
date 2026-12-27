@@ -50,6 +50,9 @@ struct WristbandView: View {
     // MARK: - Environment
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.wbReduceMotion) private var reduceMotionOverride
+    private var still: Bool { systemReduceMotion || reduceMotionOverride }
 
     // MARK: - Geometry (v8 System: 64pt band, scaled 1.25x for the hero)
 
@@ -70,7 +73,9 @@ struct WristbandView: View {
                 ZStack {
                     Color.wbPaper
                     // Collecting a show runs its colour along the band from the clasp end.
-                    wristband.style.color.scaleEffect(x: isUncollected ? 0 : 1, anchor: .leading)
+                    wristband.style.color
+                        .scaleEffect(x: isUncollected && !still ? 0 : 1, anchor: .leading)
+                        .opacity(isUncollected && still ? 0 : 1)
                 }
             }
             .clipShape(outline)

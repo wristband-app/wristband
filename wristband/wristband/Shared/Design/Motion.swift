@@ -135,6 +135,54 @@ extension View {
     }
 }
 
+// MARK: - Movement that Reduce Motion removes
+
+extension View {
+    /// A scale that answers something (picked, dragged, arrived). Stays at 1 under Reduce Motion,
+    /// where `.wbAnimation` alone would only slow the movement down.
+    func wbMotionScale(_ scale: CGFloat, anchor: UnitPoint = .center) -> some View {
+        modifier(MotionTransformModifier(scale: scale, anchor: anchor, degrees: 0))
+    }
+
+    /// A turn that answers something. Stays at 0 under Reduce Motion.
+    func wbMotionRotation(_ degrees: Double) -> some View {
+        modifier(MotionTransformModifier(scale: 1, anchor: .center, degrees: degrees))
+    }
+}
+
+private struct MotionTransformModifier: ViewModifier {
+    let scale: CGFloat
+    let anchor: UnitPoint
+    let degrees: Double
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.wbReduceMotion) private var reduceMotionOverride
+
+    func body(content: Content) -> some View {
+        let still = systemReduceMotion || reduceMotionOverride
+        content
+            .scaleEffect(still ? 1 : scale, anchor: anchor)
+            .rotationEffect(.degrees(still ? 0 : degrees))
+    }
+}
+
+/// Grows in while fading; only fades under Reduce Motion.
+struct PopTransition: Transition {
+    let scale: CGFloat
+    let anchor: UnitPoint
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .wbMotionScale(phase.isIdentity ? 1 : scale, anchor: anchor)
+            .opacity(phase.isIdentity ? 1 : 0)
+    }
+}
+
+extension Transition where Self == PopTransition {
+    static func wbPop(_ scale: CGFloat, anchor: UnitPoint = .center) -> PopTransition {
+        PopTransition(scale: scale, anchor: anchor)
+    }
+}
+
 // MARK: - Private modifier
 
 private struct MotionAnimationModifier<Value: Equatable>: ViewModifier {

@@ -37,9 +37,10 @@ struct FloatingTabBar: View {
 
             Button { shell.isSearchPresented = true } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 26, weight: .heavy))
+                    .font(.wbPlusIcon)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1) // stays inside its circle
                     .foregroundStyle(.white)
-                    .rotationEffect(.degrees(shell.isSearchPresented ? 90 : 0))
+                    .wbMotionRotation(shell.isSearchPresented ? 90 : 0)
                     .wbAnimation(Motion.arrival, value: shell.isSearchPresented)
                     .frame(width: height, height: height)
                     .background {
@@ -62,10 +63,11 @@ struct FloatingTabBar: View {
         return Button { shell.selectedTab = tab } label: {
             VStack(spacing: 1) {
                 Image(systemName: tab.systemImage)
-                    .font(.system(size: 20, weight: isSelected ? .bold : .medium))
+                    .font(isSelected ? .wbTabIconSelected : .wbTabIcon)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3) // the most the bar can hold
                     .symbolVariant(isSelected ? .fill : .none)
                     .symbolEffect(.bounce, value: isSelected)
-                    .frame(height: 24)
+                    .frame(minHeight: 30) // keeps the three labels on one line
                 // The bar can't grow with the text, so the largest sizes use the long-press viewer.
                 if !dynamicTypeSize.isAccessibilitySize {
                     Text(tab.title)

@@ -249,8 +249,8 @@ private struct CompanionPicker: View {
             HStack(spacing: Spacing.xs) {
                 AvatarView(url: person.avatarURL, initial: String(person.name.prefix(1)).uppercased(),
                            seed: person.id, diameter: 36, type: .avatarSmall)
-                    .rotationEffect(.degrees(isOn ? -10 : 0))
-                    .scaleEffect(isOn ? 1.08 : 1)
+                    .wbMotionRotation(isOn ? -10 : 0)
+                    .wbMotionScale(isOn ? 1.08 : 1)
                 Text(person.name.split(separator: " ").first.map(String.init) ?? person.name)
                     .wbType(.pillLabel)
                     .foregroundStyle(isOn ? Color.wbPaper : Color.wbInk)

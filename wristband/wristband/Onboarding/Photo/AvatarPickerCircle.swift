@@ -27,7 +27,7 @@ struct AvatarPickerCircle: View {
                     .frame(width: 7, height: Self.bandDiameter)
                     .rotationEffect(.degrees(Double(index) * 180 / Double(Self.stripeCount)))
             }
-            .rotationEffect(.degrees(image == nil ? 0 : 90))
+            .wbMotionRotation(image == nil ? 0 : 90)
             Circle().fill(Color.wbPaper).frame(width: Self.photoDiameter)
             face
         }
@@ -45,7 +45,7 @@ struct AvatarPickerCircle: View {
                 .scaledToFill()
                 .frame(width: Self.photoDiameter - 8, height: Self.photoDiameter - 8)
                 .clipShape(.circle)
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                .transition(.wbPop(0.6))
         } else if !isProcessing {
             VStack(spacing: Spacing.xxs) {
                 Image(systemName: "camera").imageScale(.large)

@@ -53,7 +53,7 @@ struct ShowHero: View {
         ZStack {
             // The pattern opens up from slightly larger, like a poster coming into focus.
             BandPattern(pattern: style.pattern, scale: 2.4)
-                .scaleEffect(hasSettled ? 1 : 1.12, anchor: .bottomLeading)
+                .wbMotionScale(hasSettled ? 1 : 1.12, anchor: .bottomLeading)
                 .wbAnimation(Motion.standard, value: hasSettled)
             if let photo {
                 Color.clear

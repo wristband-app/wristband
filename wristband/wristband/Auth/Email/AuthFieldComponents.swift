@@ -48,7 +48,7 @@ struct AuthEmailField: View {
                         .wbType(.pillLabel)
                         .foregroundStyle(Color.wbAvailable)
                         .accessibilityHidden(true)
-                        .transition(.scale(scale: 0.3).combined(with: .opacity))
+                        .transition(.wbPop(0.3))
                 }
             }
             .wbFieldBox(outline: isFocused ? .wbInk : .clear)

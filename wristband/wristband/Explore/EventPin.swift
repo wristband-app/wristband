@@ -47,7 +47,7 @@ struct EventPin: View {
                 .shadow(color: Color.wbInk.opacity(0.22), radius: 8, y: 4)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .scaleEffect(isSelected ? 1.08 : 1, anchor: .bottom)
+        .wbMotionScale(isSelected ? 1.08 : 1, anchor: .bottom)
         .wbAnimation(Motion.arrival, value: isSelected)
     }
 }

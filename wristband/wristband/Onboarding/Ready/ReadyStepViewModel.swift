@@ -92,15 +92,11 @@ final class ReadyStepViewModel {
             async let local: [Event] = (city?.isEmpty == false)
                 ? reader.pastEvents(from: start, to: now, city: city, limit: limit) : []
             async let anywhere = reader.pastEvents(from: start, to: now, city: nil, limit: limit)
-            async let logged: Set<UUID> = {
-                do { return try await reader.myLoggedEventIDs() } catch {
-                    logger.error("logged ids read failed: \(error.localizedDescription, privacy: .public)")
-                    return []
-                }
-            }()
-            phase = .loaded(ReadyModel.pick(local: try await local, anywhere: try await anywhere, logged: await logged))
+            // Must succeed: collecting a show you already have would blank its rating and note.
+            async let logged = reader.myLoggedEventIDs()
+            phase = .loaded(ReadyModel.pick(local: try await local, anywhere: try await anywhere, logged: try await logged))
         } catch {
-            logger.error("events read failed: \(error.localizedDescription, privacy: .public)")
+            logger.error("shows read failed: \(error.localizedDescription, privacy: .public)")
             phase = .loaded([])
         }
     }

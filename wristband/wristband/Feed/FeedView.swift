@@ -154,7 +154,7 @@ struct FeedView: View {
             )
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.xs)
-            .transition(.scale(scale: 0.9).combined(with: .opacity))
+            .transition(.wbPop(0.9))
         }
         if !viewModel.stories.isEmpty {
             StoryRow(stories: viewModel.stories, onSelect: { selectedStory = $0 })
