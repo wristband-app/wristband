@@ -78,7 +78,13 @@ struct SupabaseProfileReader: ProfileReader {
 
     func myWristbands() async throws -> [ProfileWristband] {
         let (client, userID) = try session()
-        return try await Self.wristbands(client: client, ownerID: userID)
+        async let ties = try? SupabaseTieBreakWriter(client: client).placed()
+        var items = try await Self.wristbands(client: client, ownerID: userID)
+        // Nil until the server has the column: then ties are never offered.
+        if let ties = await ties {
+            for index in items.indices { items[index].tieBreak = ties[items[index].id].map(TieBreak.placed) ?? .open }
+        }
+        return items
     }
 
     /// One owner's wristbands, newest first. Shared with Friend profile (F7-05).

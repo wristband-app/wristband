@@ -47,7 +47,7 @@ struct WristbandDetailView: View {
                         onOpenEvent: { showEvent = true }
                     )
                     DetailNoteSection(note: vm.item.note)
-                    DetailWithSection(friendsState: vm.friendsState)
+                    DetailWithSection(companions: vm.companions, friendsState: vm.friendsState)
                     DetailPhotosSection(state: vm.photosState)
                     DetailEventLinkRow(onTap: { showEvent = true })
                 }
@@ -76,6 +76,7 @@ struct WristbandDetailView: View {
         }
         .wbToast($vm.toast)
         .wbAnimation(Motion.standard, value: vm.item)
+        .wbAnimation(Motion.standard, value: vm.companions)
         .sheet(isPresented: $showLog) {
             LogSheetView(event: vm.item.event, prefill: vm.prefill, onCollect: { vm.save($0, photos: $1) })
                 .presentationDetents([.large])

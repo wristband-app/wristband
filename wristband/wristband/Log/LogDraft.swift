@@ -22,4 +22,6 @@ struct LogDraft: Sendable, Equatable {
     let note: String
     /// Who can see this log entry.
     let visibility: LogVisibility
+    /// Who the user went with. Nil when the picker never loaded: leave what is stored alone.
+    var companions: Set<UUID>? = nil
 }

@@ -3,7 +3,8 @@
 //  wristband
 //
 //  Full-screen cover after a wristband is collected: the page floods with the show's colour and
-//  the new band drops onto your stack. Design: design/v8/Reveal.dc.html and Offline.dc.html.
+//  the new band drops onto your stack. A tied score is settled first (VersusView).
+//  Design: design/v8/Reveal.dc.html, Versus.dc.html and Offline.dc.html.
 //  Reduce Motion: the band fades in where it lands; the haptic still fires.
 //
 
@@ -52,6 +53,7 @@ struct RevealView: View {
         (try? await SupabaseProfileReader.live.myWristbands()) ?? []
     }
     var canAskForNotifications: () async -> Bool = SystemNotificationPermission.canAsk
+    var tieWriter: any TieBreakWriting = SupabaseTieBreakWriter.live
     let onDone: () -> Void
 
     // MARK: - Private state
@@ -66,6 +68,10 @@ struct RevealView: View {
     /// Presents the Share cover. Separate from the Reveal cover, so closing Share leaves Reveal up.
     @State private var showShare = false
     @State private var offersNotifications = false
+    @State private var stack: [ProfileWristband] = []
+    @State private var tie: TiePair?
+    /// Hides the words until the stack answered, so a tie never interrupts "Collected."
+    @State private var isLanding = false
 
     private static let newBandID = UUID()
     private var isQueued: Bool { outcome == .queued }
@@ -73,6 +79,20 @@ struct RevealView: View {
     // MARK: - Body
 
     var body: some View {
+        ZStack {
+            page.accessibilityHidden(tie != nil)
+            if let tie {
+                VersusView(pair: tie, items: stack, doneTitle: "See your wristband") { answer in
+                    Task { await settle(tie, answer) }
+                }
+                .transition(.opacity)
+            }
+        }
+        .wbAnimation(Motion.standard, value: tie)
+        .task { await play() }
+    }
+
+    private var page: some View {
         // Scrolls only when content outgrows the screen (AX sizes); otherwise fills it.
         GeometryReader { proxy in
             ScrollView {
@@ -97,6 +117,7 @@ struct RevealView: View {
                         }
                     }
                     .padding(.horizontal, Spacing.lg)
+                    .opacity(isLanding ? 1 : 0)
                     Spacer(minLength: 0)
                     ZStack {
                         if !bands.isEmpty {
@@ -138,8 +159,8 @@ struct RevealView: View {
         .multilineTextAlignment(.center)
         .foregroundStyle(Color.wbInk)
         .background(wristband.style.color, ignoresSafeAreaEdges: .all)
-        .task { await play() }
         .wbAnimation(Motion.standard, value: line)
+        .wbAnimation(Motion.standard, value: isLanding)
         .wbAnimation(Motion.standard, value: offersNotifications)
         .sensoryFeedback(Haptics.land(), trigger: landHaptic)
         .fullScreenCover(isPresented: $showShare) { 
@@ -152,7 +173,25 @@ struct RevealView: View {
     private func play() async {
         guard !hasPlayed else { return }
         hasPlayed = true
-        let stack = await stackOrTimeout()
+        stack = await stackOrTimeout()
+        tie = TieBreaker.next(in: stack, for: wristband.eventID)
+        if tie == nil { await land() }
+    }
+
+    private func settle(_ pair: TiePair, _ answer: VersusView.Answer) async {
+        guard tie != nil else { return } // a second tap while leaving
+        tie = nil
+        if case .decided(let winner) = answer {
+            let placed = TieBreaker.settled(pair, winner: winner, in: stack)
+            stack = stack.map { $0.id == placed.id ? placed : $0 }
+            // A failed save changes nothing for good: Ranked asks again.
+            Task { try? await tieWriter.place(wristbandID: placed.id, at: placed.tieKey) }
+        }
+        await land()
+    }
+
+    private func land() async {
+        isLanding = true
         line = RevealCopy.line(for: wristband, in: stack)
         // Post a VoiceOver announcement so the user learns the outcome immediately.
         let notice = photoNotice.map { " \($0)" } ?? ""

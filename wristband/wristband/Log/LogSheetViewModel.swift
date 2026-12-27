@@ -60,6 +60,25 @@ final class LogSheetViewModel {
     /// Who can see this log entry. Defaults to `.friends` (V4Log default + DB default).
     var visibility: LogVisibility = .friends
 
+    // MARK: - Who were you with?
+
+    /// People you follow. Empty hides the picker (not loaded, offline, or nobody followed yet).
+    private(set) var people: [PersonResult] = []
+    private(set) var companions: Set<UUID>?
+
+    func loadCompanions(eventID: UUID, from store: any CompanionStoring) async {
+        guard companions == nil, let options = try? await store.options(eventID: eventID),
+              !options.people.isEmpty else { return }
+        // Whoever is already picked comes first.
+        people = options.people.filter { options.picked.contains($0.id) }
+            + options.people.filter { !options.picked.contains($0.id) }
+        companions = options.picked
+    }
+
+    func toggleCompanion(_ id: UUID) {
+        companions?.formSymmetricDifference([id])
+    }
+
     // MARK: - Photos (DF-2c)
 
     static let maxPhotos = 4
@@ -230,7 +249,8 @@ final class LogSheetViewModel {
             eventID: event.id,
             score: score,
             note: note,
-            visibility: visibility
+            visibility: visibility,
+            companions: companions
         )
     }
 }

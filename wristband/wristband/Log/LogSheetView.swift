@@ -37,6 +37,8 @@ struct LogSheetView: View {
     /// Serial from the prefill, used only in the hero preview ("NO. 0024").
     private let previewSerial: Int?
 
+    private let companionStore: any CompanionStoring
+
     @State private var vm: LogSheetViewModel
     @Environment(\.dismiss) private var dismiss
 
@@ -48,8 +50,10 @@ struct LogSheetView: View {
     ///     visibility pre-set to the stored values (edit path). Pass `nil` for
     ///     a fresh log.
     ///   - onCollect: Closure called with the finished draft and photo changes on "Collect wristband".
-    init(event: Event, prefill: LogDraftPrefill? = nil, onCollect: @escaping (LogDraft, LogPhotoChanges) -> Void) {
+    init(event: Event, prefill: LogDraftPrefill? = nil,
+         companionStore: any CompanionStoring = SupabaseCompanionStore.live, onCollect: @escaping (LogDraft, LogPhotoChanges) -> Void) {
         self.event = event
+        self.companionStore = companionStore
         self.onCollect = onCollect
         self.previewSerial = prefill?.serial
         if let prefill {
@@ -90,6 +94,11 @@ struct LogSheetView: View {
                         onAdjust: { vm.adjustScore($0) }
                     )
 
+                    if !vm.people.isEmpty {
+                        CompanionPicker(people: vm.people, picked: vm.companions ?? [], onToggle: vm.toggleCompanion)
+                            .transition(.opacity)
+                    }
+
                     VStack(alignment: .leading, spacing: Spacing.sm) {
                         TextField("Best moment?", text: $vm.note, axis: .vertical)
                             .lineLimit(3...6)
@@ -123,6 +132,8 @@ struct LogSheetView: View {
         // Per-step haptic on each Int step of the slider (Haptics allowed moment: "Selection tick per step").
         .sensoryFeedback(Haptics.selection(), trigger: vm.score)
         .background(Color.wbPaper)
+        .wbAnimation(Motion.standard, value: vm.people)
+        .task { await vm.loadCompanions(eventID: event.id, from: companionStore) }
     }
 }
 
@@ -202,6 +213,58 @@ private struct BigScore: View {
         .wbAnimation(Motion.flick, value: score)
         // The rating control right below reads out the same thing.
         .accessibilityHidden(true)
+    }
+}
+
+// MARK: - CompanionPicker
+
+private struct CompanionPicker: View {
+
+    let people: [PersonResult]
+    let picked: Set<UUID>
+    let onToggle: (UUID) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Who were you with?")
+                    .wbType(.groupTitle)
+                    .foregroundStyle(Color.wbInk)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Only you can see this.").wbType(.meta).foregroundStyle(Color.wbSecondary)
+            }
+            .padding(.horizontal, Spacing.lg)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: Spacing.xs) { ForEach(people, content: chip) }
+            }
+            .contentMargins(.horizontal, Spacing.lg, for: .scrollContent)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .sensoryFeedback(Haptics.selection(), trigger: picked)
+    }
+
+    private func chip(_ person: PersonResult) -> some View {
+        let isOn = picked.contains(person.id)
+        return Button { onToggle(person.id) } label: {
+            HStack(spacing: Spacing.xs) {
+                AvatarView(url: person.avatarURL, initial: String(person.name.prefix(1)).uppercased(),
+                           seed: person.id, diameter: 36, type: .avatarSmall)
+                    .rotationEffect(.degrees(isOn ? -10 : 0))
+                    .scaleEffect(isOn ? 1.08 : 1)
+                Text(person.name.split(separator: " ").first.map(String.init) ?? person.name)
+                    .wbType(.pillLabel)
+                    .foregroundStyle(isOn ? Color.wbPaper : Color.wbInk)
+                    .lineLimit(1)
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, Spacing.md)
+            .frame(minHeight: 48)
+            .background(isOn ? Color.wbInk : Color.wbFill, in: .capsule)
+            .wbAnimation(Motion.flick, value: isOn)
+        }
+        .buttonStyle(.wbPress)
+        .accessibilityLabel(person.name)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

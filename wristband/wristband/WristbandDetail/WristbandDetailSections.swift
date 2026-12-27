@@ -158,26 +158,35 @@ struct DetailPhotosSection: View {
 
 // MARK: - With
 
-/// Friends who logged the same show. Renders nothing until there is something to show.
+/// Who you said you went with, else friends who logged the same show. Renders nothing until there is something to show.
 struct DetailWithSection: View {
+    var companions: [PersonResult] = []
     let friendsState: SectionState<[FriendWristbandEntry]>
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private struct Face: Identifiable { let id: UUID; let name: String; let url: URL? }
+
+    private var faces: [Face] {
+        if !companions.isEmpty { return companions.map { Face(id: $0.id, name: $0.name, url: $0.avatarURL) } }
+        guard case .loaded(let friends) = friendsState else { return [] }
+        return friends.map { Face(id: $0.ownerID, name: $0.displayName, url: $0.avatarURL) }
+    }
+
     var body: some View {
-        if case .loaded(let friends) = friendsState, !friends.isEmpty,
-           let names = WithNames.text(friends.map(\.displayName)) {
+        if let names = WithNames.text(faces.map(\.name)) {
+            let title = companions.isEmpty ? "Friends there" : "With"
             VStack(alignment: .leading, spacing: 10) { // V4Ticket: row margin-top 10px
-                DetailOverline(title: "With")
+                DetailOverline(title: title)
                 let layout = dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
                     : AnyLayout(HStackLayout(spacing: 10)) // V4Ticket: gap 10px
                 layout {
                     HStack(spacing: 10) {
-                        ForEach(friends.prefix(3)) { friend in
+                        ForEach(faces.prefix(3)) { friend in
                             AvatarView(
-                                url: friend.avatarURL, initial: WithNames.initials(friend.displayName),
-                                seed: friend.ownerID, diameter: 40, type: .profileCount
+                                url: friend.url, initial: WithNames.initials(friend.name),
+                                seed: friend.id, diameter: 40, type: .profileCount
                             )
                         }
                     }
@@ -187,7 +196,7 @@ struct DetailWithSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("With \(names)")
+                .accessibilityLabel("\(title) \(names)")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

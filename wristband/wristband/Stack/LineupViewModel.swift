@@ -28,15 +28,19 @@ final class LineupViewModel {
     private(set) var tower: [WristbandTower.Band] = []
 
     private(set) var recap: YearRecap?
+    private(set) var tie: TiePair?
 
+    private let tieWriter: any TieBreakWriting
     private let now: () -> Date
     private let calendar: Calendar
 
-    init(source: ProfileViewModel? = nil, now: @escaping () -> Date = Date.init, calendar: Calendar = .current) {
+    init(source: ProfileViewModel? = nil, tieWriter: any TieBreakWriting = SupabaseTieBreakWriter.live,
+         now: @escaping () -> Date = Date.init, calendar: Calendar = .current) {
         self.source = source ?? ProfileViewModel(
             calendar: calendar,
             refreshFailureMessage: "We couldn't refresh your stack."
         )
+        self.tieWriter = tieWriter
         self.now = now
         self.calendar = calendar
     }
@@ -65,6 +69,18 @@ final class LineupViewModel {
         recompute()
     }
 
+    /// Moves the show straight away; puts it back if the server didn't take it.
+    func settle(_ pair: TiePair, winner: UUID?) async {
+        let placed = TieBreaker.settled(pair, winner: winner, in: source.wristbands)
+        applyEdit(placed)
+        do {
+            try await tieWriter.place(wristbandID: placed.id, at: placed.tieKey)
+        } catch {
+            applyEdit(pair.challenger)
+            source.toast = WBToastContent(message: "We couldn't save that. Try again.", variant: .error)
+        }
+    }
+
     func remove(_ id: UUID) {
         source.remove(id)
         recompute()
@@ -74,6 +90,7 @@ final class LineupViewModel {
         ranked = Lineup.rows(source.wristbands, scope: scope, now: now(), calendar: calendar)
         summary = Lineup.summary(ranked)
         tower = source.wristbands.towerBands
+        tie = TieBreaker.next(in: source.wristbands)
         recap = YearRecap(source.wristbands, now: now(), calendar: calendar)
         updateVisibleRows()
     }

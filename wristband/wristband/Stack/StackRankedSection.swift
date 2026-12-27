@@ -16,6 +16,7 @@ struct StackRankedSection: View {
 
     @State private var isSearching = false
     @State private var podiumIsUp = false
+    @State private var shownTie: TiePair?
     @FocusState private var searchFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -80,8 +81,41 @@ struct StackRankedSection: View {
             } else if viewModel.hasNoMatches {
                 nothingHere("No matching shows.", action: "Clear search") { viewModel.query = "" }
             } else {
+                if let tie = viewModel.tie, viewModel.query.isEmpty { tieRow(tie) }
                 if !podium.isEmpty { podiumView }
                 rows
+            }
+        }
+    }
+
+    private func tieRow(_ tie: TiePair) -> some View {
+        Button { shownTie = tie } label: {
+            HStack(spacing: Spacing.sm) {
+                HStack(spacing: -18) {
+                    ForEach([tie.challenger, tie.holder]) {
+                        WristbandThumbnail(style: $0.wristband.style, size: 40, pageColor: .wbFill)
+                    }
+                }
+                Text("Two \(tie.score)s. Which was better?")
+                    .wbType(.headline)
+                    .foregroundStyle(Color.wbInk)
+                    .multilineTextAlignment(.leading)
+                    .contentTransition(.opacity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").foregroundStyle(Color.wbSecondary).accessibilityHidden(true)
+            }
+            .padding(.horizontal, Spacing.md)
+            .padding(.vertical, Spacing.xs)
+            .frame(minHeight: 60)
+            .background(Color.wbFill, in: .rect(cornerRadius: 30, style: .continuous))
+        }
+        .buttonStyle(.wbPress)
+        .accessibilityHint("Settles the order of \(tie.challenger.event.name) and \(tie.holder.event.name)")
+        .transition(.opacity)
+        .fullScreenCover(item: $shownTie) { tie in
+            VersusView(pair: tie, items: viewModel.source.wristbands) { answer in
+                shownTie = nil
+                if case .decided(let winner) = answer { Task { await viewModel.settle(tie, winner: winner) } }
             }
         }
     }

@@ -23,6 +23,8 @@ final class WristbandDetailViewModel {
     private(set) var scoreState: SectionState<EventScore> = .loading
     private(set) var friendsState: SectionState<[FriendWristbandEntry]> = .loading
     private(set) var photosState: SectionState<[WristbandPhoto]> = .loading
+    /// Who you said you went with. Empty when nobody, or when it couldn't load.
+    private(set) var companions: [PersonResult] = []
     private(set) var isSaving = false
     /// The in-flight save, so callers (and tests) can await it.
     private(set) var saveTask: Task<Void, Never>?
@@ -36,6 +38,7 @@ final class WristbandDetailViewModel {
     private let photoRows: any WristbandPhotoRows
     private let photoSync: WristbandPhotoSync
     private let writer: any WristbandWriter
+    private let companionStore: any CompanionStoring
     private let currentUserIDProvider: @MainActor @Sendable () -> UUID?
     private let onUpdate: (ProfileWristband) -> Void
 
@@ -57,6 +60,7 @@ final class WristbandDetailViewModel {
         photoRows: (any WristbandPhotoRows)? = nil,
         photoSync: WristbandPhotoSync? = nil,
         writer: (any WristbandWriter)? = nil,
+        companionStore: (any CompanionStoring)? = nil,
         currentUserIDProvider: (@MainActor @Sendable () -> UUID?)? = nil,
         onUpdate: @escaping (ProfileWristband) -> Void = { _ in }
     ) {
@@ -69,6 +73,7 @@ final class WristbandDetailViewModel {
         self.photoRows = photoRows ?? SupabaseWristbandPhotoRows(client: SupabaseClientProvider.shared)
         self.photoSync = photoSync ?? .live
         self.writer = writer ?? SupabaseWristbandWriter(client: SupabaseClientProvider.shared)
+        self.companionStore = companionStore ?? SupabaseCompanionStore.live
         self.currentUserIDProvider = currentUserIDProvider ?? { SupabaseClientProvider.shared?.auth.currentUser?.id }
         self.onUpdate = onUpdate
     }
@@ -81,9 +86,11 @@ final class WristbandDetailViewModel {
         async let score = fetchScore()
         async let friends = fetchFriends()
         async let photos = fetchPhotos()
+        async let with: Void = loadCompanions()
         scoreState = await score.keepingLoaded(from: scoreState)
         friendsState = await friends.keepingLoaded(from: friendsState)
         photosState = await photos.keepingLoaded(from: photosState)
+        await with
     }
 
     /// Optimistic edit. Persists in a task; reverts on failure, enqueues on a transient error.
@@ -98,6 +105,7 @@ final class WristbandDetailViewModel {
             defer { self.isSaving = false }
             do {
                 try await self.writer.saveKeepingWristband(draft)
+                if draft.companions != nil { await self.loadCompanions() }
                 if !photos.isEmpty { await self.syncPhotos(photos) }
             } catch WristbandWriterError.notConfigured {
                 self.revert(to: original, message: "Please sign in to save a wristband.")
@@ -129,6 +137,7 @@ final class WristbandDetailViewModel {
         // A queued offline edit is newer than the server row; don't overwrite it.
         guard !isSaving, pendingWritesStore?.hasPendingWrite(for: item.event.id) != true else { return }
         guard let existing = try? await userWristbandReader.myWristband(for: item.event.id) else { return }
+        await loadCompanions()
         photosState = await fetchPhotos().keepingLoaded(from: photosState)
         let visibility = LogVisibility(rawValue: existing.visibility) ?? .friends
         let candidate = item.edited(score: existing.score, note: existing.note ?? "", visibility: visibility)
@@ -137,6 +146,10 @@ final class WristbandDetailViewModel {
     }
 
     // MARK: Private
+
+    private func loadCompanions() async {
+        if let loaded = try? await companionStore.companions(eventID: item.event.id) { companions = loaded }
+    }
 
     private func syncPhotos(_ photos: LogPhotoChanges) async {
         let result: PhotoSyncResult
