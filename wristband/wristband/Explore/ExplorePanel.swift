@@ -33,8 +33,8 @@ struct ExplorePanel: View {
     private static let shadowY: CGFloat = -4
     private static let handleSize = CGSize(width: 36, height: 5)
     private static let handleStripHeight: CGFloat = 20
-    private static let cardGap = Spacing.xl
-    private static let skeletonCount = 2
+    private static let cardGap = Spacing.md
+    private static let skeletonCount = 4
     // shortcut: assumes tab bar + home indicator < 200pt; measure it if a taller bar ever ships
     private static let tabBarOverhang: CGFloat = 200
     private static let scrollTopID = "explore-panel-top"
@@ -68,7 +68,7 @@ struct ExplorePanel: View {
                                     .foregroundStyle(Color.wbInk)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget)
-                                    .padding(.horizontal, Spacing.md)
+                                    .padding(.horizontal, Spacing.lg)
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint("Expands artist results")
@@ -100,7 +100,7 @@ struct ExplorePanel: View {
         .accessibilityLabel(accessibilityTitle)
         // On the panel so it fires on the change to failed, not on appearing as failed.
         .onChange(of: viewModel.status) { _, new in
-            if new == .failed { AccessibilityNotification.Announcement("Couldn't load events").post() }
+            if new == .failed { AccessibilityNotification.Announcement("Couldn't load shows").post() }
         }
     }
 
@@ -125,7 +125,7 @@ struct ExplorePanel: View {
                         .wbType(.title)
                         .foregroundStyle(Color.wbInk)
                         .lineLimit(1)
-                        .padding(.horizontal, Spacing.md)
+                        .padding(.horizontal, Spacing.lg)
                         .accessibilityAddTraits(.isHeader)
                 }
             } else if let event = viewModel.selectedEvent {
@@ -184,8 +184,11 @@ struct ExplorePanel: View {
         return layout {
             HStack(spacing: Spacing.xs) {
                 Text(viewModel.countText)
-                    .wbType(.importTitle)
+                    .wbType(.profileName)
+                    .minimumScaleFactor(0.7)
                     .foregroundStyle(Color.wbInk)
+                    .contentTransition(.numericText())
+                    .wbAnimation(Motion.standard, value: viewModel.countText)
                     .accessibilityAddTraits(.isHeader)
                 if viewModel.isRefreshing {
                     ProgressView().accessibilityLabel("Refreshing")
@@ -195,7 +198,7 @@ struct ExplorePanel: View {
             sortMenu
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Spacing.md)
+        .padding(.horizontal, Spacing.lg)
         .frame(minHeight: Spacing.touchTarget)
     }
 
@@ -203,7 +206,7 @@ struct ExplorePanel: View {
     private func stackHeader(_ stack: ExploreStack) -> some View {
         HStack(alignment: .center, spacing: Spacing.sm) {
             Text(stack.title)
-                .wbType(.importTitle)
+                .wbType(.profileName)
                 .foregroundStyle(Color.wbInk)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
@@ -211,7 +214,7 @@ struct ExplorePanel: View {
                 .accessibilityAddTraits(.isHeader)
             ExploreCloseButton(hint: "Back to all events", action: onCloseStack)
         }
-        .padding(.horizontal, Spacing.md)
+        .padding(.horizontal, Spacing.lg)
         .frame(minHeight: Spacing.touchTarget)
     }
 
@@ -262,7 +265,7 @@ struct ExplorePanel: View {
                     LazyVStack(spacing: Self.cardGap) { listContent }
                         .padding(.top, Spacing.sm)
                 }
-                .padding(.horizontal, Spacing.md)
+                .padding(.horizontal, Spacing.lg)
                 .padding(.bottom, Spacing.md)
             }
             .task(id: pickRequest) { [request = pickRequest] in
@@ -301,19 +304,19 @@ struct ExplorePanel: View {
                         Button {
                             viewModel.setForYouOnly(false)
                         } label: {
-                            Text("Show all \(events.count) events in this area")
+                            Text("Show all \(events.count) shows")
                                 .wbType(.pillLabel)
                                 .foregroundStyle(Color.wbInk)
                                 .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget)
                                 .background(
-                                    RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+                                    Capsule()
                                         .fill(Color.wbFill)
                                 )
                         }
                         .buttonStyle(.plain)
                     }
                 } else {
-                    if sections?.rest.isEmpty == false { sectionTitle("More in this area") }
+                    if sections?.rest.isEmpty == false { sectionTitle("More around here") }
                     ForEach(sections?.rest ?? []) { event in card(event) }
                 }
             } else {
@@ -324,7 +327,7 @@ struct ExplorePanel: View {
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
-            .wbType(.groupTitle)
+            .wbType(.title)
             .foregroundStyle(Color.wbInk)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
@@ -358,7 +361,7 @@ struct ExplorePanel: View {
     private var failedRow: some View {
         HStack(spacing: Spacing.sm) {
             if !viewModel.events.isEmpty {
-                Text("Couldn't load events")
+                Text("Couldn't load shows")
                     .wbType(.importTitle)
                     .foregroundStyle(Color.wbInk)
             }
@@ -404,9 +407,9 @@ private struct ExploreLocationRow: View {
                     .foregroundStyle(Color.wbSecondary)
                     .accessibilityHidden(true)
             }
-            .padding(Spacing.sm)
+            .padding(Spacing.md)
             .frame(minHeight: Spacing.touchTarget)
-            .background(Color.wbFill, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+            .background(Color.wbFill, in: .rect(cornerRadius: Radius.sheet, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.wbPress)

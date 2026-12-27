@@ -4159,3 +4159,82 @@ exception when others then
   raise;
 end
 $$;
+
+-- Who you went with is readable by the wristband's owner only, and only people you follow can be
+-- added. The owner can settle a tie; nobody else can.
+do $$
+declare
+  v_owner uuid := gen_random_uuid();
+  v_friend uuid := gen_random_uuid();
+  v_stranger uuid := gen_random_uuid();
+  v_event uuid;
+  v_band uuid;
+  v_count int;
+  v_blocked boolean := false;
+begin
+  insert into auth.users (id, aud, role, email)
+    values (v_owner, 'authenticated', 'authenticated', 'rls-probe-with-owner@example.invalid'),
+           (v_friend, 'authenticated', 'authenticated', 'rls-probe-with-friend@example.invalid'),
+           (v_stranger, 'authenticated', 'authenticated', 'rls-probe-with-stranger@example.invalid');
+  insert into public.follows (follower_id, followee_id) values (v_owner, v_friend), (v_friend, v_owner);
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe with', 'Probe Venue', '2026-01-01 00:00:00+00', 'rls-probe', 'probe-event-with')
+  returning id into v_event;
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_owner, v_event, 9, 'everyone')
+  returning id into v_band;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  insert into public.wristband_companions (wristband_id, companion_id) values (v_band, v_friend);
+  update public.wristbands set tie_order = 12.5 where id = v_band;
+  get diagnostics v_count = row_count;
+  if v_count <> 1 then
+    raise exception 'tie_order: owner could not settle a tie';
+  end if;
+  begin
+    insert into public.wristband_companions (wristband_id, companion_id) values (v_band, v_stranger);
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'companions: owner added someone they do not follow';
+  end if;
+
+  -- The friend can see the wristband, but not who is named on it, and cannot change either.
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', v_friend), true);
+  select count(*) into v_count from public.wristband_companions;
+  if v_count <> 0 then
+    raise exception 'companions: visible to someone other than the owner';
+  end if;
+  update public.wristbands set tie_order = 1 where id = v_band;
+  get diagnostics v_count = row_count;
+  if v_count <> 0 then
+    raise exception 'tie_order: another user settled a tie';
+  end if;
+  v_blocked := false;
+  begin
+    insert into public.wristband_companions (wristband_id, companion_id) values (v_band, v_owner);
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'companions: another user wrote to a wristband they do not own';
+  end if;
+  reset role;
+
+  delete from public.wristbands where event_id = v_event;
+  delete from public.events where id = v_event;
+  delete from public.profiles where id in (v_owner, v_friend, v_stranger);
+  delete from auth.users where id in (v_owner, v_friend, v_stranger);
+exception when others then
+  reset role;
+  delete from public.wristbands where user_id in (v_owner, v_friend, v_stranger);
+  delete from public.events where source_id = 'probe-event-with';
+  delete from public.profiles where id in (v_owner, v_friend, v_stranger);
+  delete from auth.users where id in (v_owner, v_friend, v_stranger);
+  raise;
+end
+$$;

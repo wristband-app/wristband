@@ -51,8 +51,7 @@ struct SearchCard<Content: View>: View {
 
     @State private var contentHeight: CGFloat = Spacing.touchTarget
 
-    // V7Search panelStyle: radius 20 (`Radius.shareTile` has the same value but means something else).
-    static var cornerRadius: CGFloat { 20 }
+    static var cornerRadius: CGFloat { Radius.sheet }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)

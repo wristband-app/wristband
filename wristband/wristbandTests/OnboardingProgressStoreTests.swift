@@ -29,14 +29,14 @@ struct OnboardingProgressStoreTests {
         let store = OnboardingProgressStore(defaults: isolatedDefaults())
         let id = UUID()
         store.begin(for: id)
-        #expect(store.pendingStep(for: id) == .intro)
+        #expect(store.pendingStep(for: id) == .photo)
     }
 
     @Test("finish removes the flag")
     func finishRemoves() {
         let store = OnboardingProgressStore(defaults: isolatedDefaults())
         let id = UUID()
-        store.save(.intro, for: id)
+        store.save(.photo, for: id)
         store.finish(for: id)
         #expect(store.pendingStep(for: id) == nil)
     }
@@ -54,7 +54,7 @@ struct OnboardingProgressStoreTests {
         let defaults = isolatedDefaults()
         let id = UUID()
         defaults.set("someFutureStep", forKey: OnboardingProgressStore.keyPrefix + id.uuidString.lowercased())
-        #expect(OnboardingProgressStore(defaults: defaults).pendingStep(for: id) == .intro)
+        #expect(OnboardingProgressStore(defaults: defaults).pendingStep(for: id) == .photo)
     }
 
     @Test("key uses the documented prefix and lowercased id")
@@ -62,6 +62,6 @@ struct OnboardingProgressStoreTests {
         let defaults = isolatedDefaults()
         let id = UUID()
         OnboardingProgressStore(defaults: defaults).begin(for: id)
-        #expect(defaults.string(forKey: "wb.onboarding.pendingStep.v1." + id.uuidString.lowercased()) == "intro")
+        #expect(defaults.string(forKey: "wb.onboarding.pendingStep.v1." + id.uuidString.lowercased()) == "photo")
     }
 }

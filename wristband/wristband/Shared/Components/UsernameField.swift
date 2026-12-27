@@ -16,8 +16,7 @@ import SwiftUI
 
 // MARK: - UsernameField
 
-/// A 52pt Fill-background text field with a leading `@` prefix and a 1.5pt
-/// inset outline that switches to `wbInputError` colour when `isError` is `true`.
+/// A capsule text field with a leading `@` prefix and an outline that switches to `wbInputError` colour when `isError` is `true`.
 ///
 /// The `@` prefix is hidden from VoiceOver; the underlying `TextField` carries
 /// its own label and hint (passed by the view that owns this component).
@@ -50,21 +49,7 @@ struct UsernameField: View {
                 .accessibilityLabel("Username")
                 .accessibilityHint(hint)
         }
-        .padding(.horizontal, 14) // V4Username line 29: padding: 0 14px
-        // Full width, fixed 52pt height (V4Username line 29); only grows at accessibility text sizes.
-        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                .fill(Color.wbFill)
-        )
-        .overlay(
-            // Inset stroke equivalent of CSS `box-shadow: inset 0 0 0 1.5px color`.
-            RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                .strokeBorder(
-                    isError ? Color.wbInputError : Color.wbInk,
-                    lineWidth: 1.5
-                )
-        )
+        .wbFieldBox(outline: isError ? .wbInputError : .wbInk)
     }
 }
 

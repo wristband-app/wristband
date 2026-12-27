@@ -1,0 +1,394 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-27T20:29:25.639Z"
+ },
+ "title": "Wristband redesign",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Feed",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Event.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "A show you can log",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Log.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Log and rate",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Versus.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Settle a tie",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Reveal.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Collected",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Share.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Share",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Stack.dc.html": {
+   "x": 0,
+   "y": 1290,
+   "w": 390,
+   "h": 844,
+   "title": "Your stack",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Ranked.dc.html": {
+   "x": 470,
+   "y": 1290,
+   "w": 390,
+   "h": 844,
+   "title": "Ranked",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Wristband.dc.html": {
+   "x": 940,
+   "y": 1290,
+   "w": 390,
+   "h": 844,
+   "title": "One wristband",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Recap.dc.html": {
+   "x": 1410,
+   "y": 1290,
+   "w": 390,
+   "h": 844,
+   "title": "Your 2026",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Settings.dc.html": {
+   "x": 1880,
+   "y": 1290,
+   "w": 390,
+   "h": 844,
+   "title": "Settings",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Explore.dc.html": {
+   "x": 0,
+   "y": 2580,
+   "w": 390,
+   "h": 844,
+   "title": "Explore",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Upcoming.dc.html": {
+   "x": 470,
+   "y": 2580,
+   "w": 390,
+   "h": 844,
+   "title": "A show coming up",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Search.dc.html": {
+   "x": 940,
+   "y": 2580,
+   "w": 390,
+   "h": 844,
+   "title": "Find a show to log",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Artist.dc.html": {
+   "x": 1410,
+   "y": 2580,
+   "w": 390,
+   "h": 844,
+   "title": "Artist",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Friend.dc.html": {
+   "x": 0,
+   "y": 3870,
+   "w": 390,
+   "h": 844,
+   "title": "You and a friend",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Activity.dc.html": {
+   "x": 470,
+   "y": 3870,
+   "w": 390,
+   "h": 844,
+   "title": "Activity",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Welcome.dc.html": {
+   "x": 0,
+   "y": 5160,
+   "w": 390,
+   "h": 844,
+   "title": "Welcome",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Account.dc.html": {
+   "x": 470,
+   "y": 5160,
+   "w": 390,
+   "h": 844,
+   "title": "Email sign-in",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "You.dc.html": {
+   "x": 940,
+   "y": 5160,
+   "w": 390,
+   "h": 844,
+   "title": "Name and photo",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Artists.dc.html": {
+   "x": 1410,
+   "y": 5160,
+   "w": 390,
+   "h": 844,
+   "title": "Favourite artists",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "City.dc.html": {
+   "x": 1880,
+   "y": 5160,
+   "w": 390,
+   "h": 844,
+   "title": "City and location",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "People.dc.html": {
+   "x": 2350,
+   "y": 5160,
+   "w": 390,
+   "h": 844,
+   "title": "Find friends",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Ready.dc.html": {
+   "x": 2820,
+   "y": 5160,
+   "w": 390,
+   "h": 844,
+   "title": "Start your stack",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "EmptyFeed.dc.html": {
+   "x": 0,
+   "y": 6450,
+   "w": 390,
+   "h": 844,
+   "title": "Feed with nobody in it",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "EmptyStack.dc.html": {
+   "x": 470,
+   "y": 6450,
+   "w": 390,
+   "h": 844,
+   "title": "Stack before the first show",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "Offline.dc.html": {
+   "x": 940,
+   "y": 6450,
+   "w": 390,
+   "h": 844,
+   "title": "Collected with no signal",
+   "is_interactive": true,
+   "radius": 44
+  },
+  "System.dc.html": {
+   "x": 0,
+   "y": 7740,
+   "w": 1300,
+   "h": 720,
+   "title": "Bands, colour and type"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Event.dc.html",
+  "Log.dc.html",
+  "Versus.dc.html",
+  "Reveal.dc.html",
+  "Share.dc.html",
+  "Stack.dc.html",
+  "Ranked.dc.html",
+  "Wristband.dc.html",
+  "Recap.dc.html",
+  "Settings.dc.html",
+  "Explore.dc.html",
+  "Upcoming.dc.html",
+  "Search.dc.html",
+  "Artist.dc.html",
+  "Friend.dc.html",
+  "Activity.dc.html",
+  "Welcome.dc.html",
+  "Account.dc.html",
+  "You.dc.html",
+  "Artists.dc.html",
+  "City.dc.html",
+  "People.dc.html",
+  "Ready.dc.html",
+  "EmptyFeed.dc.html",
+  "EmptyStack.dc.html",
+  "Offline.dc.html",
+  "System.dc.html"
+ ],
+ "notes": {
+  "t0": {
+   "x": 0,
+   "y": -270,
+   "text": "After the show",
+   "kind": "title1",
+   "maxW": 2740
+  },
+  "s0": {
+   "x": -420,
+   "y": 0,
+   "w": 330,
+   "text": "NEW\n• Feed asks about last night and logs it in one tap\n• Friends at the same show share one post\n• Rate by picking a hole on the band\n• Ties are settled head to head\n• Tag who you were with",
+   "fill": "pink",
+   "size": "m"
+  },
+  "t1": {
+   "x": 0,
+   "y": 1020,
+   "text": "Your stack",
+   "kind": "title1",
+   "maxW": 2270
+  },
+  "s1": {
+   "x": -420,
+   "y": 1290,
+   "w": 330,
+   "text": "CHANGED\n• My Shows and Profile are now one tab called Stack\n• Ranked is a view inside it\n\nNEW\n• Yearly recap",
+   "fill": "purple",
+   "size": "m"
+  },
+  "t2": {
+   "x": 0,
+   "y": 2310,
+   "text": "Finding the next one",
+   "kind": "title1",
+   "maxW": 1800
+  },
+  "s2": {
+   "x": -420,
+   "y": 2580,
+   "w": 330,
+   "text": "CHANGED\n• Pins use the show's own colour\n• Artist pages start with your history with them",
+   "fill": "blue",
+   "size": "m"
+  },
+  "t3": {
+   "x": 0,
+   "y": 3600,
+   "text": "Friends",
+   "kind": "title1",
+   "maxW": 1300
+  },
+  "s3": {
+   "x": -420,
+   "y": 3870,
+   "w": 330,
+   "text": "NEW\n• Two stacks side by side, showing the nights you share",
+   "fill": "green",
+   "size": "m"
+  },
+  "t4": {
+   "x": 0,
+   "y": 4890,
+   "text": "Getting in",
+   "kind": "title1",
+   "maxW": 3210
+  },
+  "s4": {
+   "x": -420,
+   "y": 5160,
+   "w": 330,
+   "text": "CHANGED\n• Five steps instead of nine: photo, name and username together, city and location together, notifications asked after your first wristband\n\nNEW\n• Log several past shows at once",
+   "fill": "orange",
+   "size": "m"
+  },
+  "t5": {
+   "x": 0,
+   "y": 6180,
+   "text": "When there is nothing to show",
+   "kind": "title1",
+   "maxW": 1330
+  },
+  "t6": {
+   "x": 0,
+   "y": 7470,
+   "text": "The system",
+   "kind": "title1",
+   "maxW": 1300
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Wristband",
+   "namespace": "wristband",
+   "artifact": "https://claude.ai/artifact/K3RNPXtj5cZRJ4vnLyqLqn",
+   "version": null,
+   "copiedAt": "2026-12-27T20:29:25.641Z"
+  }
+ ]
+}

@@ -3,27 +3,23 @@
 //  wristband
 //
 //  A06 Sign in ("Welcome back.").
-//  Design reference: design/v4/screens/V4SignIn.dc.html
+//  Design: design/v8/Account.dc.html. Shown by EmailAuthView.
 //
 
-import AuthenticationServices
 import SwiftUI
 
 struct EmailSignInView: View {
-
-    // MARK: - Copy constants
-
-    static let headline = "Welcome\nback."
 
     // MARK: - Environment & bindings
 
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
     @Binding var path: NavigationPath
+    @Binding var mode: EmailAuthMode
+    @Binding var email: String
 
     // MARK: - State
 
-    @State private var email = ""
     @State private var password = ""
     @State private var unconfirmedEmail: String?
     @FocusState private var focusedField: Field?
@@ -43,14 +39,9 @@ struct EmailSignInView: View {
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Self.headline)
-                    .wbType(.largeTitle)
-                    .foregroundStyle(Color.wbInk)
-                    .accessibilityLabel("Welcome back")
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, Spacing.sm)
+                EmailAuthHeader(mode: $mode)
 
-                VStack(alignment: .leading, spacing: 18) { // V4SignIn: gap: 18px
+                VStack(alignment: .leading, spacing: Spacing.lg) {
                     AuthEmailField(
                         label: "Email",
                         text: $email,
@@ -76,7 +67,7 @@ struct EmailSignInView: View {
                     .focused($focusedField, equals: .password)
                     .disabled(auth.isLoading)
                 }
-                .padding(.top, 26) // V4SignIn: margin-top: 26px
+                .padding(.top, Spacing.xl)
 
                 Button("Forgot password?") {
                     auth.lastError = nil
@@ -85,7 +76,7 @@ struct EmailSignInView: View {
                 .wbType(.pillLabel)
                 .foregroundStyle(Color.wbOrangeText)
                 .frame(minHeight: 44, alignment: .leading)
-                .padding(.top, 6) // V4SignIn: margin-top: 6px
+                .padding(.top, 6)
                 .disabled(auth.isLoading)
 
                 if let error = auth.lastError {
@@ -119,34 +110,10 @@ struct EmailSignInView: View {
                 }
                 .buttonStyle(.wbInk)
                 .disabled(!canSubmit)
-                .padding(.top, 14) // V4SignIn: margin-top: 14px
-
-                orDivider
-
-                VStack(spacing: 10) { // V4SignIn: gap: 10px
-                    SignInWithAppleButton(.continue) { request in
-                        auth.configureAppleRequest(request)
-                    } onCompletion: { result in
-                        Task {
-                            await auth.completeAppleSignIn(result: result, router: router)
-                        }
-                    }
-                    .signInWithAppleButtonStyle(.black)
-                    .frame(maxWidth: .infinity, minHeight: 54)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .clipShape(Capsule())
-                    .contentShape(Capsule())
-                    .disabled(auth.isLoading)
-
-                    Button("Continue with Google") {
-                        Task { await auth.signInWithGoogle(router: router) }
-                    }
-                    .buttonStyle(.wbFill)
-                    .disabled(auth.isLoading)
-                }
+                .padding(.top, 14)
             }
             .padding(.horizontal, Spacing.lg)
-            .padding(.bottom, 34) // V4SignIn: padding-bottom: 34px
+            .padding(.bottom, 34)
             .wbAnimation(Motion.standard, value: auth.lastError)
         }
         .scrollIndicators(.hidden)
@@ -167,21 +134,6 @@ struct EmailSignInView: View {
         }
     }
 
-    // MARK: - Subviews
-
-    private var orDivider: some View {
-        HStack(spacing: Spacing.sm) {
-            Color.wbHairline.frame(height: 1)
-            Text("or")
-                .wbType(.meta)
-                .foregroundStyle(Color.wbSecondary)
-            Color.wbHairline.frame(height: 1)
-        }
-        .padding(.top, 22) // V4SignIn: margin: 22px 0 14px
-        .padding(.bottom, 14)
-        .accessibilityHidden(true)
-    }
-
     // MARK: - Actions
 
     private func submit() async {
@@ -198,7 +150,7 @@ struct EmailSignInView: View {
 #Preview("EmailSignInView — Default") {
     @Previewable @State var path = NavigationPath()
     NavigationStack(path: $path) {
-        EmailSignInView(path: $path)
+        EmailSignInView(path: $path, mode: .constant(.returning), email: .constant("maya@example.com"))
     }
     .environment(AuthStore(client: nil))
     .environment(AppRouter())
@@ -209,7 +161,7 @@ struct EmailSignInView: View {
     let store = AuthStore(client: nil)
     store.lastError = "Incorrect email or password."
     return NavigationStack(path: $path) {
-        EmailSignInView(path: $path)
+        EmailSignInView(path: $path, mode: .constant(.returning), email: .constant("maya@example.com"))
     }
     .environment(store)
     .environment(AppRouter())
@@ -218,7 +170,7 @@ struct EmailSignInView: View {
 #Preview("EmailSignInView — AX5") {
     @Previewable @State var path = NavigationPath()
     NavigationStack(path: $path) {
-        EmailSignInView(path: $path)
+        EmailSignInView(path: $path, mode: .constant(.returning), email: .constant("maya@example.com"))
     }
     .environment(AuthStore(client: nil))
     .environment(AppRouter())

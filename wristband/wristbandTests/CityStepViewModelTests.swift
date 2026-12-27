@@ -124,4 +124,23 @@ struct CityStepViewModelTests {
         _ = await saving.value
         #expect(!viewModel.controlsLocked)
     }
+
+    @Test("using your location picks the city and shows it in the list")
+    func locationPicksTheCity() async {
+        let viewModel = CityStepViewModel(store: FakeCityStore(), userID: nil, locateCity: { .city("Edmonton") })
+        await viewModel.useLocation()
+        #expect(viewModel.selection == "Edmonton")
+        #expect(viewModel.rows.first?.name == "Edmonton")
+        #expect(viewModel.canContinue)
+        #expect(!viewModel.isLocating)
+    }
+
+    @Test("no location leaves the choice alone and says why", arguments: [CityLocator.Result.denied, .unavailable])
+    func locationFails(result: CityLocator.Result) async {
+        let viewModel = CityStepViewModel(store: FakeCityStore(), userID: nil, locateCity: { result })
+        viewModel.select(row("Calgary"))
+        await viewModel.useLocation()
+        #expect(viewModel.selection == "Calgary")
+        #expect(viewModel.locationNote != nil)
+    }
 }

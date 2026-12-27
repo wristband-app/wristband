@@ -7,7 +7,7 @@
 //  Spec: .pipeline/f1-username/spec.md
 //
 //  Layout mirrors the HTML flex structure (V4Username.dc.html):
-//    • 44pt OnboardingProgressDots strip (step 1).
+//    • 44pt OnboardingTopBar strip (step 1).
 //    • GeometryReader + ScrollView so the flex spacer works at default text
 //      sizes and content remains reachable at AX5 Dynamic Type.
 //    • Spacer(minLength: 0) between suggestions and Continue to keep Continue
@@ -37,14 +37,12 @@ struct UsernameView: View {
     // MARK: - Layout constants
     // Off-grid values: V4Username.dc.html wins over the 4pt grid (2026-11-14 rule).
 
-    /// Height of the OnboardingProgressDots strip. V4Username: 44px.
-    private let progressStripHeight: CGFloat = 44
+    /// Height of the OnboardingTopBar strip. 
+    private let progressStripHeight: CGFloat = 52
     /// Top padding of the content area. V4Username: padding-top: 12px.
     private let contentTopPadding: CGFloat = 12
     /// Bottom inset below the Continue button. V4Username: padding-bottom: 34px.
     private let contentBottomPadding: CGFloat = 34
-    /// Gap between title and subtitle. V4Username: margin-top: 10px.
-    private let subtitleTopGap: CGFloat = 10
     /// Gap between subtitle and the field label block. V4Username: margin-top: 26px.
     private let fieldSectionTopGap: CGFloat = 26
     /// Gap between field message and suggestion block. V4Username: margin-top: 14px.
@@ -85,8 +83,7 @@ struct UsernameView: View {
         GeometryReader { geometry in
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
-                    OnboardingProgressDots(current: OnboardingProgress.usernamePosition,
-                                           total: OnboardingProgress.totalSteps)
+                    OnboardingTopBar(current: OnboardingProgress.usernamePosition)
 
                     contentBlock(
                         inputBinding: $viewModel.input,
@@ -140,22 +137,7 @@ struct UsernameView: View {
     // MARK: - Header
 
     private var headerBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Title: "Pick a username." — two lines, ExtraBold largeTitle.
-            Text("Pick a\nusername.")
-                .wbType(.largeTitle)
-                .foregroundStyle(Color.wbInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            // Subtitle.
-            Text("This is how friends find you. You can change it later.")
-                .wbType(.introBody)
-                .foregroundStyle(Color.wbInkMuted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, subtitleTopGap)
-        }
-        // Combine title + subtitle into one VoiceOver element.
-        .accessibilityElement(children: .combine)
+        OnboardingTitle(title: "Pick a username", subtitle: "Friends find you by it. You can change it later.")
     }
 
     // MARK: - Field section
@@ -165,9 +147,8 @@ struct UsernameView: View {
         VStack(alignment: .leading, spacing: 0) {
             // "USERNAME" overline label.
             Text("Username")
-                .wbType(.overline)
-                .textCase(.uppercase)
-                .foregroundStyle(Color.wbSecondary)
+                .wbType(.pillLabel)
+                .foregroundStyle(Color.wbInk)
                 .accessibilityHidden(true)
 
             // Fill-box text field.
@@ -230,9 +211,8 @@ struct UsernameView: View {
             VStack(alignment: .leading, spacing: 0) {
                 // "AVAILABLE" overline.
                 Text("Available")
-                    .wbType(.overline)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.wbSecondary)
+                    .wbType(.pillLabel)
+                    .foregroundStyle(Color.wbInk)
                     .accessibilityHidden(true)
 
                 // Pills: wrap to new row at AX5 Dynamic Type sizes.

@@ -8,12 +8,15 @@
 
 import SwiftUI
 
+/// Everyone you can see who was at one show: who, the band, photos, a note, and what you can do.
 struct FeedCardView: View {
 
-    let item: FeedItem
+    let show: FeedShow
     let now: Date
+    /// You have a wristband for this show too.
+    var isLogged = false
     let onOpenEvent: () -> Void
-    let onOpenFriend: () -> Void
+    let onOpenFriend: (FriendRef) -> Void
     let onIWasThere: () -> Void
     var social: WristbandSocialCounts = WristbandSocialCounts()
     var onLike: () -> Void = {}
@@ -21,90 +24,192 @@ struct FeedCardView: View {
     var loader: any WristbandPhotoLoading = WristbandPhotoLoader.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private var lead: FeedItem { show.lead }
+    private var isGroup: Bool { show.posts.count > 1 }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Self.rowGap) {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
             header
             Button(action: onOpenEvent) {
-                WristbandView(wristband: item.wristband, size: .row, variant: .friend(ownerFirstName: item.ownerFirstName))
+                WristbandView(wristband: show.wristband, size: .row, variant: .friend(ownerFirstName: lead.ownerFirstName),
+                              scoreText: show.average)
             }
             .buttonStyle(.wbPress)
+            .accessibilityLabel(isGroup ? "\(show.event.name), \(show.event.venueName)" : bandLabel)
             .accessibilityHint("Opens the show")
-            if let note = item.trimmedNote {
-                Text(note)
+            FeedPhotoStrip(photos: show.photos, loader: loader, onOpenEvent: onOpenEvent)
+            if let note = lead.trimmedNote {
+                Text(isGroup ? "\(Text(lead.ownerFirstName).font(.wbHeadline)) \(note)" : "\(note)")
                     .wbType(.body)
                     .foregroundStyle(Color.wbInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            FeedPhotoStrip(photos: item.photos, loader: loader, onOpenEvent: onOpenEvent)
-            let socialActions = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
-                : AnyLayout(HStackLayout(spacing: Spacing.sm))
-            socialActions {
-                Button(action: onLike) {
-                    Text(social.liked ? "Liked · \(social.likeCount)" : "Like · \(social.likeCount)")
-                        .frame(minHeight: Spacing.touchTarget)
-                }
-                .buttonStyle(.wbTextInk)
-                .accessibilityLabel(social.liked ? "Unlike, \(social.likeCount) likes" : "Like, \(social.likeCount) likes")
-                Button(action: onReplies) {
-                    Text(social.replyCount == 1 ? "1 reply" : "\(social.replyCount) replies")
-                        .frame(minHeight: Spacing.touchTarget)
-                }
-                .buttonStyle(.wbTextInk)
-                .accessibilityHint("Opens replies")
-            }
-            Button(action: onIWasThere) {
-                Label("I was there too", systemImage: "plus")
-            }
-            .buttonStyle(WBPillButtonStyle(.fill))
-            .accessibilityHint("Opens the Log sheet for \(item.event.name).")
+            actions
         }
         .padding(.vertical, Spacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(Color.wbHairline).frame(height: 1) }
         .accessibilityElement(children: .contain)
     }
 
-    private static let rowGap: CGFloat = 10 // V4Home line 59: gap 10px
-
-    private var header: some View {
-        Button(action: onOpenFriend) { headerContent }
-            .buttonStyle(.wbPress)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(item.ownerName) was there, \(FeedTime.spokenLabel(for: item.createdAt, now: now, calendar: .current))")
-            .accessibilityHint("Opens \(item.ownerName)'s profile")
-            .accessibilityAddTraits(.isButton)
+    private var bandLabel: String {
+        WristbandAccessibilityLabel.label(for: show.wristband, variant: .friend(ownerFirstName: lead.ownerFirstName))
     }
 
-    private var headerContent: some View {
+    // MARK: Header
+
+    private var detail: String {
+        let time = FeedTime.label(for: show.newest, now: now, calendar: .current)
+        return show.average.map { "\($0) between them · \(time)" } ?? time
+    }
+
+    private var spokenHeader: String {
+        let time = FeedTime.spokenLabel(for: show.newest, now: now, calendar: .current)
+        return "\(show.names) \(isGroup ? "were" : "was") there, " + (show.average.map { "\($0) out of 10 between them, " } ?? "") + time
+    }
+
+    private var header: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxs))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: Self.rowGap))
-        return layout {
-            AvatarView(url: item.ownerAvatarURL, initial: item.initials, seed: item.ownerID, diameter: 36, type: .avatarSmall)
-            Text("\(Text(item.ownerName).font(.wbFeedName).foregroundStyle(Color.wbInk))\(Text(" was there").font(.wbFeedAction).foregroundStyle(Color.wbSecondary))")
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-            Text(FeedTime.label(for: item.createdAt, now: now, calendar: .current))
-                .wbType(.statLabel)
-                .foregroundStyle(Color.wbSecondary)
-                .frame(minHeight: 36)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.sm))
+        return Button {
+            if isGroup { onOpenEvent() } else { onOpenFriend(lead.owner) }
+        } label: {
+            layout {
+                AvatarStack(friends: show.posts.map(\.owner), diameter: 36, type: .avatarSmall)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("\(Text(show.names).font(.wbHeadline)) \(isGroup ? "were" : "was") there")
+                        .wbType(.body)
+                        .foregroundStyle(Color.wbInk)
+                    Text(detail)
+                        .wbType(.caption)
+                        .foregroundStyle(Color.wbSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: Spacing.touchTarget)
+            .contentShape(Rectangle())
         }
-        .frame(minHeight: Spacing.touchTarget)
+        .buttonStyle(.wbPress)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenHeader)
+        .accessibilityHint(isGroup ? "Opens the show" : "Opens \(lead.ownerName)'s profile")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    // MARK: Actions
+
+    private var actions: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+            : AnyLayout(HStackLayout(spacing: Spacing.md))
+        return layout {
+            Button(action: onLike) {
+                count(social.likeCount, systemImage: social.liked ? "heart.fill" : "heart")
+                    .symbolEffect(.bounce, value: social.liked)
+            }
+            .buttonStyle(.wbPress)
+            .sensoryFeedback(Haptics.selection(), trigger: social.liked)
+            .accessibilityLabel(social.liked ? "Unlike, \(social.likeCount) likes" : "Like, \(social.likeCount) likes")
+            Button(action: onReplies) { count(social.replyCount, systemImage: "bubble") }
+                .buttonStyle(.wbPress)
+                .accessibilityLabel(social.replyCount == 1 ? "1 reply" : "\(social.replyCount) replies")
+                .accessibilityHint("Opens replies")
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            if isLogged {
+                Label("You too", systemImage: "checkmark")
+                    .wbType(.pillLabel)
+                    .foregroundStyle(Color.wbSecondary)
+                    .accessibilityLabel("You were there too")
+                    .transition(.opacity)
+            } else {
+                Button("I was there too", action: onIWasThere)
+                    .buttonStyle(WBPillButtonStyle(.fill))
+                    .accessibilityHint("Opens the Log sheet for \(show.event.name).")
+            }
+        }
+    }
+
+    private func count(_ value: Int, systemImage: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+            if value > 0 {
+                Text(value, format: .number)
+                    .contentTransition(.numericText(value: Double(value)))
+            }
+        }
+        .wbType(.pillLabel)
+        .foregroundStyle(Color.wbInk)
+        .frame(minWidth: Spacing.touchTarget, minHeight: Spacing.touchTarget, alignment: .leading)
         .contentShape(Rectangle())
+        .wbAnimation(Motion.flick, value: value)
     }
 }
 
 #if DEBUG
-// Previews use DEBUG-only fixtures, so they compile out of Release.
 #Preview("FeedCardView") {
     let now = Date()
-    VStack(spacing: 0) {
-        ForEach(FeedFixtures.items(now: now)) { item in
-            FeedCardView(item: item, now: now, onOpenEvent: {}, onOpenFriend: {}, onIWasThere: {})
+    let items = FeedFixtures.items(now: now)
+    ScrollView {
+        VStack(spacing: 0) {
+            FeedCardView(show: FeedShow(posts: FeedFixtures.crowd(now: now)), now: now, onOpenEvent: {}, onOpenFriend: { _ in },
+                         onIWasThere: {}, social: WristbandSocialCounts(likeCount: 12, replyCount: 3, liked: true))
+            FeedCardView(show: FeedShow(posts: [items[1]]), now: now, onOpenEvent: {}, onOpenFriend: { _ in }, onIWasThere: {})
         }
+        .padding(.horizontal, Spacing.lg)
     }
-    .padding(.horizontal, Spacing.lg)
-    .background(Color.wbPaper)
+}
+#endif
+
+// MARK: - WereYouThereCard
+
+/// Asks about a show you said you were going to, once it's over.
+struct WereYouThereCard: View {
+    let event: Event
+    let now: Date
+    let onYes: () -> Void
+    let onMissed: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let buttons = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Spacing.xs))
+            : AnyLayout(HStackLayout(spacing: Spacing.xs))
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(LastNight.overline(for: event.startsAt, now: now, calendar: .current))
+                    .wbType(.caption)
+                    .foregroundStyle(Color.wbSecondary)
+                Text("Were you there?")
+                    .wbType(.profileName)
+                    .foregroundStyle(Color.wbInk)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .padding(.horizontal, Spacing.xxs)
+            WristbandView(
+                wristband: Wristband(eventName: event.name, venueName: event.venueName, date: event.startsAt,
+                                     score: nil, serial: nil, eventID: event.id),
+                size: .row, variant: .notLogged
+            )
+            buttons {
+                Button("I was there", action: onYes).buttonStyle(.wbOrange)
+                Button("Missed it", action: onMissed).buttonStyle(.wbWhite)
+                    .accessibilityHint("Hides this card")
+            }
+        }
+        .padding(Spacing.md)
+        .background(Color.wbFill, in: .rect(cornerRadius: Radius.sheet, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+#if DEBUG
+#Preview("Were you there?") {
+    WereYouThereCard(event: FeedFixtures.items()[0].event, now: Date(), onYes: {}, onMissed: {}).padding(Spacing.lg)
+}
+#Preview("Were you there? · AX5") {
+    ScrollView { WereYouThereCard(event: FeedFixtures.items()[0].event, now: Date(), onYes: {}, onMissed: {}).padding(Spacing.lg) }
+        .environment(\.dynamicTypeSize, .accessibility5)
 }
 #endif
 
@@ -125,7 +230,6 @@ struct ArtistFeedCard: View {
             FeedPhotoStrip(photos: post.photos, loader: loader, onOpenEvent: onOpenEvent)
         }
         .padding(.vertical, Spacing.md)
-        .overlay(alignment: .top) { Rectangle().fill(Color.wbHairline).frame(height: 1) }
         .accessibilityElement(children: .contain)
     }
 
@@ -135,6 +239,7 @@ struct ArtistFeedCard: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
             : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.sm))
         return layout {
+            ShowTile(event: event, side: 76)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(event.artistName ?? event.name)
                     .wbType(.title)
@@ -219,7 +324,7 @@ private let samplePhotos = (0..<4).map {
                 onOpenEvent: {}, loader: PreviewPhotoLoader()
             )
             FeedCardView(
-                item: item, now: Date(), onOpenEvent: {}, onOpenFriend: {}, onIWasThere: {},
+                show: FeedShow(posts: [item]), now: Date(), onOpenEvent: {}, onOpenFriend: { _ in }, onIWasThere: {},
                 loader: PreviewPhotoLoader()
             )
         }

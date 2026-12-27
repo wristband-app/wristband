@@ -70,13 +70,13 @@ struct ArtistsStepViewModelTests {
         ArtistsStepViewModel(store: store, userID: userID, debounce: .zero)
     }
 
-    @Test("CTA title and canContinue for 0 to 4 picks")
+    @Test("CTA title and canContinue for 0 to 3 picks")
     func cta() {
         let viewModel = makeViewModel(FakeStore())
-        let expected = ["Pick 3 more", "Pick 2 more", "Pick 1 more", "Continue with 3", "Continue with 4"]
+        let expected = ["Continue", "Follow 1", "Follow 2", "Follow 3"]
         for (count, title) in expected.enumerated() {
             #expect(viewModel.ctaTitle == title)
-            #expect(viewModel.canContinue == (count >= 3))
+            #expect(viewModel.canContinue)
             viewModel.toggle("Artist \(count)")
         }
     }

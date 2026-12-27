@@ -27,7 +27,7 @@ final class SearchStartViewModel {
     // MARK: - Observed state
 
     private(set) var events: [Event] = []
-    private(set) var loggedEventIDs: Set<UUID> = []
+    private(set) var loggedScores: [UUID: Int?] = [:]
     private(set) var isLoading = false
     private(set) var lastError: String?
 
@@ -73,11 +73,11 @@ final class SearchStartViewModel {
 
     /// Fetches recent events and checks which ones the user has already logged.
     ///
-    /// If only the wristbands lookup fails, `events` stays visible and `loggedEventIDs`
-    /// remains empty — every row renders with a Fill DateTile (the honest fallback).
+    /// If only the wristbands lookup fails, `events` stays visible and `loggedScores`
+    /// remains empty — every row offers Log (the honest fallback).
     /// If events load fails, `lastError` is set and the section shows an error message.
     func load() async {
-        isLoading = true
+        isLoading = events.isEmpty // a reload keeps the rows on screen
         lastError = nil
 
         do {
@@ -85,13 +85,13 @@ final class SearchStartViewModel {
             events = fetched
 
             do {
-                loggedEventIDs = try await wristbandsReader.loggedEventIDs(in: fetched.map(\.id))
+                loggedScores = try await wristbandsReader.loggedScores(in: fetched.map(\.id))
             } catch {
                 // Events loaded fine; wristbands lookup failed. Keep events visible,
-                // leave loggedEventIDs empty so every tile renders Fill (false-negative,
+                // leave loggedScores empty so every row offers Log (false-negative,
                 // clears on next sheet open).
-                logger.error("WristbandsReader.loggedEventIDs failed (keeping events visible): \(error)")
-                loggedEventIDs = []
+                logger.error("WristbandsReader.loggedScores failed (keeping events visible): \(error)")
+                loggedScores = [:]
             }
         } catch {
             logger.error("EventsReader.recent failed: \(error)")
@@ -130,6 +130,8 @@ final class SearchStartViewModel {
 
     /// Returns `true` when the current user has already logged a wristband for `event`.
     func isLogged(_ event: Event) -> Bool {
-        loggedEventIDs.contains(event.id)
+        loggedScores.keys.contains(event.id)
     }
+
+    func score(for event: Event) -> Int? { loggedScores[event.id] ?? nil }
 }

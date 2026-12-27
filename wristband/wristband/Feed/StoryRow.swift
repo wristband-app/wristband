@@ -6,25 +6,39 @@ struct StoryRow: View {
     var loader: any WristbandPhotoLoading = WristbandPhotoLoader.shared
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.wbReduceMotion) private var reduceMotionOverride
+    @State private var isDrawn = false
+
+    private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
     private let diameter = Spacing.xxl * 2
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text("Recent show photos")
-                .wbType(.headline)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, Spacing.lg)
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: Spacing.sm) {
-                    ForEach(stories) { story in
+                    ForEach(Array(stories.enumerated()), id: \.element.id) { index, story in
                         if let cover = story.photos.first {
                             Button { onSelect(story) } label: {
                                 VStack(spacing: Spacing.xs) {
                                     WristbandPhotoTile(path: cover.path, loader: loader)
                                         .frame(width: diameter, height: diameter)
                                         .clipShape(Circle())
-                                        .padding(Spacing.xxs)
-                                        .overlay(Circle().strokeBorder(Color.wbOrange, lineWidth: StrokeWidth.storyRing))
+                                        .padding(6)
+                                        .overlay {
+                                            // Each ring draws itself round, one after the other.
+                                            Circle()
+                                                .inset(by: StrokeWidth.storyRing / 2)
+                                                .trim(from: 0, to: isDrawn ? 1 : 0)
+                                                .stroke(BandStyle(eventID: story.event.id).color,
+                                                        style: StrokeStyle(lineWidth: StrokeWidth.storyRing, lineCap: .round))
+                                                .rotationEffect(.degrees(-90))
+                                                .animation(
+                                                    Motion.resolved(.easeOut(duration: 0.6), reduceMotion: reduceMotion)
+                                                        .delay(reduceMotion ? 0 : Double(min(index, 6)) * 0.08),
+                                                    value: isDrawn
+                                                )
+                                        }
                                     Text(story.event.artistName ?? story.event.name)
                                         .wbType(.metaStrong)
                                         .multilineTextAlignment(.center)
@@ -45,6 +59,9 @@ struct StoryRow: View {
         }
         .foregroundStyle(Color.wbInk)
         .padding(.vertical, Spacing.md)
+        .onAppear { isDrawn = true }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Recent show photos")
     }
 }
 

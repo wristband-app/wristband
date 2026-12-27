@@ -3,12 +3,7 @@
 //  wristband
 //
 //  Shared form primitives for email/password auth and account management screens.
-//  Values match design/v4/screens/V4SignUp.dc.html, V4SignIn.dc.html, V4Forgot.dc.html:
-//    • Overline label (11/800 +1.2 uppercase, wbSecondary)
-//    • 52pt min-height field box, Radius.field (12pt), wbFill background,
-//      1.5pt wbInk border when focused
-//    • 17/600 fieldInput text
-//    • Show/Hide password toggle with 44pt minimum touch target
+//  Values match design/v8/Account.dc.html.
 //
 
 import SwiftUI
@@ -31,9 +26,10 @@ struct AuthEmailField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text(label.uppercased())
-                .wbType(.overline)
-                .foregroundStyle(Color.wbSecondary)
+            Text(label)
+                .wbType(.pillLabel)
+                .foregroundStyle(Color.wbInk)
+                .accessibilityHidden(true)
 
             HStack(spacing: Spacing.xs) {
                 TextField(placeholder, text: $text)
@@ -52,18 +48,11 @@ struct AuthEmailField: View {
                         .wbType(.pillLabel)
                         .foregroundStyle(Color.wbAvailable)
                         .accessibilityHidden(true)
+                        .transition(.wbPop(0.3))
                 }
             }
-            .padding(.horizontal, 14) // V4SignUp: padding 0 14px
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .fill(Color.wbFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .strokeBorder(isFocused ? Color.wbInk : Color.clear, lineWidth: 1.5)
-            )
+            .wbFieldBox(outline: isFocused ? .wbInk : .clear)
+            .wbAnimation(Motion.arrival, value: showsValidCheck && isValid)
         }
     }
 }
@@ -84,9 +73,10 @@ struct AuthPasswordField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text(label.uppercased())
-                .wbType(.overline)
-                .foregroundStyle(Color.wbSecondary)
+            Text(label)
+                .wbType(.pillLabel)
+                .foregroundStyle(Color.wbInk)
+                .accessibilityHidden(true)
 
             HStack(spacing: Spacing.xs) {
                 Group {
@@ -115,17 +105,8 @@ struct AuthPasswordField: View {
                 .contentShape(Rectangle())
                 .accessibilityLabel(isRevealed ? "Hide password" : "Show password")
             }
-            .padding(.leading, 14) // V4SignUp: padding 0 6px 0 14px
-            .padding(.trailing, 6)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .fill(Color.wbFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .strokeBorder(isFocused ? Color.wbInk : Color.clear, lineWidth: 1.5)
-            )
+            .padding(.trailing, -Spacing.xs)
+            .wbFieldBox(outline: isFocused ? .wbInk : .clear)
         }
     }
 }
@@ -150,6 +131,8 @@ struct PasswordRulesList: View {
             Image(systemName: met ? "checkmark.circle.fill" : "circle")
                 .imageScale(.small)
                 .foregroundStyle(met ? Color.wbAvailable : Color.wbSecondary)
+                .contentTransition(.symbolEffect(.replace))
+                .wbAnimation(Motion.standard, value: met)
                 .accessibilityHidden(true)
 
             Text(label)

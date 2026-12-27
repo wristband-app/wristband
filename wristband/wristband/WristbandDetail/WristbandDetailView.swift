@@ -40,34 +40,26 @@ struct WristbandDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                WristbandView(wristband: vm.item.wristband, size: .hero, variant: .yours)
-                    .shadow(color: Color.wbBandOrange.opacity(0.22), radius: 11, y: 14) // V4Ticket: drop-shadow(0 14px 22px .22)
-                DetailStatBand(
-                    rank: vm.rank, scoreState: vm.scoreState, friendsState: vm.friendsState,
-                    onOpenEvent: { showEvent = true }
-                )
-                .padding(.top, Spacing.lg) // V4Ticket: margin-top 20px
-                DetailNoteSection(note: vm.item.note)
-                    .padding(.top, 22) // V4Ticket: margin-top 22px
-                DetailPhotosSection(state: vm.photosState)
-                    .padding(.top, Spacing.xl)
-                DetailWithSection(friendsState: vm.friendsState)
-                    .padding(.top, Spacing.xl)
-                DetailEventLinkRow(onTap: { showEvent = true })
-                    .padding(.top, Spacing.xl)
+                WristbandHero(wristband: vm.item.wristband)
+                VStack(alignment: .leading, spacing: Spacing.xl) {
+                    DetailStatBand(
+                        rank: vm.rank, scoreState: vm.scoreState, friendsState: vm.friendsState,
+                        onOpenEvent: { showEvent = true }
+                    )
+                    DetailNoteSection(note: vm.item.note)
+                    DetailWithSection(companions: vm.companions, friendsState: vm.friendsState)
+                    DetailPhotosSection(state: vm.photosState)
+                    DetailEventLinkRow(onTap: { showEvent = true })
+                }
+                .padding(.horizontal, Spacing.lg)
+                .padding(.vertical, Spacing.xl)
             }
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.sm)
-            .padding(.bottom, Spacing.xl)
         }
+        .ignoresSafeArea(edges: .top)
         .background(Color.wbPaper)
-        .navigationTitle("Wristband")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollEdgeEffectHidden(true, for: .top)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text("Wristband").wbType(.navTitle).foregroundStyle(Color.wbInk).lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Edit", systemImage: "pencil") { showLog = true }
@@ -77,7 +69,6 @@ struct WristbandDetailView: View {
                 .accessibilityHint("Edit or delete this wristband")
             }
         }
-        .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
                 DetailActionButtons(isSaving: vm.isSaving, onEdit: { showLog = true }, onShare: { showShare = true })
@@ -85,6 +76,7 @@ struct WristbandDetailView: View {
         }
         .wbToast($vm.toast)
         .wbAnimation(Motion.standard, value: vm.item)
+        .wbAnimation(Motion.standard, value: vm.companions)
         .sheet(isPresented: $showLog) {
             LogSheetView(event: vm.item.event, prefill: vm.prefill, onCollect: { vm.save($0, photos: $1) })
                 .presentationDetents([.large])
@@ -92,7 +84,9 @@ struct WristbandDetailView: View {
                 .presentationBackground(Color.wbPaper)
         }
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showLog) { _, new in new }
-        .fullScreenCover(isPresented: $showShare) { ShareView(wristband: vm.item.wristband) }
+        .fullScreenCover(isPresented: $showShare) { 
+            ShareView(wristband: vm.item.wristband, bands: vm.collection.towerBands)
+        }
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showShare) { _, new in new }
         .navigationDestination(isPresented: $showEvent) { EventDetailView(event: vm.item.event) }
         .onChange(of: showEvent) { old, new in
@@ -102,6 +96,58 @@ struct WristbandDetailView: View {
             vm.pendingWritesStore = pendingStore
             await vm.load()
         }
+    }
+}
+
+// MARK: - Hero
+
+/// The band itself, on a page of its own colour. It swings into place, and again when tapped.
+private struct WristbandHero: View {
+    let wristband: Wristband
+
+    @State private var swings = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.wbReduceMotion) private var reduceMotionOverride
+
+    var body: some View {
+        let still = systemReduceMotion || reduceMotionOverride
+        VStack(spacing: Spacing.xs) {
+            WristbandRing(
+                style: wristband.style, radiusX: 98, radiusY: 42, width: 34,
+                pageColor: wristband.style.color, bandColor: .white
+            )
+            .keyframeAnimator(initialValue: 0.0, trigger: swings) { ring, angle in
+                ring.rotationEffect(.degrees(angle - 7))
+            } keyframes: { _ in
+                SpringKeyframe(still ? 0 : -14, duration: 0.16)
+                SpringKeyframe(still ? 0 : 8, duration: 0.2)
+                SpringKeyframe(0, duration: 0.4)
+            }
+            .frame(height: 130)
+            .contentShape(.rect)
+            .onTapGesture { swings += 1 }
+            .onAppear { swings += 1 }
+            Text(wristband.eventName)
+                .wbType(.display)
+                .minimumScaleFactor(0.6)
+                .accessibilityHidden(true)
+            Text("\(wristband.date.formatted(.dateTime.month().day().year())) · \(wristband.venueName)")
+                .wbType(.importTitle)
+                .accessibilityHidden(true)
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(Color.wbInk)
+        .padding(.horizontal, Spacing.lg)
+        .padding(.top, 104) // status bar and the native toolbar
+        .padding(.bottom, Spacing.lg)
+        .frame(maxWidth: .infinity)
+        .background {
+            // Tall enough that pulling down never shows the page behind.
+            wristband.style.color.padding(.top, -600)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(WristbandAccessibilityLabel.label(for: wristband, variant: .yours))
+        .accessibilityAddTraits(.isHeader)
     }
 }
 

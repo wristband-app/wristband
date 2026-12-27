@@ -34,26 +34,6 @@ struct ExploreDetailTests {
 
     private let link = URL(string: "https://www.ticketmaster.ca/")
 
-    @Test func doorsTextIsDashWithoutDoors() {
-        #expect(event().doorsText(locale: locale, timeZone: zone) == "—")
-        #expect(event().doorsAccessibilityText(locale: locale, timeZone: zone) == "Doors, not listed")
-    }
-
-    @Test func doorsTextFormatsTime() {
-        let doors = friday8PM.addingTimeInterval(-3600)
-        #expect(event(doors: doors).doorsText(locale: locale, timeZone: zone) == "7 PM")
-        #expect(event(doors: doors).doorsAccessibilityText(locale: locale, timeZone: zone) == "Doors, 7 PM")
-        #expect(event(doors: doors.addingTimeInterval(1800)).doorsText(locale: locale, timeZone: zone) == "7:30 PM")
-    }
-
-    @Test func ticketsStatTextCases() {
-        #expect(event(cents: 0).ticketsStatText == "Free")
-        #expect(event(cents: 7900).ticketsStatText == "$79")
-        #expect(event(cents: 4550).ticketsStatText == "$45.50")
-        #expect(event(cents: nil, ticket: link).ticketsStatText == "See tickets")
-        #expect(event(cents: nil).ticketsStatText == "—")
-    }
-
     @Test func ticketsRowTitleFallsBackToTickets() {
         #expect(event(cents: 7900).ticketsRowTitle == "From $79")
         #expect(event(cents: nil, ticket: link).ticketsRowTitle == "Tickets")
@@ -65,13 +45,26 @@ struct ExploreDetailTests {
         #expect(event(city: nil).venueDetailText(locale: locale) == nil)
     }
 
-    @Test func detailSubtitleIsCategoryAndVenue() {
-        #expect(event().detailSubtitle == "Concert · Rogers Place")
+    @Test func whenTextPrefersDoorsAndDropsTheTimeOnceOver() {
+        let before = friday8PM.addingTimeInterval(-86_400)
+        #expect(event().detailWhenText(locale: locale, timeZone: zone, now: before) == "Fri, Nov 27 · 8 PM")
+        let doors = event(doors: friday8PM.addingTimeInterval(-3_600))
+        #expect(doors.detailWhenText(locale: locale, timeZone: zone, now: before) == "Fri, Nov 27 · doors 7 PM")
+        #expect(event().detailWhenText(locale: locale, timeZone: zone, now: friday8PM.addingTimeInterval(86_400)).hasSuffix("2026"))
     }
 
-    @Test func dateStatText() {
-        #expect(event().dateStatText(locale: locale, timeZone: zone, now: friday8PM.addingTimeInterval(-86_400)) == "NOV 27")
-        #expect(event().dateStatAccessibilityText(locale: locale, timeZone: zone, now: friday8PM.addingTimeInterval(-86_400)) == "Date, November 27")
+    @Test func sleepsCountNightsNotHours() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        #expect(event().sleeps(now: friday8PM.addingTimeInterval(-3_600), calendar: calendar) == 0)
+        // 11 PM the night before is 21 hours away, but it is one sleep.
+        #expect(event().sleeps(now: friday8PM.addingTimeInterval(-21 * 3_600), calendar: calendar) == 1)
+        #expect(event().sleeps(now: friday8PM.addingTimeInterval(-20 * 86_400), calendar: calendar) == 20)
+        #expect(event().sleeps(now: friday8PM.addingTimeInterval(86_400), calendar: calendar) == nil)
+    }
+
+    @Test func detailSubtitleIsCategoryAndVenue() {
+        #expect(event().detailSubtitle == "Concert · Rogers Place")
     }
 
     @Test func calendarEndDateDefaultsToThreeHours() {

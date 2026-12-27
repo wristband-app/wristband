@@ -2,7 +2,7 @@
 //  ProfileInsightsTests.swift
 //  wristbandTests
 //
-//  F5-01: stats, grouping, taste cards, rounding, normalisation and fan stagger.
+//  F5-01: stats, grouping, taste cards, rounding, and normalisation.
 //  Fixture is the 11 wristbands from V4Profile.dc.html.
 //
 
@@ -60,7 +60,6 @@ struct ProfileInsightsTests {
             item("B", "Union Hall", "2026-01-02T12:00:00Z", 5, city: "Calgary"),
         ]
         #expect(ProfileInsights.stats(items).venues == 2)
-        #expect(ProfileInsights.groups(items, by: .venue, calendar: Self.utc).count == 2)
     }
 
     // MARK: Average
@@ -89,7 +88,7 @@ struct ProfileInsightsTests {
 
     @Test("year groups run newest year first with newest items first")
     func yearGroups() {
-        let groups = ProfileInsights.groups(fixture, by: .year, calendar: Self.utc)
+        let groups = ProfileInsights.groups(fixture, calendar: Self.utc)
         #expect(groups.map(\.title) == ["2026", "2025", "2024"])
         #expect(groups.map(\.subtitle) == ["7 shows · 8.0 avg", "3 shows · 8.3 avg", "1 show · 8.0 avg"])
         #expect(groups[0].items.first?.event.name == "Night Fever")
@@ -102,38 +101,8 @@ struct ProfileInsightsTests {
         edmonton.timeZone = TimeZone(identifier: "America/Edmonton")!
         // 2027-01-01 03:00 UTC is still Dec 31 2026 in Edmonton.
         let items = [item("A", "V", "2027-01-01T03:00:00Z", 5)]
-        #expect(ProfileInsights.groups(items, by: .year, calendar: edmonton).first?.title == "2026")
-        #expect(ProfileInsights.groups(items, by: .year, calendar: Self.utc).first?.title == "2027")
-    }
-
-    @Test("venue groups sort by count, then most recent, then title")
-    func venueGroups() {
-        let groups = ProfileInsights.groups(fixture, by: .venue, calendar: Self.utc)
-        #expect(groups.prefix(3).map(\.title) == ["Rogers Place", "The Starlite Room", "Midway"])
-        #expect(groups.prefix(3).allSatisfy { $0.items.count == 2 })
-        #expect(groups.dropFirst(3).allSatisfy { $0.items.count == 1 })
-    }
-
-    @Test("score groups use fixed buckets and hide empty ones")
-    func scoreGroups() {
-        let items = [
-            item("A", "V", "2026-01-01T12:00:00Z", 9), item("B", "V", "2026-01-02T12:00:00Z", 10),
-            item("C", "V", "2026-01-03T12:00:00Z", 8), item("D", "V", "2026-01-04T12:00:00Z", 7),
-            item("E", "V", "2026-01-05T12:00:00Z", 6), item("F", "V", "2026-01-06T12:00:00Z", 0),
-        ]
-        let groups = ProfileInsights.groups(items, by: .score, calendar: Self.utc)
-        #expect(groups.map(\.title) == ["All-timers", "Solid nights", "Off nights"])
-        #expect(groups.map(\.items.count) == [2, 2, 2])
-
-        let onlyHigh = ProfileInsights.groups([items[0]], by: .score, calendar: Self.utc)
-        #expect(onlyHigh.map(\.title) == ["All-timers"])
-
-        let unrated = ProfileInsights.groups(
-            [item("G", "V", "2026-01-07T12:00:00Z", nil)],
-            by: .score,
-            calendar: Self.utc
-        )
-        #expect(unrated.map(\.title) == ["Unrated"])
+        #expect(ProfileInsights.groups(items, calendar: edmonton).first?.title == "2026")
+        #expect(ProfileInsights.groups(items, calendar: Self.utc).first?.title == "2027")
     }
 
     // MARK: Taste cards
@@ -164,21 +133,5 @@ struct ProfileInsightsTests {
         let card = ProfileInsights.tasteCards(items, calendar: Self.utc, locale: Self.posix)
             .first { $0.kind == .homeVenue }
         #expect(card?.value == "High")
-    }
-
-    // MARK: Fan stagger
-
-    @Test("expanding delays rise 40ms a row and cap at 320ms")
-    func expandingDelays() {
-        #expect(FanStagger.delay(index: 1, count: 12, expanding: true) == 0)
-        #expect(FanStagger.delay(index: 2, count: 12, expanding: true) == 0.04)
-        #expect(FanStagger.delay(index: 10, count: 12, expanding: true) == 0.32)
-        #expect(FanStagger.delay(index: 11, count: 12, expanding: true) == 0.32)
-    }
-
-    @Test("collapsing runs in reverse order")
-    func collapsingDelays() {
-        #expect(FanStagger.delay(index: 3, count: 4, expanding: false) == 0)
-        #expect(FanStagger.delay(index: 1, count: 4, expanding: false) == 0.08)
     }
 }

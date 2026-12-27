@@ -21,11 +21,11 @@ struct AppShellSelectionTests {
         #expect(AppShell().selectedTab == .feed)
     }
 
-    @Test("selecting Profile switches tab without opening the sheet")
-    func selectProfileSwitches() {
+    @Test("selecting Stack switches tab without opening the sheet")
+    func selectStackSwitches() {
         let shell = AppShell()
-        shell.selectedTab = .profile
-        #expect(shell.selectedTab == .profile)
+        shell.selectedTab = .stack
+        #expect(shell.selectedTab == .stack)
         #expect(!shell.isSearchPresented)
     }
 
@@ -40,7 +40,7 @@ struct AppShellSelectionTests {
     @Test("selecting Feed returns to Feed and leaves the sheet flag alone")
     func selectFeedLeavesSheet() {
         let shell = AppShell()
-        shell.selectedTab = .profile
+        shell.selectedTab = .stack
         shell.isSearchPresented = true
         shell.selectedTab = .feed
         #expect(shell.selectedTab == .feed)
@@ -50,7 +50,7 @@ struct AppShellSelectionTests {
     @Test("resetForNewSession returns to Feed and closes the sheet")
     func resetForNewSession() {
         let shell = AppShell()
-        shell.selectedTab = .profile
+        shell.selectedTab = .stack
         shell.isSearchPresented = true
         shell.resetForNewSession()
         #expect(shell.selectedTab == .feed)
@@ -63,11 +63,11 @@ struct AppShellSelectionTests {
         #expect(shell.isSearchPresented == false, "isSearchPresented must default to false (F4-03 architecture)")
     }
 
-    @Test("setting selectedTab to .profile propagates")
+    @Test("setting selectedTab to .stack propagates")
     func selectedTabWriteProfiles() {
         let shell = AppShell()
-        shell.selectedTab = .profile
-        #expect(shell.selectedTab == .profile)
+        shell.selectedTab = .stack
+        #expect(shell.selectedTab == .stack)
     }
 
     @Test("setting isSearchPresented to true propagates")

@@ -405,7 +405,8 @@ final class EventDetailViewModel {
             venueName: event.venueName,
             date: event.startsAt,
             score: draft.score,
-            serial: prefill?.serial
+            serial: prefill?.serial,
+            eventID: event.id
         )
     }
 

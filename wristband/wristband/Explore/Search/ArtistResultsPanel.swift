@@ -52,8 +52,9 @@ struct ArtistResultsHeader: View {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 followButton.frame(maxWidth: .infinity, alignment: .trailing)
                 Spacer(minLength: Spacing.xs)
-                Text(results.artist.name).wbType(.title).accessibilityAddTraits(.isHeader)
+                Text(results.artist.name).wbType(.largeTitle).accessibilityAddTraits(.isHeader)
                 Text(results.headerMeta).wbType(.profileHandle)
+                if let seen = results.seenText { Text(seen).wbType(.groupTitle) }
                 if let credit {
                     let caption = Text(credit.captionText).underline(credit.pageURL != nil).wbType(.finePrint)
                         .accessibilityLabel(credit.accessibilityLabel)
@@ -78,8 +79,8 @@ struct ArtistResultsHeader: View {
                     .overlay(ArtistHeaderStyle.scrim)
                     .accessibilityHidden(true)
             }
-            .clipShape(RoundedRectangle(cornerRadius: Radius.hero))
-            .padding(.horizontal, Spacing.md)
+            .clipShape(.rect(cornerRadius: Radius.sheet, style: .continuous))
+            .padding(.horizontal, Spacing.lg)
         } else {
             artistRow
         }
@@ -89,13 +90,14 @@ struct ArtistResultsHeader: View {
     private var artistRow: some View {
         let isAccessibility = dynamicTypeSize.isAccessibilitySize
         let identity = HStack(spacing: Spacing.sm) {
-            AvatarView(
-                url: nil, initial: String(results.artist.name.prefix(1)),
-                seed: results.artist.id, diameter: ArtistHeaderStyle.avatarDiameter, type: .artistMonogram
-            )
+            let style = BandStyle(seed: results.artist.name)
+            BandPattern(pattern: style.pattern)
+                .background(style.color)
+                .frame(width: ArtistHeaderStyle.avatarDiameter, height: ArtistHeaderStyle.avatarDiameter)
+                .clipShape(.circle)
             VStack(alignment: .leading, spacing: 0) {
                 Text(results.artist.name)
-                    .wbType(.title)
+                    .wbType(.profileName)
                     .foregroundStyle(Color.wbInk)
                     .lineLimit(isAccessibility ? nil : 2)
                     .accessibilityAddTraits(.isHeader)
@@ -104,17 +106,20 @@ struct ArtistResultsHeader: View {
                     .foregroundStyle(Color.wbSecondary)
                     .lineLimit(isAccessibility ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
+                if let seen = results.seenText {
+                    Text(seen).wbType(.controlLabel).foregroundStyle(Color.wbInk)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         // At accessibility sizes Follow goes under the name so the text gets the full width.
         if isAccessibility {
             VStack(alignment: .leading, spacing: Spacing.sm) { identity; followButton }
-                .padding(.horizontal, Spacing.md)
+                .padding(.horizontal, Spacing.lg)
                 .padding(.top, Spacing.xxs)
         } else {
             HStack(spacing: Spacing.sm) { identity; followButton }
-                .padding(.horizontal, Spacing.md)
+                .padding(.horizontal, Spacing.lg)
                 .padding(.top, Spacing.xxs)
         }
     }
@@ -132,9 +137,9 @@ struct ArtistResultsHeader: View {
             if dynamicTypeSize.isAccessibilitySize {
                 // The stacked segments are wider than any phone, so the control gets its own row.
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    segmented.padding(.horizontal, Spacing.md)
+                    segmented.padding(.horizontal, Spacing.lg)
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: Spacing.xs) { nearMeChip; yearMenu }.padding(.horizontal, Spacing.md)
+                        HStack(spacing: Spacing.xs) { nearMeChip; yearMenu }.padding(.horizontal, Spacing.lg)
                     }
                 }
             } else {
@@ -144,7 +149,7 @@ struct ArtistResultsHeader: View {
                         nearMeChip
                         yearMenu
                     }
-                    .padding(.horizontal, Spacing.md)
+                    .padding(.horizontal, Spacing.lg)
                 }
             }
         }
@@ -192,7 +197,7 @@ struct ArtistResultsHeader: View {
             Spacer(minLength: Spacing.xs)
             sortMenu
         }
-        .padding(.horizontal, Spacing.md)
+        .padding(.horizontal, Spacing.lg)
         .padding(.top, Spacing.xs)
     }
 
@@ -253,7 +258,7 @@ struct ArtistResultsList: View {
                     }
                     content
                 }
-                .padding(.horizontal, Spacing.md)
+                .padding(.horizontal, Spacing.lg)
                 .padding(.bottom, Spacing.md)
             }
             .task(id: ObjectIdentifier(results)) { await results.loadGenres() }

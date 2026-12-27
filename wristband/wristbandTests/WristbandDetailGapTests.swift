@@ -155,15 +155,13 @@ struct WristbandDetailGapTests {
         #expect(model.wristbands.contains { $0.id == target.id } == false)
     }
 
-    @Test("edit applied to Profile updates stats, groups and taste cards together")
+    @Test("edit applied to Profile updates stats and groups together")
     func applyEditUpdatesAll() async {
         let (model, _) = await profile()
         let target = model.wristbands[0]
         let stats = model.stats
-        let cards = model.tasteCards
         model.applyEdit(target.edited(score: 1, note: "", visibility: .friends))
         #expect(model.stats != stats)
         #expect(model.groups.flatMap(\.items).first { $0.id == target.id }?.score == 1)
-        _ = cards
     }
 }

@@ -3,8 +3,7 @@
 //  wristband
 //
 //  State for the Profile screen (F5-01). Fetches header, wristbands and follow counts,
-//  derives stats / taste cards / groups on change (stored, never computed in `body`),
-//  and owns which groups are expanded.
+//  and derives stats and year groups on change (stored, never computed in `body`).
 //
 //  F4-04: `wristbands` is the single source of truth, keyed by `ProfileWristband.id`.
 //  Removing a row hides it locally and starts an Undo window; the server DELETE is sent
@@ -29,28 +28,16 @@ final class ProfileViewModel {
     private(set) var wristbands: [ProfileWristband] = [] {
         didSet {
             stats = ProfileInsights.stats(wristbands)
-            tasteCards = ProfileInsights.tasteCards(wristbands, calendar: calendar, locale: locale)
-            regroup()
-            // Keep open stacks open across a refresh; drop ids whose group vanished.
-            expandedGroupIDs.formIntersection(groups.map(\.id))
+            groups = ProfileInsights.groups(wristbands, calendar: calendar)
         }
     }
     private(set) var stats = ProfileInsights.stats([])
-    private(set) var tasteCards: [TasteCard] = []
     private(set) var groups: [WristbandGroup] = []
-    var grouping: WristbandGrouping = .year {
-        didSet {
-            restoredID = nil
-            expandedGroupIDs = []
-            regroup()
-        }
-    }
-    private(set) var expandedGroupIDs: Set<String> = []
     /// One toast for refresh errors, removal (Undo) and failed removal.
     var toast: WBToastContent?
     private(set) var pendingRemoval: PendingRemoval?
     /// The id that was just put back (Undo or failed delete). Rows with this id use the
-    /// slide-in insertion transition. Cleared by the next toggle, grouping change or removal.
+    /// slide-in insertion transition. Cleared by the next edit or removal.
     private(set) var restoredID: UUID?
     /// Increments once per committed removal; drives the `.warning` haptic in ProfileView.
     private(set) var removalCount = 0
@@ -73,7 +60,6 @@ final class ProfileViewModel {
     private let voiceOverUndoWindow: Duration
     private let refreshFailureMessage: String
     private let calendar: Calendar
-    private let locale: Locale
     private var isLoading = false
 
     init(
@@ -82,7 +68,6 @@ final class ProfileViewModel {
         undoWindow: Duration = .seconds(5),
         voiceOverUndoWindow: Duration = .seconds(10),
         calendar: Calendar = .current,
-        locale: Locale = Locale(identifier: "en_US_POSIX"),
         refreshFailureMessage: String = "We couldn't refresh your profile."
     ) {
         self.refreshFailureMessage = refreshFailureMessage
@@ -95,7 +80,6 @@ final class ProfileViewModel {
         self.undoWindow = undoWindow
         self.voiceOverUndoWindow = voiceOverUndoWindow
         self.calendar = calendar
-        self.locale = locale
     }
 
     var isEmpty: Bool { state == .loaded && wristbands.isEmpty }
@@ -127,17 +111,6 @@ final class ProfileViewModel {
         state = .loading
         await load()
     }
-
-    func toggle(_ groupID: String) {
-        restoredID = nil
-        if expandedGroupIDs.contains(groupID) {
-            expandedGroupIDs.remove(groupID)
-        } else {
-            expandedGroupIDs.insert(groupID)
-        }
-    }
-
-    func isExpanded(_ groupID: String) -> Bool { expandedGroupIDs.contains(groupID) }
 
     /// Replaces a wristband after an edit on the detail screen (F5-02). Ignored while not loaded,
     /// for unknown ids and for the wristband in its Undo window.
@@ -247,9 +220,5 @@ final class ProfileViewModel {
         guard !wristbands.contains(where: { $0.id == removal.item.id }) else { return }
         restoredID = removal.item.id
         wristbands.insert(removal.item, at: min(removal.index, wristbands.count))
-    }
-
-    private func regroup() {
-        groups = ProfileInsights.groups(wristbands, by: grouping, calendar: calendar)
     }
 }

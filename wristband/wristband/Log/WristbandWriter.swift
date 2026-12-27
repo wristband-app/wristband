@@ -65,7 +65,8 @@ private func savingWithNoteFallback(_ draft: LogDraft, save: (LogDraft) async th
         try await save(draft)
     } catch where isObjectionableContentError(error) {
         logger.error("wristband save: note rejected as objectionable for eventID \(draft.eventID), saving without it")
-        try await save(LogDraft(eventID: draft.eventID, score: draft.score, note: "", visibility: draft.visibility))
+        try await save(LogDraft(eventID: draft.eventID, score: draft.score, note: "", visibility: draft.visibility,
+                                companions: draft.companions))
     }
 }
 
@@ -156,6 +157,15 @@ struct SupabaseWristbandWriter: OwnerScopedWristbandWriter, WristbandDeleter {
                 .execute()
         }
         // Any other error propagates up to the caller.
+
+        // shortcut: not queued offline and not reported, move into the pending write if people miss it.
+        if let companions = draft.companions {
+            do {
+                try await SupabaseCompanionStore(client: client).save(companions, eventID: draft.eventID)
+            } catch {
+                logger.error("companions save failed: \(error)")
+            }
+        }
     }
 
     /// Covered by RLS policy "wristbands delete self" (owner only). With RLS, a delete

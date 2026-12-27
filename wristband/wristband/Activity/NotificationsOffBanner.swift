@@ -2,8 +2,8 @@
 //  NotificationsOffBanner.swift
 //  wristband
 //
-//  "Notifications are off" (F7-04). Design: design/v4/screens/V4States.dc.html, "Permission denied:
-//  notifications". Shown only when iOS reports notifications denied and it was not dismissed.
+//  "Hear when a friend was at your show" (F7-04). Design: design/v8/Activity.dc.html. Shown only when
+//  iOS reports notifications denied and it was not dismissed.
 //
 
 import SwiftUI
@@ -15,22 +15,20 @@ struct NotificationsOffBanner: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private static let padding: CGFloat = 14 // V4States: banner padding 14px
-
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
-            Text("Notifications are off")
+            Text("Hear when a friend was at your show")
                 .wbType(.headline)
                 .foregroundStyle(Color.wbInk)
-            Text("You'll still see everything here. To be told when a friend was at your show, turn them on in iOS Settings.")
+            Text("Notifications are off for wristband in iOS Settings.")
                 .wbType(.profileHandle)
                 .foregroundStyle(Color.wbInkMuted)
             buttons
                 .padding(.top, Spacing.xxs)
         }
-        .padding(Self.padding)
+        .padding(Spacing.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Radius.poster, style: .continuous).fill(Color.wbFill))
+        .background(RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous).fill(Color.wbFill))
         .accessibilityElement(children: .contain)
     }
 
@@ -39,10 +37,11 @@ struct NotificationsOffBanner: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
             : AnyLayout(HStackLayout(spacing: Spacing.xs))
         return layout {
-            Button("Open Settings", action: onOpenSettings)
-                .buttonStyle(WBPillButtonStyle(.ink))
-            Button("Dismiss", action: onDismiss)
+            Button("Turn on", action: onOpenSettings)
                 .buttonStyle(WBPillButtonStyle(.paper))
+                .accessibilityHint("Opens iOS Settings")
+            Button("Not now", action: onDismiss)
+                .buttonStyle(.wbTextInk)
         }
     }
 }

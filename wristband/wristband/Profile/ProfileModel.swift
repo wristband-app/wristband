@@ -68,12 +68,13 @@ struct ProfileWristband: Identifiable, Hashable, Sendable {
     /// Added for the detail screen (F5-02); after `event` so existing call sites still compile.
     var note: String? = nil
     var visibility: LogVisibility = .friends
+    var tieBreak: TieBreak = .unavailable
 
     /// Same wristband with new edit values. A note that is blank after trimming becomes nil.
     func edited(score: Int?, note: String, visibility: LogVisibility) -> ProfileWristband {
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return ProfileWristband(id: id, score: score, serial: serial, event: event, category: category,
-                                note: trimmed.isEmpty ? nil : note, visibility: visibility)
+                                note: trimmed.isEmpty ? nil : note, visibility: visibility, tieBreak: tieBreak)
     }
 
     var wristband: Wristband {
@@ -82,7 +83,8 @@ struct ProfileWristband: Identifiable, Hashable, Sendable {
             venueName: event.venueName,
             date: event.startsAt,
             score: score,
-            serial: serial
+            serial: serial,
+            eventID: event.id
         )
     }
 }
@@ -94,22 +96,9 @@ struct PendingRemoval: Equatable, Sendable {
     let index: Int
 }
 
-enum WristbandGrouping: String, CaseIterable, Identifiable {
-    case year, venue, score
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .year:  "Year"
-        case .venue: "Venue"
-        case .score: "Score"
-        }
-    }
-}
-
+/// One year of wristbands on the Stack tab.
 struct WristbandGroup: Identifiable, Equatable {
-    /// "y2026", "v<normalised venue key>", "s1"/"s2"/"s3".
+    /// "y2026".
     let id: String
     let title: String
     /// Newest first, never empty.
@@ -118,11 +107,6 @@ struct WristbandGroup: Identifiable, Equatable {
     /// "3 shows · 8.3 avg" / "1 show · 9.0 avg".
     var subtitle: String {
         "\(ProfileInsights.showsText(items.count)) · \(averageText) avg"
-    }
-
-    /// "2026, 7 shows, 8.0 average" for VoiceOver.
-    var spokenSummary: String {
-        "\(title), \(ProfileInsights.showsText(items.count)), \(averageText) average"
     }
 
     private var averageText: String {
@@ -161,40 +145,11 @@ enum ProfileInsights {
         )
     }
 
-    static func groups(
-        _ items: [ProfileWristband],
-        by grouping: WristbandGrouping,
-        calendar: Calendar
-    ) -> [WristbandGroup] {
-        let sorted = newestFirst(items)
-        switch grouping {
-        case .year:
-            let byYear = Dictionary(grouping: sorted) { calendar.component(.year, from: $0.event.startsAt) }
-            return byYear.keys.sorted(by: >).map { year in
-                WristbandGroup(id: "y\(year)", title: String(year), items: byYear[year] ?? [])
-            }
-        case .venue:
-            let byVenue = Dictionary(grouping: sorted) { venueKey($0.event) }
-            return byVenue.map { key, groupItems in
-                WristbandGroup(id: "v\(key)", title: groupItems[0].event.venueName, items: groupItems)
-            }
-            .sorted { lhs, rhs in
-                if lhs.items.count != rhs.items.count { return lhs.items.count > rhs.items.count }
-                let lhsDate = lhs.items[0].event.startsAt, rhsDate = rhs.items[0].event.startsAt
-                if lhsDate != rhsDate { return lhsDate > rhsDate }
-                return lhs.title < rhs.title
-            }
-        case .score:
-            let buckets: [(id: String, title: String, matches: (Int?) -> Bool)] = [
-                ("s1", "All-timers", { ($0 ?? -1) >= 9 }),
-                ("s2", "Solid nights", { $0 == 7 || $0 == 8 }),
-                ("s3", "Off nights", { if let score = $0 { score <= 6 } else { false } }),
-                ("s4", "Unrated", { $0 == nil }),
-            ]
-            return buckets.compactMap { bucket in
-                let bucketItems = sorted.filter { bucket.matches($0.score) }
-                return bucketItems.isEmpty ? nil : WristbandGroup(id: bucket.id, title: bucket.title, items: bucketItems)
-            }
+    /// Newest year first, newest show first inside each.
+    static func groups(_ items: [ProfileWristband], calendar: Calendar) -> [WristbandGroup] {
+        let byYear = Dictionary(grouping: newestFirst(items)) { calendar.component(.year, from: $0.event.startsAt) }
+        return byYear.keys.sorted(by: >).map { year in
+            WristbandGroup(id: "y\(year)", title: String(year), items: byYear[year] ?? [])
         }
     }
 
@@ -270,22 +225,6 @@ enum ProfileInsights {
         items.sorted {
             $0.event.startsAt != $1.event.startsAt ? $0.event.startsAt > $1.event.startsAt : $0.serial > $1.serial
         }
-    }
-}
-
-// MARK: - Fan stagger
-
-enum FanStagger {
-    /// V4Motion "40ms apart".
-    static let step: Double = 0.04
-    /// Caps long stacks so row 9 onward moves together.
-    static let maxDelay: Double = 0.32
-
-    /// `index` is the row's position in the group (1...count-1; the top row never moves).
-    /// Expanding: top-down. Collapsing: reverse order, so rows leave the way they came.
-    static func delay(index: Int, count: Int, expanding: Bool) -> Double {
-        let steps = expanding ? index - 1 : count - 1 - index
-        return min(Double(max(steps, 0)) * step, maxDelay)
     }
 }
 

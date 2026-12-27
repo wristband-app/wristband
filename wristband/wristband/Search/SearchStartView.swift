@@ -2,16 +2,8 @@
 //  SearchStartView.swift
 //  wristband
 //
-//  Search sheet — hosts both B02 (start) and B03 (results) layouts (F2-02, F2-03).
-//  Regions (top to bottom):
-//    1. Native `.searchable` drawer + Close toolbar button
-//    2. SearchTabBar (non-scrolling, shown only when hasQuery == true)
-//    3. ScrollView:
-//       — hasQuery == true  → SearchResultsContent (B03)
-//       — hasQuery == false → Were-you-there / Recent / Browse / Can't find (B02)
-//
-//  F2-04 wires the Request button.
-//  F3-01 wires result-row navigation.
+//  The sheet behind the + button (design/v8/Search.dc.html): title and close, the search field, then
+//  "Were you there?" and recent searches until you type, results after.
 //
 
 import SwiftUI
@@ -53,47 +45,48 @@ struct SearchStartContent: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // Tab bar: shown only in B03 mode, still non-scrolling.
+            VStack(spacing: Spacing.md) {
+                HStack(alignment: .top) {
+                    Text("What did you see?")
+                        .wbType(.profileName)
+                        .foregroundStyle(Color.wbInk)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                    WBCircleButton("Close", systemImage: "xmark", action: onCancel)
+                }
+                .padding(.horizontal, Spacing.lg)
+
+                WBSearchField(text: $resultsVM.query, prompt: "Shows, artists, venues, people", label: "Search")
+                    .onSubmit { Task { await resultsVM.onSubmit() } }
+                    .padding(.horizontal, Spacing.lg)
+
                 if resultsVM.hasQuery {
                     SearchTabBar(selectedTab: $resultsVM.selectedTab)
-                        .padding(.top, Spacing.xs)
                         .transition(.opacity)
                 }
 
-                // Scrollable content — single ScrollView.
                 ScrollView {
                     if resultsVM.hasQuery {
                         SearchResultsContent(vm: resultsVM, heroNamespace: heroNamespace)
                             .transition(.opacity)
                     } else {
-                        VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: Spacing.xl) {
                             wereYouThereSection
                             recentSection
-                            browseSection
-                            cantFindSection
+                            SearchRequestCard(vm: resultsVM)
                         }
                         .padding(.horizontal, Spacing.lg)
-                        .padding(.top, Spacing.xl)       // V4SearchStart: 22px
-                        .padding(.bottom, Spacing.xxl + Spacing.xs)  // V4SearchStart: 40px
+                        .padding(.top, Spacing.xs)
+                        .padding(.bottom, Spacing.xxl)
                         .transition(.opacity)
                     }
                 }
-                .wbAnimation(Motion.standard, value: resultsVM.hasQuery)
+                .scrollDismissesKeyboard(.immediately)
             }
+            .padding(.top, Spacing.lg)
+            .wbAnimation(Motion.standard, value: resultsVM.hasQuery)
             .background(Color.wbPaper)
-            .searchable(
-                text: $resultsVM.query,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Shows, artists, venues, people"
-            )
-            .onSubmit(of: .search) { Task { await resultsVM.onSubmit() } }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { onCancel() }
-                        .accessibilityLabel("Close search")
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             // F3-01b: zoom transition from the tapped row (B02 and B03).
             // Falls back to the standard push when Reduce Motion is on.
             .navigationDestination(item: $resultsVM.pushedEvent) { event in
@@ -110,6 +103,13 @@ struct SearchStartContent: View {
         }
         // F2-04: toast overlays the full NavigationStack (B02 and B03 share one resultsVM).
         .wbToast($resultsVM.toast)
+        .onChange(of: resultsVM.pushedEvent == nil) { _, isBack in
+            guard isBack else { return }
+            Task {
+                await vm.load()
+                await resultsVM.refreshLogged()
+            }
+        }
         .onChange(of: resultsVM.query) { _, newValue in
             Task { await resultsVM.onQueryChange(newValue) }
         }
@@ -125,7 +125,7 @@ struct SearchStartContent: View {
                 .foregroundStyle(Color.wbInk)
                 .accessibilityAddTraits(.isHeader)
 
-            Text("Shows near you from the last few days")
+            Text("Shows from the last few days")
                 .wbType(.meta)
                 .foregroundStyle(Color.wbSecondary)
                 .padding(.top, Spacing.xxs)
@@ -139,19 +139,11 @@ struct SearchStartContent: View {
     private var wereYouThereContent: some View {
         if vm.isLoading {
             VStack(spacing: 0) {
-                ForEach(0..<3, id: \.self) { index in
-                    WereYouThereRow(
-                        event: .placeholder(),
-                        isLogged: false,
-                        relativeDay: "Placeholder"
-                    )
-                    .redacted(reason: .placeholder)
-
-                    if index < 2 {
-                        Color.wbHairline.frame(height: 1)
-                    }
+                ForEach(0..<3, id: \.self) { _ in
+                    SearchShowRow(event: .placeholder(), detail: "Last night · Venue name", isLogged: false, score: nil)
                 }
             }
+            .redacted(reason: .placeholder)
         } else if let error = vm.lastError {
             Text(error)
                 .wbType(.meta)
@@ -162,20 +154,16 @@ struct SearchStartContent: View {
                 .foregroundStyle(Color.wbSecondary)
         } else {
             VStack(spacing: 0) {
-                ForEach(Array(vm.events.enumerated()), id: \.element.id) { index, event in
-                    WereYouThereRow(
+                ForEach(vm.events) { event in
+                    SearchShowRow(
                         event: event,
+                        detail: "\(vm.relativeDay(for: event.startsAt)) · \(event.venueName)",
                         isLogged: vm.isLogged(event),
-                        relativeDay: vm.relativeDay(for: event.startsAt),
+                        score: vm.score(for: event),
                         onOpen: { resultsVM.openEvent(event) },
                         onLog: { resultsVM.openEvent(event, log: true) }
                     )
-                    // F3-01b: mark row as the zoom transition source.
                     .matchedTransitionSource(id: event.id, in: heroNamespace)
-
-                    if index < vm.events.count - 1 {
-                        Color.wbHairline.frame(height: 1)
-                    }
                 }
             }
         }
@@ -189,119 +177,19 @@ struct SearchStartContent: View {
         if !recents.recent.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Recent")
-                    .wbType(.overline)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.wbSecondary)
+                    .wbType(.title)
+                    .foregroundStyle(Color.wbInk)
                     .accessibilityAddTraits(.isHeader)
-                    .padding(.top, Spacing.section)
 
                 VStack(spacing: 0) {
-                    let terms = Array(recents.recent.prefix(5).enumerated())
-                    ForEach(terms, id: \.element) { index, term in
+                    ForEach(recents.recent.prefix(5), id: \.self) { term in
                         RecentSearchRow(term: term) {
                             Task { await resultsVM.selectRecent(term) }
-                        }
-
-                        if index < terms.count - 1 {
-                            Color.wbHairline.frame(height: 1)
                         }
                     }
                 }
                 .padding(.top, Spacing.xxs)
             }
-        }
-    }
-
-    // MARK: - Browse section
-
-    private var browseSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Browse")
-                .wbType(.overline)
-                .textCase(.uppercase)
-                .foregroundStyle(Color.wbSecondary)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.top, Spacing.section)
-
-            HStack(spacing: Spacing.xs) {
-                ForEach(["Tours", "Festivals", "Venues", "Friends"], id: \.self) { label in
-                    BrowseChip(label: label)
-                }
-            }
-            .padding(.top, Spacing.xs)
-        }
-    }
-
-    // MARK: - Can't find section
-
-    private var cantFindSection: some View {
-        CantFindCard(vm: resultsVM)
-            .padding(.top, Spacing.section)
-    }
-}
-
-// MARK: - WereYouThereRow
-
-private struct WereYouThereRow: View {
-
-    let event: Event
-    let isLogged: Bool
-    let relativeDay: String
-    var onOpen: () -> Void = {}
-    var onLog: () -> Void = {}
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var layout: AnyLayout {
-        dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.sm))
-    }
-
-    var body: some View {
-        Button {
-            onOpen()
-        } label: {
-            layout {
-                DateTile(
-                    month: WristbandView.stubMonth(from: event.startsAt),
-                    day: WristbandView.stubDay(from: event.startsAt),
-                    filled: isLogged
-                )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(event.name)
-                        .wbType(.headline)
-                        .foregroundStyle(Color.wbInk)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-
-                    Text("\(event.venueName) · \(relativeDay)")
-                        .wbType(.meta)
-                        .foregroundStyle(Color.wbSecondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-
-                Button {
-                    onLog()
-                } label: {
-                    Text("Log")
-                }
-                .buttonStyle(WBPillButtonStyle(.orange))
-                .fixedSize()
-            }
-            .padding(.vertical, Spacing.xs)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            "\(event.name). \(event.venueName). \(relativeDay). " +
-            (isLogged ? "Already logged." : "Not logged.")
-        )
-        .accessibilityHint("Double tap to open show details.")
-        .accessibilityAction(named: "Log") {
-            onLog()
         }
     }
 }
@@ -339,74 +227,33 @@ private struct RecentSearchRow: View {
     }
 }
 
-// MARK: - BrowseChip
+// MARK: - SearchRequestCard
 
-private struct BrowseChip: View {
-
-    let label: String
-
-    var body: some View {
-        Text(label)
-            .wbType(.pillLabel)
-            .foregroundStyle(Color.wbInk)
-            .padding(.horizontal, Spacing.md)
-            .frame(height: 34)
-            .background(Capsule().fill(Color.wbFill))
-    }
-}
-
-// MARK: - CantFindCard
-
-private struct CantFindCard: View {
+private struct SearchRequestCard: View {
 
     let vm: SearchResultsViewModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(alignment: .center, spacing: Spacing.sm) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
+            : AnyLayout(HStackLayout(spacing: Spacing.sm))
+        layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Can't find a show?")
-                    .wbType(.meta)
-                    .foregroundStyle(Color.wbInk)
-
-                Text("Request it and we'll add it from our sources.")
-                    .wbType(.caption)
-                    .foregroundStyle(Color.wbInkMuted)
+                Text("Can't find your show?").wbType(.headline).foregroundStyle(Color.wbInk)
+                Text("Tell us and we'll add it.").wbType(.meta).foregroundStyle(Color.wbInkMuted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .layoutPriority(1)
-
-            Button {
-                Task { await vm.requestShow(query: nil) }
-            } label: {
-                Text("Request")
-                    .wbType(.meta)
-                    // Disabled: secondary text. The pill stays Paper because a Fill pill
-                    // would vanish on this Fill card (exception to "disabled = Fill bg").
-                    .foregroundStyle(vm.isRequestingShow ? Color.wbSecondary : Color.wbInkMuted)
-                    .padding(.horizontal, Spacing.sm)
-                    .frame(height: WBPillButtonStyle.visualHeight)
-                    .background(Capsule().fill(Color.wbPaper))
-                    // Extend the tap target to 44pt without changing the 36pt visual.
-                    .padding(.vertical, (WBPillButtonStyle.hitAreaHeight - WBPillButtonStyle.visualHeight) / 2)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(vm.isRequestingShow)
-            .fixedSize()
-            .accessibilityLabel("Request this show")
-            .accessibilityHint(
-                vm.isRequestingShow
-                    ? "Sending…"
-                    : "Sends a request to our team."
-            )
-            .accessibilityValue(vm.isRequestingShow ? "Sending" : "")
+            Button("Request") { Task { await vm.requestShow(query: nil) } }
+                .buttonStyle(WBPillButtonStyle(.paper))
+                .fixedSize()
+                .disabled(vm.isRequestingShow)
+                .accessibilityLabel("Request a show")
+                .accessibilityHint("Sends a request to our team.")
+                .accessibilityValue(vm.isRequestingShow ? "Sending" : "")
         }
-        .padding(.horizontal, Spacing.md)
-        .padding(.vertical, Spacing.md)
-        .background(
-            RoundedRectangle(cornerRadius: Radius.poster, style: .continuous)
-                .fill(Color.wbFill)
-        )
+        .padding(Spacing.lg)
+        .background(Color.wbFill, in: .rect(cornerRadius: Radius.sheet, style: .continuous))
     }
 }
 
@@ -435,7 +282,9 @@ private struct PreviewErrorEventsReader: EventsReader {
 
 private struct PreviewWristbandsReader: WristbandsReader {
     let loggedIDs: Set<UUID>
-    func loggedEventIDs(in eventIDs: [UUID]) async throws -> Set<UUID> { loggedIDs }
+    func loggedScores(in eventIDs: [UUID]) async throws -> [UUID: Int?] {
+        Dictionary(uniqueKeysWithValues: loggedIDs.map { ($0, 9) })
+    }
 }
 
 // MARK: - Preview sample data
@@ -562,7 +411,7 @@ private func makePreviewContent(
         eventRequestWriter: PreviewSuccessEventRequestWriter()
     )
     .wbToast(.constant(WBToastContent(
-        message: "Thanks — we'll look into it.",
+        message: "Thanks. We'll look into it.",
         variant: .success
     )))
 }

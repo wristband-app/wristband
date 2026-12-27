@@ -47,6 +47,95 @@ enum FeedPost: Identifiable, Equatable, Sendable {
     }
 }
 
+/// One card in the feed: everyone you can see who was at a show, or an artist's show.
+enum FeedCard: Identifiable, Equatable {
+    case show(FeedShow)
+    case artist(ArtistPost)
+
+    var id: FeedPost.ID {
+        switch self {
+        case .show(let show): .community(show.lead.id)
+        case .artist(let post): .artist(post.event.id)
+        }
+    }
+
+    /// Posts about the same show share a card, in the place of the newest one. The show's own
+    /// (artist) card steps aside when people you can see were there.
+    static func grouped(_ posts: [FeedPost]) -> [FeedCard] {
+        var cards: [FeedCard] = []
+        var seats: [UUID: Int] = [:]
+        for post in posts {
+            switch post {
+            case .artist(let artist):
+                cards.append(.artist(artist))
+            case .community(let item):
+                if let seat = seats[item.event.id], case .show(var show) = cards[seat] {
+                    show.posts.append(item)
+                    cards[seat] = .show(show)
+                } else {
+                    seats[item.event.id] = cards.count
+                    cards.append(.show(FeedShow(posts: [item])))
+                }
+            }
+        }
+        return cards.filter { card in
+            if case .artist(let post) = card { seats[post.event.id] == nil } else { true }
+        }
+    }
+}
+
+struct FeedShow: Equatable {
+    /// Newest first, never empty.
+    var posts: [FeedItem]
+
+    /// The post the note, likes and replies belong to: the newest with something to say.
+    var lead: FeedItem { posts.first { $0.trimmedNote != nil } ?? posts[0] }
+    var event: Event { posts[0].event }
+    var newest: Date { posts[0].createdAt }
+    var photos: [WristbandPhoto] { posts.flatMap(\.photos) }
+
+    /// "Maya Chen", "Maya and Dev", "Maya, Dev and Sam", "Maya, Dev and 3 more".
+    var names: String {
+        let first = posts.map(\.ownerFirstName)
+        return switch first.count {
+        case 1: posts[0].ownerName
+        case 2: "\(first[0]) and \(first[1])"
+        case 3: "\(first[0]), \(first[1]) and \(first[2])"
+        default: "\(first[0]), \(first[1]) and \(first.count - 2) more"
+        }
+    }
+
+    /// The average when two or more people rated it.
+    var average: String? {
+        let scores = posts.compactMap(\.score)
+        guard scores.count > 1 else { return nil }
+        let mean = Double(scores.reduce(0, +)) / Double(scores.count)
+        return mean.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    var wristband: Wristband {
+        Wristband(eventName: event.name, venueName: event.venueName, date: event.startsAt,
+                  score: posts.compactMap(\.score).first, serial: nil, eventID: event.id)
+    }
+}
+
+/// "Were you there?": a show you said you were going to that has now happened.
+enum LastNight {
+    /// How far back the feed still asks.
+    static let window: TimeInterval = 7 * 86_400
+    /// Long enough for the show to be over.
+    static let showLength: TimeInterval = 3 * 3_600
+
+    static func overline(for date: Date, now: Date, calendar: Calendar) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        return switch days {
+        case ...0: "Tonight"
+        case 1: "Last night"
+        default: "On \(date.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).weekday(.wide)))"
+        }
+    }
+}
+
 /// One visible wristband in the community feed.
 struct FeedItem: Identifiable, Equatable, Sendable {
     /// `wristbands.id`.
@@ -80,7 +169,12 @@ struct FeedItem: Identifiable, Equatable, Sendable {
     var trimmedNote: String? { Self.nonEmpty(note) }
 
     var wristband: Wristband {
-        Wristband(eventName: event.name, venueName: event.venueName, date: event.startsAt, score: score, serial: nil)
+        Wristband(eventName: event.name, venueName: event.venueName, date: event.startsAt, score: score,
+                  serial: nil, eventID: event.id)
+    }
+
+    var owner: FriendRef {
+        FriendRef(id: ownerID, displayName: ownerDisplayName, username: ownerUsername, avatarURL: ownerAvatarURL)
     }
 
     private static func nonEmpty(_ value: String?) -> String? {
@@ -170,5 +264,14 @@ enum FeedFixtures {
         ]
     }
 
+    /// Three friends at the same show.
+    static func crowd(now: Date = Date()) -> [FeedItem] {
+        let items = items(now: now)
+        return zip(items, [9, 10, 9]).map { item, score in
+            FeedItem(id: item.id, ownerID: item.ownerID, ownerDisplayName: item.ownerDisplayName,
+                     ownerUsername: item.ownerUsername, score: score, note: item.note, createdAt: items[0].createdAt,
+                     event: items[0].event)
+        }
+    }
 }
 #endif

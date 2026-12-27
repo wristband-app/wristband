@@ -2,7 +2,7 @@
 //  WBSegmentedControl.swift
 //  wristband
 //
-//  Fill-track segmented control (V4Profile "Year / Venue / Score"). The selected segment
+//  Fill-track segmented control (v8 Stack "Shows / Ranked"). The selected segment
 //  is a paper pill that slides via matchedGeometryEffect. The control does not animate on
 //  its own: wrap the binding write in `withAnimation(Motion.resolved(...))`.
 //
@@ -14,6 +14,8 @@ struct WBSegmentedControl<Option: Hashable & Identifiable>: View {
     @Binding var selection: Option
     let options: [Option]
     let title: (Option) -> String
+    /// A step darker on a page that is already Fill.
+    var trackColor: Color = .wbFill
     let accessibilityLabel: String
 
     @Namespace private var pillNamespace
@@ -29,8 +31,8 @@ struct WBSegmentedControl<Option: Hashable & Identifiable>: View {
                 segment(option)
             }
         }
-        .padding(2) // V4Profile line 36: padding 2px
-        .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Color.wbFill))
+        .padding(4) // v8 Stack
+        .background(trackColor, in: .rect(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityLabel)
     }
@@ -41,23 +43,22 @@ struct WBSegmentedControl<Option: Hashable & Identifiable>: View {
             selection = option
         } label: {
             Text(title(option))
-                .wbType(isSelected ? .controlLabel : .meta)
+                .wbType(.wideButtonLabel)
                 .foregroundStyle(isSelected ? Color.wbInk : Color.wbInkMuted)
                 .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .center : .leading)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
-                .frame(maxWidth: .infinity, minHeight: 32)
+                .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget)
                 .background {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous) // V4Profile: selected radius 8
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .fill(Color.wbPaper)
-                            .shadow(color: Color.wbInk.opacity(0.14), radius: 3, y: 1) // V4Profile: soft shadow
+                            .shadow(color: Color.wbInk.opacity(0.08), radius: 4, y: 2)
                             .matchedGeometryEffect(id: "selectedPill", in: pillNamespace)
                     }
                 }
-                // Pad the hit area to 44pt (32 + 6 each side) without growing the 36pt track.
-                .padding(.vertical, 6)
                 .contentShape(Rectangle())
-                .padding(.vertical, -6)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -65,25 +66,24 @@ struct WBSegmentedControl<Option: Hashable & Identifiable>: View {
 }
 
 #Preview("WBSegmentedControl") {
-    @Previewable @State var grouping: WristbandGrouping = .year
+    @Previewable @State var section: StackSection = .shows
     WBSegmentedControl(
-        selection: $grouping.animation(Motion.standard),
-        options: WristbandGrouping.allCases,
-        title: \.title,
-        accessibilityLabel: "Group wristbands by"
+        selection: $section.animation(Motion.standard),
+        options: StackSection.allCases,
+        title: \.rawValue,
+        accessibilityLabel: "Your shows"
     )
-    .frame(width: 190)
     .padding(Spacing.lg)
     .background(Color.wbPaper)
 }
 
 #Preview("WBSegmentedControl · AX5") {
-    @Previewable @State var grouping: WristbandGrouping = .venue
+    @Previewable @State var section: StackSection = .ranked
     WBSegmentedControl(
-        selection: $grouping,
-        options: WristbandGrouping.allCases,
-        title: \.title,
-        accessibilityLabel: "Group wristbands by"
+        selection: $section,
+        options: StackSection.allCases,
+        title: \.rawValue,
+        accessibilityLabel: "Your shows"
     )
     .frame(width: 362)
     .padding(Spacing.lg)

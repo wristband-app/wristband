@@ -22,9 +22,9 @@ import Supabase
 /// Inject a stub in tests. Live conformance queries `public.wristbands` with
 /// `.in("event_id", values:)` filtered to the signed-in user's `user_id`.
 protocol WristbandsReader: Sendable {
-    /// Returns the subset of `eventIDs` the current user has already logged.
-    /// Caller passes the recent events it just fetched.
-    func loggedEventIDs(in eventIDs: [UUID]) async throws -> Set<UUID>
+    /// The score the current user gave each of `eventIDs` they have logged; nil for a show logged
+    /// without one. A show that isn't a key isn't logged.
+    func loggedScores(in eventIDs: [UUID]) async throws -> [UUID: Int?]
 }
 
 // MARK: - Errors
@@ -49,21 +49,20 @@ struct SupabaseWristbandsReader: WristbandsReader {
         self.client = client
     }
 
-    func loggedEventIDs(in eventIDs: [UUID]) async throws -> Set<UUID> {
+    func loggedScores(in eventIDs: [UUID]) async throws -> [UUID: Int?] {
         guard let client else { throw WristbandsReaderError.notConfigured }
-        // Signed out has logged nothing: return [] rather than throw (which would surface as lastError).
-        guard !eventIDs.isEmpty, let userID = client.auth.currentUser?.id else { return [] }
+        // Signed out has logged nothing: return nothing rather than throw (which would surface as lastError).
+        guard !eventIDs.isEmpty, let userID = client.auth.currentUser?.id else { return [:] }
 
-        // Decoded only to extract the event_id; not exposed beyond this function.
-        struct Row: Decodable { let event_id: UUID }
+        struct Row: Decodable { let event_id: UUID; let score: Int? }
 
         let rows: [Row] = try await client
             .from("wristbands")
-            .select("event_id")
+            .select("event_id, score")
             .eq("user_id", value: userID.uuidString)
             .in("event_id", values: eventIDs.map(\.uuidString))
             .execute()
             .value
-        return Set(rows.map(\.event_id))
+        return Dictionary(rows.map { ($0.event_id, $0.score) }, uniquingKeysWith: { first, _ in first })
     }
 }

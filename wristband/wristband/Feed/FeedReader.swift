@@ -85,8 +85,15 @@ extension FeedPage {
 protocol FeedReader: Sendable {
     func stories() async throws -> [DiscoverStory]
     func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage
-    /// How many wristbands the viewer owns (decides the new-account empty state).
-    func myWristbandCount() async throws -> Int
+    /// Shows the viewer saved or said they're going to that started in `[start, end)` and have no wristband yet, newest first.
+    func unloggedShows(from start: Date, to end: Date) async throws -> [Event]
+    /// Which of these shows the viewer already has a wristband for.
+    func logged(in eventIDs: [UUID]) async throws -> Set<UUID>
+}
+
+extension FeedReader {
+    func logged(in eventIDs: [UUID]) async throws -> Set<UUID> { [] }
+    func unloggedShows(from start: Date, to end: Date) async throws -> [Event] { [] }
 }
 
 enum FeedReaderError: Error, Equatable {
@@ -129,16 +136,37 @@ struct SupabaseFeedReader: FeedReader {
         return try FeedPage(rows: rows, limit: limit)
     }
 
-    func myWristbandCount() async throws -> Int {
+    func unloggedShows(from start: Date, to end: Date) async throws -> [Event] {
+        struct Saved: Decodable { let event: Event }
+        struct Logged: Decodable { let event_id: UUID }
         let (client, userID) = try session()
-        // The user_id filter is required: RLS also returns other people's visible rows.
-        let count = try await client
-            .from("wristbands")
-            .select("*", head: true, count: .exact)
+        let range = [start, end].map { $0.ISO8601Format() }
+        func events(from table: String) async throws -> [Event] {
+            var query = client.from(table)
+                .select("event:events!inner(\(Event.selectColumns))")
+                .eq("user_id", value: userID.uuidString)
+                .gte("event.starts_at", value: range[0])
+                .lt("event.starts_at", value: range[1])
+            if table == "event_rsvps" { query = query.eq("status", value: "going") }
+            let rows: [Saved] = try await query.execute().value
+            return rows.map(\.event)
+        }
+        async let saved = events(from: "saved_events")
+        async let going = events(from: "event_rsvps")
+        var seen = Set<UUID>()
+        let shows = try await (saved + going).filter { seen.insert($0.id).inserted }
+        guard !shows.isEmpty else { return [] }
+        let logged: [Logged] = try await client.from("wristbands")
+            .select("event_id")
             .eq("user_id", value: userID.uuidString)
-            .execute()
-            .count
-        return count ?? 0
+            .in("event_id", values: shows.map(\.id.uuidString))
+            .execute().value
+        let done = Set(logged.map(\.event_id))
+        return shows.filter { !done.contains($0.id) }.sorted { $0.startsAt > $1.startsAt }
+    }
+
+    func logged(in eventIDs: [UUID]) async throws -> Set<UUID> {
+        Set(try await SupabaseWristbandsReader(client: client).loggedScores(in: eventIDs).keys)
     }
 
     func stories() async throws -> [DiscoverStory] {
@@ -166,22 +194,21 @@ struct SupabaseFeedReader: FeedReader {
 #if DEBUG
 /// Canned reader for previews. `.loading` never returns; `.failing` always throws.
 struct PreviewFeedReader: FeedReader {
-    func stories() async throws -> [DiscoverStory] { [] }
+    var storyRows: [DiscoverStory] = []
+    func stories() async throws -> [DiscoverStory] { storyRows }
 
-    enum Mode { case loaded, newAccount, empty, loading, failing }
+    enum Mode { case loaded, empty, loading, failing }
     var mode: Mode = .loaded
+    var unlogged: [Event] = []
+
+    func unloggedShows(from start: Date, to end: Date) async throws -> [Event] { unlogged }
 
     func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage {
         try await gate()
         switch mode {
-        case .newAccount, .empty: return FeedPage(items: [], next: nil)
+        case .empty: return FeedPage(items: [], next: nil)
         default: return FeedPage(items: FeedFixtures.items().map(FeedPost.community), next: nil)
         }
-    }
-
-    func myWristbandCount() async throws -> Int {
-        try await gate()
-        return mode == .newAccount ? 0 : 11
     }
 
     private func gate() async throws {

@@ -3,26 +3,23 @@
 //  wristband
 //
 //  A05 Sign up with email.
-//  Design reference: design/v4/screens/V4SignUp.dc.html
+//  Design: design/v8/Account.dc.html. Shown by EmailAuthView.
 //
 
 import SwiftUI
 
 struct EmailSignUpView: View {
 
-    // MARK: - Copy constants
-
-    static let headline = "Sign up\nwith email."
-
     // MARK: - Environment & bindings
 
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
     @Binding var path: NavigationPath
+    @Binding var mode: EmailAuthMode
+    @Binding var email: String
 
     // MARK: - State
 
-    @State private var email = ""
     @State private var password = ""
     @FocusState private var focusedField: Field?
 
@@ -46,14 +43,9 @@ struct EmailSignUpView: View {
         GeometryReader { geometry in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(Self.headline)
-                        .wbType(.largeTitle)
-                        .foregroundStyle(Color.wbInk)
-                        .accessibilityLabel("Sign up with email")
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.top, Spacing.sm)
+                    EmailAuthHeader(mode: $mode)
 
-                    VStack(alignment: .leading, spacing: 18) { // V4SignUp: gap: 18px
+                    VStack(alignment: .leading, spacing: Spacing.lg) {
                         AuthEmailField(
                             label: "Email",
                             text: $email,
@@ -66,7 +58,7 @@ struct EmailSignUpView: View {
                         .focused($focusedField, equals: .email)
                         .disabled(auth.isLoading)
 
-                        VStack(alignment: .leading, spacing: 10) { // V4SignUp: margin-top: 10px
+                        VStack(alignment: .leading, spacing: 10) {
                             AuthPasswordField(
                                 label: "Password",
                                 text: $password,
@@ -85,7 +77,7 @@ struct EmailSignUpView: View {
                             PasswordRulesList(validation: passwordValidation)
                         }
                     }
-                    .padding(.top, 26) // V4SignUp: margin-top: 26px
+                    .padding(.top, Spacing.xl)
 
                     if let error = auth.lastError {
                         AuthErrorLine(message: error)
@@ -111,7 +103,7 @@ struct EmailSignUpView: View {
                     .disabled(!canSubmit)
                 }
                 .padding(.horizontal, Spacing.lg)
-                .padding(.bottom, 34) // V4SignUp: padding-bottom: 34px
+                .padding(.bottom, 34)
                 .frame(minHeight: geometry.size.height)
                 .wbAnimation(Motion.standard, value: auth.lastError)
             }
@@ -149,7 +141,7 @@ struct EmailSignUpView: View {
 #Preview("EmailSignUpView — Default") {
     @Previewable @State var path = NavigationPath()
     NavigationStack(path: $path) {
-        EmailSignUpView(path: $path)
+        EmailSignUpView(path: $path, mode: .constant(.new), email: .constant("maya@example.com"))
     }
     .environment(AuthStore(client: nil))
     .environment(AppRouter())
@@ -158,7 +150,7 @@ struct EmailSignUpView: View {
 #Preview("EmailSignUpView — AX5") {
     @Previewable @State var path = NavigationPath()
     NavigationStack(path: $path) {
-        EmailSignUpView(path: $path)
+        EmailSignUpView(path: $path, mode: .constant(.new), email: .constant("maya@example.com"))
     }
     .environment(AuthStore(client: nil))
     .environment(AppRouter())

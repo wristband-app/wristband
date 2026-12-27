@@ -8,7 +8,7 @@
 //  AC-2: Every named colour resolves from the asset catalog (non-nil UIColor).
 //  AC-3: Each colour's sRGB components match the spec hex in the light trait
 //        (tolerance ≤ 1/255 for float round-trip).
-//  AC-3b: wbPaper / wbFill / wbHairline / wbNight match their dark-override hex.
+//  AC-3b: wbPaper / wbFill / wbHairline match their dark-override hex.
 //  AC-4: Spacing and Radius static values are exact.
 //
 
@@ -34,8 +34,6 @@ struct DesignTokensTests {
         ("wbSecondary",  0x6E6E7A),
         ("wbOrangeText", 0xC43507),
         ("wbDanger",     0xB02C08),
-        ("wbNight",      0x0E0E11),
-        ("wbBandOrange",   0xE4410A), // user chose the V4System colour at the F0 checkpoint
         ("wbInkMuted",     0x4A4A55), // F1-02: subtitle/marketing body copy; V4Welcome line 39
         ("wbInputError",   0xC4320A), // F1-04: 1.5pt inset outline on error-state field; V4Username line 51
         ("wbAvailable",    0x0B6B50), // F1-04: "Available" success text under the field; V4Username line 43
@@ -50,15 +48,15 @@ struct DesignTokensTests {
         ("wbAvatarInk2", 0x2B3FBF), // F5-01
         ("wbAvatarInk3", 0x0B6B50), // F5-01
         ("wbAvatarInk4", 0x6B2BB0), // F5-01
-        ("wbStackPlate1", 0xEE7B52), // F5-01
-        ("wbStackPlate2", 0xF6B49B), // F5-01
         ("wbToastAction", 0xFF8A5C), // F4-04: toast action label on ink; V4States line 134
-        ("wbPosterGlow", 0x40404C), // F7-02: poster gradient centre; V4Home line 36
-        ("wbPosterMid",  0x1D1D23), // F7-02: poster gradient 55% stop; V4Home line 36
-        ("wbNightTile",   0x26262C), // F8-01: Share tile and action circles; V4Share
-        ("wbNightChecker", 0x303038), // F8-01: transparency checkerboard; V4Share
-        ("wbOrangeOnNight", 0xFF6A3C), // F8-01: score digit and ring on Night exports; V4Share
         ("wbNightSecondary", 0xB8B8C2), // F8-01: caption on Night; V4Share
+        ("wbShowPink",   0xFF8FBF), // v8: per-show band colours
+        ("wbShowBlue",   0x3D8BFF),
+        ("wbShowViolet", 0x9478FF),
+        ("wbShowMint",   0x19B88F),
+        ("wbShowYellow", 0xF2C230),
+        ("wbShowCoral",  0xFF5A3C),
+        ("wbGhostBand",  0xE1E1E8), // v8: a ring the viewer doesn't share
     ]
 
     /// (asset-catalog name, dark-override sRGB hex)
@@ -66,7 +64,6 @@ struct DesignTokensTests {
         ("wbPaper",    0x0E0E11),
         ("wbFill",     0x1C1C22),
         ("wbHairline", 0x2A2A30),
-        ("wbNight",    0x0E0E11), // explicitly identical to light by design
     ]
 
     // MARK: - Helpers
@@ -154,7 +151,6 @@ struct DesignTokensTests {
     func radiusValues() {
         #expect(Radius.row    == 10)
         #expect(Radius.field  == 12)
-        #expect(Radius.hero   == 14)
         #expect(Radius.poster == 16)
         #expect(Radius.sheet  == 28)
     }

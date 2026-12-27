@@ -2,9 +2,9 @@
 //  ExploreEventCard.swift
 //  wristband
 //
-//  An event card in the Explore panel (issue #155). Source: docs/design/explore/V6Explore.dc.html
-//  lines 99-113. The card is one button that opens the event's detail. Save and Interested are
-//  sibling buttons laid over its photo corner (a button inside a button's label swallows taps).
+//  A show in the Explore panel: patterned date tile, name, where, and who's going.
+//  Design: design/v8/Explore.dc.html. The row opens the show; Save sits beside it (a button inside
+//  a button's label swallows taps) and Interested is in the long-press menu and on the show itself.
 //
 
 import SwiftUI
@@ -23,210 +23,96 @@ struct ExploreEventCard: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    // V6Explore lines 99-113
-    private static let photoHeight: CGFloat = 200
-    private static let photoInset = Spacing.sm
-    /// The 44pt hit area around the 36pt circle, per side.
-    private static let circleHitInset = (Spacing.touchTarget - WBPillButtonStyle.visualHeight) / 2
-    private static let circleOpacity = 0.92
-    private static let badgeHeight: CGFloat = 32
-    private static let dateChipHeight: CGFloat = 28
-    private static let dateChipRadius: CGFloat = 8
-    private static let dateChipPadding: CGFloat = 10
-    private static let dateChipOpacity = 0.6
-    private static let dateChipGap = Spacing.xxs
-    private static let dotDiameter: CGFloat = 8
+    private var isInterested: Bool { event.myStatus == .interested }
 
     var body: some View {
-        Button(action: onSelect) {
-            VStack(alignment: .leading, spacing: Spacing.sm) {
-                photo
-                details
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.wbPress)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([event.cardAccessibilityLabel(now: now), reason].compactMap { $0 }.joined(separator: ". "))
-        .accessibilityHint("Shows details")
-        .overlay(alignment: .topTrailing) {
-            stateCircles.padding(Self.photoInset - Self.circleHitInset)
-        }
-    }
-
-    // MARK: Photo
-
-    private var photo: some View {
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .frame(height: Self.photoHeight)
-            .background(ExplorePosterBackground())
-            .overlay {
-                if let url = event.posterImageURL {
-                    ExploreArtwork(event: event, url: url) { phase in
-                        phase.image?.resizable().scaledToFill()
-                    }
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if event.friendsGoingCount > 0 { friendsBadge.padding(Self.photoInset) }
-            }
-            .overlay(alignment: .bottomLeading) {
-                dateChip.padding(Self.photoInset)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Radius.poster, style: .continuous))
-    }
-
-    private var friendsBadge: some View {
-        Label("Friends going", systemImage: "person.2")
-            .wbType(.controlLabel)
-            .foregroundStyle(Color.wbInk)
-            .padding(.horizontal, Spacing.sm)
-            .frame(minHeight: Self.badgeHeight)
-            .background(Color.wbPaper, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
-    }
-
-    private var stateCircles: some View {
-        HStack(spacing: 0) {
-            stateCircle(
-                event.isSaved ? "bookmark.fill" : "bookmark", label: "Save", isOn: event.isSaved, action: onToggleSaved
-            )
-            // No "interested" in a show that's over.
-            if !event.isPast(now: now) { stateCircle(
-                event.myStatus == .interested ? "heart.fill" : "heart", label: "Interested",
-                isOn: event.myStatus == .interested, action: onToggleInterested
-            ) }
-        }
-    }
-
-    private func stateCircle(_ symbol: String, label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .wbType(.controlLabel)
-                .foregroundStyle(Color.wbInk)
-                .frame(width: WBPillButtonStyle.visualHeight, height: WBPillButtonStyle.visualHeight)
-                .background(Circle().fill(Color.wbPaper.opacity(Self.circleOpacity)))
-                .padding(Self.circleHitInset)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.wbPress)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-
-    private var dateChip: some View {
-        HStack(spacing: Self.dateChipGap) {
-            Text(event.dateChipMonth()).wbType(.exploreDateMonth)
-            Text(event.dateChipDay()).wbType(.exploreDateDay)
-        }
-        .foregroundStyle(Color.wbPaper)
-        .padding(.horizontal, Self.dateChipPadding)
-        .frame(minHeight: Self.dateChipHeight)
-        .background(
-            RoundedRectangle(cornerRadius: Self.dateChipRadius, style: .continuous)
-                .fill(Color.wbNight.opacity(Self.dateChipOpacity))
-        )
-        .accessibilityHidden(true)
-    }
-
-    // MARK: Details
-
-    private var details: some View {
-        // A show that's over has no price to show.
-        let price = event.isPast(now: now) ? nil : event.priceLabel.map { Text($0).wbType(.pillLabel).foregroundStyle(Color.wbInk) }
-        return VStack(alignment: .leading, spacing: Spacing.xs) {
-            HStack(alignment: .top, spacing: Spacing.sm) {
-                textBlock
-                if !dynamicTypeSize.isAccessibilitySize, let price {
-                    Spacer(minLength: 0)
-                    price
-                }
-            }
-            if dynamicTypeSize.isAccessibilitySize, let price { price }
-        }
-    }
-
-    private var textBlock: some View {
-        VStack(alignment: .leading, spacing: Spacing.xxs) {
-            Text(event.name)
-                .wbType(.exploreCardTitle)
-                .foregroundStyle(Color.wbInk)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(venueLine)
-                .wbType(.profileHandle)
-                .foregroundStyle(Color.wbSecondary)
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
-                Circle()
-                    .fill(Color.wbOrange)
-                    .frame(width: Self.dotDiameter, height: Self.dotDiameter)
-                    .accessibilityHidden(true)
-                Text(event.cardWhenText(now: now))
-                    .wbType(.detailNames)
+        HStack(alignment: .center, spacing: Spacing.xs) {
+            Button(action: onSelect) { row }
+                .buttonStyle(.wbPress)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel([event.cardAccessibilityLabel(now: now), reason].compactMap { $0 }.joined(separator: ". "))
+                .accessibilityHint("Shows details")
+                .accessibilityAddTraits(.isButton)
+            Button(action: onToggleSaved) {
+                Image(systemName: event.isSaved ? "bookmark.fill" : "bookmark")
+                    .wbType(.groupTitle)
                     .foregroundStyle(Color.wbInk)
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, value: event.isSaved)
+                    .frame(minWidth: Spacing.touchTarget, minHeight: Spacing.touchTarget)
+                    .contentShape(Rectangle())
             }
-            if let reason {
-                Text(reason)
-                    .wbType(.profileHandle)
-                    .foregroundStyle(Color.wbInkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
+            .buttonStyle(.wbPress)
+            .accessibilityLabel("Save")
+            .accessibilityAddTraits(event.isSaved ? .isSelected : [])
+        }
+        .contextMenu {
+            Button(event.isSaved ? "Remove from saved" : "Save", systemImage: event.isSaved ? "bookmark.slash" : "bookmark",
+                   action: onToggleSaved)
+            // No "interested" in a show that's over.
+            if !event.isPast(now: now) {
+                Button(isInterested ? "Not interested" : "Interested", systemImage: isInterested ? "heart.slash" : "heart",
+                       action: onToggleInterested)
             }
-            if let friendsText = event.friendsGoingText { friendsRow(friendsText) }
         }
     }
 
-    private var venueLine: String {
-        [event.venueName, event.distanceText()].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private func friendsRow(_ text: String) -> some View {
-        HStack(spacing: Spacing.xs) {
-            ExploreAvatarStack(friends: event.friendsGoing)
-            Text(text)
-                .wbType(.meta)
-                .foregroundStyle(Color.wbInkMuted)
+    private var row: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.sm))
+        return layout {
+            ShowTile(style: BandStyle(eventID: event.id), month: event.dateChipMonth(), day: event.dateChipDay())
+            VStack(alignment: .leading, spacing: 3) {
+                Text(event.name)
+                    .wbType(.exploreCardTitle)
+                    .foregroundStyle(Color.wbInk)
+                Text(detail)
+                    .wbType(.caption)
+                    .foregroundStyle(Color.wbSecondary)
+                if let friends = event.friendsGoingText {
+                    HStack(spacing: 6) {
+                        AvatarStack(friends: event.friendsGoing)
+                        note(friends)
+                    }
+                } else if let reason {
+                    note(reason)
+                } else if let status = event.myStatus {
+                    note(status == .going ? "You're going" : "You're interested")
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.top, Spacing.xxs)
+        .contentShape(Rectangle())
     }
-}
 
-// MARK: - ExplorePosterBackground
+    private func note(_ text: String) -> some View {
+        Text(text).wbType(.controlLabel).foregroundStyle(Color.wbInk)
+    }
 
-/// The poster gradient: behind an event photo, and the loading and failed-image state.
-struct ExplorePosterBackground: View {
-    var body: some View {
-        EllipticalGradient(
-            stops: [
-                .init(color: .wbPosterGlow, location: 0),
-                .init(color: .wbPosterMid, location: 0.6),
-                .init(color: .wbInk, location: 1),
-            ],
-            center: UnitPoint(x: 0.3, y: 0.18)
-        )
+    /// "Rogers Place · 8 PM · 1.2 km · From $79"; a show that's over has no price.
+    private var detail: String {
+        [event.venueName, event.isPast(now: now) ? "Past" : event.pinTimeText(), event.distanceText(),
+         event.isPast(now: now) ? nil : event.priceLabel]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 }
 
 // MARK: - ExploreEventCardSkeleton
 
-/// Static placeholder card: no shimmer, one combined label.
 struct ExploreEventCardSkeleton: View {
-
-    private static let photoHeight: CGFloat = 200
-    private static let lineHeights: [CGFloat] = [20, 14, 14]
-    private static let lineWidthShares: [CGFloat] = [0.6, 0.45, 0.7]
-    private static let blockRadius: CGFloat = 6
-
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            RoundedRectangle(cornerRadius: Radius.poster, style: .continuous)
+        HStack(spacing: Spacing.sm) {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(Color.wbFill)
-                .frame(height: Self.photoHeight)
-            ForEach(Self.lineHeights.indices, id: \.self) { index in
-                RoundedRectangle(cornerRadius: Self.blockRadius, style: .continuous)
-                    .fill(Color.wbFill)
-                    .frame(height: Self.lineHeights[index])
-                    .containerRelativeFrame(.horizontal) { width, _ in width * Self.lineWidthShares[index] }
+                .frame(width: 92, height: 92)
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Capsule().fill(Color.wbFill).frame(width: 170, height: 18)
+                Capsule().fill(Color.wbFill).frame(width: 210, height: 13)
             }
+            Spacer(minLength: 0)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading events")

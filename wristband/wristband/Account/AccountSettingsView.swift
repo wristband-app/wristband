@@ -3,7 +3,7 @@
 //  wristband
 //
 //  B19 Email and password / Sign-in methods (F10-04).
-//  Design reference: design/v4/screens/V4Account.dc.html
+//  Design reference: design/v8/Settings.dc.html (grouped white cards)
 //  Pushed from SettingsSheet inside its NavigationStack.
 //
 
@@ -38,7 +38,7 @@ struct AccountSettingsView: View {
                         .transition(.opacity)
                 }
 
-                VStack(alignment: .leading, spacing: 0) {
+                SettingsGroup {
                     Button {
                         statusMessage = nil
                         showChangeEmail = true
@@ -49,9 +49,6 @@ struct AccountSettingsView: View {
                             showsChevron: true
                         )
                     }
-                    .buttonStyle(.plain)
-
-                    divider
 
                     Button {
                         statusMessage = nil
@@ -63,44 +60,43 @@ struct AccountSettingsView: View {
                             showsChevron: true
                         )
                     }
-                    .buttonStyle(.plain)
                 }
-                .padding(.top, 18) // V4Account: margin-top: 18px
+                .padding(.horizontal, Spacing.lg)
+                .padding(.top, Spacing.lg)
 
-                Text("SIGN-IN METHODS")
-                    .wbType(.overline)
-                    .foregroundStyle(Color.wbSecondary)
+                Text("Ways to sign in")
+                    .wbType(.title)
+                    .foregroundStyle(Color.wbInk)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, Spacing.lg)
-                    .padding(.top, 22) // V4Account: margin-top: 22px
+                    .padding(.top, Spacing.xl)
                     .padding(.bottom, Spacing.xs)
 
-                VStack(alignment: .leading, spacing: 0) {
+                SettingsGroup {
                     accountRow(
                         title: "Sign in with Apple",
                         value: auth.hasAppleIdentity ? "On" : "Off",
                         showsChevron: false
                     )
-                    divider
                     accountRow(
                         title: "Google",
                         value: auth.hasGoogleIdentity ? "On" : "Off",
                         showsChevron: false
                     )
-                    divider
                     accountRow(
                         title: "Email and password",
                         value: auth.hasEmailIdentity ? "On" : "Off",
                         showsChevron: false
                     )
                 }
+                .padding(.horizontal, Spacing.lg)
             }
-            .padding(.bottom, 40)
+            .padding(.bottom, Spacing.xxl)
             .wbAnimation(Motion.standard, value: statusMessage)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .background(Color.wbPaper)
+        .background(Color.wbFill)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showChangeEmail) {
             ChangeEmailSheet(currentEmail: auth.currentEmail ?? "") { updatedEmail in
@@ -121,7 +117,7 @@ struct AccountSettingsView: View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let pair = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
 
-        return HStack(spacing: 10) { // V4Account: gap: 10px
+        return HStack(spacing: 10) {
             pair {
                 Text(title)
                     .wbType(.linkRow)
@@ -143,15 +139,9 @@ struct AccountSettingsView: View {
                     .accessibilityHidden(true)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading) // V4Account: min-height: 52px
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
         .padding(.horizontal, Spacing.lg)
         .contentShape(Rectangle())
-    }
-
-    private var divider: some View {
-        Color.wbHairline
-            .frame(height: 1)
-            .padding(.horizontal, Spacing.lg)
     }
 }
 

@@ -36,8 +36,6 @@ struct EventDetailView: View {
     /// Opened from a row's Log pill: show the Log sheet once, after load so the edit prefill is ready.
     private var openLogOnLoad = false
     @State private var didAutoOpenLog = false
-    /// Light status bar and toolbar icons while the dark hero is behind them.
-    @State private var heroIsUnderBar = true
     // F4-02: optional so previews that do not inject the store still compile.
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
     // F4-03: optional so previews that do not inject AppShell still compile.
@@ -60,7 +58,13 @@ struct EventDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                HeroHeader(cover: cover, event: event)
+                ShowHero(
+                    style: BandStyle(eventID: event.id),
+                    title: event.name,
+                    detail: heroDetail,
+                    overline: event.tourName,
+                    photo: cover?.image
+                )
                     .task(id: event.id) {
                         guard cover == nil, let loadCover else { return }
                         let result = await loadCover(event.id)
@@ -82,7 +86,7 @@ struct EventDetailView: View {
                         .task { await vm.loadArtist() }
                 }
 
-                ScoreBlock(state: vm.scoreState)
+                ScoreBlock(state: vm.scoreState, color: BandStyle(eventID: event.id).color)
                     .padding(.horizontal, Spacing.lg)
                     .padding(.top, Spacing.lg)
 
@@ -96,15 +100,11 @@ struct EventDetailView: View {
                     .padding(.bottom, Spacing.xxl)
             }
         }
-        // Hero is full-bleed under the status bar; HeroHeader reserves its own 54pt status spacer (V4Event line 27).
+        // The hero runs under the status bar.
         .ignoresSafeArea(edges: .top)
         .background(Color.wbPaper)
         .navigationBarTitleDisplayMode(.inline)
         .scrollEdgeEffectHidden(true, for: .top)
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y < HeroHeader.height - 100 } action: { _, isUnder in
-            heroIsUnderBar = isUnder
-        }
-        .toolbarColorScheme(heroIsUnderBar ? .dark : .light, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(vm.isSaved ? "Saved" : "Save show",
@@ -119,7 +119,6 @@ struct EventDetailView: View {
                 .accessibilityHint("Shares this show's name, venue and date.")
             }
         }
-        .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
                 Group {
@@ -165,7 +164,7 @@ struct EventDetailView: View {
             // Run after the cover is gone so two presentations never dismiss in one transaction.
             if revealDone {
                 revealDone = false
-                appShell?.selectedTab = .profile
+                appShell?.selectedTab = .stack
                 appShell?.isSearchPresented = false
             }
         }) {
@@ -187,6 +186,17 @@ struct EventDetailView: View {
             }
         }
     }
+
+    private var heroDetail: String {
+        let city = event.venueCity.map { ", \($0)" } ?? ""
+        return "\(Self.heroDateFormatter.string(from: event.startsAt))\n\(event.venueName)\(city)"
+    }
+
+    private static let heroDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "EEE, MMM d, yyyy · h:mm a"
+        return f
+    }()
 
     /// F4-01: presents the Log sheet, once the own-wristband lookup is safe.
     private func openLog() {
@@ -244,119 +254,15 @@ struct EventDetailView: View {
     }
 }
 
-// MARK: - HeroHeader
-
-private struct HeroHeader: View {
-    static let height: CGFloat = 372 // V4Event line 24
-
-    let cover: EventCover?
-
-    let event: Event
-
-    var body: some View {
-        ZStack {
-            // 1. Radial gradient background — V4Event line 24.
-            EllipticalGradient(
-                stops: [
-                    .init(color: Color.wbPosterGlow, location: 0),     // #40404C V4Event line 24
-                    .init(color: Color.wbPosterMid, location: 0.55),  // #1D1D23 V4Event line 24
-                    .init(color: Color.wbInk, location: 1),                                                      // #141418 = wbInk V4Event line 24
-                ],
-                center: UnitPoint(x: 0.72, y: 0.18),
-                startRadiusFraction: 0,
-                endRadiusFraction: 1
-            )
-
-            .overlay {
-                if let cover {
-                    Image(uiImage: cover.image)
-                        .resizable()
-                        .scaledToFill()
-                        .overlay(Color.wbNight.opacity(0.62))
-                        .accessibilityHidden(true)
-                }
-            }
-            .clipped()
-
-            // 2. Top linear overlay — V4Event line 25.
-            // height: 130px; gradient rgba(14,14,17,0.42) → transparent
-            LinearGradient(
-                colors: [Color.wbNight.opacity(0.42), .clear], // V4Event line 25: rgba(14,14,17,0.42)
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 130)                             // V4Event line 25
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-            // 3. Bottom linear overlay — V4Event line 26.
-            // height: 250px; gradient transparent → rgba(14,14,17,0.74)
-            LinearGradient(
-                colors: [.clear, Color.wbNight.opacity(0.74)], // V4Event line 26: rgba(14,14,17,0.74)
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 250)                             // V4Event line 26
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-
-            // 4. Content: status spacer + nav bar row + flex spacer + title block.
-            VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: 54)   // V4Event line 27: status bar spacer 54px
-
-                Color.clear.frame(height: 44)   // Nav bar row: V4Event line 28 (native toolbar draws Back / Save / Share)
-
-                Spacer(minLength: 0)
-
-                // Title block — V4Event lines 33–37.
-                VStack(alignment: .leading, spacing: 0) {
-                    // Tour overline — V4Event line 34: 11px 800 weight, letter-spacing 1.2px. Absent without a tour.
-                    if let tour = event.tourName {
-                        Text(tour)
-                            .wbType(.overline)
-                            .textCase(.uppercase)
-                            .foregroundStyle(Color.white.opacity(0.9))
-                            .accessibilityLabel(tour) // spoken in normal case, not as shouted caps
-                    }
-
-                    // Event name — V4Event line 35: 44px 800 weight, letter-spacing -1.6px = .display token.
-                    Text(event.name)
-                        .wbType(.display)
-                        .foregroundStyle(Color.white)
-                        .minimumScaleFactor(0.75) // Prevents overflow at AX5 (spec edge case 8)
-                        .padding(.top, 6) // V4Event line 35: margin-top: 6px; off-grid, inline per spec
-
-                    // Date + venue — V4Event line 36: 15px 600 weight, opacity 0.92.
-                    Text(heroDateVenue)
-                        .wbType(.body)
-                        .foregroundStyle(Color.white.opacity(0.92)) // V4Event line 36: opacity 0.92
-                        .padding(.top, Spacing.xs)
-                }
-                .padding(.horizontal, Spacing.lg) // V4Event line 33: padding: 0 20px 20px
-                .padding(.bottom, Spacing.lg)
-            }
-            .foregroundStyle(Color.white) // All hero content is white
-        }
-        .frame(minHeight: Self.height, alignment: .bottom) // min to allow AX5 growth
-    }
-
-    private var heroDateVenue: String {
-        let dateString = Self.heroDateFormatter.string(from: event.startsAt)
-        let venue = event.venueName
-        let city = event.venueCity.map { ", \($0)" } ?? ""
-        return "\(dateString)\n\(venue)\(city)"  // V4Event line 36: "Venue, City" on one line
-    }
-
-    private static let heroDateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "EEE, MMM d, yyyy · h:mm a"
-        return f
-    }()
-}
-
 // MARK: - ScoreBlock
 
 private struct ScoreBlock: View {
 
     let state: SectionState<EventScore>
+    /// The show's colour, on the most common score.
+    let color: Color
+
+    @State private var barsAreUp = false
 
     var body: some View {
         switch state {
@@ -417,7 +323,9 @@ private struct ScoreBlock: View {
                             )
                         }
                     }
-                    .frame(height: 52)   // V4Event line 43: height 52px (max bar height)
+                    .frame(height: 62, alignment: .bottom)
+                    .wbAnimation(Motion.arrival, value: barsAreUp)
+                    .onAppear { barsAreUp = true }
 
                     // Axis labels — V4Event line 45: 0 / 5 / 10.
                     HStack {
@@ -441,17 +349,16 @@ private struct ScoreBlock: View {
     }
 
     private func histogramBar(bucketValue: Int, isTallest: Bool, maxBucket: Int) -> some View {
-        let minHeight: CGFloat = 3     // V4Event line 44: empty bucket minimum 3px
-        let maxHeight: CGFloat = 52    // V4Event line 44: max bar height 52px
+        let minHeight: CGFloat = 6
+        let maxHeight: CGFloat = 62
         let height: CGFloat = maxBucket == 0
             ? minHeight
             : max(minHeight, CGFloat(bucketValue) / CGFloat(maxBucket) * maxHeight)
 
-        return RoundedRectangle(cornerRadius: 2, style: .continuous) // V4Event line 44: border-radius 2px
-            // Tallest bar uses wbInk; idle bars use wbBarIdle (#D9D9E0, V4Event line 44).
-            .fill(isTallest ? Color.wbInk : Color.wbBarIdle)
+        return Capsule()
+            .fill(isTallest ? color : Color.wbHairline)
             .frame(maxWidth: .infinity)
-            .frame(height: height)
+            .frame(height: barsAreUp ? height : minHeight)
     }
 
     private func scoreAccessibilityLabel(_ score: EventScore) -> String {
@@ -482,7 +389,7 @@ private struct FriendsSection: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     // Section header — V4Event line 49: 20px 800 -0.4 tracking = .title token.
-                    Text("Friends who were there")
+                    Text("Your people were there")
                         .wbType(.title)
                         .foregroundStyle(Color.wbInk)
                         .accessibilityAddTraits(.isHeader)
@@ -527,7 +434,7 @@ private struct FriendWristbandRow: View {
     var body: some View {
         layout {
             // Avatar — V4Event line 54: 36 × 36pt; decorative, the row label carries the name.
-            AvatarView(url: entry.avatarURL, initial: initials, seed: entry.ownerID, diameter: 36, type: .serial)
+            AvatarView(url: entry.avatarURL, initial: initials, seed: entry.ownerID, diameter: 40, type: .avatarSmall)
                 .flexibleFrame(isAX: dynamicTypeSize.isAccessibilitySize)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -547,17 +454,9 @@ private struct FriendWristbandRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
 
-            // Score chip — V4Event line 54: 34pt circle, 1.5pt wbInk stroke.
             Text(entry.score.map(String.init) ?? "–")
-                .wbType(.rowScore)
+                .wbType(.heroScore)
                 .foregroundStyle(Color.wbInk)
-                // Fixed 34pt chip; the row's accessibility label carries the score.
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .frame(width: 34, height: 34) // V4Event line 54: 34px circle
-                .background(
-                    Circle()
-                        .stroke(Color.wbInk, lineWidth: 1.5) // V4Event line 54: 1.5px stroke
-                )
                 .accessibilityHidden(true) // Combined row label covers score
         }
         .padding(.vertical, Spacing.xs)
@@ -909,7 +808,8 @@ private func makePreviewVM(
 #if DEBUG
 #Preview("Concert photo · AX5") {
     ScrollView {
-        HeroHeader(cover: EventCover(image: PreviewImage.sample, credit: nil), event: previewEvent)
+        ShowHero(style: BandStyle(eventID: previewEvent.id), title: previewEvent.name,
+                 detail: previewEvent.venueName, photo: PreviewImage.sample)
     }
     .dynamicTypeSize(.accessibility5)
 }

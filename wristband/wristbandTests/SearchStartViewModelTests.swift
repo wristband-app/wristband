@@ -20,11 +20,11 @@ private final class StubWristbandsReader: WristbandsReader, @unchecked Sendable 
     private(set) var callCount = 0
     private(set) var receivedEventIDs: [[UUID]] = []
 
-    func loggedEventIDs(in eventIDs: [UUID]) async throws -> Set<UUID> {
+    func loggedScores(in eventIDs: [UUID]) async throws -> [UUID: Int?] {
         callCount += 1
         receivedEventIDs.append(eventIDs)
         if let error = stubbedError { throw error }
-        return stubbedResult
+        return Dictionary(uniqueKeysWithValues: stubbedResult.map { ($0, 9) })
     }
 }
 
@@ -50,7 +50,7 @@ struct SearchStartViewModelTests {
 
     // MARK: - Happy path
 
-    @Test("load: happy path populates events and loggedEventIDs, clears isLoading and lastError")
+    @Test("load: happy path populates events and loggedScores, clears isLoading and lastError")
     func load_happyPath_populatesEventsAndLoggedIDs() async {
         let eventStub = StubEventsReader()
         let wristbandStub = StubWristbandsReader()
@@ -71,14 +71,14 @@ struct SearchStartViewModelTests {
         await vm.load()
 
         #expect(vm.events.count == 3)
-        #expect(vm.loggedEventIDs == [loggedID])
+        #expect(vm.loggedScores == [loggedID: 9])
         #expect(vm.isLoading == false)
         #expect(vm.lastError == nil)
     }
 
     // MARK: - Events failure
 
-    @Test("load: events failure sets lastError, leaves events and loggedEventIDs empty, clears isLoading")
+    @Test("load: events failure sets lastError, leaves events and loggedScores empty, clears isLoading")
     func load_eventsFail_setsLastError() async {
         struct TestError: Error {}
         let eventStub = StubEventsReader()
@@ -94,13 +94,13 @@ struct SearchStartViewModelTests {
 
         #expect(vm.events.isEmpty)
         #expect(vm.lastError == "We couldn't load recent shows.")
-        #expect(vm.loggedEventIDs.isEmpty)
+        #expect(vm.loggedScores.isEmpty)
         #expect(vm.isLoading == false)
     }
 
     // MARK: - Wristbands failure (events survive)
 
-    @Test("load: wristbands failure keeps events visible, leaves loggedEventIDs empty, no lastError")
+    @Test("load: wristbands failure keeps events visible, leaves loggedScores empty, no lastError")
     func load_wristbandsFail_keepsEventsVisible() async {
         struct TestError: Error {}
         let eventStub = StubEventsReader()
@@ -117,7 +117,7 @@ struct SearchStartViewModelTests {
         await vm.load()
 
         #expect(vm.events.count == 3)
-        #expect(vm.loggedEventIDs.isEmpty)
+        #expect(vm.loggedScores.isEmpty)
         #expect(vm.lastError == nil, "Events loaded fine; wristbands failure must not set lastError")
         #expect(vm.isLoading == false)
     }
@@ -239,7 +239,7 @@ struct SearchStartViewModelTests {
 
     // MARK: - isLogged helper
 
-    @Test("isLogged returns true for an event whose id is in loggedEventIDs")
+    @Test("isLogged returns true for an event whose id is in loggedScores")
     func isLogged_returnsTrueForLoggedEvent() async {
         let loggedID = UUID()
         let eventStub = StubEventsReader()
@@ -257,7 +257,7 @@ struct SearchStartViewModelTests {
         #expect(vm.isLogged(event) == true)
     }
 
-    @Test("isLogged returns false for an event not in loggedEventIDs")
+    @Test("isLogged returns false for an event not in loggedScores")
     func isLogged_returnsFalseForUnloggedEvent() async {
         let eventID = UUID()
         let eventStub = StubEventsReader()

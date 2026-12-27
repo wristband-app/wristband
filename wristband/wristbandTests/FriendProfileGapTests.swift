@@ -41,20 +41,4 @@ struct FriendProfileGapTests {
         await model.retry()
         #expect(model.state == .notFound)
     }
-
-    @Test("ProfileStatBand.cells(for:) keeps Profile's four cells, labels and spoken text")
-    func profileCellsUnchanged() {
-        let cells = ProfileStatBand.cells(for: ProfileStats(shows: 1, artists: 2, averageText: "8.1", venues: 1))
-        #expect(cells.map(\.label) == ["shows", "artists", "average", "venues"])
-        #expect(cells.map(\.value) == ["1", "2", "8.1", "1"])
-        #expect(cells.map(\.spoken) == ["1 show", "2 artists", "Average score 8.1", "1 venue"])
-        #expect(cells.allSatisfy { !$0.isHighlighted })
-    }
-
-    @Test("ProfileStatBand.cells(for:) says No average yet for a dash")
-    func profileCellsNoAverage() {
-        let cells = ProfileStatBand.cells(for: ProfileStats(shows: 0, artists: 0, averageText: "–", venues: 0))
-        #expect(cells[2].spoken == "No average yet")
-        #expect(cells[0].spoken == "0 shows")
-    }
 }

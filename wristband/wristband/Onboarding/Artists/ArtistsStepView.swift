@@ -2,20 +2,16 @@
 //  ArtistsStepView.swift
 //  wristband
 //
-//  A11 Favourite artists (F9-03b).
-//  Design reference: design/v4/screens/V4Artists.dc.html. Inline search field because onboarding
-//  has no NavigationStack. Off-grid values are HTML values per the 2026-11-14 rule.
+//  Favourite artists (design/v8/Artists.dc.html).
 //
 
 import SwiftUI
 
 struct ArtistsStepView: View {
 
-    private static let subtitleTopGap: CGFloat = 10   // V4Artists: margin-top 10px
-    private static let searchTopGap: CGFloat = 18     // V4Artists: margin-top 18px
-    private static let searchHeight: CGFloat = 44    // V4Artists: height 44px
-    private static let gridTopGap: CGFloat = 14      // V4Artists: margin-top 14px
-    private static let gridRowGap: CGFloat = 16      // V4Artists: gap 16px 10px
+    private static let searchTopGap: CGFloat = 18
+    private static let gridTopGap: CGFloat = 14
+    private static let gridRowGap: CGFloat = 16
     private static let gridColumnGap: CGFloat = 10
     private static let ringBleed: CGFloat = 8        // room for the 6px selection ring
     private static let contentTopPadding: CGFloat = 12
@@ -23,7 +19,6 @@ struct ArtistsStepView: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: ArtistsStepViewModel
-    @FocusState private var isSearchFocused: Bool
     @State private var showingGenres = false
     private let genreStore: (any GenrePreferenceStore)?
     private let onBack: () -> Void
@@ -58,26 +53,18 @@ struct ArtistsStepView: View {
         @Bindable var viewModel = viewModel
 
         VStack(spacing: 0) {
-            OnboardingProgressDots(
-                current: OnboardingStep.artists.progressPosition ?? 3,
-                total: OnboardingProgress.totalSteps,
-                leading: { backButton },
-                trailing: {
-                    OnboardingSkipButton(hint: "Skips picking artists", action: onDone)
-                        .disabled(viewModel.controlsLocked)
-                }
-            )
+            OnboardingTopBar(current: OnboardingStep.artists.progressPosition, isLocked: viewModel.controlsLocked, onBack: onBack, skipHint: "Skips picking artists", onSkip: onDone)
 
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
-                    headerBlock
+                    OnboardingTitle(title: "Who do you love live?",
+                                    subtitle: "We'll find their shows, and the ones you may have been to.")
                     if genreStore != nil {
                         Button {
-                            isSearchFocused = false
                             showingGenres = true
                         } label: {
                             Label("Choose music genres", systemImage: "music.note.list")
-                                .wbType(.body)
+                                .wbType(.pillLabel)
                                 .foregroundStyle(Color.wbInk)
                                 .frame(minHeight: Spacing.touchTarget)
                         }
@@ -85,7 +72,7 @@ struct ArtistsStepView: View {
                         .disabled(viewModel.controlsLocked)
                         .accessibilityHint("Optional. Genre choices save separately from artists.")
                     }
-                    searchField(text: $viewModel.query)
+                    WBSearchField(text: $viewModel.query, prompt: "Search artists", label: "Search artists")
                         .padding(.top, genreStore == nil ? Self.searchTopGap : Spacing.xs)
                     searchNotes
                     grid
@@ -115,74 +102,6 @@ struct ArtistsStepView: View {
     }
 
     // MARK: - Pieces
-
-    private var backButton: some View {
-        Button(action: onBack) {
-            Image(systemName: "chevron.left")
-                .wbType(.title)
-                .fontWeight(.semibold)
-                .foregroundStyle(Color.wbInk)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(viewModel.controlsLocked)
-        .accessibilityLabel("Back")
-        .accessibilityHint("Returns to photo and name")
-    }
-
-    private var headerBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(dynamicTypeSize.isAccessibilitySize ? "Who do you love live?" : "Who do you\nlove live?")
-                .wbType(.largeTitle)
-                .foregroundStyle(Color.wbInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
-
-            Text("Pick a few. We'll show you their shows and people who were there.")
-                .wbType(.introBody)
-                .foregroundStyle(Color.wbInkMuted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, Self.subtitleTopGap)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func searchField(text: Binding<String>) -> some View {
-        HStack(spacing: Spacing.xs) {
-            Image(systemName: "magnifyingglass")
-                .wbType(.headline)
-                .foregroundStyle(Color.wbSecondary)
-                .accessibilityHidden(true)
-            TextField("", text: text, prompt: Text("Search artists").foregroundStyle(Color.wbSecondary))
-                .wbType(.introBody)
-                .foregroundStyle(Color.wbInk)
-                .focused($isSearchFocused)
-                .submitLabel(.search)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .accessibilityLabel("Search artists")
-            if !text.wrappedValue.isEmpty {
-                Button {
-                    text.wrappedValue = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .wbType(.headline)
-                        .foregroundStyle(Color.wbSecondary)
-                        .frame(minWidth: Spacing.touchTarget, minHeight: Spacing.touchTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.leading, Spacing.sm)
-        .padding(.trailing, text.wrappedValue.isEmpty ? Spacing.sm : 0)
-        .frame(maxWidth: .infinity, minHeight: Self.searchHeight)
-        .background(
-            RoundedRectangle(cornerRadius: Radius.field, style: .continuous).fill(Color.wbFill)
-        )
-    }
 
     @ViewBuilder
     private var searchNotes: some View {
@@ -223,10 +142,9 @@ struct ArtistsStepView: View {
                 columns: Array(repeating: GridItem(.flexible(), spacing: Self.gridColumnGap), count: columnCount),
                 spacing: Self.gridRowGap
             ) {
-                ForEach(Array(viewModel.gridItems.enumerated()), id: \.element.name) { index, artist in
+                ForEach(viewModel.gridItems, id: \.name) { artist in
                     ArtistDiscButton(
                         name: artist.name,
-                        index: index,
                         isSelected: viewModel.isSelected(artist.name),
                         photoURL: artist.primaryPhotoURL,
                         fallbackPhotoURL: artist.fallbackPhotoURL

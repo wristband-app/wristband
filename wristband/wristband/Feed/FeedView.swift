@@ -19,7 +19,11 @@ struct FeedView: View {
     @State private var eventAfterDismissal: Event?
 
     @Environment(AppShell.self) private var shell: AppShell?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var isFindingFriends = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.wbReduceMotion) private var reduceMotionOverride
+
+    private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
 
     init(viewModel: FeedViewModel? = nil) {
         _viewModel = State(initialValue: viewModel ?? FeedViewModel())
@@ -60,6 +64,8 @@ struct FeedView: View {
             }
             await social.loadCounts(for: ids)
         }
+        .wbAnimation(Motion.standard, value: viewModel.lastNight)
+        .sheet(isPresented: $isFindingFriends, onDismiss: { Task { await viewModel.refresh() } }) { FindFriendsSheet() }
         .sheet(item: $repliesFor) { target in
             WristbandRepliesSheet(wristbandID: target.id, social: social)
         }
@@ -123,67 +129,68 @@ struct FeedView: View {
         case .failed:
             errorState
         case .loaded:
-            if viewModel.isNewAccount {
-                newAccountState
-            } else {
-                loaded
-            }
+            loaded
         }
     }
 
-    /// Centred in the screen at normal sizes; at accessibility sizes it flows from the top so it can scroll.
-    @ViewBuilder
-    private var newAccountState: some View {
-        let empty = FeedEmptyStateView { shell?.isSearchPresented = true }
-            .padding(.horizontal, Spacing.lg)
-        if dynamicTypeSize.isAccessibilitySize {
-            empty.padding(.top, Spacing.xl)
-        } else {
-            empty.containerRelativeFrame(.vertical, alignment: .center) { height, _ in height * Self.emptyStateHeightShare }
-        }
+    private var emptyState: some View {
+        WBEmptyState(
+            title: "Better with friends.",
+            message: "Follow a few people and their nights out show up here.",
+            actionTitle: "Find friends",
+            action: { isFindingFriends = true }
+        ) { LinkedRings() }
+        .padding(.horizontal, Spacing.lg)
     }
 
     @ViewBuilder
     private var loaded: some View {
+        let now = Date()
+        if let event = viewModel.lastNight {
+            WereYouThereCard(
+                event: event, now: now,
+                onYes: { viewModel.openEvent(event, log: true) },
+                onMissed: { viewModel.missLastNight() }
+            )
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.xs)
+            .transition(.wbPop(0.9))
+        }
         if !viewModel.stories.isEmpty {
             StoryRow(stories: viewModel.stories, onSelect: { selectedStory = $0 })
         }
         if viewModel.items.isEmpty && viewModel.stories.isEmpty {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                Text("No posts yet.")
-                    .wbType(.headline)
-                    .foregroundStyle(Color.wbInk)
-                Text("Shows people share with the community will appear here.")
-                    .wbType(.body)
-                    .foregroundStyle(Color.wbSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.xl)
+            emptyState
         } else {
-            let now = Date()
-            ForEach(viewModel.items) { post in
-                switch post {
-                case .community(let item):
-                    FeedCardView(
-                        item: item,
-                        now: now,
-                        onOpenEvent: { viewModel.openEvent(item.event) },
-                        onOpenFriend: {
-                            viewModel.openFriend(FriendRef(
-                                id: item.ownerID, displayName: item.ownerDisplayName,
-                                username: item.ownerUsername, avatarURL: item.ownerAvatarURL
-                            ))
-                        },
-                        onIWasThere: { viewModel.openEvent(item.event, log: true) },
-                        social: social.counts(for: item.id),
-                        onLike: { Task { await social.toggleLike(wristbandID: item.id) } },
-                        onReplies: { repliesFor = ReplyTarget(id: item.id) }
-                    )
-                    .padding(.horizontal, Spacing.lg)
-                case .artist(let artist):
-                    ArtistFeedCard(post: artist) { viewModel.openEvent(artist.event) }
-                        .padding(.horizontal, Spacing.lg)
+            let cards = viewModel.cards
+            ForEach(cards) { card in
+                Group {
+                    switch card {
+                    case .show(let show):
+                        FeedCardView(
+                            show: show,
+                            now: now,
+                            isLogged: viewModel.logged.contains(show.event.id),
+                            onOpenEvent: { viewModel.openEvent(show.event) },
+                            onOpenFriend: { viewModel.openFriend($0) },
+                            onIWasThere: { viewModel.openEvent(show.event, log: true) },
+                            social: social.counts(for: show.lead.id),
+                            onLike: { Task { await social.toggleLike(wristbandID: show.lead.id) } },
+                            onReplies: { repliesFor = ReplyTarget(id: show.lead.id) }
+                        )
+                    case .artist(let artist):
+                        ArtistFeedCard(post: artist) { viewModel.openEvent(artist.event) }
+                    }
+                }
+                .padding(.horizontal, Spacing.lg)
+                // Cards settle into place as they scroll up from the bottom.
+                .scrollTransition(.animated(Motion.resolved(Motion.standard, reduceMotion: reduceMotion))) { content, phase in
+                    content
+                        .opacity(phase == .bottomTrailing ? 0.3 : 1)
+                        .scaleEffect(phase == .bottomTrailing && !reduceMotion ? 0.94 : 1)
+                }
+                if card.id != cards.last?.id {
+                    Rectangle().fill(Color.wbHairline).frame(height: 1).padding(.horizontal, Spacing.lg)
                 }
             }
             if viewModel.hasMore {
@@ -212,8 +219,27 @@ struct FeedView: View {
         .padding(.horizontal, Spacing.lg)
         .padding(.top, Spacing.xxl)
     }
+}
 
-    private static let emptyStateHeightShare: CGFloat = 0.7
+/// Three bands linked at the edges, each landing in turn.
+private struct LinkedRings: View {
+    @State private var hasLanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: -34) {
+            ForEach(Array([BandStyle(hue: .pink, pattern: .stripes), BandStyle(hue: .blue, pattern: .dots),
+                           BandStyle(hue: .yellow, pattern: .check)].enumerated()), id: \.offset) { index, style in
+                WristbandRing(style: style, radiusX: 52, radiusY: 26, width: 18, pageColor: .clear)
+                    .rotationEffect(.degrees(-8))
+                    .offset(y: (index == 1 ? -14 : 0) + (hasLanded || reduceMotion ? 0 : -60))
+                    .opacity(hasLanded ? 1 : 0)
+                    .animation(Motion.resolved(Motion.arrival, reduceMotion: reduceMotion).delay(Double(index) * 0.1), value: hasLanded)
+            }
+        }
+        .frame(height: 120)
+        .onAppear { hasLanded = true }
+    }
 }
 
 private struct ReplyTarget: Identifiable {
@@ -273,7 +299,7 @@ private struct FeedPreview: View {
 
     var body: some View {
         let model = FeedViewModel(
-            reader: PreviewFeedReader(mode: mode),
+            reader: PreviewFeedReader(mode: mode, unlogged: mode == .loaded ? [FeedFixtures.items()[2].event] : []),
             activity: PreviewActivityReader(mode: .unread(unread))
         )
         NavigationStack { FeedView(viewModel: model) }
@@ -286,7 +312,6 @@ private struct FeedPreview: View {
 #Preview("Feed · loaded") { FeedPreview() }
 #Preview("Feed · loading") { FeedPreview(mode: .loading) }
 #Preview("Feed · error") { FeedPreview(mode: .failing) }
-#Preview("Feed · new account") { FeedPreview(mode: .newAccount) }
 #Preview("Feed · empty") { FeedPreview(mode: .empty) }
 #Preview("Feed · unread activity") { FeedPreview(unread: 2) }
 #Preview("Feed · AX5") { FeedPreview().environment(\.dynamicTypeSize, .accessibility5) }

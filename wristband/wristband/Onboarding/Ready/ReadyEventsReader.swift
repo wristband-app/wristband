@@ -41,14 +41,14 @@ struct SupabaseReadyEventsReader: ReadyEventsReader {
 
     func profile() async throws -> ReadyProfile {
         let (client, userID) = try session()
-        struct Row: Decodable { let display_name: String?; let username: String?; let city: String? }
+        struct Row: Decodable { let city: String? }
         let rows: [Row] = try await client
             .from("profiles")
-            .select("display_name,username,city")
+            .select("city")
             .eq("id", value: userID.uuidString)
             .execute()
             .value
-        return ReadyProfile(displayName: rows.first?.display_name, username: rows.first?.username, city: rows.first?.city)
+        return ReadyProfile(city: rows.first?.city)
     }
 
     func pastEvents(from start: Date, to end: Date, city: String?, limit: Int) async throws -> [Event] {
@@ -92,7 +92,7 @@ struct SupabaseReadyEventsReader: ReadyEventsReader {
 #if DEBUG
 /// Previews: fixed data, no network.
 struct PreviewReadyEventsReader: ReadyEventsReader {
-    var profile = ReadyProfile(displayName: "Maya Chen", username: "mayac", city: nil)
+    var profile = ReadyProfile(city: nil)
     var events: [Event] = []
     var fails = false
     var isLoading = false

@@ -2,9 +2,9 @@
 //  ExploreEventDetail.swift
 //  wristband
 //
-//  Detail mode of the Explore panel (issue #156). `ExploreEventDetailHeader` sits in the panel's
-//  drag zone (title, subtitle, close, stats); `ExploreEventDetailBody` scrolls (I'm going,
-//  Directions, photo, rows). Source: docs/design/explore/V6ExploreEvent.dc.html lines 84-130.
+//  Detail mode of the Explore panel. `ExploreEventDetailHeader` sits in the panel's drag zone
+//  (title, when, where, close); `ExploreEventDetailBody` scrolls (sleeps to go, I'm going, the band
+//  you'll collect, art, rows). Design: design/v8/Upcoming.dc.html.
 //  No photo pager: a show has one photo.
 //
 
@@ -20,31 +20,29 @@ struct ExploreEventDetailHeader: View {
     let now: Date
     let onClose: () -> Void
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AccessibilityFocusState private var titleHasFocus: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: Spacing.sm) {
-                VStack(alignment: .leading, spacing: Spacing.xxs) {
-                    Text(event.name)
-                        .wbType(.emptyTitle)
-                        .foregroundStyle(Color.wbInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($titleHasFocus)
-                    Text(event.detailSubtitle)
-                        .wbType(.body)
-                        .foregroundStyle(Color.wbSecondary)
-                }
-                Spacer(minLength: 0)
-                ExploreCloseButton(hint: "Back to the event list", action: onClose)
+        HStack(alignment: .top, spacing: Spacing.sm) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(event.name)
+                    .wbType(.emptyTitle)
+                    .foregroundStyle(Color.wbInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($titleHasFocus)
+                Text(event.detailWhenText(now: now))
+                    .wbType(.importTitle)
+                    .foregroundStyle(Color.wbInk)
+                Text(event.detailSubtitle)
+                    .wbType(.body)
+                    .foregroundStyle(Color.wbSecondary)
             }
-            // At accessibility sizes the stats scroll with the body so the middle height still shows content.
-            if !dynamicTypeSize.isAccessibilitySize { ExploreEventStats(event: event, now: now).padding(.top, Spacing.md) }
+            Spacer(minLength: 0)
+            ExploreCloseButton(hint: "Back to the event list", action: onClose)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Spacing.md)
+        .padding(.horizontal, Spacing.lg)
         .padding(.bottom, Spacing.xs)
         .task(id: event.id) {
             await Task.yield()
@@ -77,118 +75,6 @@ struct ExploreCloseButton: View {
     }
 }
 
-// MARK: - ExploreEventStats
-
-/// DATE, DOORS, AWAY (only with a distance) and TICKETS. Four columns, or one row each at accessibility sizes.
-struct ExploreEventStats: View {
-
-    let event: ExploreEvent
-    let now: Date
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private struct Stat: Identifiable {
-        let label: String
-        let value: String
-        let spoken: String
-        var id: String { label }
-    }
-
-    private var stats: [Stat] {
-        var stats = [
-            Stat(label: "DATE", value: event.dateStatText(now: now), spoken: event.dateStatAccessibilityText(now: now)),
-            Stat(label: "DOORS", value: event.doorsText(), spoken: event.doorsAccessibilityText()),
-        ]
-        if let distance = event.distanceText() {
-            stats.append(Stat(label: "AWAY", value: distance, spoken: "Away, \(event.distanceText(spoken: true) ?? distance)"))
-        }
-        // A show that's over has no tickets to sell.
-        if !event.isPast(now: now) {
-            stats.append(Stat(
-                label: "TICKETS", value: event.ticketsStatText,
-                spoken: "Tickets, \(event.priceLabel?.lowercasedFirst ?? (event.ticketURL == nil ? "not listed" : "see tickets"))"
-            ))
-        }
-        return stats
-    }
-
-    var body: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(spacing: 0) {
-                ForEach(stats) { stat in
-                    VStack(alignment: .leading, spacing: 0) {
-                        label(stat.label)
-                        value(stat.value)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, Spacing.xs)
-                    .overlay(alignment: .bottom) { Rectangle().fill(Color.wbHairline).frame(height: 1) }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(stat.spoken)
-                }
-            }
-        } else {
-            ExploreStatColumns {
-                ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
-                    VStack(alignment: .leading, spacing: Self.valueGap) {
-                        label(stat.label)
-                        value(stat.value)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, index == 0 ? 0 : Spacing.sm)
-                    .overlay(alignment: .leading) {
-                        if index > 0 { Rectangle().fill(Color.wbHairline).frame(width: 1) }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(stat.spoken)
-                }
-            }
-        }
-    }
-
-    private static let valueGap: CGFloat = 2
-
-    private func label(_ text: String) -> some View {
-        Text(text).wbType(.statLabel).foregroundStyle(Color.wbSecondary)
-    }
-
-    private func value(_ text: String) -> some View {
-        Text(text).wbType(.headline).foregroundStyle(Color.wbInk)
-            .lineLimit(2).minimumScaleFactor(0.8)
-    }
-}
-
-private extension String {
-    /// "From $79" reads as "from $79" after "Tickets,".
-    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
-}
-
-/// Equal columns, the last (TICKETS) 1.2 times as wide (V6ExploreEvent line 89).
-private struct ExploreStatColumns: Layout {
-
-    private static let lastColumnWeight: CGFloat = 1.2
-
-    private func widths(count: Int, total: CGFloat) -> [CGFloat] {
-        let weights = (0..<count).map { $0 == count - 1 ? Self.lastColumnWeight : 1 }
-        let sum = weights.reduce(0, +)
-        return weights.map { total * $0 / sum }
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let total = proposal.width ?? 0
-        let columnWidths = widths(count: subviews.count, total: total)
-        let height = zip(subviews, columnWidths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
-        return CGSize(width: total, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        for (subview, width) in zip(subviews, widths(count: subviews.count, total: bounds.width)) {
-            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
-            x += width
-        }
-    }
-}
-
 // MARK: - ExploreEventDetailBody
 
 struct ExploreEventDetailBody: View {
@@ -205,25 +91,36 @@ struct ExploreEventDetailBody: View {
     private var canRoute: Bool { location == .precise }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    // V6ExploreEvent lines 118-127
-    private static let buttonHeight: CGFloat = 50
+    private static let buttonHeight: CGFloat = 54
     private static let photoHeight: CGFloat = 220
-    private static let rowHeight: CGFloat = 56
-    private static let iconWidth: CGFloat = 20
+    private static let rowHeight: CGFloat = 60
+    private static let iconWidth: CGFloat = 40
 
     private var isGoing: Bool { event.myStatus == .going }
+    private var isInterested: Bool { event.myStatus == .interested }
+    private var style: BandStyle { BandStyle(eventID: event.id) }
 
     var body: some View {
         ScrollView {
-            // V6ExploreEvent: 16 above the photo, 8 above the friends row
             VStack(alignment: .leading, spacing: 0) {
-                if dynamicTypeSize.isAccessibilitySize { ExploreEventStats(event: event, now: now).padding(.bottom, Spacing.xs) }
+                if let sleeps = event.sleeps(now: now) { countdown(sleeps).padding(.bottom, Spacing.md) }
                 buttons
+                if isGoing, !event.isPast(now: now) {
+                    // The band you'll collect, waiting.
+                    WristbandView(
+                        wristband: Wristband(eventName: event.name, venueName: "Yours after the show", date: event.startsAt,
+                                             score: nil, serial: nil, eventID: event.id),
+                        size: .row, variant: .notLogged
+                    )
+                    .padding(.top, Spacing.md)
+                    .transition(.wbPop(0.8, anchor: .top))
+                }
                 photo.padding(.top, Spacing.md)
                 if let credit = event.photoCredit { creditCaption(credit).padding(.top, Spacing.xxs) }
                 rows.padding(.top, Spacing.xs)
             }
-            .padding(.horizontal, Spacing.md)
+            .wbAnimation(Motion.arrival, value: isGoing)
+            .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.xs)
             .padding(.bottom, Spacing.md)
         }
@@ -245,46 +142,67 @@ struct ExploreEventDetailBody: View {
         if !Task.isCancelled { location = result }
     }
 
+    // MARK: Countdown
+
+    private func countdown(_ sleeps: Int) -> some View {
+        HStack(spacing: Spacing.sm) {
+            if sleeps == 0 {
+                Text("Tonight").wbType(.bigStat)
+            } else {
+                Text(sleeps, format: .number).wbType(.displayBig)
+                Text(sleeps == 1 ? "sleep\nto go" : "sleeps\nto go").wbType(.groupTitle)
+            }
+            Spacer(minLength: 0)
+            if !event.friendsGoing.isEmpty, !dynamicTypeSize.isAccessibilitySize {
+                AvatarStack(friends: event.friendsGoing, diameter: 40, type: .avatarSmall)
+            }
+        }
+        .foregroundStyle(Color.wbInk)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(sleeps == 0 ? "Tonight" : "\(sleeps) \(sleeps == 1 ? "sleep" : "sleeps") to go")
+    }
+
     // MARK: Buttons
 
     private var buttons: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: Spacing.xs))
-            : AnyLayout(HStackLayout(spacing: Spacing.xs))
-        return layout {
+        HStack(spacing: Spacing.xs) {
             if !event.isPast(now: now) {
                 Button { viewModel.toggleGoing(event.id) } label: {
-                    capsuleLabel(
-                        isGoing ? "Going" : "I'm going", symbol: isGoing ? "checkmark.circle.fill" : "checkmark",
-                        foreground: .wbPaper, background: .wbOrange
-                    )
+                    HStack(spacing: Spacing.xs) {
+                        if isGoing { Image(systemName: "checkmark").transition(.scale.combined(with: .opacity)) }
+                        Text(isGoing ? "You're going" : "I'm going")
+                    }
+                    .wbType(.buttonLabel)
+                    .foregroundStyle(isGoing ? Color.wbInk : Color.white)
+                    .padding(.horizontal, Spacing.md)
+                    .frame(maxWidth: .infinity, minHeight: Self.buttonHeight)
+                    .background(isGoing ? Color.wbFill : Color.wbOrange, in: .capsule)
+                    .contentShape(.capsule)
                 }
                 .buttonStyle(.wbPress)
                 .accessibilityAddTraits(isGoing ? [.isToggle, .isSelected] : .isToggle)
+                circleButton(isInterested ? "heart.fill" : "heart", label: "Interested") { viewModel.toggleInterested(event.id) }
+                    .symbolEffect(.bounce, value: isInterested)
+                    .accessibilityAddTraits(isInterested ? [.isToggle, .isSelected] : .isToggle)
             }
-            if canRoute {
-                Button { openDirections() } label: {
-                    capsuleLabel("Directions", symbol: "location.north.fill", foreground: .wbInk, background: .wbFill)
-                }
-                .buttonStyle(.wbPress)
-                .accessibilityHint("Opens Apple Maps")
-            } else if location == .checking {
-                ProgressView().accessibilityLabel("Checking venue location")
-            } else if location == .unavailable {
-                Button("Retry location check") { Task { await checkLocation() } }
-                    .buttonStyle(.wbPill)
-            }
+            circleButton(event.isSaved ? "bookmark.fill" : "bookmark", label: "Save") { viewModel.toggleSaved(event.id) }
+                .symbolEffect(.bounce, value: event.isSaved)
+                .accessibilityAddTraits(event.isSaved ? [.isToggle, .isSelected] : .isToggle)
         }
     }
 
-    private func capsuleLabel(_ title: String, symbol: String, foreground: Color, background: Color) -> some View {
-        Label(title, systemImage: symbol)
-            .wbType(.headline)
-            .foregroundStyle(foreground)
-            .padding(.horizontal, Spacing.md)
-            .frame(maxWidth: .infinity, minHeight: Self.buttonHeight)
-            .background(Capsule().fill(background))
-            .contentShape(Capsule())
+    private func circleButton(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .wbType(.groupTitle)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(Color.wbInk)
+                .frame(width: Self.buttonHeight, height: Self.buttonHeight)
+                .background(Color.wbFill, in: .circle)
+        }
+        .buttonStyle(.wbPress)
+        .accessibilityLabel(label)
     }
 
     private func openDirections() {
@@ -297,7 +215,7 @@ struct ExploreEventDetailBody: View {
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: Self.photoHeight)
-            .background(ExplorePosterBackground())
+            .background { BandPattern(pattern: style.pattern, scale: 2.4).background(style.color) }
             .overlay {
                 if let url = event.posterImageURL {
                     ExploreArtwork(event: event, url: url) { phase in
@@ -305,7 +223,7 @@ struct ExploreEventDetailBody: View {
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: Radius.poster, style: .continuous))
+            .clipShape(.rect(cornerRadius: Radius.sheet, style: .continuous))
             .accessibilityHidden(true)
     }
 
@@ -340,6 +258,7 @@ struct ExploreEventDetailBody: View {
         VStack(spacing: 0) {
             if let friendsText = event.friendsGoingText { friendsRow(friendsText) }
             venueRow
+            if canRoute { directionsRow } else if location == .unavailable { retryLocationRow }
             if !event.isPast(now: now) {
                 if event.priceLabel != nil || event.ticketURL != nil { ticketsRow }
                 calendarRow
@@ -350,7 +269,7 @@ struct ExploreEventDetailBody: View {
     private func friendsRow(_ text: String) -> some View {
         Button { viewModel.showFriendsGoing(event.id) } label: {
             row(showsHairline: true) {
-                ExploreAvatarStack(friends: event.friendsGoing)
+                AvatarStack(friends: event.friendsGoing)
                 Text(text).wbType(.exploreRow).foregroundStyle(Color.wbInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 chevron
@@ -383,6 +302,26 @@ struct ExploreEventDetailBody: View {
             }
             .accessibilityElement(children: .combine)
         }
+    }
+
+    private var directionsRow: some View {
+        Button { openDirections() } label: {
+            row(showsHairline: true) {
+                icon("location.north")
+                Text("Directions").wbType(.exploreRow).foregroundStyle(Color.wbInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                chevron
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens Apple Maps")
+    }
+
+    private var retryLocationRow: some View {
+        Button("Retry location check") { Task { await checkLocation() } }
+            .buttonStyle(.wbPill)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, Spacing.xxs)
     }
 
     private var mappedVenue: some View {
@@ -426,7 +365,7 @@ struct ExploreEventDetailBody: View {
             Text(event.ticketsRowTitle).wbType(.exploreRow).foregroundStyle(Color.wbInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if event.ticketURL != nil {
-                Text("Get tickets").wbType(.importTitle).foregroundStyle(Color.wbOrangeText)
+                Text("Get tickets").wbType(.importTitle).foregroundStyle(Color.wbInk)
             }
         }
     }
@@ -456,8 +395,10 @@ struct ExploreEventDetailBody: View {
     private func icon(_ symbol: String) -> some View {
         Image(systemName: symbol)
             .wbType(.exploreRow)
-            .foregroundStyle(Color.wbSecondary)
-            .frame(width: Self.iconWidth)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .foregroundStyle(Color.wbInk)
+            .frame(width: Self.iconWidth, height: Self.iconWidth)
+            .background(Color.wbFill, in: .circle)
             .accessibilityHidden(true)
     }
 

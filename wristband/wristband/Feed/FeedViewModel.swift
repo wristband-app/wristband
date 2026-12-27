@@ -19,6 +19,11 @@ final class FeedViewModel {
 
     private(set) var state: LoadState = .loading
     private(set) var items: [FeedPost] = []
+    var cards: [FeedCard] { FeedCard.grouped(items) }
+    /// The show the "Were you there?" card asks about.
+    /// Shows on screen that you have a wristband for, so the feed doesn't ask about them.
+    private(set) var logged: Set<UUID> = []
+    private(set) var lastNight: Event?
     private(set) var isLoadingMore = false
     var hasMore: Bool { nextCursor != nil }
     private var nextCursor: FeedCursor?
@@ -26,7 +31,6 @@ final class FeedViewModel {
     private(set) var stories: [DiscoverStory] = []
     private var completedStoryGeneration: Int?
     private static let pageSize = 50
-    private(set) var ownWristbandCount = 0
     var toast: WBToastContent?
     /// Pushed onto Feed's NavigationStack. Cleared by NavigationStack on pop.
     var pushedEvent: Event?
@@ -38,11 +42,12 @@ final class FeedViewModel {
     var isActivityPresented = false
     /// Pushes Friend profile onto Feed's NavigationStack. Cleared by NavigationStack on pop.
     var pushedFriend: FriendRef?
-    /// No community posts and nothing of your own: the V4States "nothing collected" layout.
-    var isNewAccount: Bool { state == .loaded && items.isEmpty && stories.isEmpty && ownWristbandCount == 0 }
 
     private let reader: any FeedReader
     private let activity: any ActivityReader
+    private let defaults: UserDefaults
+    private let now: () -> Date
+    private static let missedKey = "wb.feed.missedShows.v1"
     private var isLoading = false
     /// Bumped when Activity opens, so an unread count fetched before the tap can't bring the dot back.
     private var unreadGeneration = 0
@@ -51,8 +56,12 @@ final class FeedViewModel {
 
     init(
         reader: (any FeedReader)? = nil,
-        activity: (any ActivityReader)? = nil
+        activity: (any ActivityReader)? = nil,
+        defaults: UserDefaults = .standard,
+        now: @escaping () -> Date = { Date() }
     ) {
+        self.defaults = defaults
+        self.now = now
         self.reader = reader ?? SupabaseFeedReader.live
         self.activity = activity ?? SupabaseActivityReader.live
     }
@@ -79,6 +88,14 @@ final class FeedViewModel {
     func openFriend(_ friend: FriendRef) {
         guard pushedEvent == nil, pushedFriend == nil, !isActivityPresented else { return }
         pushedFriend = friend
+    }
+
+    /// "Missed it": the feed never asks about this show again on this phone.
+    func missLastNight() {
+        guard let event = lastNight else { return }
+        let missed = defaults.stringArray(forKey: Self.missedKey) ?? []
+        defaults.set(Array((missed + [event.id.uuidString]).suffix(50)), forKey: Self.missedKey)
+        lastNight = nil
     }
 
     /// First load. Does nothing once content is showing: `.task` re-runs on every reappear,
@@ -133,6 +150,8 @@ final class FeedViewModel {
         do {
             let page = try await reader.visibleFeed(after: cursor, limit: Self.pageSize)
             guard generation == feedGeneration else { return }
+            logged.formUnion(await fetchLogged(page.items))
+            guard generation == feedGeneration else { return }
             var seen = Set(items.map(\.id))
             items.append(contentsOf: page.items.filter { seen.insert($0.id).inserted })
             nextCursor = page.next
@@ -145,19 +164,40 @@ final class FeedViewModel {
     private func fetch() async -> Bool {
         feedGeneration += 1
         async let feed = reader.visibleFeed(after: nil, limit: Self.pageSize)
-        async let count = reader.myWristbandCount()
         let generation = unreadGeneration
         async let unread = fetchHasUnread()
+        async let asked = fetchLastNight()
         do {
-            let (page, newCount) = try await (feed, count)
+            let page = try await feed
+            logged = await fetchLogged(page.items)
             items = page.items
-            ownWristbandCount = newCount
             nextCursor = page.next
+            lastNight = await asked
             applyUnread(await unread, generation: generation)
             return true
         } catch {
             applyUnread(await unread, generation: generation)
             return false
+        }
+    }
+
+    /// Optional: on a failure the card still offers "I was there too", which opens your log to edit.
+    private func fetchLogged(_ posts: [FeedPost]) async -> Set<UUID> {
+        let ids = Array(Set(posts.map(\.event.id)))
+        guard !ids.isEmpty else { return [] }
+        return (try? await reader.logged(in: ids)) ?? []
+    }
+
+    /// Optional: a failure just means no question today.
+    private func fetchLastNight() async -> Event? {
+        let missed = Set(defaults.stringArray(forKey: Self.missedKey) ?? [])
+        let end = now().addingTimeInterval(-LastNight.showLength)
+        do {
+            return try await reader.unloggedShows(from: now().addingTimeInterval(-LastNight.window), to: end)
+                .first { !missed.contains($0.id.uuidString) }
+        } catch {
+            Self.logger.error("Last night's show failed: \(error.localizedDescription)")
+            return nil
         }
     }
 

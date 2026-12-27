@@ -2,9 +2,8 @@
 //  ActivityRow.swift
 //  wristband
 //
-//  One notification row (F7-04). Design: design/v4/screens/V4Activity.dc.html.
-//  Avatar, sentence with the time, the Follow back pill for follows, the unread dot.
-//  The hairline between rows belongs to the parent.
+//  One notification row (F7-04). Design: design/v8/Activity.dc.html.
+//  Avatar, sentence with the time, the Follow back pill for follows or the show's ring, the unread dot.
 //
 
 import SwiftUI
@@ -73,6 +72,8 @@ struct ActivityRow: View {
     private var pill: some View {
         if item.kind == .follow {
             FollowButton(userID: item.actorID, name: item.actorName)
+        } else if let event = item.event {
+            WristbandThumbnail(style: BandStyle(eventID: event.id), size: 50)
         }
     }
 

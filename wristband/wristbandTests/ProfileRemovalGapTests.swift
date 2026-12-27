@@ -175,11 +175,10 @@ struct ProfileRemovalGapTests {
         #expect(model.toast?.message == "We couldn't refresh your profile.")
     }
 
-    @Test("stats and taste cards recompute on remove and revert on undo")
+    @Test("stats recompute on remove and revert on undo")
     func statsRecompute() async {
         let (model, _, _, items) = await makeModel()
         let beforeStats = model.stats
-        let beforeCards = model.tasteCards
         #expect(beforeStats == ProfileStats(shows: 11, artists: 10, averageText: "8.1", venues: 8))
 
         model.remove(items[1].id)   // Low Satellites, 7, Starlite Room (shared with Cassette Hearts)
@@ -187,7 +186,6 @@ struct ProfileRemovalGapTests {
 
         model.undo()
         #expect(model.stats == beforeStats)
-        #expect(model.tasteCards == beforeCards)
 
         model.remove(items[9].id)   // Moth & Wire, only show at Union Hall
         #expect(model.stats.venues == 7)

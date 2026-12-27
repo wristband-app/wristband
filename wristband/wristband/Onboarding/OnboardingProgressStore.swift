@@ -23,7 +23,7 @@ nonisolated struct OnboardingProgressStore {
     /// An unknown stored value (a later build's step) resolves to the first step.
     func pendingStep(for userID: UUID) -> OnboardingStep? {
         guard let raw = defaults.string(forKey: key(for: userID)) else { return nil }
-        return OnboardingStep(rawValue: raw) ?? OnboardingStep.allCases.first
+        return OnboardingStep(stored: raw) ?? OnboardingStep.allCases.first
     }
 
     func begin(for userID: UUID) {

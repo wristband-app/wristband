@@ -37,6 +37,8 @@ struct LogSheetView: View {
     /// Serial from the prefill, used only in the hero preview ("NO. 0024").
     private let previewSerial: Int?
 
+    private let companionStore: any CompanionStoring
+
     @State private var vm: LogSheetViewModel
     @Environment(\.dismiss) private var dismiss
 
@@ -48,8 +50,10 @@ struct LogSheetView: View {
     ///     visibility pre-set to the stored values (edit path). Pass `nil` for
     ///     a fresh log.
     ///   - onCollect: Closure called with the finished draft and photo changes on "Collect wristband".
-    init(event: Event, prefill: LogDraftPrefill? = nil, onCollect: @escaping (LogDraft, LogPhotoChanges) -> Void) {
+    init(event: Event, prefill: LogDraftPrefill? = nil,
+         companionStore: any CompanionStoring = SupabaseCompanionStore.live, onCollect: @escaping (LogDraft, LogPhotoChanges) -> Void) {
         self.event = event
+        self.companionStore = companionStore
         self.onCollect = onCollect
         self.previewSerial = prefill?.serial
         if let prefill {
@@ -59,309 +63,244 @@ struct LogSheetView: View {
         }
     }
 
+    /// Follows the slider live, so you watch the band you're about to collect.
+    private var previewWristband: Wristband {
+        Wristband(
+            eventName: event.name,
+            venueName: event.venueName,
+            date: event.startsAt,
+            score: vm.score,
+            serial: previewSerial,
+            eventID: event.id
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            LogTopHeader { dismiss() }
+            LogTopHeader(canClear: vm.score != nil, onCancel: { dismiss() }, onClear: { vm.clearScore() })
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HeroPreview(event: event, score: vm.score, serial: previewSerial)
-                        .padding(.top, 10) // V4Log line 32: margin-top: 10px
+                VStack(alignment: .leading, spacing: Spacing.lg) {
+                    WristbandView(wristband: previewWristband, size: .hero, variant: .yours)
+                        .padding(.horizontal, Spacing.lg)
 
-                    RatingBlock(
+                    BigScore(score: vm.score)
+
+                    // Edge to edge, like a band pulled across the screen.
+                    RatingBand(
+                        color: previewWristband.style.color,
                         score: vm.score,
-                        word: vm.score.map(LogSheetViewModel.ratingWord(for:)) ?? "Not rated"
-                    )
-                    .padding(.top, Spacing.xl) // V4Log line 44: 26px → Spacing.xl (24)
-
-                    if vm.score != nil {
-                        Button("Clear rating") { vm.clearScore() }
-                            .buttonStyle(.wbTextInk)
-                            .padding(.top, Spacing.xs)
-                    }
-
-                    RatingSlider(
-                        scoreBinding: Binding(
-                            get: { Double(vm.score ?? 9) },
-                            set: { vm.setScore(Int($0)) }
-                        ),
-                        score: vm.score,
+                        onRate: { vm.setScore($0) },
                         onAdjust: { vm.adjustScore($0) }
                     )
-                    .padding(.top, 18) // V4Log line 48: 18px top margin
 
-                    NoteField(note: $vm.note)
-                        .padding(.top, Spacing.xl) // V4Log line 51: 22px → Spacing.xl (24)
+                    if !vm.people.isEmpty {
+                        CompanionPicker(people: vm.people, picked: vm.companions ?? [], onToggle: vm.toggleCompanion)
+                            .transition(.opacity)
+                    }
 
-                    LogPhotosField(vm: vm)
-                        .padding(.top, Spacing.sm) // V4Log line 54: 12px
-
-                    VisibilityRow(visibility: $vm.visibility)
-                        .padding(.top, 10) // V4Log line 59: 10px
-                        .padding(.bottom, Spacing.lg) // bottom breathing room before Collect bar
+                    VStack(alignment: .leading, spacing: Spacing.sm) {
+                        TextField("Best moment?", text: $vm.note, axis: .vertical)
+                            .lineLimit(3...6)
+                            .wbType(.body)
+                            .foregroundStyle(Color.wbInk)
+                            .padding(Spacing.md)
+                            .background(Color.wbFill, in: .rect(cornerRadius: Radius.shareTile, style: .continuous))
+                            .accessibilityLabel("Note, optional")
+                        LogPhotosField(vm: vm)
+                    }
+                    .padding(.horizontal, Spacing.lg)
                 }
-                .padding(.horizontal, Spacing.lg) // V4Log line 25: 20px side gutter
+                .padding(.vertical, Spacing.xs)
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 StickyActionBar {
-                    Button("Collect wristband") {
-                        onCollect(vm.makeDraft(for: event), vm.makePhotoChanges())
-                        dismiss()
+                    VStack(spacing: Spacing.xxs) {
+                        Button("Collect wristband") {
+                            onCollect(vm.makeDraft(for: event), vm.makePhotoChanges())
+                            dismiss()
+                        }
+                        .buttonStyle(.wbOrange)
+                        .disabled(!vm.canCollect)
+                        .accessibilityHint("Collects this wristband.")
+                        VisibilityMenu(visibility: $vm.visibility)
                     }
-                    .buttonStyle(.wbOrange)
-                    .disabled(!vm.canCollect)
-                    .accessibilityHint("Collects this wristband.")
                 }
             }
         }
         // Per-step haptic on each Int step of the slider (Haptics allowed moment: "Selection tick per step").
         .sensoryFeedback(Haptics.selection(), trigger: vm.score)
         .background(Color.wbPaper)
+        .wbAnimation(Motion.standard, value: vm.people)
+        .task { await vm.loadCompanions(eventID: event.id, from: companionStore) }
     }
 }
 
 // MARK: - LogTopHeader
 
-/// Custom sheet header: grabber pill + Cancel / title row.
-///
-/// Hides the system drag indicator (`.presentationDragIndicator(.hidden)` set by the presenter)
-/// and draws its own 36 × 5pt grabber pill per V4Log line 26.
+/// Grabber, then Cancel, "How was it?" and "No rating". Replaces the system drag indicator.
 private struct LogTopHeader: View {
 
+    let canClear: Bool
     let onCancel: () -> Void
+    let onClear: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: 0) {
-            // Grabber pill row: 22pt height, pill centred (V4Log line 26).
-            HStack {
-                Spacer()
-                Capsule()
-                    .fill(Color.wbGrabber) // V4Log line 26: #D9D9E0
-                    .frame(width: 36, height: 5)
-                Spacer()
-            }
-            .frame(height: 22) // V4Log line 26: grabber row height 22pt
-            .accessibilityHidden(true)
-
-            // Cancel / Title row: 44pt height (V4Log line 29).
-            // m3: At AX5 sizes the centred title is suppressed to prevent wrapping; Cancel alone identifies the sheet.
-            HStack(spacing: 0) {
-                Button("Cancel", action: onCancel)
-                    .buttonStyle(.plain)
-                    .wbType(.headline)
-                    .foregroundStyle(Color.wbInk)
-                    .frame(minHeight: 44) // 44pt minimum hit target
-
-                Spacer()
-
+            Capsule()
+                .fill(Color.wbGrabber)
+                .frame(width: 36, height: 5)
+                .frame(height: 22)
+                .accessibilityHidden(true)
+            ZStack {
+                // At accessibility sizes the title would collide with the buttons.
                 if !dynamicTypeSize.isAccessibilitySize {
-                    Text("Log this show")
+                    Text("How was it?")
                         .wbType(.headline)
                         .foregroundStyle(Color.wbInk)
-
-                    Spacer()
-
-                    // 52pt right balance spacer: keeps "Log this show" visually centred (V4Log line 29).
-                    Color.clear.frame(width: 52, height: 44)
+                        .accessibilityAddTraits(.isHeader)
                 }
+                HStack {
+                    Button("Cancel", action: onCancel)
+                        .foregroundStyle(Color.wbInk)
+                        .frame(minHeight: Spacing.touchTarget)
+                    Spacer()
+                    Button("No rating", action: onClear)
+                        .foregroundStyle(Color.wbSecondary)
+                        .frame(minHeight: Spacing.touchTarget)
+                        .opacity(canClear ? 1 : 0)
+                        .disabled(!canClear)
+                        .accessibilityHidden(!canClear)
+                        .wbAnimation(Motion.standard, value: canClear)
+                }
+                .buttonStyle(.plain)
+                .wbType(.pillLabel)
             }
-            .padding(.horizontal, Spacing.lg) // V4Log line 25: 20px side gutter
+            .padding(.horizontal, Spacing.lg)
         }
         .background(Color.wbPaper)
     }
 }
 
-// MARK: - HeroPreview
+// MARK: - BigScore
 
-/// Hero wristband preview in the log sheet. Rebuilds on every slider step.
-private struct HeroPreview: View {
-
-    let event: Event
-    let score: Int?
-    /// Serial from the existing wristband row (edit path). `nil` on a new log.
-    /// Shown as "NO. 0024" on the hero — Assumption A3 in the F4-02 spec.
-    var serial: Int? = nil
-
-    private var previewWristband: Wristband {
-        Wristband(
-            eventName: event.name,
-            venueName: event.venueName,
-            date: event.startsAt,
-            score: score,
-            serial: serial
-        )
-    }
-
-    var body: some View {
-        // The only way to render a wristband — never hand-build from shapes.
-        WristbandView(wristband: previewWristband, size: .hero, variant: .yours)
-    }
-}
-
-// MARK: - RatingBlock
-
-/// "YOUR RATING" overline + mood word (left) + 64pt score number (right).
-///
-/// At AX5 sizes the two columns stack vertically to prevent wrapping of the large number.
-private struct RatingBlock: View {
+/// The number, leaning further right the better the night was, and the word for it.
+private struct BigScore: View {
 
     let score: Int?
-    let word: String
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var layout: AnyLayout {
-        dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 0))
-    }
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.wbReduceMotion) private var reduceMotionOverride
 
     var body: some View {
-        layout {
-            // Left column: overline label + mood word (V4Log lines 44–45).
-            VStack(alignment: .leading, spacing: Spacing.xxs) { // 4pt gap: Spacing.xxs
-                Text("YOUR RATING")
-                    .wbType(.overline)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.wbSecondary)
-                Text(word)
-                    .wbType(.title)
-                    .foregroundStyle(Color.wbInk)
-            }
-
-            Spacer(minLength: 0)
-
-            // Right column: 64pt score digit + "/10" (V4Log line 46).
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.xxs) {
-                Text(score.map(String.init) ?? "–")
-                    .wbType(.logScore)   // F4-01: 64pt ExtraBold -3.0 tracking (V4Log line 46)
-                    .foregroundStyle(Color.wbOrange) // V4Log line 46: color #E4410A = wbOrange
-                Text("/10")
-                    .wbType(.title)      // 20pt, matching the scale of the score digit's context
-                    .foregroundStyle(Color.wbSecondary)
-            }
+        let tilt = score.map { Double($0 - 5) * 1.2 } ?? 0
+        VStack(spacing: 0) {
+            Text(score.map(String.init) ?? "–")
+                .wbType(.logScore)
+                // Already 148pt; growing it further would push the control off the screen.
+                .dynamicTypeSize(...DynamicTypeSize.large)
+                .contentTransition(.numericText(value: Double(score ?? 0)))
+                .rotationEffect(.degrees(systemReduceMotion || reduceMotionOverride ? 0 : tilt))
+            Text(score.map(LogSheetViewModel.ratingWord(for:)) ?? "Rate it later")
+                .wbType(.title)
+                .contentTransition(.opacity)
         }
+        .foregroundStyle(Color.wbInk)
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(score.map { "Your rating. \(word). \($0) out of 10." } ?? "Your rating. Not rated.")
+        .wbAnimation(Motion.flick, value: score)
+        // The rating control right below reads out the same thing.
+        .accessibilityHidden(true)
     }
 }
 
-// MARK: - RatingSlider
+// MARK: - CompanionPicker
 
-/// 0–10 discrete Slider tinted wbOrange with axis labels.
-///
-/// Presented as a single VoiceOver adjustable element so users can increment
-/// and decrement with swipe-up / swipe-down gestures.
-private struct RatingSlider: View {
+private struct CompanionPicker: View {
 
-    @Binding var scoreBinding: Double
-    let score: Int?
-    let onAdjust: (AccessibilityAdjustmentDirection) -> Void
+    let people: [PersonResult]
+    let picked: Set<UUID>
+    let onToggle: (UUID) -> Void
 
     var body: some View {
-        VStack(spacing: Spacing.xxs) {
-            Slider(value: $scoreBinding, in: 0...10, step: 1)
-                .tint(Color.wbOrange)
-                .frame(height: 44) // V4Log line 48: 44pt height
-                .accessibilityHidden(true) // Combined wrapper below carries the full a11y model
-
-            // 0 / 5 / 10 axis labels (V4Log line 48).
-            HStack {
-                Text("0")
-                Spacer()
-                Text("5")
-                Spacer()
-                Text("10")
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Who were you with?")
+                    .wbType(.groupTitle)
+                    .foregroundStyle(Color.wbInk)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Only you can see this.").wbType(.meta).foregroundStyle(Color.wbSecondary)
             }
-            .wbType(.rowVenue)
-            .foregroundStyle(Color.wbSecondary)
-            .accessibilityHidden(true)
+            .padding(.horizontal, Spacing.lg)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: Spacing.xs) { ForEach(people, content: chip) }
+            }
+            .contentMargins(.horizontal, Spacing.lg, for: .scrollContent)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        // VoiceOver: single adjustable element for the whole slider.
-        // Per AC-6: `.accessibilityAdjustableAction` on the wrapper + `.accessibilityElement(children: .ignore)`.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Rating")
-        .accessibilityValue(score.map { "\($0) out of 10" } ?? "Not rated")
-        .accessibilityAdjustableAction { direction in
-            onAdjust(direction)
+        .sensoryFeedback(Haptics.selection(), trigger: picked)
+    }
+
+    private func chip(_ person: PersonResult) -> some View {
+        let isOn = picked.contains(person.id)
+        return Button { onToggle(person.id) } label: {
+            HStack(spacing: Spacing.xs) {
+                AvatarView(url: person.avatarURL, initial: String(person.name.prefix(1)).uppercased(),
+                           seed: person.id, diameter: 36, type: .avatarSmall)
+                    .wbMotionRotation(isOn ? -10 : 0)
+                    .wbMotionScale(isOn ? 1.08 : 1)
+                Text(person.name.split(separator: " ").first.map(String.init) ?? person.name)
+                    .wbType(.pillLabel)
+                    .foregroundStyle(isOn ? Color.wbPaper : Color.wbInk)
+                    .lineLimit(1)
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, Spacing.md)
+            .frame(minHeight: 48)
+            .background(isOn ? Color.wbInk : Color.wbFill, in: .capsule)
+            .wbAnimation(Motion.flick, value: isOn)
         }
+        .buttonStyle(.wbPress)
+        .accessibilityLabel(person.name)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
-// MARK: - NoteField
+// MARK: - VisibilityMenu
 
-/// "NOTE · OPTIONAL" overline + multiline TextField on a wbFill background.
-private struct NoteField: View {
-
-    @Binding var note: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) { // 8pt gap (V4Log line 51)
-            Text("NOTE · OPTIONAL")
-                .wbType(.overline)
-                .textCase(.uppercase)
-                .foregroundStyle(Color.wbSecondary)
-
-            TextField(
-                "What made it? The opener, the setlist, the crowd.",
-                text: $note,
-                axis: .vertical
-            )
-            .lineLimit(3...6)
-            .wbType(.body)
-            .foregroundStyle(Color.wbInk)
-            .padding(Spacing.sm) // V4Log line 52: 12pt inset padding
-            .background(
-                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .fill(Color.wbFill)
-            )
-        }
-    }
-}
-
-// MARK: - VisibilityRow
-
-/// Hairline-topped row with a "Who can see this" label and a Friends/Everyone/Only me Menu.
-private struct VisibilityRow: View {
+private struct VisibilityMenu: View {
 
     @Binding var visibility: LogVisibility
 
-    var body: some View {
-        VStack(spacing: 0) {
-            Color.wbHairline.frame(height: 1) // V4Log line 59: top divider
-
-            HStack {
-                Text("Who can see this")
-                    .wbType(.headline)
-                    .foregroundStyle(Color.wbInk)
-
-                Spacer()
-
-                // Friends / Everyone picker (V4Log lines 60–62, Assumption A10), plus Only me.
-                Menu {
-                    Button("Friends")  { visibility = .friends }
-                    Button("Everyone") { visibility = .everyone }
-                    Button("Only me")  { visibility = .onlyMe }
-                } label: {
-                    HStack(spacing: Spacing.xxs) { // 4pt gap (V4Log line 62)
-                        Text(visibility.label)
-                            .wbType(.headline)
-                            .foregroundStyle(Color.wbSecondary)
-                        Image(systemName: "chevron.down")
-                            .font(WBType.headline.font) // 16pt match for the label (V4Log line 62)
-                            .foregroundStyle(Color.wbSecondary)
-                    }
-                    .frame(minHeight: Spacing.touchTarget)
-                    .contentShape(Rectangle())
-                }
-                .menuOrder(.fixed) // Preserve Friends-first order from the spec
-            }
-            .frame(minHeight: 48) // V4Log line 59: 48pt min-height row
+    private var summary: String {
+        switch visibility {
+        case .friends: "Friends can see this"
+        case .everyone: "Everyone can see this"
+        case .onlyMe: "Only you can see this"
         }
+    }
+
+    var body: some View {
+        Menu {
+            Picker("Who can see this", selection: $visibility) {
+                ForEach([LogVisibility.friends, .everyone, .onlyMe], id: \.self) { Text($0.label).tag($0) }
+            }
+        } label: {
+            HStack(spacing: Spacing.xxs) {
+                Image(systemName: visibility == .onlyMe ? "lock" : "person.2")
+                Text(summary)
+                Image(systemName: "chevron.down").imageScale(.small)
+            }
+            .wbType(.meta)
+            .foregroundStyle(Color.wbSecondary)
+            .frame(minHeight: Spacing.touchTarget)
+            .contentShape(.rect)
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("Who can see this")
+        .accessibilityValue(visibility.label)
     }
 }
 

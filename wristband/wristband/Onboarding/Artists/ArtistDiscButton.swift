@@ -2,8 +2,8 @@
 //  ArtistDiscButton.swift
 //  wristband
 //
-//  F9-03b: one artist cell in the A11 grid. V4Artists: 96pt disc with a dark radial gradient,
-//  monogram, 3pt paper gap plus 3pt orange ring and a 28pt check badge when picked.
+//  One artist in the grid (design/v8/Artists.dc.html): their photo, or a patterned disc, which
+//  shrinks inside an ink ring and gets a check when picked.
 //
 
 import SwiftUI
@@ -11,20 +11,15 @@ import SwiftUI
 struct ArtistDiscButton: View {
 
     let name: String
-    let index: Int
     let isSelected: Bool
     var photoURL: URL? = nil
     var fallbackPhotoURL: URL? = nil
     let action: () -> Void
 
-    static let discDiameter: CGFloat = 96           // V4Artists: 96px
-    static let labelGap: CGFloat = 8                // V4Artists: gap 8px
-    private static let ringWidth: CGFloat = 3       // V4Artists: 0 0 0 3px paper, 0 0 0 6px orange
-    private static let badgeDiameter: CGFloat = 28  // V4Artists: 28px
-    private static let glowCentreX: [CGFloat] = [0.72, 0.28, 0.55] // V4Artists: [72, 28, 55][i % 3]
-
-    // V4Artists: radial-gradient(120% 90%); a circle takes one fraction, so use the midpoint.
-    private static let glowRadiusFraction: CGFloat = 1.05
+    static let discDiameter: CGFloat = 88
+    static let labelGap: CGFloat = Spacing.xs
+    private static let ringWidth: CGFloat = 3
+    private static let badgeDiameter: CGFloat = 40
 
     var body: some View {
         Button(action: action) {
@@ -39,7 +34,8 @@ struct ArtistDiscButton: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.wbPress)
+        .sensoryFeedback(Haptics.selection(), trigger: isSelected)
         .accessibilityLabel(name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityHint(isSelected ? "Removes from your favourite artists" : "Adds to your favourite artists")
@@ -51,26 +47,23 @@ struct ArtistDiscButton: View {
             .clipShape(Circle())
             .background {
                 if isSelected {
-                    Circle().fill(Color.wbOrange).padding(-2 * Self.ringWidth)
+                    Circle().fill(Color.wbInk).padding(-2 * Self.ringWidth)
                     Circle().fill(Color.wbPaper).padding(-Self.ringWidth)
                 }
             }
-            .overlay(alignment: .bottomTrailing) {
+            .overlay {
                 if isSelected {
                     Image(systemName: "checkmark")
-                        .wbType(.caption)
-                        .fontWeight(.heavy)
+                        .wbType(.headline)
                         .foregroundStyle(Color.wbPaper)
                         .frame(width: Self.badgeDiameter, height: Self.badgeDiameter)
-                        .background {
-                            Circle().fill(Color.wbOrange)
-                            Circle().strokeBorder(Color.wbPaper, lineWidth: Self.ringWidth).padding(-Self.ringWidth)
-                        }
+                        .background(Color.wbInk, in: .circle)
                         .accessibilityHidden(true)
-                        .transition(.scale.combined(with: .opacity))
+                        .transition(.wbPop(0.3))
                 }
             }
-            .wbAnimation(Motion.standard, value: isSelected)
+            .wbMotionScale(isSelected ? 0.9 : 1)
+            .wbAnimation(Motion.arrival, value: isSelected)
     }
 
     @ViewBuilder
@@ -89,44 +82,28 @@ struct ArtistDiscButton: View {
                             case .empty:
                                 Circle().fill(Color.wbFill)
                             case .failure:
-                                monogramDisc
+                                patternDisc
                             @unknown default:
-                                monogramDisc
+                                patternDisc
                             }
                         }
                     } else {
-                        monogramDisc
+                        patternDisc
                     }
                 case .empty:
                     Circle().fill(Color.wbFill)
                 @unknown default:
-                    monogramDisc
+                    patternDisc
                 }
             }
         } else {
-            monogramDisc
+            patternDisc
         }
     }
 
-    private var monogramDisc: some View {
-        ZStack {
-            Circle().fill(
-                EllipticalGradient(
-                    stops: [
-                        .init(color: .wbPosterGlow, location: 0),
-                        .init(color: .wbPosterMid, location: 0.6),
-                        .init(color: .wbInk, location: 1),
-                    ],
-                    center: UnitPoint(x: Self.glowCentreX[index % Self.glowCentreX.count], y: 0.18),
-                    endRadiusFraction: Self.glowRadiusFraction
-                )
-            )
-            Text(ArtistCatalog.monogram(for: name))
-                .wbType(.artistMonogram)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(Color.wbPaper)
-                .accessibilityHidden(true)
-        }
+    private var patternDisc: some View {
+        let style = BandStyle(seed: name)
+        return style.color.overlay(BandPattern(pattern: style.pattern, scale: 1.2))
     }
 }
 
@@ -155,9 +132,9 @@ struct ArtistDiscSkeleton: View {
 
 #Preview("ArtistDiscButton") {
     HStack(alignment: .top, spacing: 10) {
-        ArtistDiscButton(name: "Night Fever", index: 0, isSelected: true) {}
-        ArtistDiscButton(name: "Glass Coast", index: 1, isSelected: false) {}
-        ArtistDiscButton(name: "Moth & Wire", index: 2, isSelected: false) {}
+        ArtistDiscButton(name: "Night Fever", isSelected: true) {}
+        ArtistDiscButton(name: "Glass Coast", isSelected: false) {}
+        ArtistDiscButton(name: "Moth & Wire", isSelected: false) {}
     }
     .padding(Spacing.lg)
     .background(Color.wbPaper)

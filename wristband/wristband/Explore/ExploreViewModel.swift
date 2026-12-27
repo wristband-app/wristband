@@ -202,17 +202,17 @@ final class ExploreViewModel {
 
     /// The header and peek text.
     var countText: String {
-        if didFail && events.isEmpty && !isLoading { return "Couldn't load events" }
-        if !hasLoaded { return "Finding events…" }
+        if didFail && events.isEmpty && !isLoading { return "Couldn't load shows" }
+        if !hasLoaded { return "Finding shows…" }
         if isFilteringForYou {
             let count = activePickIDs.count
             return count == 1 ? "1 pick for you" : "\(count) picks for you"
         }
-        if events.count >= ExploreQuery.defaultLimit { return "\(ExploreQuery.defaultLimit)+ events in this area" }
-        return events.count == 1 ? "1 event in this area" : "\(events.count) events in this area"
+        if events.count >= ExploreQuery.defaultLimit { return "\(ExploreQuery.defaultLimit)+ shows around here" }
+        return events.count == 1 ? "1 show around here" : "\(events.count) shows around here"
     }
 
-    let emptyTitle = "No events here yet"
+    let emptyTitle = "Nothing here yet"
     let emptyMessage = "Try another filter, or zoom out on the map."
 
     /// Read by tests to wait for a fetch to settle.

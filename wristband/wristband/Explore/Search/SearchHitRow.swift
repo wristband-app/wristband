@@ -82,20 +82,14 @@ struct SearchHitRow: View {
                 diameter: thumbnailSide, type: .avatarMedium
             )
         case .show:
-            VStack(spacing: 0) {
-                if let day = hit.day {
-                    Text(day.monthAbbreviation()).wbType(.tileMonth).foregroundStyle(Color.wbOrangeText)
-                    Text(day.dayText).wbType(.tileDay).foregroundStyle(Color.wbInk)
-                }
-            }
-            .frame(width: thumbnailSide, height: thumbnailSide)
-            .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Color.wbPaper))
-            .overlay(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).strokeBorder(Color.wbHairline, lineWidth: 1))
+            WristbandThumbnail(
+                style: hit.entityID.map(BandStyle.init(eventID:)) ?? BandStyle(seed: hit.title), size: thumbnailSide
+            )
         case .venue:
             Image(systemName: "mappin")
                 .foregroundStyle(Color.wbSecondary)
                 .frame(width: thumbnailSide, height: thumbnailSide)
-                .background(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Color.wbFill))
+                .background(Color.wbFill, in: .circle)
         }
     }
 }

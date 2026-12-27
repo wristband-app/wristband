@@ -122,6 +122,16 @@ final class ArtistResultsViewModel {
         return parts.joined(separator: " · ")
     }
 
+    /// "You've seen them twice". Nil when you haven't.
+    var seenText: String? {
+        switch shows.count(where: \.isLogged) {
+        case 0: nil
+        case 1: "You've seen them once"
+        case 2: "You've seen them twice"
+        case let count: "You've seen them \(count) times"
+        }
+    }
+
     /// "5 SHOWS", "1 SHOW", "2 SHOWS NEAR YOU".
     var countLabel: String {
         let count = visibleShows.count

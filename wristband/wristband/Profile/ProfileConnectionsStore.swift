@@ -161,7 +161,7 @@ struct SupabaseProfileConnectionsStore: ProfileConnectionsStoring {
             .execute()
     }
 
-    private func fetchProfiles(ids: [UUID], client: SupabaseClient) async throws -> [PersonResult] {
+    func fetchProfiles(ids: [UUID], client: SupabaseClient) async throws -> [PersonResult] {
         let unique = Array(Set(ids))
         guard !unique.isEmpty else { return [] }
         let rows: [ProfileRow] = try await client.from("profiles")
@@ -173,7 +173,7 @@ struct SupabaseProfileConnectionsStore: ProfileConnectionsStoring {
                 id: row.id,
                 username: row.username ?? "user",
                 displayName: row.display_name,
-                avatarURL: Self.httpsURL(row.avatar_url),
+                avatarURL: AvatarStorage.publicURL(path: row.avatar_url),
                 city: row.city
             )
         }

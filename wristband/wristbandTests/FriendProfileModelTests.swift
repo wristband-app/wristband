@@ -41,7 +41,8 @@ struct FriendProfileModelTests {
         #expect(maya.initials == "MC")
         #expect(maya.firstName == "Maya")
         #expect(maya.handle == "@mayac")
-        #expect(maya.wristbandsTitle == "Maya's wristbands")
+        #expect(maya.wristbandsTitle(hasCommon: false) == "Maya's nights")
+        #expect(maya.wristbandsTitle(hasCommon: true) == "More of Maya's nights")
         #expect(header(name: "maya").initials == "M")
         #expect(header(name: "Maya").handle == nil)
     }
@@ -132,5 +133,19 @@ struct FriendProfileModelTests {
     func statsEmpty() {
         let stats = FriendInsights.stats(theirs: [], commonCount: 0)
         #expect(stats == FriendStats(shows: 0, averageText: "–", inCommon: 0))
+    }
+
+    @Test func aTowerKeepsTheShowsYouShareInColourWhenItRunsOutOfRoom() {
+        let mine = ProfileFixtures.wristbands()
+        let oldest = mine.min { $0.event.startsAt < $1.event.startsAt }!
+        let tower = FriendInsights.tower(of: mine, shared: [oldest.event.id], limit: 3)
+        #expect(tower.count == 3)
+        #expect(tower.first?.id == oldest.id)
+        #expect(tower.map { $0.style != nil } == [true, false, false])
+    }
+
+    @Test func theSummaryLeavesOutAMissingAverage() {
+        #expect(FriendStats(shows: 31, averageText: "8.6", inCommon: 5).summary == "31 shows · 8.6 average")
+        #expect(FriendStats(shows: 1, averageText: "–", inCommon: 0).summary == "1 show")
     }
 }

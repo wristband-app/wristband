@@ -2,149 +2,112 @@
 //  ShareCanvasView.swift
 //  wristband
 //
-//  The three export layouts (V4Share tiles) at 180×320pt. One plain view, used by both the
-//  tile previews and ShareRenderer, so the tile always matches the export.
-//  No ScrollView, NavigationStack, material or blur: ImageRenderer drops them and soft alpha
-//  edges make stickers look dirty. The one shadow is `wbStickerKeyline` (1pt, tight), which keeps
-//  white text legible on light backgrounds. Dynamic Type, colour scheme and locale are locked.
+//  The story image at 270×480pt: a photo (or the show's colour) with one die-cut sticker on it.
+//  Design: design/v8/Share.dc.html. One plain view, used by both the preview and ShareRenderer,
+//  so what you see is what you post. No ScrollView, material or blur: ImageRenderer drops them.
+//  Dynamic Type, colour scheme and locale are locked.
 //
 
 import SwiftUI
 
 struct ShareCanvasView: View {
 
-    let layout: ShareLayout
-    let wristband: Wristband
+    let content: ShareContent
+    /// ImageRenderer never runs `onAppear`, so an export draws everything already in place.
+    var isExport = false
 
-    private static let sideInset: CGFloat = 14 // V4Share score layout: left 14px
+    private var style: BandStyle { content.wristband.style }
 
     var body: some View {
-        ZStack {
-            switch layout {
-            case .wristband: wristbandLayout
-            case .score:     scoreLayout
-            case .mini:      miniLayout
+        ZStack(alignment: .bottom) {
+            if !content.isSticker { background }
+            VStack(spacing: Spacing.md) {
+                sticker
+                    .id(content.layout)
+                    .transition(.wbPop(0.6))
+                Text("wristband")
+                    .font(.wbWordmark(size: 24, relativeTo: .caption))
+                    .foregroundStyle(Color.white)
+                    .wbStickerKeyline()
             }
+            .padding(.bottom, Spacing.xl)
         }
-        .frame(width: ShareRenderer.canvasSize.width, height: ShareRenderer.canvasSize.height)
+        .frame(width: ShareRenderer.canvasSize.width, height: ShareRenderer.canvasSize.height, alignment: .bottom)
+        .wbAnimation(Motion.arrival, value: content.layout)
         .environment(\.dynamicTypeSize, .large)
         .environment(\.colorScheme, .light)
         .environment(\.locale, Locale(identifier: "en_US_POSIX"))
     }
 
-    // MARK: - wristband
+    // MARK: - Background
 
-    private var wristbandLayout: some View {
-        ZStack {
-            WristbandView(wristband: wristband, size: .hero, variant: .yours, pageColor: .clear)
-                .frame(width: 320) // V4Share: band drawn at 320pt then scaled
-                .fixedSize(horizontal: false, vertical: true)
-                .rotationEffect(.degrees(-6))
-                .scaleEffect(0.46)
-            wordmark(size: 13).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 14)
-        }
-    }
-
-    // MARK: - score
-
-    private var scoreLayout: some View {
-        ZStack(alignment: .topLeading) {
-            wordmark(size: 11, alignment: .leading)
-                .padding(.leading, Self.sideInset)
-                .padding(.top, Self.sideInset)
-            VStack(alignment: .leading, spacing: 0) {
-                if layout.showsScore(for: wristband), let score = wristband.score {
-                    Text("\(score)")
-                        .wbType(.shareScore)
-                        .foregroundStyle(Color.wbOrangeOnNight)
-                        .frame(height: 64) // V4Share: line-height 64px under a 76pt digit
-                }
-                // The orange digit stays without a keyline; only the white text gets one.
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(wristband.eventName)
-                        .wbType(.shareName)
-                        .textCase(.uppercase)
-                        .lineLimit(2)
-                    Text(ShareLayout.scoreMeta(venue: wristband.venueName, date: wristband.date))
-                        .wbType(.shareMeta)
-                        .opacity(0.85)
-                        .lineLimit(1)
-                }
-                .foregroundStyle(Color.white)
-                .wbStickerKeyline()
-                .padding(.top, 8)
+    @ViewBuilder
+    private var background: some View {
+        if let photo = content.photo {
+            Color.clear
+                .overlay { Image(uiImage: photo).resizable().scaledToFill() }
+                .clipped()
+        } else {
+            VStack(spacing: 0) {
+                BandPattern(pattern: style.pattern, scale: 2.4).frame(height: 190)
+                Color.clear
             }
-            .padding(.horizontal, Self.sideInset)
-            .padding(.bottom, 16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .background(style.color)
         }
     }
 
-    // MARK: - mini
+    // MARK: - Stickers
 
-    private var miniLayout: some View {
-        ZStack {
-            ShareMiniPanel(wristband: wristband)
-            wordmark(size: 13).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 14)
+    @ViewBuilder
+    private var sticker: some View {
+        switch content.layout {
+        case .band:  bandSticker
+        case .stack: stackSticker
+        case .score: scoreSticker
         }
     }
 
-    private func wordmark(size: CGFloat, alignment: Alignment = .center) -> some View {
-        Text("wristband")
-            .font(.wbWordmark(size: size, relativeTo: .caption))
-            .foregroundStyle(Color.white)
-            .wbStickerKeyline()
-            .frame(maxWidth: .infinity, alignment: alignment)
+    private var bandSticker: some View {
+        WristbandView(wristband: content.wristband, size: .row, variant: .yours)
+            .frame(width: 292)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(6)
+            .background(Color.white, in: .capsule)
+            .scaleEffect(0.8)
+            .rotationEffect(.degrees(-5))
+            .frame(width: ShareRenderer.canvasSize.width, height: 84)
     }
-}
 
-// MARK: - ShareMiniPanel
+    private var stackSticker: some View {
+        VStack(spacing: 0) {
+            WristbandTower(bands: content.bands, radiusX: 74, pageColor: .white, dropsIn: !isExport, label: "Your stack")
+            Text(content.bands.count == 1 ? "1 show" : "\(content.bands.count) shows")
+                .wbType(.statValue)
+        }
+        .foregroundStyle(Color.wbInk)
+        .padding(.horizontal, Spacing.xs)
+        .padding(.bottom, Spacing.md)
+        .background(Color.white, in: .rect(cornerRadius: Radius.sheet, style: .continuous))
+        .rotationEffect(.degrees(3))
+    }
 
-/// The outlined panel of the `mini` export layout. It is a share-only graphic (no band surface,
-/// notches or barcode), not a wristband, so it deliberately does not go through WristbandView.
-private struct ShareMiniPanel: View {
-
-    let wristband: Wristband
-
-    var body: some View {
-        VStack(spacing: 6) {
-            ThreeRingMark(topStroke: .white, middleStroke: .wbOrangeOnNight, bottomStroke: .white)
-                .frame(width: 132, height: 132)
-                .scaleEffect(28.0 / 132.0)
-                .frame(width: 28, height: 28)
-            Text(ShareLayout.miniDate(wristband.date))
-                .wbType(.stubMonth)
-            Text(wristband.eventName)
-                .wbType(.shareName)
+    private var scoreSticker: some View {
+        VStack(spacing: 0) {
+            Text(content.wristband.score.map(String.init) ?? "")
+                .wbType(.shareScore)
+            Text(content.wristband.eventName)
+                .wbType(.pillLabel)
                 .textCase(.uppercase)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
-            if let score = wristband.score {
-                DashedDivider()
-                    .stroke(Color.white.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-                    .frame(height: 1.5)
-                Text("\(Text("\(score)").font(.wbShareMiniScore))\(Text(" /10").font(.wbShareMiniSuffix))")
-            }
+                .minimumScaleFactor(0.7)
         }
-        .foregroundStyle(Color.white)
-        .padding(.vertical, 12)
-        .padding(.horizontal, 10)
-        .frame(width: 108)
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
-                .strokeBorder(Color.white, lineWidth: 1.5)
-        }
-        .wbStickerKeyline()
-    }
-}
-
-/// One horizontal line through the middle of its rect (stroke it dashed).
-private struct DashedDivider: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-        }
+        .foregroundStyle(Color.wbInk)
+        .padding(.horizontal, Spacing.lg)
+        .frame(width: 190, height: 190)
+        .background(style.color, in: .circle)
+        .overlay { Circle().strokeBorder(Color.white, lineWidth: 6) }
+        .rotationEffect(.degrees(-6))
     }
 }
 
@@ -152,37 +115,20 @@ private struct DashedDivider: Shape {
 
 private let previewDate = Calendar(identifier: .gregorian)
     .date(from: DateComponents(year: 2026, month: 11, day: 7))!
-private let previewBand = Wristband(eventName: "Night Fever", venueName: "Rogers Place", date: previewDate, score: 9, serial: 24)
-private let previewLongBand = Wristband(
-    eventName: "An Incredibly Long Event Name That Wraps", venueName: "The Incredible Very Long Venue Name Hall",
-    date: previewDate, score: 10, serial: nil)
 
-#Preview("Canvas · all layouts") {
-    HStack(spacing: Spacing.sm) {
-        ForEach(ShareLayout.allCases) { layout in
-            ShareCanvasView(layout: layout, wristband: previewBand)
-                .background(ShareCheckerboard())
+#Preview("Canvas · all stickers") {
+    let long = "An Incredibly Long Event Name That Wraps"
+    ScrollView(.horizontal) {
+        HStack(spacing: Spacing.sm) {
+            ForEach(["Night Fever", long], id: \.self) { name in
+                ForEach(ShareLayout.allCases) { layout in
+                    ShareCanvasView(content: ShareContent(
+                        layout: layout,
+                        wristband: Wristband(eventName: name, venueName: "Rogers Place", date: previewDate, score: 9, serial: nil),
+                        bands: (0..<8).map { .init(id: UUID(), style: BandStyle(seed: "\($0)")) }
+                    ))
+                }
+            }
         }
     }
-    .padding(Spacing.sm)
-    .background(Color.wbNight)
-}
-
-#Preview("Canvas · long name") {
-    HStack(spacing: Spacing.sm) {
-        ForEach(ShareLayout.allCases) { layout in
-            ShareCanvasView(layout: layout, wristband: previewLongBand)
-                .background(ShareCheckerboard())
-        }
-    }
-    .padding(Spacing.sm)
-    .background(Color.wbNight)
-}
-
-#Preview("Canvas · AX5 (export stays locked)") {
-    ShareCanvasView(layout: .score, wristband: previewBand)
-        .background(ShareCheckerboard())
-        .environment(\.dynamicTypeSize, .accessibility5)
-        .padding(Spacing.sm)
-        .background(Color.wbNight)
 }

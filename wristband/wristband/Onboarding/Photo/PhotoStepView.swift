@@ -2,10 +2,7 @@
 //  PhotoStepView.swift
 //  wristband
 //
-//  A10 Photo and name (F9-02b).
-//  Design reference: design/v4/screens/V4Photo.dc.html. Layout mirrors UsernameView:
-//  GeometryReader + ScrollView, content minHeight, Spacer, bottom-anchored Continue.
-//  Off-grid values (10 / 12 / 26 / 34) are HTML values per the 2026-11-14 rule.
+//  Name and photo (design/v8/You.dc.html). The username was picked on the screen before.
 //
 
 import PhotosUI
@@ -13,35 +10,30 @@ import SwiftUI
 
 struct PhotoStepView: View {
 
-    /// Height of the progress strip. V4Photo: 44px.
-    private static let progressStripHeight: CGFloat = 44
-    private static let contentTopPadding: CGFloat = 12     // V4Photo: padding 12px 20px 34px
+    private static let progressStripHeight: CGFloat = 52
+    private static let contentTopPadding: CGFloat = 12
     private static let contentBottomPadding: CGFloat = 34
-    private static let subtitleTopGap: CGFloat = 10        // V4Photo: margin-top 10px
-    private static let photoTopGap: CGFloat = 34           // V4Photo: margin-top 34px
-    private static let captionTopGap: CGFloat = 12         // V4Photo: margin-top 12px
-    private static let nameTopGap: CGFloat = 26            // V4Photo: margin-top 26px
+    private static let photoTopGap: CGFloat = 34
+    private static let captionTopGap: CGFloat = 12
+    private static let nameTopGap: CGFloat = 26
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var viewModel: PhotoStepViewModel
-    private let onBack: () -> Void
     private let onDone: () -> Void
 
-    init(userID: UUID?, onBack: @escaping () -> Void, onDone: @escaping () -> Void) {
+    init(userID: UUID?, onDone: @escaping () -> Void) {
         _viewModel = State(initialValue: PhotoStepViewModel(
             avatars: SupabaseAvatarStore(client: SupabaseClientProvider.shared),
             profiles: SupabaseProfileWriter(client: SupabaseClientProvider.shared),
             userID: userID
         ))
-        self.onBack = onBack
         self.onDone = onDone
     }
 
 #if DEBUG
     /// Previews: an injected view model keeps them offline.
-    init(viewModel: PhotoStepViewModel, onBack: @escaping () -> Void = {}, onDone: @escaping () -> Void = {}) {
+    init(viewModel: PhotoStepViewModel, onDone: @escaping () -> Void = {}) {
         _viewModel = State(initialValue: viewModel)
-        self.onBack = onBack
         self.onDone = onDone
     }
 #endif
@@ -52,18 +44,10 @@ struct PhotoStepView: View {
         GeometryReader { geometry in
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
-                    OnboardingProgressDots(
-                        current: OnboardingStep.photo.progressPosition ?? 2,
-                        total: OnboardingProgress.totalSteps,
-                        leading: { backButton },
-                        trailing: {
-                            OnboardingSkipButton(hint: "Skips adding a photo and name", action: onDone)
-                                .disabled(viewModel.phase == .saving)
-                        }
-                    )
+                    OnboardingTopBar(current: OnboardingStep.photo.progressPosition, isLocked: viewModel.phase == .saving, skipHint: "Skips adding a photo and name", onSkip: onDone)
 
                     VStack(alignment: .leading, spacing: 0) {
-                        headerBlock
+                        OnboardingTitle(title: "Who's collecting?", subtitle: "This is how friends will find you.")
                         photoBlock(selection: $viewModel.pickerItem)
                         nameBlock(name: $viewModel.name)
                         Spacer(minLength: 0)
@@ -89,46 +73,14 @@ struct PhotoStepView: View {
 
     // MARK: - Pieces
 
-    private var backButton: some View {
-        Button(action: onBack) {
-            Image(systemName: "chevron.left")
-                .wbType(.title)
-                .fontWeight(.semibold)
-                .foregroundStyle(Color.wbInk)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(viewModel.phase == .saving)
-        .accessibilityLabel("Back")
-        .accessibilityHint("Returns to the introduction")
-    }
-
-    private var headerBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(dynamicTypeSize.isAccessibilitySize ? "Add a photo and your name." : "Add a photo\nand your name.")
-                .wbType(.largeTitle)
-                .foregroundStyle(Color.wbInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
-
-            Text("So friends recognise you. Both are optional.")
-                .wbType(.introBody)
-                .foregroundStyle(Color.wbInkMuted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, Self.subtitleTopGap)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
     private func photoBlock(selection: Binding<PhotosPickerItem?>) -> some View {
         let image = viewModel.previewImage
         let isProcessing = viewModel.phase == .processingPhoto
         return VStack(spacing: 0) {
             PhotosPicker(selection: selection, matching: .images, preferredItemEncoding: .compatible) {
-                AvatarPickerCircle(image: image, isProcessing: isProcessing)
+                AvatarPickerCircle(image: image, isProcessing: isProcessing, style: ringStyle)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.wbPress)
             .disabled(!viewModel.canContinue)
             .accessibilityLabel(pickerLabel)
             .accessibilityValue(viewModel.hasPhoto ? "Photo selected" : "")
@@ -140,6 +92,9 @@ struct PhotoStepView: View {
         .frame(maxWidth: .infinity)
         .padding(.top, Self.photoTopGap)
     }
+
+    /// Your own colour, before the first show gives you one.
+    private var ringStyle: BandStyle { BandStyle(seed: viewModel.userID?.uuidString ?? "") }
 
     private var pickerLabel: String {
         if viewModel.phase == .processingPhoto { return "Loading photo" }
@@ -168,9 +123,8 @@ struct PhotoStepView: View {
     private func nameBlock(name: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Name")
-                .wbType(.overline)
-                .textCase(.uppercase)
-                .foregroundStyle(Color.wbSecondary)
+                .wbType(.pillLabel)
+                .foregroundStyle(Color.wbInk)
                 .accessibilityHidden(true)
 
             FillTextField(text: name, label: "Name", hint: "Optional. Friends see this instead of your username.")

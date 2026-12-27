@@ -10,7 +10,7 @@ import SwiftUI
 
 // MARK: - Stat band
 
-/// Rank, everyone's average, friends there. Same look as `ProfileStatBand`.
+/// Rank, everyone's average, friends there.
 struct DetailStatBand: View {
     let rank: WristbandRank?
     let scoreState: SectionState<EventScore>
@@ -30,34 +30,26 @@ struct DetailStatBand: View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 0) {
-                    cell(rankCell, isLoading: false, opensEvent: false, showsDivider: false).padding(.vertical, Spacing.xs)
-                    hairline
-                    cell(average, isLoading: isLoadingAverage, opensEvent: true, showsDivider: false).padding(.vertical, Spacing.xs)
-                    hairline
-                    cell(friends, isLoading: isLoadingFriends, opensEvent: true, showsDivider: false).padding(.vertical, Spacing.xs)
+                    cell(rankCell, isLoading: false, opensEvent: false).padding(.vertical, Spacing.xs)
+                    cell(average, isLoading: isLoadingAverage, opensEvent: true).padding(.vertical, Spacing.xs)
+                    cell(friends, isLoading: isLoadingFriends, opensEvent: true).padding(.vertical, Spacing.xs)
                 }
             } else {
                 HStack(alignment: .top, spacing: 0) {
-                    cell(rankCell, isLoading: false, opensEvent: false, showsDivider: false)
-                    cell(average, isLoading: isLoadingAverage, opensEvent: true, showsDivider: true)
-                    cell(friends, isLoading: isLoadingFriends, opensEvent: true, showsDivider: true)
+                    cell(rankCell, isLoading: false, opensEvent: false)
+                    cell(average, isLoading: isLoadingAverage, opensEvent: true)
+                    cell(friends, isLoading: isLoadingFriends, opensEvent: true)
                 }
             }
         }
-        .padding(.vertical, 14) // V4Ticket: padding 14px 0
-        .overlay(alignment: .top) { hairline }
-        .overlay(alignment: .bottom) { hairline }
-    }
-
-    private var hairline: some View {
-        Rectangle().fill(Color.wbHairline).frame(height: 1)
     }
 
     @ViewBuilder
-    private func cell(_ content: DetailStatText.Cell, isLoading: Bool, opensEvent: Bool, showsDivider: Bool) -> some View {
+    private func cell(_ content: DetailStatText.Cell, isLoading: Bool, opensEvent: Bool) -> some View {
         let body = VStack(alignment: .leading, spacing: 0) {
             Text(content.value)
-                .wbType(.statValue)
+                .wbType(.bigStat)
+                .contentTransition(.numericText())
                 .foregroundStyle(Color.wbInk)
                 .redacted(reason: isLoading ? .placeholder : [])
             Text(content.caption)
@@ -66,10 +58,6 @@ struct DetailStatBand: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, showsDivider ? 14 : 0) // V4Ticket: cells 2-3 padding-left 14px
-        .overlay(alignment: .leading) {
-            if showsDivider { Rectangle().fill(Color.wbHairline).frame(width: 1) }
-        }
         .contentShape(Rectangle())
         if opensEvent {
             Button(action: onOpenEvent) { body }
@@ -110,14 +98,14 @@ struct DetailNoteSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) { // V4Ticket: note margin-top 8px
-            DetailOverline(title: "Your note")
-            Text(text ?? "No note yet.")
-                .wbType(.noteBody)
-                .foregroundStyle(text == nil ? Color.wbSecondary : Color.wbInk)
+        if let text {
+            Text(text)
+                .wbType(.profileName)
+                .foregroundStyle(Color.wbInk)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("Your note. \(text)")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -170,26 +158,35 @@ struct DetailPhotosSection: View {
 
 // MARK: - With
 
-/// Friends who logged the same show. Renders nothing until there is something to show.
+/// Who you said you went with, else friends who logged the same show. Renders nothing until there is something to show.
 struct DetailWithSection: View {
+    var companions: [PersonResult] = []
     let friendsState: SectionState<[FriendWristbandEntry]>
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private struct Face: Identifiable { let id: UUID; let name: String; let url: URL? }
+
+    private var faces: [Face] {
+        if !companions.isEmpty { return companions.map { Face(id: $0.id, name: $0.name, url: $0.avatarURL) } }
+        guard case .loaded(let friends) = friendsState else { return [] }
+        return friends.map { Face(id: $0.ownerID, name: $0.displayName, url: $0.avatarURL) }
+    }
+
     var body: some View {
-        if case .loaded(let friends) = friendsState, !friends.isEmpty,
-           let names = WithNames.text(friends.map(\.displayName)) {
+        if let names = WithNames.text(faces.map(\.name)) {
+            let title = companions.isEmpty ? "Friends there" : "With"
             VStack(alignment: .leading, spacing: 10) { // V4Ticket: row margin-top 10px
-                DetailOverline(title: "With")
+                DetailOverline(title: title)
                 let layout = dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
                     : AnyLayout(HStackLayout(spacing: 10)) // V4Ticket: gap 10px
                 layout {
                     HStack(spacing: 10) {
-                        ForEach(friends.prefix(3)) { friend in
+                        ForEach(faces.prefix(3)) { friend in
                             AvatarView(
-                                url: friend.avatarURL, initial: WithNames.initials(friend.displayName),
-                                seed: friend.ownerID, diameter: 40, type: .profileCount
+                                url: friend.url, initial: WithNames.initials(friend.name),
+                                seed: friend.id, diameter: 40, type: .profileCount
                             )
                         }
                     }
@@ -199,7 +196,7 @@ struct DetailWithSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("With \(names)")
+                .accessibilityLabel("\(title) \(names)")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -214,7 +211,7 @@ struct DetailEventLinkRow: View {
     var body: some View {
         Button(action: onTap) {
             HStack {
-                Text("See the event")
+                Text("See the show")
                     .wbType(.linkRow)
                     .foregroundStyle(Color.wbInk)
                 Spacer()
@@ -227,8 +224,6 @@ struct DetailEventLinkRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .top) { Rectangle().fill(Color.wbHairline).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.wbHairline).frame(height: 1) }
         .accessibilityHint("Opens the event page")
     }
 }

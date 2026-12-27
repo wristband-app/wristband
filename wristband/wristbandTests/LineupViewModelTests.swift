@@ -91,20 +91,16 @@ struct LineupViewModelTests {
         #expect(model.rows.map(\.id) == [item.id])
     }
 
-    @Test("Most recent uses show dates and maintains search after score edits")
-    func recentSearch() async throws {
+    @Test("search keeps its matches and re-ranks them after a score edit")
+    func searchAfterEdit() async throws {
         let model = makeModel(reader: loadedReader())
         await model.load()
-        model.sort = .recent
-        let dates = model.rows.map(\.item.event.startsAt)
-        #expect(dates == dates.sorted(by: >))
         model.query = "rogers"
         #expect(model.rows.map(\.item.event.name) == ["Night Fever", "Glass Coast"])
         let first = try #require(model.rows.first?.item)
         model.applyEdit(first.edited(score: 1, note: "", visibility: first.visibility))
-        #expect(model.rows.first?.id == first.id)
-        #expect(model.rows.first?.rank == 11)
-        model.sort = .ranked
+        #expect(model.rows.last?.id == first.id)
+        #expect(model.rows.last?.rank == 11)
         #expect(model.rows.map(\.item.event.name) == ["Glass Coast", "Night Fever"])
         model.query = "harbor"
         #expect(model.rows.map(\.item.event.name) == ["Harbor Lights"])

@@ -18,11 +18,11 @@ struct WristbandRank: Equatable, Sendable {
 }
 
 enum WristbandRanking {
-    /// Score desc, then show date desc, then serial desc. Lineup lists in this exact order.
+    /// Score desc, then the order you settled (else show date) desc, then serial desc. Lineup lists in this exact order.
     static func ranked(_ items: [ProfileWristband]) -> [ProfileWristband] {
         items.sorted {
             if $0.score != $1.score { return ($0.score ?? -1) > ($1.score ?? -1) }
-            if $0.event.startsAt != $1.event.startsAt { return $0.event.startsAt > $1.event.startsAt }
+            if $0.tieKey != $1.tieKey { return $0.tieKey > $1.tieKey }
             return $0.serial > $1.serial
         }
     }

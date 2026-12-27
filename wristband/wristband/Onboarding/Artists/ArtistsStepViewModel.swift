@@ -17,7 +17,6 @@ final class ArtistsStepViewModel {
 
     nonisolated enum Phase: Equatable { case idle, loading, searching, saving }
 
-    static let minimumPicks = 3
     static let saveErrorMessage = "We couldn't save your artists. Check your connection and try again."
     private static let featuredLimit = 18
     private static let remoteLimit = 20
@@ -74,13 +73,12 @@ final class ArtistsStepViewModel {
     }
 
     var showsNoResults: Bool { isSearchActive && searchResults.isEmpty && phase != .searching }
-    var canContinue: Bool { selected.count >= Self.minimumPicks && phase != .saving && phase != .loading }
+    var canContinue: Bool { phase != .saving && phase != .loading }
     var controlsLocked: Bool { phase == .saving }
 
     var ctaTitle: String {
         if phase == .saving { return "Saving\u{2026}" }
-        let missing = Self.minimumPicks - selected.count
-        return missing > 0 ? "Pick \(missing) more" : "Continue with \(selected.count)"
+        return selected.isEmpty ? "Continue" : "Follow \(selected.count)"
     }
 
     /// Spoken once a search settles; nil otherwise.

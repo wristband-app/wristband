@@ -2,9 +2,9 @@
 //  RootView.swift
 //  wristband
 //
-//  App shell: the native TabView (Liquid Glass bar) with four tabs, Feed, Explore, My Shows and
-//  Profile, each owning a NavigationStack so push paths survive tab switches. The Search sheet
-//  opens from in-screen entry points (search bar, empty states), not from the tab bar (#144).
+//  App shell: a TabView with Feed, Explore and Stack, each owning a NavigationStack so push
+//  paths survive tab switches. The system bar is hidden; `FloatingTabBar` draws the design/v8
+//  bar and the orange + that opens the Search sheet.
 //
 //  RootView owns the FriendsStore (F7-01) and injects it app-wide; it is recreated per
 //  shell session, so sign-out drops the previous user's follow graph.
@@ -23,19 +23,15 @@ struct RootView: View {
         @Bindable var shell = shell
         TabView(selection: $shell.selectedTab) {
             Tab(AppTab.feed.title, systemImage: AppTab.feed.systemImage, value: AppTab.feed) {
-                NavigationStack { FeedView() }
+                NavigationStack { FeedView().floatingTabBar() }
             }
             Tab(AppTab.explore.title, systemImage: AppTab.explore.systemImage, value: AppTab.explore) {
                 NavigationStack { ExploreView() }
             }
-            Tab(AppTab.myShows.title, systemImage: AppTab.myShows.systemImage, value: AppTab.myShows) {
-                NavigationStack { LineupView() }
-            }
-            Tab(AppTab.profile.title, systemImage: AppTab.profile.systemImage, value: AppTab.profile) {
-                NavigationStack { ProfileView() }
+            Tab(AppTab.stack.title, systemImage: AppTab.stack.systemImage, value: AppTab.stack) {
+                NavigationStack { StackView().floatingTabBar() }
             }
         }
-        // No minimize-on-scroll: the bar stays full size while scrolling (#144).
         .tint(Color.wbInk)
         .sheet(isPresented: $shell.isSearchPresented) {
             SearchStartView()

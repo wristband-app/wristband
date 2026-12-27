@@ -40,11 +40,11 @@ struct ExploreSearchBandTests {
         #expect((heights.first ?? 0) > 0)
     }
 
-    @Test func theSearchBarIs48AtTheDefaultSizeAndScales() {
+    @Test func theSearchBarIs52AtTheDefaultSizeAndScales() {
         let bar = { (size: DynamicTypeSize) in
             self.height(of: SearchBar(query: .constant(""), isFocused: FocusState<Bool>().projectedValue, showsCancel: false, onSubmit: {}, onCancel: {}, onClear: {}), size: size)
         }
-        #expect(bar(.large) == 48)
+        #expect(bar(.large) == 52)
         #expect(bar(.accessibility3) > bar(.large))
     }
 

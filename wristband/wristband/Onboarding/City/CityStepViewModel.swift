@@ -33,12 +33,19 @@ final class CityStepViewModel {
     private(set) var saveError: String?
     private(set) var loaded: String?
 
+    private(set) var isLocating = false
+    /// Why the location button didn't pick a city.
+    private(set) var locationNote: String?
+
     private let store: any CityStoring
+    private let locateCity: () async -> CityLocator.Result
     private let userID: UUID?
 
-    init(store: any CityStoring, userID: UUID?) {
+    init(store: any CityStoring, userID: UUID?,
+         locateCity: @escaping () async -> CityLocator.Result = CityLocator.currentCity) {
         self.store = store
         self.userID = userID
+        self.locateCity = locateCity
     }
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -69,6 +76,24 @@ final class CityStepViewModel {
     func isSelected(_ row: Row) -> Bool {
         guard let selection else { return false }
         return selection.caseInsensitiveCompare(row.name) == .orderedSame
+    }
+
+    /// Picks the city you're in and shows it in the list.
+    func useLocation() async {
+        guard !isLocating, !controlsLocked else { return }
+        isLocating = true
+        locationNote = nil
+        defer { isLocating = false }
+        switch await locateCity() {
+        case .city(let name):
+            guard let city = CityCatalog.sanitised(name) else { return }
+            query = city
+            selection = city
+        case .denied:
+            locationNote = "Location is off for wristband. Pick your city below, or turn it on later in Settings."
+        case .unavailable:
+            locationNote = "We couldn't find you. Pick your city below."
+        }
     }
 
     func select(_ row: Row) {

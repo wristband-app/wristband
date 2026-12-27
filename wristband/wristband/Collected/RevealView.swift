@@ -2,216 +2,230 @@
 //  RevealView.swift
 //  wristband
 //
-//  B10 Reveal — full-screen cover presented after a wristband is collected (F4-03).
-//  Design reference: design/v4/screens/V4Reveal.dc.html
-//  Motion reference: design/v4/screens/V4Motion.dc.html ("Collect the wristband" row)
-//
-//  Surface: wbNight (#0E0E11). Single orange action: Share CTA (opens ShareView, F8-01).
-//  Arrival: Motion.arrival spring (response 0.40, damping 0.8) with a landing haptic
-//  fired in the withAnimation completion (the frame the band stops moving).
-//  Reduce Motion: 0.2s cross-fade (opacity only); no translate; haptic still fires.
+//  Full-screen cover after a wristband is collected: the page floods with the show's colour and
+//  the new band drops onto your stack. A tied score is settled first (VersusView).
+//  Design: design/v8/Reveal.dc.html, Versus.dc.html and Offline.dc.html.
+//  Reduce Motion: the band fades in where it lands; the haptic still fires.
 //
 
 import SwiftUI
 import Accessibility
 
+// MARK: - Copy
+
+enum RevealCopy {
+    /// "Night Fever is band number 12. It's your second-best night so far."
+    static func line(for wristband: Wristband, in stack: [ProfileWristband]) -> String {
+        guard let mine = stack.first(where: { $0.event.id == wristband.eventID }),
+              let rank = WristbandRanking.rank(of: mine.id, in: stack) else {
+            return "\(wristband.eventName) is yours."
+        }
+        if rank.total == 1 { return "\(wristband.eventName) is where it starts." }
+        // Only an edit already has a serial.
+        let count = wristband.serial == nil
+            ? "\(wristband.eventName) is band number \(rank.total)."
+            : "\(wristband.eventName) is updated."
+        guard mine.score != nil else { return "\(count)\nRate it whenever you like." }
+        let place = switch rank.position {
+        case 1: "It's your best night so far."
+        case 2: "It's your second-best night so far."
+        case 3: "It's your third-best night so far."
+        default: "It goes in at number \(rank.position) of \(rank.total)."
+        }
+        return "\(count)\n\(place)"
+    }
+}
+
 // MARK: - RevealView
 
-/// B10 Reveal full-screen cover.
-///
-/// Presents on `wbNight`. Shows the just-collected wristband with an arrival spring
-/// animation, an orange Share CTA (opens ShareView), and a Done link that returns the user
-/// to the Profile tab.
-///
 /// - Parameters:
 ///   - wristband: The wristband to display (built by `EventDetailViewModel.collect`).
-///   - outcome: `.posted` or `.queued`. When `.queued`, shows the offline status line.
-///   - onDone: Called when the user taps Done. The caller (EventDetailView) dismisses
-///     the cover and routes to Profile.
+///   - outcome: `.posted` or `.queued` (saved on this phone, no signal).
+///   - onDone: Called when the user taps Done. The caller dismisses the cover and routes to Stack.
 struct RevealView: View {
 
     let wristband: Wristband
     let outcome: LogOutcome
     /// Plain-language note about photos that didn't attach. nil when there is nothing to say.
     var photoNotice: String? = nil
+    /// The rest of the stack, so the new band has something to land on.
+    var loadStack: () async -> [ProfileWristband] = {
+        (try? await SupabaseProfileReader.live.myWristbands()) ?? []
+    }
+    var canAskForNotifications: () async -> Bool = SystemNotificationPermission.canAsk
+    var tieWriter: any TieBreakWriting = SupabaseTieBreakWriter.live
     let onDone: () -> Void
 
     // MARK: - Private state
 
-    /// Drives the arrival animation. `false` = pre-land pose; `true` = resting pose.
-    @State private var isLanded: Bool = false
+    @State private var line = ""
+    /// Empty until the stack is known; then the old bands, then the new one on top.
+    @State private var bands: [WristbandTower.Band] = []
     /// Toggles on each landing to trigger `Haptics.land()` exactly once per presentation.
-    @State private var landHaptic: Bool = false
-    /// Guards against double-firing the animation on unexpected reappears.
-    @State private var hasAnimated: Bool = false
+    @State private var landHaptic = false
+    /// Guards against replaying on unexpected reappears.
+    @State private var hasPlayed = false
     /// Presents the Share cover. Separate from the Reveal cover, so closing Share leaves Reveal up.
-    @State private var showShare: Bool = false
+    @State private var showShare = false
+    @State private var offersNotifications = false
+    @State private var stack: [ProfileWristband] = []
+    @State private var tie: TiePair?
+    /// Hides the words until the stack answered, so a tie never interrupts "Collected."
+    @State private var isLanding = false
 
-    // MARK: - Environment
-
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.wbReduceMotion) private var wbReduceMotionOverride
-    private var reduceMotion: Bool { systemReduceMotion || wbReduceMotionOverride }
+    private static let newBandID = UUID()
+    private var isQueued: Bool { outcome == .queued }
 
     // MARK: - Body
 
     var body: some View {
         ZStack {
-            Color.wbNight
-                .ignoresSafeArea()
+            page.accessibilityHidden(tie != nil)
+            if let tie {
+                VersusView(pair: tie, items: stack, doneTitle: "See your wristband") { answer in
+                    Task { await settle(tie, answer) }
+                }
+                .transition(.opacity)
+            }
+        }
+        .wbAnimation(Motion.standard, value: tie)
+        .task { await play() }
+    }
 
-            orangeGlow
-
-            // Scrolls only when content outgrows the screen (AX sizes); otherwise fills it.
-            GeometryReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        serialOverline
-
-                        collectedHeadline
-
-                        // V4Reveal line 28: 104pt above the band; shrinks first at large text sizes.
-                        Spacer(minLength: 0).frame(maxHeight: 104)
-
-                        wristbandLayer
-                            // Keep the band at its natural height so it doesn't absorb the free space.
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        Spacer(minLength: 0)
-
-                        if outcome == .queued {
-                            offlineStatusLine
-                                .padding(.bottom, Spacing.sm)
-                        }
-
+    private var page: some View {
+        // Scrolls only when content outgrows the screen (AX sizes); otherwise fills it.
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: Spacing.md) {
+                    BandPattern(pattern: wristband.style.pattern, scale: 2.4)
+                        .frame(height: 74 + proxy.safeAreaInsets.top)
+                        .padding(.top, -proxy.safeAreaInsets.top)
+                    VStack(spacing: Spacing.xs) {
+                        Text(isQueued ? "Got it." : "Collected.")
+                            .wbType(.revealTitle)
+                            .minimumScaleFactor(0.5)
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(isQueued
+                             ? "No signal in here. Your wristband is saved on this phone and will post when you're back online."
+                             : line)
+                            .wbType(.headline)
+                            .contentTransition(.opacity)
+                            .frame(minHeight: 48, alignment: .top)
                         if let photoNotice {
-                            noticeLine(photoNotice)
-                                .padding(.bottom, Spacing.sm)
+                            Text(photoNotice).wbType(.meta)
                         }
-
-                        shareCTA
-                            .padding(.top, Spacing.sm)
-
-                        doneLink
-                            .padding(.top, Spacing.xs)
                     }
                     .padding(.horizontal, Spacing.lg)
-                    .padding(.bottom, Spacing.lg)
-                    .frame(minHeight: proxy.size.height)
+                    .opacity(isLanding ? 1 : 0)
+                    Spacer(minLength: 0)
+                    ZStack {
+                        if !bands.isEmpty {
+                            WristbandTower(
+                                bands: bands,
+                                limit: 9,
+                                radiusX: 116,
+                                pageColor: wristband.style.color,
+                                highlighted: Self.newBandID,
+                                label: "\(wristband.eventName) landing on top of your stack"
+                            )
+                        }
+                    }
+                    .frame(minHeight: 270, alignment: .bottom)
+                    Spacer(minLength: 0)
+                    VStack(spacing: Spacing.sm) {
+                        Button { showShare = true } label: {
+                            Label("Share it", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.wbInk)
+                        .accessibilityHint("Opens layouts to share this wristband")
+                        Button("Done", action: onDone)
+                            .buttonStyle(.wbWhite)
+                            .accessibilityHint("Goes to your stack.")
+                        if offersNotifications {
+                            Button("Hear when a friend was there too", systemImage: "bell") { Task { await askForNotifications() } }
+                                .buttonStyle(.wbTextInk)
+                                .accessibilityHint("Asks iOS for permission to send notifications")
+                                .transition(.opacity)
+                        }
+                    }
+                    .padding(.horizontal, Spacing.lg)
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .padding(.bottom, Spacing.sm)
+                .frame(minHeight: proxy.size.height)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .onAppear {
-            guard !hasAnimated else { return }
-            hasAnimated = true
-
-            let animation = Motion.resolved(Motion.arrival, reduceMotion: reduceMotion)
-            withAnimation(animation) {
-                isLanded = true
-            } completion: {
-                landHaptic.toggle()
-            }
-
-            // Post a VoiceOver announcement so the user learns the outcome immediately.
-            let notice = photoNotice.map { " \($0)" } ?? ""
-            AccessibilityNotification.Announcement("Collected. \(wristband.eventName).\(notice)").post()
-        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(Color.wbInk)
+        .background(wristband.style.color, ignoresSafeAreaEdges: .all)
+        .wbAnimation(Motion.standard, value: line)
+        .wbAnimation(Motion.standard, value: isLanding)
+        .wbAnimation(Motion.standard, value: offersNotifications)
         .sensoryFeedback(Haptics.land(), trigger: landHaptic)
-        .fullScreenCover(isPresented: $showShare) { ShareView(wristband: wristband) }
+        .fullScreenCover(isPresented: $showShare) { 
+            // One band means the stack never loaded (offline), so "1 show" could be wrong.
+            ShareView(wristband: wristband, bands: bands.count > 1 ? bands : [])
+        }
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showShare) { _, new in new }
-        // Dark preference lights the status bar; content stays on the light tokens (Night is fixed).
-        .environment(\.colorScheme, .light)
-        .preferredColorScheme(.dark)
     }
 
-    // MARK: - Orange glow
-
-    /// Radial orange glow behind the wristband hero.
-    private var orangeGlow: some View {
-        Circle()
-            .fill(Color.wbOrange)
-            .blur(radius: 32)
-            .opacity(0.5)
-            .frame(width: 220, height: 220)
-            // Allow it to be decorative and not interfere with layout.
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    private func play() async {
+        guard !hasPlayed else { return }
+        hasPlayed = true
+        stack = await stackOrTimeout()
+        tie = TieBreaker.next(in: stack, for: wristband.eventID)
+        if tie == nil { await land() }
     }
 
-    // MARK: - Serial overline
-
-    /// "WRISTBAND" or "WRISTBAND NO. 0024" when a serial is available (edit path / A5).
-    private var serialOverline: some View {
-        let text = wristband.serial.map { String(format: "WRISTBAND NO. %04d", $0) } ?? "WRISTBAND"
-        return Text(text)
-            .wbType(.overline)
-            .foregroundStyle(Color.wbSecondary)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.top, Spacing.xxl + Spacing.xl) // 56pt below the safe area — V4Reveal
-            // Decorative label — "Collected." headline is the VoiceOver heading.
-            .accessibilityHidden(true)
-    }
-
-    // MARK: - "Collected." headline
-
-    private var collectedHeadline: some View {
-        Text("Collected.")
-            .wbType(.display)
-            .foregroundStyle(Color.wbPaper)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.top, Spacing.xs)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    // MARK: - Wristband hero layer
-
-    private var wristbandLayer: some View {
-        WristbandView(wristband: wristband, size: .hero, variant: .yours, pageColor: .wbNight)
-            .rotationEffect(.degrees(-5))
-            .shadow(color: .black.opacity(0.5), radius: 17, y: 22)
-            // Offset and opacity driven by isLanded.
-            // Under Reduce Motion, offset stays at 0 (no travel); only opacity animates.
-            .offset(y: (reduceMotion || isLanded) ? 0 : 140)
-            .opacity(isLanded ? 1 : 0)
-    }
-
-    // MARK: - Offline status line
-
-    private var offlineStatusLine: some View {
-        noticeLine("Saved on this phone. Will post when you're back online.")
-    }
-
-    private func noticeLine(_ text: String) -> some View {
-        Text(text)
-            .wbType(.caption)
-            .foregroundStyle(Color.wbPaper)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, alignment: .center)
-    }
-
-    // MARK: - Share CTA
-
-    /// Orange "Share to your story" button.
-    private var shareCTA: some View {
-        Button {
-            showShare = true
-        } label: {
-            Label("Share to your story", systemImage: "square.and.arrow.up")
+    private func settle(_ pair: TiePair, _ answer: VersusView.Answer) async {
+        guard tie != nil else { return } // a second tap while leaving
+        tie = nil
+        if case .decided(let winner) = answer {
+            let placed = TieBreaker.settled(pair, winner: winner, in: stack)
+            stack = stack.map { $0.id == placed.id ? placed : $0 }
+            // A failed save changes nothing for good: Ranked asks again.
+            Task { try? await tieWriter.place(wristbandID: placed.id, at: placed.tieKey) }
         }
-        .buttonStyle(.wbOrange)
-        .accessibilityHint("Opens layouts to share this wristband")
+        await land()
     }
 
-    // MARK: - Done link
+    private func land() async {
+        isLanding = true
+        line = RevealCopy.line(for: wristband, in: stack)
+        // Post a VoiceOver announcement so the user learns the outcome immediately.
+        let notice = photoNotice.map { " \($0)" } ?? ""
+        AccessibilityNotification.Announcement(
+            isQueued ? "Got it. \(wristband.eventName) is saved on this phone.\(notice)" : "Collected. \(line)\(notice)"
+        ).post()
 
-    private var doneLink: some View {
-        Button("Done") {
-            onDone()
+        bands = stack.filter { $0.event.id != wristband.eventID }.towerBands
+        // Let the old bands settle first.
+        if !bands.isEmpty { try? await Task.sleep(for: .seconds(0.7)) }
+        bands.append(.init(id: Self.newBandID, style: wristband.style))
+        try? await Task.sleep(for: .seconds(Motion.arrivalResponse * 0.7))
+        landHaptic.toggle()
+        if !isQueued { offersNotifications = await canAskForNotifications() }
+    }
+
+    private func askForNotifications() async {
+        offersNotifications = false
+        if (try? await SystemNotificationPermission().requestAuthorization()) == true {
+            await PushRegistrar.shared.registerIfAuthorized()
         }
-        .buttonStyle(.wbTextPaper)
-        .frame(minHeight: 44)
-        .accessibilityHint("Returns to your profile.")
+    }
+
+    /// A slow connection must not hold up the moment: after 1.5s the band lands on its own.
+    private func stackOrTimeout() async -> [ProfileWristband] {
+        if isQueued { return [] }
+        let load = loadStack
+        return await withTaskGroup(of: [ProfileWristband].self) { group in
+            group.addTask { await load() }
+            group.addTask { try? await Task.sleep(for: .seconds(1.5)); return [] }
+            let first = await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
     }
 }
 

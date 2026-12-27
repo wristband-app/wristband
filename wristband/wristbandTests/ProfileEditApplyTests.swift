@@ -33,15 +33,13 @@ struct ProfileEditApplyTests {
     func replaces() async {
         let model = await makeModel()
         let target = model.wristbands[0]
-        model.grouping = .score
-        #expect(model.groups.first?.items.contains { $0.id == target.id } == true)
         let before = model.stats
 
         model.applyEdit(target.edited(score: 6, note: "", visibility: .friends))
 
         #expect(model.wristbands[0].score == 6)
         #expect(model.stats != before)
-        #expect(model.groups.first?.items.contains { $0.id == target.id } == false)
+        #expect(model.groups.flatMap(\.items).first { $0.id == target.id }?.score == 6)
     }
 
     @Test("applyEdit ignores unknown ids and the wristband in its Undo window")
@@ -55,17 +53,6 @@ struct ProfileEditApplyTests {
         model.remove(removed.id)
         model.applyEdit(removed.edited(score: 1, note: "", visibility: .friends))
         #expect(model.wristbands.contains { $0.id == removed.id } == false)
-    }
-
-    @Test("applyEdit keeps expanded groups open")
-    func keepsExpanded() async {
-        let model = await makeModel()
-        guard let group = model.groups.first(where: { $0.items.count > 1 }) else {
-            Issue.record("fixtures need a stack"); return
-        }
-        model.toggle(group.id)
-        model.applyEdit(group.items[0].edited(score: group.items[0].score, note: "x", visibility: .everyone))
-        #expect(model.isExpanded(group.id))
     }
 
     @Test("edited keeps id, serial and event, and stores a blank note as nil")
