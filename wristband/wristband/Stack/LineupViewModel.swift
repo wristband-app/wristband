@@ -2,7 +2,7 @@
 //  LineupViewModel.swift
 //  wristband
 //
-//  State for the Lineup screen (F6-01). Data, refresh, edits and remove-with-Undo come from
+//  State for the Stack tab. Data, refresh, edits and remove-with-Undo come from
 //  a composed ProfileViewModel; this adds the scope and the stored ranked rows.
 //  `rows` is stored (not computed in `body`); the view calls `recompute()` when
 //  `source.wristbands` changes without going through here (Undo, failed delete, delayed commit).
@@ -20,11 +20,12 @@ final class LineupViewModel {
         didSet { recompute() }
     }
     var query = "" { didSet { updateVisibleRows() } }
-    var sort: LineupSort = .ranked { didSet { updateVisibleRows() } }
     private var ranked: [LineupRow] = []
     var hasNoMatches: Bool { !ranked.isEmpty && rows.isEmpty }
     private(set) var rows: [LineupRow] = []
     private(set) var summary: String?
+    /// Oldest first, so the newest band is on top.
+    private(set) var tower: [WristbandTower.Band] = []
 
     private let now: () -> Date
     private let calendar: Calendar
@@ -32,7 +33,7 @@ final class LineupViewModel {
     init(source: ProfileViewModel? = nil, now: @escaping () -> Date = Date.init, calendar: Calendar = .current) {
         self.source = source ?? ProfileViewModel(
             calendar: calendar,
-            refreshFailureMessage: "We couldn't refresh your shows."
+            refreshFailureMessage: "We couldn't refresh your stack."
         )
         self.now = now
         self.calendar = calendar
@@ -70,18 +71,17 @@ final class LineupViewModel {
     func recompute() {
         ranked = Lineup.rows(source.wristbands, scope: scope, now: now(), calendar: calendar)
         summary = Lineup.summary(ranked)
+        tower = source.wristbands
+            .sorted { $0.event.startsAt < $1.event.startsAt }
+            .map { WristbandTower.Band(id: $0.id, style: $0.wristband.style) }
         updateVisibleRows()
     }
 
     private func updateVisibleRows() {
-        rows = Lineup.visibleRows(ranked, query: query, sort: sort, calendar: calendar)
+        rows = Lineup.visibleRows(ranked, query: query, calendar: calendar)
     }
 
     func spokenLabel(_ row: LineupRow) -> String {
         Lineup.spokenLabel(row, calendar: calendar)
-    }
-
-    func year(of row: LineupRow) -> Int {
-        Lineup.year(of: row, calendar: calendar)
     }
 }

@@ -12,24 +12,24 @@ import Testing
 @Suite("App shell")
 struct AppShellTests {
 
-    @Test("AppTab.allCases order is feed, explore, myShows, profile")
+    @Test("AppTab.allCases order is feed, explore, stack, log")
     func tabOrder() {
-        #expect(AppTab.allCases == [.feed, .explore, .myShows, .profile])
+        #expect(AppTab.allCases == [.feed, .explore, .stack, .log])
     }
 
     @Test("AppTab titles")
     func titles() {
         #expect(AppTab.feed.title == "Feed")
         #expect(AppTab.explore.title == "Explore")
-        #expect(AppTab.myShows.title == "My Shows")
-        #expect(AppTab.profile.title == "Profile")
+        #expect(AppTab.stack.title == "Stack")
+        #expect(AppTab.log.title == "Log a show")
     }
 
     @Test("AppTab SF Symbol names")
     func symbols() {
         #expect(AppTab.feed.systemImage == "house")
         #expect(AppTab.explore.systemImage == "map")
-        #expect(AppTab.myShows.systemImage == "music.note.list")
-        #expect(AppTab.profile.systemImage == "person")
+        #expect(AppTab.stack.systemImage == "square.stack.3d.up")
+        #expect(AppTab.log.systemImage == "plus")
     }
 }

@@ -36,7 +36,7 @@ struct LineupModelTests {
 
     @Test func combineSearchTermsAcrossFields() {
         func ranks(_ query: String) -> [Int] {
-            Lineup.visibleRows(all(), query: query, sort: .recent, calendar: Self.utc).map(\.rank)
+            Lineup.visibleRows(all(), query: query, calendar: Self.utc).map(\.rank)
         }
         #expect(ranks("  2024  night FEVER ") == [8])
         #expect(ranks("Rogers Edmonton") == [2, 5])
@@ -51,8 +51,8 @@ struct LineupModelTests {
         let item = ProfileWristband(id: UUID(), score: 9, serial: 1, event: event)
         let rows = [LineupRow(rank: 4, item: item)]
         let local = Self.calendar(offsetHours: -7)
-        #expect(Lineup.visibleRows(rows, query: "bjork 2025 cornucopia", sort: .ranked, calendar: local) == rows)
-        #expect(Lineup.visibleRows(rows, query: "2026", sort: .ranked, calendar: local).isEmpty)
+        #expect(Lineup.visibleRows(rows, query: "bjork 2025 cornucopia", calendar: local) == rows)
+        #expect(Lineup.visibleRows(rows, query: "2026", calendar: local).isEmpty)
     }
 
     @Test("T1 all time order matches the spec and ranks are 1...11")

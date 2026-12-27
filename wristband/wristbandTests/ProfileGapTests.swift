@@ -92,33 +92,13 @@ struct ProfileGapTests {
 
     @Test("single-show group subtitle is singular")
     func singularSubtitle() {
-        let groups = ProfileInsights.groups([item("A", "V", "2026-01-01T12:00:00Z", 9)], by: .year, calendar: Self.utc)
+        let groups = ProfileInsights.groups([item("A", "V", "2026-01-01T12:00:00Z", 9)], calendar: Self.utc)
         #expect(groups.first?.subtitle == "1 show · 9.0 avg")
     }
 
-    @Test("grouping an empty list yields no groups in every mode")
+    @Test("grouping an empty list yields no groups")
     func emptyGroups() {
-        for mode in WristbandGrouping.allCases {
-            #expect(ProfileInsights.groups([], by: mode, calendar: Self.utc).isEmpty)
-        }
-    }
-
-    @Test("venue tie on count goes to the more recent show, then title")
-    func venueTieRecency() {
-        let items = [
-            item("A", "Zed", "2026-05-01T12:00:00Z", 5), item("B", "Zed", "2026-05-02T12:00:00Z", 5),
-            item("C", "Alpha", "2025-01-01T12:00:00Z", 5), item("D", "Alpha", "2025-01-02T12:00:00Z", 5),
-        ]
-        #expect(ProfileInsights.groups(items, by: .venue, calendar: Self.utc).map(\.title) == ["Zed", "Alpha"])
-    }
-
-    @Test("score boundaries 6/7 and 8/9 fall in the right bucket")
-    func scoreBoundaries() {
-        let items = [item("A", "V", "2026-01-01T12:00:00Z", 6), item("B", "V", "2026-01-02T12:00:00Z", 7),
-                     item("C", "V", "2026-01-03T12:00:00Z", 8), item("D", "V", "2026-01-04T12:00:00Z", 9)]
-        let g = ProfileInsights.groups(items, by: .score, calendar: Self.utc)
-        #expect(g.map(\.title) == ["All-timers", "Solid nights", "Off nights"])
-        #expect(g.map { $0.items.map(\.score) } == [[9], [8, 7], [6]])
+        #expect(ProfileInsights.groups([], calendar: Self.utc).isEmpty)
     }
 
     // MARK: View model states
@@ -131,7 +111,6 @@ struct ProfileGapTests {
         #expect(model.isEmpty)
         #expect(model.stats == ProfileStats(shows: 0, artists: 0, averageText: "–", venues: 0))
         #expect(model.groups.isEmpty)
-        #expect(model.tasteCards.isEmpty)
         #expect(model.header != nil)
     }
 

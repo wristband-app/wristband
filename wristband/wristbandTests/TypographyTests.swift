@@ -103,8 +103,9 @@ struct TypographyTests {
         // + 4 added for Explore cards: exploreCardTitle, exploreDateMonth, exploreDateDay, exploreSort
         // + 1 added for Explore detail: exploreRow
         // + 1 added for Explore clusters: clusterCount
-        // = 71
-        #expect(WBType.allCases.count == 71)
+        // + 1 added for the v8 Stack: bigStat
+        // = 72
+        #expect(WBType.allCases.count == 72)
     }
 
     // MARK: - F0-04: allCases font loading

@@ -165,7 +165,7 @@ struct EventDetailView: View {
             // Run after the cover is gone so two presentations never dismiss in one transaction.
             if revealDone {
                 revealDone = false
-                appShell?.selectedTab = .profile
+                appShell?.selectedTab = .stack
                 appShell?.isSearchPresented = false
             }
         }) {

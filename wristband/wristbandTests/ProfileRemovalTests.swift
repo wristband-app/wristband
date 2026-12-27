@@ -236,31 +236,6 @@ struct ProfileRemovalTests {
         #expect(!rig.model.isEmpty)
     }
 
-    @Test("toggle and grouping changes clear restoredID")
-    func restoredIDClears() async {
-        let rig = await makeRig()
-        rig.model.remove(rig.items[0].id)
-        rig.model.undo()
-        #expect(rig.model.restoredID != nil)
-        rig.model.toggle("y2026")
-        #expect(rig.model.restoredID == nil)
-
-        rig.model.remove(rig.items[0].id)
-        rig.model.undo()
-        rig.model.grouping = .venue
-        #expect(rig.model.restoredID == nil)
-    }
-
-    @Test("an open stack stays open through remove and undo")
-    func stackStaysOpen() async {
-        let rig = await makeRig()
-        rig.model.toggle("y2026")
-        rig.model.remove(rig.items[1].id)
-        #expect(rig.model.isExpanded("y2026"))
-        rig.model.undo()
-        #expect(rig.model.isExpanded("y2026"))
-    }
-
     @Test("the undo window is 5s normally and 10s with VoiceOver running")
     func voiceOverExtendsWindow() async {
         let rig = await makeRig(undoWindow: .seconds(5), voiceOverUndoWindow: .seconds(10))

@@ -5,22 +5,20 @@
 //  Tab identifier for the native TabView shell. Pure value type, no SwiftUI import.
 //
 
-// MARK: - AppTab
-
-/// Feed, Explore, My Shows (formerly Lineup) and Profile, in tab bar order.
+/// Feed, Explore and Stack, then the separate + that opens Search.
 enum AppTab: String, CaseIterable {
 
     case feed
     case explore
-    case myShows
-    case profile
+    case stack
+    case log
 
     var title: String {
         switch self {
         case .feed:     return "Feed"
         case .explore:  return "Explore"
-        case .myShows:  return "My Shows"
-        case .profile:  return "Profile"
+        case .stack:    return "Stack"
+        case .log:      return "Log a show"
         }
     }
 
@@ -29,8 +27,8 @@ enum AppTab: String, CaseIterable {
         switch self {
         case .feed:     return "house"
         case .explore:  return "map"
-        case .myShows:  return "music.note.list"
-        case .profile:  return "person"
+        case .stack:    return "square.stack.3d.up"
+        case .log:      return "plus"
         }
     }
 }

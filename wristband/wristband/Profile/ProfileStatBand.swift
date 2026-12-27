@@ -25,25 +25,8 @@ struct ProfileStatBand: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(stats: ProfileStats, onTapArtists: (() -> Void)? = nil) {
-        cells = Self.cells(for: stats, onTapArtists: onTapArtists)
-    }
-
     init(cells: [Cell]) {
         self.cells = cells
-    }
-
-    static func cells(for stats: ProfileStats, onTapArtists: (() -> Void)? = nil) -> [Cell] {
-        [
-            Cell(value: "\(stats.shows)", label: "shows", spoken: "\(stats.shows) \(stats.shows == 1 ? "show" : "shows")"),
-            Cell(value: "\(stats.artists)", label: "artists",
-                 spoken: "\(stats.artists) \(stats.artists == 1 ? "artist" : "artists")",
-                 actionHint: onTapArtists == nil ? nil : "Opens followed artists",
-                 onTap: onTapArtists),
-            Cell(value: stats.averageText, label: "average",
-                 spoken: stats.averageText == "–" ? "No average yet" : "Average score \(stats.averageText)"),
-            Cell(value: "\(stats.venues)", label: "venues", spoken: "\(stats.venues) \(stats.venues == 1 ? "venue" : "venues")"),
-        ]
     }
 
     var body: some View {
@@ -115,25 +98,6 @@ private extension Array {
 
 #if DEBUG
 // Previews use DEBUG-only fixtures, so they compile out of Release.
-#Preview("ProfileStatBand") {
-    ProfileStatBand(stats: ProfileInsights.stats(ProfileFixtures.wristbands()))
-        .padding(Spacing.lg)
-        .background(Color.wbPaper)
-}
-
-#Preview("ProfileStatBand · empty") {
-    ProfileStatBand(stats: ProfileInsights.stats([]))
-        .padding(Spacing.lg)
-        .background(Color.wbPaper)
-}
-
-#Preview("ProfileStatBand · AX5") {
-    ProfileStatBand(stats: ProfileInsights.stats(ProfileFixtures.wristbands()))
-        .padding(Spacing.lg)
-        .background(Color.wbPaper)
-        .environment(\.dynamicTypeSize, .accessibility5)
-}
-
 #Preview("ProfileStatBand · Friend · 3 cells") {
     ProfileStatBand(cells: [
         .init(value: "41", label: "shows", spoken: "41 shows"),

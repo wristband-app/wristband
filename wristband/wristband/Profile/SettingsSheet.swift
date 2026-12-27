@@ -74,6 +74,10 @@ struct SettingsSheet: View {
                     .buttonStyle(.plain)
                     divider
                     exportRow
+                    divider
+                    SettingsRowLabel(title: "Import past shows", systemImage: "ticket", value: "Soon")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Import past shows from Ticketmaster. Not available yet.")
 
                     sectionHeader("About")
                     linkRow("Terms of Use", systemImage: "doc.text", url: LegalLinks.terms)

@@ -102,6 +102,8 @@ enum WBType: CaseIterable {
     case clusterCount
     // Explore cards (V6Explore): card title, date chip month/day, sort menu label
     case exploreCardTitle, exploreDateMonth, exploreDateDay, exploreSort, exploreRow
+    // v8: the three figures beside the stack
+    case bigStat
 
     // MARK: - Core token values (source: V4System.dc.html)
 
@@ -187,6 +189,7 @@ enum WBType: CaseIterable {
         case .exploreDateMonth:      return 12  // V6Explore date chip month
         case .exploreDateDay:        return 15  // V6Explore date chip day
         case .exploreSort:           return 15  // V6Explore sort label
+        case .bigStat:               return 40  // v8 Stack
         case .exploreRow:            return 15  // V6ExploreEvent detail row title
         }
     }
@@ -269,6 +272,7 @@ enum WBType: CaseIterable {
         case .exploreCardTitle:      return 24
         case .exploreDateMonth:      return 16
         case .exploreDateDay, .exploreSort, .exploreRow: return 20
+        case .bigStat:               return 40
         }
     }
 
@@ -329,6 +333,7 @@ enum WBType: CaseIterable {
         case .exploreCardTitle: return -0.3
         case .exploreDateMonth: return 0.8
         case .exploreDateDay, .exploreSort, .exploreRow: return 0
+        case .bigStat:       return -1.4
         }
     }
 
@@ -405,6 +410,7 @@ enum WBType: CaseIterable {
         case .exploreCardTitle:      return .headline
         case .exploreDateMonth:      return .caption
         case .exploreDateDay, .exploreSort, .exploreRow: return .body
+        case .bigStat:               return .largeTitle
         }
     }
 
@@ -416,7 +422,7 @@ enum WBType: CaseIterable {
         switch self {
         // v8: titles and scores
         case .display, .largeTitle, .rowScore, .heroScore, .displayBig, .logScore, .profileName, .statValue,
-             .emptyTitle, .shareScore, .posterTitle, .introNumeral, .introScore, .shareMiniScore:
+             .emptyTitle, .shareScore, .posterTitle, .introNumeral, .introScore, .shareMiniScore, .bigStat:
             return "BricolageGrotesque-36ptExtraBold"
         case .title, .overline, .rowTitle, .heroDay,
              .stubMonth, .stubDay, .tileDay, .heroName,
@@ -553,6 +559,7 @@ enum WBType: CaseIterable {
         case .exploreDateDay:   return ".wbExploreDateDay"
         case .exploreSort:      return ".wbExploreSort"
         case .exploreRow:       return ".wbExploreRow"
+        case .bigStat:          return ".wbBigStat"
         }
     }
 
@@ -560,7 +567,7 @@ enum WBType: CaseIterable {
     var weightName: String {
         switch self {
         case .display, .largeTitle, .rowScore, .heroScore, .displayBig, .logScore, .profileName, .statValue,
-             .emptyTitle, .shareScore, .posterTitle, .introNumeral, .introScore, .shareMiniScore:
+             .emptyTitle, .shareScore, .posterTitle, .introNumeral, .introScore, .shareMiniScore, .bigStat:
             return "ExtraBold"
         case .title, .overline, .rowTitle, .heroDay,
              .stubMonth, .stubDay, .tileDay, .heroName,
@@ -693,6 +700,7 @@ extension Font {
     static let wbExploreDateDay  = WBType.exploreDateDay.font
     static let wbExploreSort     = WBType.exploreSort.font
     static let wbExploreRow      = WBType.exploreRow.font
+    static let wbBigStat         = WBType.bigStat.font
 
     /// Bagel Fat One. Use only on the wordmark; size varies by context (splash vs nav title).
     static func wbWordmark(size: CGFloat, relativeTo: Font.TextStyle = .largeTitle) -> Font {

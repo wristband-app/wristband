@@ -2,7 +2,7 @@
 //  ProfileViewModelTests.swift
 //  wristbandTests
 //
-//  F5-01: load / refresh / retry / grouping / expansion with a stub reader.
+//  F5-01: load / refresh / retry with a stub reader.
 //
 
 import Testing
@@ -101,51 +101,6 @@ struct ProfileViewModelTests {
         reader.wristbands = .success(ProfileFixtures.wristbands())
         await model.retry()
         #expect(model.state == .loaded)
-    }
-
-    @Test("changing grouping clears expansion and regroups")
-    func groupingChange() async {
-        let model = makeModel(loadedReader())
-        await model.load()
-        model.toggle("y2026")
-        #expect(model.isExpanded("y2026"))
-        model.grouping = .score
-        #expect(model.expandedGroupIDs.isEmpty)
-        #expect(model.groups.map(\.title) == ["All-timers", "Solid nights", "Off nights"])
-    }
-
-    @Test("toggle adds and removes")
-    func toggling() async {
-        let model = makeModel(loadedReader())
-        model.toggle("y2026")
-        #expect(model.isExpanded("y2026"))
-        model.toggle("y2026")
-        #expect(!model.isExpanded("y2026"))
-    }
-
-    @Test("refresh keeps still-existing expanded ids and drops vanished ones")
-    func refreshPrunesExpansion() async {
-        let reader = loadedReader()
-        let model = makeModel(reader)
-        await model.load()
-        model.toggle("y2026")
-        model.toggle("y2024")
-        // Drop the 2024 wristband (Night Fever at Midway).
-        reader.wristbands = .success(ProfileFixtures.wristbands().filter { $0.event.startsAt > Self.utc.date(from: DateComponents(year: 2025, month: 1, day: 1))! })
-        await model.refresh()
-        #expect(model.isExpanded("y2026"))
-        #expect(!model.isExpanded("y2024"))
-    }
-
-    @Test("expansion is pruned when wristbands change to none")
-    func prunesOnWristbandsChange() async {
-        let reader = loadedReader()
-        let model = makeModel(reader)
-        await model.load()
-        model.toggle("y2026")
-        reader.wristbands = .success([])
-        await model.refresh()
-        #expect(model.expandedGroupIDs.isEmpty)
     }
 
     @Test("isEmpty only when loaded with no wristbands")
