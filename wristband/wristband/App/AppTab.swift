@@ -27,7 +27,7 @@ enum AppTab: String, CaseIterable {
     /// The system fills the symbol itself in the selected state.
     var systemImage: String {
         switch self {
-        case .feed:     return "safari"
+        case .feed:     return "house"
         case .explore:  return "map"
         case .myShows:  return "music.note.list"
         case .profile:  return "person"

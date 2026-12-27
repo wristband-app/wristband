@@ -117,8 +117,9 @@ final class ExploreViewModel {
             }
             return
         }
+        let source = visibleMapEvents
         let selected = selectedEvent
-        let others = selected == nil ? events : events.filter { $0.id != selected?.id }
+        let others = selected == nil ? source : source.filter { $0.id != selected?.id }
         var items: [ExploreMapItem]
         if let lastRegion, mapWidth > 0 {
             items = clusterEngine.items(for: others, region: lastRegion, viewWidth: mapWidth)
@@ -130,7 +131,34 @@ final class ExploreViewModel {
     }
 
     private(set) var picks: ExplorePicks?
+    private(set) var forYouOnly = true
     private var pickGeneration = 0
+
+    func toggleForYouOnly() {
+        setForYouOnly(!forYouOnly)
+    }
+
+    func setForYouOnly(_ enabled: Bool) {
+        guard forYouOnly != enabled else { return }
+        forYouOnly = enabled
+        rebuildMapItems()
+    }
+
+    /// IDs of personalized picks that still match the current unstacked event list.
+    private var activePickIDs: Set<UUID> {
+        guard stack == nil, let picks, !picks.matches.isEmpty else { return [] }
+        let eligible = Set(picks.request.eventIDs)
+        return Set(picks.matches.map(\.id).filter { eligible.contains($0) })
+    }
+
+    var hasActivePicks: Bool { !activePickIDs.isEmpty }
+    var isFilteringForYou: Bool { forYouOnly && hasActivePicks }
+
+    private var visibleMapEvents: [ExploreEvent] {
+        guard isFilteringForYou else { return events }
+        let pickIDs = activePickIDs
+        return events.filter { pickIDs.contains($0.id) }
+    }
 
     func pickRequest(for viewer: UUID?) -> ExplorePickRequest? {
         guard !isLoading else { return nil }
@@ -140,12 +168,16 @@ final class ExploreViewModel {
     func loadPicks(_ request: ExplorePickRequest?) async {
         pickGeneration += 1
         let generation = pickGeneration
-        if picks?.request != request { picks = nil }
+        if picks?.request != request {
+            picks = nil
+            rebuildMapItems()
+        }
         guard let request else { return }
         let matches = try? await repository.picks(for: request)
         guard !Task.isCancelled, generation == pickGeneration,
               request == pickRequest(for: request.viewer) else { return }
         picks = ExplorePicks(request: request, matches: matches ?? [])
+        rebuildMapItems()
     }
 
     /// The cards: the stack's events in stack order, or every event.
@@ -172,6 +204,10 @@ final class ExploreViewModel {
     var countText: String {
         if didFail && events.isEmpty && !isLoading { return "Couldn't load events" }
         if !hasLoaded { return "Finding events…" }
+        if isFilteringForYou {
+            let count = activePickIDs.count
+            return count == 1 ? "1 pick for you" : "\(count) picks for you"
+        }
         if events.count >= ExploreQuery.defaultLimit { return "\(ExploreQuery.defaultLimit)+ events in this area" }
         return events.count == 1 ? "1 event in this area" : "\(events.count) events in this area"
     }

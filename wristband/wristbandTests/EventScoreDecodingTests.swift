@@ -112,8 +112,8 @@ struct EventScoreDecodingTests {
         let two = EventScore(avg: 0, count: 2, buckets: Array(repeating: 0, count: 11))
         #expect(!two.isShown)
         #expect(two.averageDisplay == "—")
-        #expect(two.countCaption == "2 ratings · score at 3")
-        #expect(EventScore(avg: 0, count: 1, buckets: Array(repeating: 0, count: 11)).countCaption == "1 rating · score at 3")
+        #expect(two.countCaption == "2 of 3 ratings")
+        #expect(EventScore(avg: 0, count: 1, buckets: Array(repeating: 0, count: 11)).countCaption == "1 of 3 ratings")
 
         let three = EventScore(avg: 8, count: 3, buckets: Array(repeating: 0, count: 11))
         #expect(three.isShown)

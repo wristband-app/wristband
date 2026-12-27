@@ -16,6 +16,8 @@ struct ProfileStatBand: View {
         let label: String
         let spoken: String
         var isHighlighted = false
+        var actionHint: String? = nil
+        var onTap: (() -> Void)? = nil
         var id: String { label }
     }
 
@@ -23,18 +25,21 @@ struct ProfileStatBand: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(stats: ProfileStats) {
-        cells = Self.cells(for: stats)
+    init(stats: ProfileStats, onTapArtists: (() -> Void)? = nil) {
+        cells = Self.cells(for: stats, onTapArtists: onTapArtists)
     }
 
     init(cells: [Cell]) {
         self.cells = cells
     }
 
-    static func cells(for stats: ProfileStats) -> [Cell] {
+    static func cells(for stats: ProfileStats, onTapArtists: (() -> Void)? = nil) -> [Cell] {
         [
             Cell(value: "\(stats.shows)", label: "shows", spoken: "\(stats.shows) \(stats.shows == 1 ? "show" : "shows")"),
-            Cell(value: "\(stats.artists)", label: "artists", spoken: "\(stats.artists) \(stats.artists == 1 ? "artist" : "artists")"),
+            Cell(value: "\(stats.artists)", label: "artists",
+                 spoken: "\(stats.artists) \(stats.artists == 1 ? "artist" : "artists")",
+                 actionHint: onTapArtists == nil ? nil : "Opens followed artists",
+                 onTap: onTapArtists),
             Cell(value: stats.averageText, label: "average",
                  spoken: stats.averageText == "–" ? "No average yet" : "Average score \(stats.averageText)"),
             Cell(value: "\(stats.venues)", label: "venues", spoken: "\(stats.venues) \(stats.venues == 1 ? "venue" : "venues")"),
@@ -72,8 +77,9 @@ struct ProfileStatBand: View {
         Rectangle().fill(Color.wbHairline).frame(height: 1)
     }
 
+    @ViewBuilder
     private func cell(_ item: Cell, showsDivider: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let body = VStack(alignment: .leading, spacing: 0) {
             Text(item.value)
                 .wbType(.statValue)
                 .foregroundStyle(item.isHighlighted ? Color.wbOrange : Color.wbInk)
@@ -81,13 +87,23 @@ struct ProfileStatBand: View {
                 .wbType(.statLabel)
                 .foregroundStyle(Color.wbSecondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget, alignment: .leading)
         .padding(.leading, showsDivider ? 14 : 0) // V4Profile: cells 2-4 padding-left 14px
+        .contentShape(Rectangle())
         .overlay(alignment: .leading) {
             if showsDivider { Rectangle().fill(Color.wbHairline).frame(width: 1) }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.spoken)
+
+        if let onTap = item.onTap {
+            Button(action: onTap) { body }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.spoken)
+                .accessibilityHint(item.actionHint ?? "")
+        } else {
+            body
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(item.spoken)
+        }
     }
 }
 

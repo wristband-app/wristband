@@ -89,6 +89,7 @@ struct WBInkButtonStyle: ButtonStyle {
         configuration.label
             .wbType(.buttonLabel)
             .foregroundStyle(fg)
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: Self.height)
             .background(Capsule().fill(bg))
             .modifier(WBPressModifier(isPressed: configuration.isPressed))
@@ -124,6 +125,7 @@ struct WBOrangeButtonStyle: ButtonStyle {
         configuration.label
             .wbType(.buttonLabel)
             .foregroundStyle(fg)
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: Self.height)
             .background(Capsule().fill(bg))
             .modifier(WBPressModifier(isPressed: configuration.isPressed))
@@ -183,6 +185,7 @@ struct WBFillButtonStyle: ButtonStyle {
         configuration.label
             .wbType(.buttonLabel)
             .foregroundStyle(fg)
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: Self.height)
             .background(Capsule().fill(bg))
             .modifier(WBPressModifier(isPressed: configuration.isPressed))

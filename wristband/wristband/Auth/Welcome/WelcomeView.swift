@@ -80,43 +80,64 @@ struct WelcomeView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
 
+    // MARK: - Navigation state
+
+    @State private var path = NavigationPath()
+
     // MARK: - Body
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView(.vertical) {
-                VStack(spacing: 0) {
-                    // Empty 44pt nav-bar band. Back chevron deferred to Intro screens (spec Q1).
-                    Color.clear
-                        .frame(height: navBarBandHeight)
-                        .accessibilityHidden(true)
-
-                    // Content area: flex spacer + hero + text + button + error line + terms.
+        NavigationStack(path: $path) {
+            GeometryReader { geometry in
+                ScrollView(.vertical) {
                     VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        heroSection
-                        headlineText
-                        subtitleText
-                        appleButton
-                        guestButton
-                        authErrorLine
-                        termsText
+                        // Empty 44pt nav-bar band. Back chevron deferred to Intro screens (spec Q1).
+                        Color.clear
+                            .frame(height: navBarBandHeight)
+                            .accessibilityHidden(true)
+
+                        // Content area: flex spacer + hero + text + buttons + sign-in link + error + terms.
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            heroSection
+                            headlineText
+                            subtitleText
+                            authButtonsStack
+                            signInLink
+                            guestButton
+                            authErrorLine
+                            termsText
+                        }
+                        .padding(.horizontal, Spacing.lg)
+                        .padding(.bottom, bottomInset)
+                        // minHeight ensures the Spacer expands to fill the viewport at default
+                        // text sizes. At AX5 when content exceeds this height, the VStack grows
+                        // past minHeight and ScrollView enables scrolling (spec edge case 2).
+                        .frame(minHeight: geometry.size.height - navBarBandHeight)
+                        // Cross-fade the error line in/out. .wbAnimation honours Reduce Motion.
+                        .wbAnimation(Motion.standard, value: auth.lastError)
                     }
-                    .padding(.horizontal, Spacing.lg)
-                    .padding(.bottom, bottomInset)
-                    // minHeight ensures the Spacer expands to fill the viewport at default
-                    // text sizes. At AX5 when content exceeds this height, the VStack grows
-                    // past minHeight and ScrollView enables scrolling (spec edge case 2).
-                    .frame(minHeight: geometry.size.height - navBarBandHeight)
-                    // Cross-fade the error line in/out. .wbAnimation honours Reduce Motion.
-                    .wbAnimation(Motion.standard, value: auth.lastError)
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
+            .background(Color.wbPaper)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: AuthDestination.self) { destination in
+                switch destination {
+                case .signUp:
+                    EmailSignUpView(path: $path)
+                case .signIn:
+                    EmailSignInView(path: $path)
+                case .verify(let email):
+                    EmailVerifyView(email: email)
+                case .forgotPassword(let prefilledEmail):
+                    ForgotPasswordView(prefilledEmail: prefilledEmail)
+                }
+            }
         }
-        .background(Color.wbPaper)
+        .tint(Color.wbInk)
     }
 
     // MARK: - Subviews
@@ -159,6 +180,26 @@ struct WelcomeView: View {
             .padding(.top, subtitleTopGap)
     }
 
+    private var authButtonsStack: some View {
+        VStack(spacing: 10) { // V4Welcome: gap: 10px
+            appleButton
+
+            Button("Continue with Google") {
+                Task { await auth.signInWithGoogle(router: router) }
+            }
+            .buttonStyle(.wbFill)
+            .disabled(auth.isLoading)
+
+            Button("Continue with email") {
+                auth.lastError = nil
+                path.append(AuthDestination.signUp)
+            }
+            .buttonStyle(.wbFill)
+            .disabled(auth.isLoading)
+        }
+        .padding(.top, buttonTopGap)
+    }
+
     private var appleButton: some View {
         SignInWithAppleButton(.continue) { request in
             auth.configureAppleRequest(request)
@@ -179,7 +220,31 @@ struct WelcomeView: View {
         .clipShape(Capsule())
         .contentShape(Capsule())
         .disabled(auth.isLoading)
-        .padding(.top, buttonTopGap)
+    }
+
+    private var signInLink: some View {
+        Button {
+            auth.lastError = nil
+            path.append(AuthDestination.signIn)
+        } label: {
+            Text(signInPrompt)
+                .wbType(.body)
+                .frame(maxWidth: .infinity, minHeight: 48) // V4Welcome: height: 48px
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(auth.isLoading)
+        .padding(.top, Spacing.xxs) // V4Welcome: margin-top: 4px
+    }
+
+    private var signInPrompt: AttributedString {
+        var prefix = AttributedString("Already have an account? ")
+        prefix.foregroundColor = .wbInkMuted
+        var action = AttributedString("Sign in")
+        action.foregroundColor = .wbInk
+        action.font = WBType.wideButtonLabel.font
+        prefix.append(action)
+        return prefix
     }
 
     /// Temporary VM walkthrough. Debug-only so Release stays Apple-only.

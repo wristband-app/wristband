@@ -85,7 +85,7 @@ struct LineupRowView: View {
             Text(event.name)
                 .wbType(.headline)
                 .foregroundStyle(Color.wbInk)
-                .lineLimit(lineLimit)
+                .lineLimit(lineLimit.map { $0 + 1 }) // long names get a second line
             Text("\(event.venueName) · \(String(year))")
                 .wbType(.caption)
                 .foregroundStyle(Color.wbSecondary)

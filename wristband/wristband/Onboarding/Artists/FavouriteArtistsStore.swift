@@ -19,6 +19,18 @@ protocol FavouriteArtistsStoring: Sendable {
     /// Deletes `remove`, then inserts `add`. Both halves are idempotent.
     func save(userID: UUID, add: [String], remove: [String]) async throws
     func searchNames(_ query: String, limit: Int) async throws -> [String]
+    func searchArtists(_ query: String, limit: Int) async throws -> [ArtistSuggestion]
+    func loadFeaturedArtists(limit: Int) async throws -> [ArtistSuggestion]
+}
+
+extension FavouriteArtistsStoring {
+    func searchArtists(_ query: String, limit: Int) async throws -> [ArtistSuggestion] {
+        try await searchNames(query, limit: limit).map { ArtistSuggestion(name: $0) }
+    }
+
+    func loadFeaturedArtists(limit: Int) async throws -> [ArtistSuggestion] {
+        []
+    }
 }
 
 struct SupabaseFavouriteArtistsStore: FavouriteArtistsStoring {
@@ -30,6 +42,16 @@ struct SupabaseFavouriteArtistsStore: FavouriteArtistsStoring {
     struct EventArtistRow: Decodable {
         let artist_name: String?
         let name: String
+    }
+    private struct SuggestArtistRow: Decodable {
+        let title: String
+        let image_url: String?
+        let thumb_url: String?
+    }
+    private struct FeaturedArtistRow: Decodable {
+        let name: String
+        let image_url: String?
+        let thumb_url: String?
     }
     private struct NewRow: Encodable { let user_id: String; let artist_name: String }
 
@@ -61,16 +83,53 @@ struct SupabaseFavouriteArtistsStore: FavouriteArtistsStoring {
     }
 
     func searchNames(_ query: String, limit: Int) async throws -> [String] {
+        try await searchArtists(query, limit: limit).map(\.name)
+    }
+
+    /// Uses the indexed `search_suggest` RPC (`kinds: ["artist"]`) on `public.artists` instead of
+    /// scanning `public.events`, returning popularity-ranked matches with their photo URLs.
+    func searchArtists(_ query: String, limit: Int) async throws -> [ArtistSuggestion] {
         let client = try requireClient()
-        let pattern = "%\(query)%"
-        // `query` is already stripped of PostgREST filter syntax (ArtistCatalog.sanitisedQuery).
-        let rows: [EventArtistRow] = try await client.from("events")
-            .select("artist_name,name")
-            .or("artist_name.ilike.\(pattern),and(artist_name.is.null,name.ilike.\(pattern))")
-            .order("starts_at", ascending: false, nullsFirst: true) // Match events_starts_at_idx (DESC NULLS FIRST).
-            .limit(limit)
+        let params = SearchSuggestRPCParams(SearchSuggestQuery(
+            text: query,
+            limit: min(max(limit, 1), SearchConstants.expandedLimit),
+            kinds: [.artist]
+        ))
+        let rows: [SuggestArtistRow] = try await client
+            .rpc("search_suggest", params: params)
             .execute().value
-        return Self.distinctSuggestions(rows)
+        return ArtistCatalog.distinctValidSuggestions(rows.map {
+            ArtistSuggestion(
+                name: $0.title,
+                imageURL: Self.httpsURL($0.image_url),
+                thumbURL: Self.httpsURL($0.thumb_url)
+            )
+        }, limit: limit)
+    }
+
+    /// Loads real popular/on-tour artists with photos from `suggested_artists`.
+    func loadFeaturedArtists(limit: Int) async throws -> [ArtistSuggestion] {
+        let client = try requireClient()
+        let params = SuggestedArtistsRPCParams(
+            limit: min(max(limit, 1), SearchConstants.expandedLimit),
+            nearLatitude: nil,
+            nearLongitude: nil
+        )
+        let rows: [FeaturedArtistRow] = try await client
+            .rpc("suggested_artists", params: params)
+            .execute().value
+        return ArtistCatalog.distinctValidSuggestions(rows.map {
+            ArtistSuggestion(
+                name: $0.name,
+                imageURL: Self.httpsURL($0.image_url),
+                thumbURL: Self.httpsURL($0.thumb_url)
+            )
+        }, limit: limit)
+    }
+
+    private static func httpsURL(_ raw: String?) -> URL? {
+        guard let raw, let url = URL(string: raw), url.scheme?.lowercased() == "https" else { return nil }
+        return url
     }
 
     /// Artist name, or the show name when there is none. Duplicates dropped, order kept.

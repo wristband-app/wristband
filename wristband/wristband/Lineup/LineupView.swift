@@ -123,7 +123,7 @@ struct LineupView: View {
                     if showsScope { sortMenu }
                 }
             }
-            .padding(.top, Spacing.touchTarget)
+            .padding(.top, Spacing.sm)
             if viewModel.state == .loading {
                 Text("00 shows ranked · 0.0 average")
                     .wbType(.body)
@@ -148,9 +148,10 @@ struct LineupView: View {
                             .wbType(.headline)
                             .foregroundStyle(Color.wbInk)
                             .frame(minWidth: Spacing.touchTarget, minHeight: Spacing.touchTarget)
-                            .contentShape(Rectangle())
+                            .background(Circle().fill(Color.wbFill))
+                            .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.wbPress)
                     .accessibilityLabel("Log a show")
                     .accessibilityHint("Opens event search")
                 }
@@ -204,7 +205,8 @@ struct LineupView: View {
             onCancel: { searching = false },
             onClear: { viewModel.query = "" },
             prompt: "Search my shows",
-            searchLabel: "Search my shows by artist, show, tour, venue, city or year"
+            searchLabel: "Search my shows by artist, show, tour, venue, city or year",
+            floats: false
         )
     }
 

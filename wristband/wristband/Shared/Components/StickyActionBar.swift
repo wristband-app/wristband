@@ -76,8 +76,10 @@ struct StickyActionBar<Content: View>: View {
             if reduceTransparency {
                 Color.wbPaper.ignoresSafeArea(edges: .bottom)
             } else {
+                // V4Event/V4Ticket: 0.76 white over the blur. Bare material reads grey and hides Fill buttons.
                 Rectangle()
                     .fill(.ultraThinMaterial)
+                    .overlay(Color.wbPaper.opacity(0.76))
                     .ignoresSafeArea(edges: .bottom)
             }
         }

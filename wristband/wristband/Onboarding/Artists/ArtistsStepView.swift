@@ -162,11 +162,22 @@ struct ArtistsStepView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .accessibilityLabel("Search artists")
-            if viewModel.phase == .searching {
-                ProgressView().accessibilityHidden(true)
+            if !text.wrappedValue.isEmpty {
+                Button {
+                    text.wrappedValue = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .wbType(.headline)
+                        .foregroundStyle(Color.wbSecondary)
+                        .frame(minWidth: Spacing.touchTarget, minHeight: Spacing.touchTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, Spacing.sm)
+        .padding(.leading, Spacing.sm)
+        .padding(.trailing, text.wrappedValue.isEmpty ? Spacing.sm : 0)
         .frame(maxWidth: .infinity, minHeight: Self.searchHeight)
         .background(
             RoundedRectangle(cornerRadius: Radius.field, style: .continuous).fill(Color.wbFill)
@@ -184,9 +195,23 @@ struct ArtistsStepView: View {
         }
     }
 
+    private static let skeletonCount = 9
+
     @ViewBuilder
     private var grid: some View {
-        if viewModel.showsNoResults {
+        if viewModel.showsSkeleton {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: Self.gridColumnGap), count: columnCount),
+                spacing: Self.gridRowGap
+            ) {
+                ForEach(0..<Self.skeletonCount, id: \.self) { _ in
+                    ArtistDiscSkeleton()
+                }
+            }
+            .padding(.top, Self.ringBleed)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Loading artists")
+        } else if viewModel.showsNoResults {
             Text("No artists match \u{201C}\(viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines))\u{201D}.")
                 .wbType(.introBody)
                 .foregroundStyle(Color.wbSecondary)
@@ -198,9 +223,15 @@ struct ArtistsStepView: View {
                 columns: Array(repeating: GridItem(.flexible(), spacing: Self.gridColumnGap), count: columnCount),
                 spacing: Self.gridRowGap
             ) {
-                ForEach(Array(viewModel.gridNames.enumerated()), id: \.element) { index, name in
-                    ArtistDiscButton(name: name, index: index, isSelected: viewModel.isSelected(name)) {
-                        viewModel.toggle(name)
+                ForEach(Array(viewModel.gridItems.enumerated()), id: \.element.name) { index, artist in
+                    ArtistDiscButton(
+                        name: artist.name,
+                        index: index,
+                        isSelected: viewModel.isSelected(artist.name),
+                        photoURL: artist.primaryPhotoURL,
+                        fallbackPhotoURL: artist.fallbackPhotoURL
+                    ) {
+                        viewModel.toggle(artist.name)
                     }
                     .disabled(viewModel.controlsLocked)
                 }

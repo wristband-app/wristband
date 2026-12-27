@@ -28,6 +28,16 @@ private struct ProfileRow: Decodable {
     let username: String?
 }
 
+// MARK: - EmailSignUpOutcome
+
+/// Result of an email + password sign-up attempt.
+enum EmailSignUpOutcome: Equatable, Sendable {
+    /// Session created immediately (email confirmation disabled or auto-confirmed).
+    case signedIn
+    /// Account created; user must enter the 6-digit verification code sent to `email`.
+    case needsVerification(email: String)
+}
+
 // MARK: - AuthStore
 
 @MainActor
@@ -39,6 +49,10 @@ final class AuthStore {
     var currentUser: User?
     var isLoading = false
     var lastError: String?
+
+    /// Set to `true` when the user opens a password-recovery deep link so the root view
+    /// can present `SetNewPasswordSheet`.
+    var isPendingPasswordReset = false
 
     /// The username from `public.profiles` for the current user.
     /// `nil` when not loaded, when no session exists, or when the profile has no username yet.
@@ -57,6 +71,23 @@ final class AuthStore {
     var isGuest = false
 
     // MARK: - Computed
+
+    /// The signed-in user's email address, if any.
+    var currentEmail: String? { currentUser?.email }
+
+    /// Set of linked Supabase auth providers (e.g. `"apple"`, `"google"`, `"email"`).
+    var linkedProviders: Set<String> {
+        var providers = Set(currentUser?.identities?.map { $0.provider.lowercased() } ?? [])
+        if providers.isEmpty,
+           case let .string(primary)? = currentUser?.appMetadata["provider"] {
+            providers.insert(primary.lowercased())
+        }
+        return providers
+    }
+
+    var hasAppleIdentity: Bool { linkedProviders.contains("apple") }
+    var hasGoogleIdentity: Bool { linkedProviders.contains("google") }
+    var hasEmailIdentity: Bool { linkedProviders.contains("email") }
 
     /// `true` when signed in but the age check has not passed on this device. Read only at sign-in
     /// and at launch, so an existing session is never interrupted mid-use.
@@ -132,8 +163,11 @@ final class AuthStore {
                 isGuest = true
             }
             authTask = Task { [weak self] in
-                for await (_, session) in client.auth.authStateChanges {
+                for await (event, session) in client.auth.authStateChanges {
                     guard let self else { return }
+                    if event == .passwordRecovery {
+                        self.isPendingPasswordReset = true
+                    }
                     let reload = Self.needsProfileReload(from: self.currentUser?.id, to: session?.user.id,
                                                          isProfileLoaded: self.isProfileLoaded)
                     self.currentUser = session?.user
@@ -291,6 +325,333 @@ final class AuthStore {
         }
     }
 
+    // MARK: - Google sign-in (Supabase OAuth via ASWebAuthenticationSession)
+
+    /// Starts Google sign-in via Supabase OAuth (`ASWebAuthenticationSession`).
+    ///
+    /// - On cancel: silent (no error set, no navigation).
+    /// - On success: updates `currentUser`, loads profile, and advances `router`.
+    /// - On error: sets `lastError` with friendly copy.
+    func signInWithGoogle(router: AppRouter) async {
+        isLoading = true
+        lastError = nil
+        defer { isLoading = false }
+
+        guard let client else {
+            lastError = "We couldn't sign you in. Please try again."
+            return
+        }
+
+        do {
+            let session = try await client.auth.signInWithOAuth(
+                provider: .google,
+                redirectTo: AuthDeepLink.callbackURL
+            )
+            await finishSignIn(user: session.user, router: router)
+        } catch {
+            if EmailAuthValidation.isWebAuthCancellation(error) {
+                return
+            }
+            logger.error("Google sign-in failed: \(error)")
+            lastError = EmailAuthValidation.friendlyErrorMessage(
+                for: error,
+                fallback: "We couldn't sign you in with Google. Please try again."
+            )
+        }
+    }
+
+    // MARK: - Email & password auth
+
+    /// Creates a new email + password account.
+    ///
+    /// Returns `.signedIn` when a session is issued immediately, `.needsVerification(email:)`
+    /// when Supabase requires 6-digit email verification, or `nil` on failure (with `lastError` set).
+    func signUpWithEmail(_ email: String, password: String, router: AppRouter) async -> EmailSignUpOutcome? {
+        let normalized = EmailAuthValidation.normalizeEmail(email)
+        guard EmailAuthValidation.isValidEmail(normalized) else {
+            lastError = "Enter a valid email address."
+            return nil
+        }
+        guard PasswordValidation.evaluate(password).isValid else {
+            lastError = "Password must be at least 8 characters and include a number."
+            return nil
+        }
+
+        isLoading = true
+        lastError = nil
+        defer { isLoading = false }
+
+        guard let client else {
+            lastError = "We couldn't create your account. Please try again."
+            return nil
+        }
+
+        do {
+            let response = try await client.auth.signUp(
+                email: normalized,
+                password: password,
+                redirectTo: AuthDeepLink.callbackURL
+            )
+            if let session = response.session {
+                await finishSignIn(user: session.user, router: router)
+                return lastError == nil ? .signedIn : nil
+            }
+            return .needsVerification(email: normalized)
+        } catch {
+            logger.error("Email sign-up failed: \(error)")
+            lastError = EmailAuthValidation.friendlyErrorMessage(
+                for: error,
+                fallback: "We couldn't create your account. Please try again."
+            )
+            return nil
+        }
+    }
+
+    /// Result of an email + password sign-in attempt.
+    enum EmailSignInOutcome: Equatable, Sendable {
+        case signedIn
+        case emailNotConfirmed(email: String)
+        case failed
+    }
+
+    /// Signs in an existing user with email and password.
+    func signInWithEmail(_ email: String, password: String, router: AppRouter) async -> EmailSignInOutcome {
+        let normalized = EmailAuthValidation.normalizeEmail(email)
+        guard EmailAuthValidation.isValidEmail(normalized), !password.isEmpty else {
+            lastError = "Enter your email and password."
+            return .failed
+        }
+
+        isLoading = true
+        lastError = nil
+        defer { isLoading = false }
+
+        guard let client else {
+            lastError = "We couldn't sign you in. Please try again."
+            return .failed
+        }
+
+        do {
+            let session = try await client.auth.signIn(email: normalized, password: password)
+            await finishSignIn(user: session.user, router: router)
+            return lastError == nil ? .signedIn : .failed
+        } catch {
+            logger.error("Email sign-in failed: \(error)")
+            lastError = EmailAuthValidation.friendlyErrorMessage(
+                for: error,
+                fallback: "We couldn't sign you in. Please try again."
+            )
+            if EmailAuthValidation.isEmailNotConfirmed(error) {
+                return .emailNotConfirmed(email: normalized)
+            }
+            return .failed
+        }
+    }
+
+    /// Verifies the 6-digit signup OTP sent to `email`.
+    func verifyEmailOTP(email: String, code: String, router: AppRouter) async -> Bool {
+        let normalized = EmailAuthValidation.normalizeEmail(email)
+        let sanitized = EmailAuthValidation.sanitizeOTP(code)
+        guard EmailAuthValidation.isValidOTP(sanitized) else {
+            lastError = "Enter the 6-digit code from your email."
+            return false
+        }
+
+        isLoading = true
+        lastError = nil
+        defer { isLoading = false }
+
+        guard let client else {
+            lastError = "We couldn't verify that code. Please try again."
+            return false
+        }
+
+        do {
+            let response = try await client.auth.verifyOTP(
+                email: normalized,
+                token: sanitized,
+                type: .signup,
+                redirectTo: AuthDeepLink.callbackURL
+            )
+            if let session = response.session {
+                await finishSignIn(user: session.user, router: router)
+                return lastError == nil
+            }
+            lastError = "We couldn't verify that code. Please try again."
+            return false
+        } catch {
+            logger.error("Email OTP verification failed: \(error)")
+            lastError = EmailAuthValidation.friendlyErrorMessage(
+                for: error,
+                fallback: "We couldn't verify that code. Please try again."
+            )
+            return false
+        }
+    }
+
+    /// Resends the signup verification email/OTP.
+    func resendVerificationEmail(email: String) async -> Bool {
+        let normalized = EmailAuthValidation.normalizeEmail(email)
+        guard EmailAuthValidation.isValidEmail(normalized) else {
+            lastError = "Enter a valid email address."
+            return false
+        }
+
+        isLoading = true
+        lastError = nil
+        defer { isLoading = false }
+
+        guard let client else {
+            lastError = "We couldn't resend the code. Please try again."
+            return false
+        }
+
+        do {
+            try await client.auth.resend(
+                email: normalized,
+                type: .signup,
+                emailRedirectTo: AuthDeepLink.callbackURL
+            )
+            return true
+        } catch {
+            logger.error("Resend verification failed: \(error)")
+            lastError = EmailAuthValidation.friendlyErrorMessage(
+                for: error,
+                fallback: "We couldn't resend the code. Please try again."
+            )
+            return false
+        }
+    }
+
+    /// Sends a password-reset link to `email`.
+    func sendPasswordReset(email: String) async -> Bool {
+        let normalized = EmailAuthValidation.normalizeEmail(email)
+        guard EmailAuthValidation.isValidEmail(normalized) else {
+            lastError = "Enter a valid email address."
+            return false
+        }
+
+        isLoading = true
+        lastError = nil
+        defer { isLoading = false }
+
+        guard let client else {
+            lastError = "We couldn't send the reset link. Please try again."
+            return false
+        }
+
+        do {
+            try await client.auth.resetPasswordForEmail(
+                normalized,
+                redirectTo: AuthDeepLink.passwordResetURL
+            )
+            return true
+        } catch {
+            logger.error("Password reset request failed: \(error)")
+            lastError = EmailAuthValidation.friendlyErrorMessage(
+                for: error,
+                fallback: "We couldn't send the reset link. Please try again."
+            )
+            return false
+        }
+    }
+
+    // MARK: - Account updates (Settings → Email and password, and password recovery)
+
+    /// Requests an email change for the signed-in user. Supabase sends a confirmation email.
+    func updateEmail(_ newEmail: String) async -> Bool {
+        let normalized = EmailAuthValidation.normalizeEmail(newEmail)
+        guard EmailAuthValidation.isValidEmail(normalized) else {
+            lastError = "Enter a valid email address."
+            return false
+        }
+
+        isLoading = true
+        lastError = nil
+        defer { isLoading = false }
+
+        guard let client else {
+            lastError = "We couldn't update your email. Please try again."
+            return false
+        }
+
+        do {
+            let updatedUser = try await client.auth.update(
+                user: UserAttributes(email: normalized),
+                redirectTo: AuthDeepLink.callbackURL
+            )
+            currentUser = updatedUser
+            return true
+        } catch {
+            logger.error("Email update failed: \(error)")
+            lastError = EmailAuthValidation.friendlyErrorMessage(
+                for: error,
+                fallback: "We couldn't update your email. Please try again."
+            )
+            return false
+        }
+    }
+
+    /// Updates the signed-in user's password (used both in Account settings and after password recovery).
+    func updatePassword(_ newPassword: String) async -> Bool {
+        guard PasswordValidation.evaluate(newPassword).isValid else {
+            lastError = "Password must be at least 8 characters and include a number."
+            return false
+        }
+
+        isLoading = true
+        lastError = nil
+        defer { isLoading = false }
+
+        guard let client else {
+            lastError = "We couldn't update your password. Please try again."
+            return false
+        }
+
+        do {
+            let updatedUser = try await client.auth.update(
+                user: UserAttributes(password: newPassword)
+            )
+            currentUser = updatedUser
+            isPendingPasswordReset = false
+            return true
+        } catch {
+            logger.error("Password update failed: \(error)")
+            lastError = EmailAuthValidation.friendlyErrorMessage(
+                for: error,
+                fallback: "We couldn't update your password. Please try again."
+            )
+            return false
+        }
+    }
+
+    // MARK: - Deep links
+
+    /// Passes an incoming `com.wristband.wristband://auth/...` URL to Supabase Auth.
+    func handleIncomingURL(_ url: URL) {
+        guard AuthDeepLink.isAuthCallback(url) else { return }
+        if AuthDeepLink.isPasswordReset(url) {
+            isPendingPasswordReset = true
+        }
+        client?.auth.handle(url)
+    }
+
+    // MARK: - Shared post-sign-in helper
+
+    private func finishSignIn(user: User, router: AppRouter) async {
+        currentUser = user
+        isProfileLoaded = false
+        currentUsername = nil
+        await ensureProfileLoaded()
+        if lastError == nil {
+            router.advanceAfterSignIn(
+                needsUsername: needsUsername,
+                needsOnboarding: needsOnboarding,
+                needsAgeCheck: needsAgeCheck
+            )
+        }
+    }
+
     // MARK: - Guest walkthrough
 
     /// Temporary Debug path: enter the app without Sign in with Apple.
@@ -404,6 +765,7 @@ final class AuthStore {
         currentUser = nil
         currentUsername = nil
         isProfileLoaded = false
+        isPendingPasswordReset = false
         isGuest = false
         lastError = nil
         guestDefaults.removeObject(forKey: Self.guestDefaultsKey)

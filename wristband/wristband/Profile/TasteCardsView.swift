@@ -26,6 +26,11 @@ struct TasteCardsView: View {
                 VStack(spacing: Spacing.xs) {
                     ForEach(cards) { item in card(item, width: nil) }
                 }
+            } else if cards.count <= 2 {
+                // Too few to scroll: share the row instead of leaving a gap.
+                HStack(spacing: Spacing.xs) {
+                    ForEach(cards) { item in card(item, width: nil) }
+                }
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Spacing.xs) {

@@ -71,10 +71,12 @@ struct wristbandApp: App {
                     AppRootView()
                 }
             }
-            .preferredColorScheme(.light)
             .environment(auth)
             .environment(router)
             .environment(appShell)
+            .onOpenURL { url in
+                auth.handleIncomingURL(url)
+            }
         }
     }
 }

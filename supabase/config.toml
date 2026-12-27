@@ -9,6 +9,17 @@ enabled = true
 port = 54321
 schemas = ["public", "graphql_public"]
 
+[auth]
+additional_redirect_urls = [
+  "com.wristband.wristband://auth/callback",
+  "com.wristband.wristband://auth/reset-password",
+]
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+otp_length = 6
+
 [functions.delete-account]
 verify_jwt = true
 

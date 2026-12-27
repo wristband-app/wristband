@@ -72,7 +72,7 @@ struct OnboardingProgressDots<Leading: View, Trailing: View>: View {
 
 /// The HTML's 44px spacer div on either side of the dots.
 struct OnboardingDotsPlaceholder: View {
-    var body: some View { Color.clear.frame(width: 44) }
+    var body: some View { Color.clear.frame(width: 44, height: 44) } // no height would stretch the strip
 }
 
 // MARK: - Previews

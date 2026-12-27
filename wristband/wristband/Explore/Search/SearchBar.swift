@@ -20,6 +20,8 @@ struct SearchBar: View {
     let onClear: () -> Void
     var prompt: LocalizedStringKey = "Artists, shows, venues"
     var searchLabel: LocalizedStringKey = "Search artists, shows, venues"
+    /// Over the map the field floats on a shadow; on a plain page it is a flat Fill field.
+    var floats = true
 
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = SearchBar.baseHeight
     @ScaledMetric(relativeTo: .body) private var clearIconSide: CGFloat = 20
@@ -101,9 +103,9 @@ struct SearchBar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: Radius.hero, style: .continuous)
-                .fill(Color.wbPaper)
-                .shadow(color: Color.wbInk.opacity(Self.shadowOpacity), radius: Self.shadowRadius, y: Self.shadowY)
-                .shadow(color: Color.wbInk.opacity(Self.contactShadowOpacity), radius: Self.contactShadowRadius, y: Self.contactShadowY)
+                .fill(floats ? Color.wbPaper : Color.wbFill)
+                .shadow(color: Color.wbInk.opacity(floats ? Self.shadowOpacity : 0), radius: Self.shadowRadius, y: Self.shadowY)
+                .shadow(color: Color.wbInk.opacity(floats ? Self.contactShadowOpacity : 0), radius: Self.contactShadowRadius, y: Self.contactShadowY)
         )
     }
 }
