@@ -1,5 +1,23 @@
 # Progress
 
+## Resume (2026-12-27, redesign)
+
+### v8 redesign
+
+Every screen follows `design/v8/` (approved 2026-12-27). Each show has a colour and pattern picked
+from its event ID. My Shows and Profile are one **Stack** tab, and the orange + is back in the tab
+bar. This replaces the older decisions on the native tab bar without a + (#144), the four tabs, orange
+bands for your own shows and Plus Jakarta Sans titles (now Bricolage Grotesque, OFL).
+
+New: year recap, side-by-side stacks on friend profiles, share stickers, the feed grouped by show with
+"Were you there?", a tie-breaker for equal scores, and "Who were you with?" (visible only to you).
+Onboarding is six steps: username, photo, artists, city, people, first shows. The intro slides, the
+location step and the notification step are gone; location is asked on the city step and
+notifications after collecting.
+
+Owner step: `npx supabase db push` for `20261227120000_ties_companions.sql`. Until then the app hides
+the tie-breaker and the "with" picker. The likes and replies push below is still open too.
+
 ## Resume (2026-12-27)
 
 ### Sign-in options and TestFlight prep

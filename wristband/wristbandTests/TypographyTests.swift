@@ -77,36 +77,9 @@ struct TypographyTests {
 
     // MARK: - Smoke: case count
 
-    @Test("WBType has exactly 69 cases")
+    @Test("WBType has exactly 56 cases")
     func caseCount() {
-        // 10 original tokens (display…meta)
-        // + 10 added in F0-04: stubMonth, stubDay, tileDay, heroName (initial),
-        //                       tileMonth, rowScore, heroScore (correction 1),
-        //                       serial, heroVenue, rowVenue (correction 2)
-        // + 2 added in F0-05: buttonLabel, pillLabel
-        // + 2 added in F1-02: introBody, finePrint
-        // + 1 added in F1-04: fieldInput
-        // + 1 added in F3-01: displayBig (56pt score display)
-        // + 1 added in F4-01: logScore (64pt log-sheet score number)
-        // + 10 added in F5-01: profileName, profileHandle, profileCount, statValue, statLabel,
-        //                       tasteLabel, tasteValue, groupTitle, importTitle, controlLabel
-        // + 4 added in F5-02: navTitle, noteBody, detailNames, linkRow
-        // + 7 added in F7-02: feedName, feedAction, avatarSmall, posterTitle, posterChipDay,
-        //                       posterChipDate, emptyTitle
-        // + 3 added in F7-04: activityText, activityName, avatarMedium
-        // + 2 added in F7-05: wideButtonLabel, metaStrong
-        // + 6 added in F8-01: shareScore, shareName, shareMeta, shareMiniScore, shareMiniSuffix, shareAction
-        // + 3 added in F9-01: introNumeral, introRank, introScore
-        // + 2 added in F9-03: artistMonogram, artistLabel
-        // - 2 removed in NL-1: tabLabelSelected, tabLabel (native tab bar)
-        // + 1 added for Explore pins: pinLabel
-        // + 4 added for Explore cards: exploreCardTitle, exploreDateMonth, exploreDateDay, exploreSort
-        // + 1 added for Explore detail: exploreRow
-        // + 1 added for Explore clusters: clusterCount
-        // + 1 added for the v8 Stack: bigStat
-        // + 1 added for the v8 Reveal: revealTitle
-        // = 73
-        #expect(WBType.allCases.count == 73)
+        #expect(WBType.allCases.count == 56)
     }
 
     // MARK: - F0-04: allCases font loading
@@ -128,12 +101,12 @@ struct TypographyTests {
 
     /// Pins the ten component-specific tokens added in F0-04 to their exact HTML values
     /// so a future edit is caught immediately.
-    /// Source: V4System.dc.html lines 66 (stubMonth/stubDay), 98 (tileDay), 58 (heroName).
+    /// Source: V4System.dc.html lines 66 (stubMonth/stubDay), 58 (heroName).
     @Test("F0-04 token sizes match V4System.dc.html")
     func f004TokenSizes() {
         #expect(WBType.stubMonth.size == 9,  "stubMonth size: expected 9 (V4System line 66)")
         #expect(WBType.stubDay.size  == 20,  "stubDay size: expected 20 (V4System line 66)")
-        #expect(WBType.tileDay.size  == 16,  "tileDay size: expected 16 (V4System line 98)")
+        #expect(WBType.tileDay.size  == 16,  "tileDay size: expected 16")
         #expect(WBType.heroName.size == 19,  "heroName size: expected 19 (V4System line 58)")
     }
 
@@ -142,10 +115,7 @@ struct TypographyTests {
         // Row stub month (lines 66, 77, 88): letter-spacing: 1.2px
         #expect(WBType.stubMonth.tracking ==  1.2, "stubMonth tracking: expected +1.2 (V4System lines 66/77/88)")
         #expect(WBType.stubDay.tracking   == -0.5, "stubDay tracking: expected -0.5 (V4System line 66)")
-        #expect(WBType.tileDay.tracking   ==  0.0, "tileDay tracking: expected 0 (V4System line 98)")
         #expect(WBType.heroName.tracking  == -0.1, "heroName tracking: expected -0.1 (V4System line 58)")
-        // DateTile month (line 98): letter-spacing: 1px — distinct from row stubMonth
-        #expect(WBType.tileMonth.tracking ==  1.0, "tileMonth tracking: expected +1.0 (V4System line 98)")
         // Score digits: v8 Bricolage, -0.035em
         #expect(WBType.rowScore.tracking  == -0.84, "rowScore tracking: expected -0.84 (v8)")
         #expect(WBType.heroScore.tracking == -1.05, "heroScore tracking: expected -1.05 (v8)")
@@ -157,7 +127,6 @@ struct TypographyTests {
     @Test("F0-04 token sizes match V4System.dc.html — correction cycles 1 and 2")
     func f004NewTokenSizes() {
         // Correction cycle 1
-        #expect(WBType.tileMonth.size ==  9, "tileMonth size: expected 9 (V4System line 98)")
         #expect(WBType.rowScore.size  == 24, "rowScore size: expected 24 (v8)")
         #expect(WBType.heroScore.size == 30, "heroScore size: expected 30 (v8)")
         // Correction cycle 2
@@ -174,7 +143,7 @@ struct TypographyTests {
     @Test("F0-04 tokens use correct weight")
     func f004TokenWeights() {
         // ExtraBold tokens
-        for token in [WBType.stubMonth, .stubDay, .tileDay, .heroName, .tileMonth, .serial] {
+        for token in [WBType.stubMonth, .stubDay, .tileDay, .heroName, .serial] {
             #expect(
                 token.postScriptName == "PlusJakartaSans-ExtraBold",
                 "\(token.swiftName) postScriptName: expected ExtraBold"
@@ -247,10 +216,10 @@ struct TypographyTests {
     func f704ActivityTokens() {
         #expect(WBType.activityText.size == 15 && WBType.activityText.lineHeight == 20)
         #expect(WBType.activityText.postScriptName == "PlusJakartaSans-Medium")
-        #expect(WBType.activityName.size == 15 && WBType.activityName.lineHeight == 20)
-        #expect(WBType.activityName.postScriptName == "PlusJakartaSans-Bold")
         #expect(WBType.avatarMedium.size == 16 && WBType.avatarMedium.lineHeight == 16)
         #expect(WBType.avatarMedium.postScriptName == "PlusJakartaSans-ExtraBold")
+        #expect(WBType.activityName.size == 15 && WBType.activityName.lineHeight == 20)
+        #expect(WBType.activityName.postScriptName == "PlusJakartaSans-Bold")
         #expect(WBType.activityText.relativeTo == .body && WBType.activityName.relativeTo == .body)
         #expect(WBType.avatarMedium.relativeTo == .headline)
     }

@@ -33,9 +33,9 @@ Shared instructions for all coding agents working in this repository.
 
 ## Design
 
-- Approved HTML references live in `design/` (`design/v4/screens/`, `design/v7/`) and `docs/design/explore/`. Reproduce approved screens rather than redesigning.
+- Approved HTML references live in `design/v8/` (current; built from `design/v8/source/`). `design/v4` to `v7` and `docs/design/explore/` are history: use them only for screens v8 doesn't cover. Reproduce approved screens rather than redesigning.
 - Read `.claude/skills/wristband-ui/SKILL.md` and task-relevant references before UI changes or review. Reuse `Shared/Design/` tokens; add missing tokens instead of raw colors, sizes, or springs in feature views.
-- Every collectible is a **wristband**, rendered through `Shared/Components/WristbandView.swift`.
+- Every collectible is a **wristband**, in the colour and pattern `BandStyle(eventID:)` gives its show, rendered through `WristbandView`, `WristbandRing`, `WristbandThumbnail` or `WristbandTower` in `Shared/Components/`.
 - MVP is light-only. White labels on orange buttons are the recorded contrast exception.
 
 ## Build & Test
@@ -77,7 +77,7 @@ SQL and edge-function changes don't need Xcode; run `deno test supabase/function
 
 Available skills under `.claude/skills/`:
 
-- `.claude/skills/wristband-ui/SKILL.md`: v4 design system rules and references.
+- `.claude/skills/wristband-ui/SKILL.md`: v8 design system rules and references.
 - `.claude/skills/swiftui-expert-skill/SKILL.md`: SwiftUI correctness and API references (verify APIs against Xcode 26.4 SDK).
 - `.claude/skills/implement-design/SKILL.md`: design-to-SwiftUI implementation checklist.
 - `.claude/skills/optimize-ci/SKILL.md`: GitHub Actions CI audit and optimization.

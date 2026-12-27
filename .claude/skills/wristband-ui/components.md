@@ -1,46 +1,24 @@
 # Components
 
-## WristbandView
+## Bands
 
-One component, `wristband/wristband/Shared/Components/WristbandView.swift`. Never hand-build a
-wristband anywhere else.
+Never hand-build a wristband. All of these take a `BandStyle`, which comes from the event ID.
 
-### API shape
-
-```swift
-WristbandView(wristband: Wristband, size: .row | .hero, variant: .yours | .friend | .notLogged)
-```
-`Wristband` carries: artist/event name, venue, date, optional score (1–10), optional serial number.
-
-### Sizes
-
-| | Row | Hero |
+| Component | Look | Use |
 |---|---|---|
-| Height | 56 | 96 |
-| Corner radius | 10 | 14 |
-| Date stub width | 52 | 68 |
-| Extras | none | serial "NO. 0024" + small barcode |
+| `WristbandView(wristband:size:variant:)` | Flat band: white date disc, name and venue, pattern, score in the hole | Rows (`.row`), the log sheet and shares (`.hero`) |
+| `WristbandRing` | The band as a loop, drawn in perspective | The wristband page, stickers |
+| `WristbandThumbnail(style:size:pageColor:)` | A small ring | Rows, the podium, avatars of shows |
+| `WristbandTower(bands:…)` | A stack of rings that drop in | Stack, Friend, Collected, Welcome, recap. A nil style is a ghost band |
+| `EmptyTower` | Ghost bands | Empty and loading states |
+| `ShowTile(event:)` | Square of the show's pattern with the date in a disc | Upcoming shows |
+| `ShowHero` | Full-width header in the show's colour | Event and artist pages |
+| `BandPattern(pattern:scale:)` | Just the pattern | Large areas |
 
-Heights are minimums: at accessibility text sizes the row grows; it never truncates.
+`WristbandView` variants: `.yours` and `.friend` show a score, `.notLogged` never does. Ownership is
+said in the label ("Sam's wristband"), not by colour: a show has one colour for everybody.
 
-### Anatomy (leading → trailing)
-
-1. **Date stub**: month (MON, Overline style, uppercase) over day (DD, Title or Display for
-   hero), tabular figures.
-2. **Perforation**: a dashed vertical line, with two half-circle notches at top and bottom
-   cut out in the **page colour** (Paper, or Night on Collected/Share).
-3. **Body**: name uppercase ExtraBold (Headline size for row, Title for hero), then
-   "Venue · Year" (Caption).
-4. **Score**: the number inside a 1.5pt outlined circle. It's big type, not a badge.
-   Hidden for `.notLogged`.
-
-### Variants
-
-| Variant | Surface | Text / stroke | Score |
-|---|---|---|---|
-| `.yours` | Band orange `#E4410A` | Ink | shown |
-| `.friend` | Ink `#141418` | White | shown |
-| `.notLogged` | Paper + 1pt Hairline outline | Ink / Secondary | none |
+Heights are minimums: at accessibility text sizes rows grow and stack; they never truncate.
 
 ### Accessibility
 
@@ -50,17 +28,12 @@ One combined element (`.accessibilityElement(children: .ignore)` + explicit labe
 - Not logged: "Not logged yet. Night Fever, Rogers Place, November 7 2026."
 The serial number and barcode are decorative (hidden from VoiceOver).
 
-## DateTile
-
-The 44pt date stub on its own (MON over DD, radius 10). For dense lists: Search, Lineup,
-Tour. Same accessibility rule: it's part of its row's combined label, not its own element.
-
 ## Buttons
 
 | Style | Look | Use |
 |---|---|---|
 | Ink filled | Ink background, white label, capsule | Default primary |
-| Orange filled | Orange background, **white** label, capsule | **Only** the action that makes a wristband: "I was there", "Collect wristband". White label is a known 4.15:1 exception (see accessibility.md). Exception (V6ExploreEvent, 2026-12-02): Explore's "I'm going" is orange filled, a 50pt capsule. |
+| Orange filled | Orange background, **white** label, capsule | **Only** the action that makes a wristband: "I was there", "Collect wristband". White label is a known 4.15:1 exception (see accessibility.md). The + button is the only other orange control. Exception (V6ExploreEvent, 2026-12-02): Explore's "I'm going" is orange filled, a 50pt capsule. |
 | Fill | Fill background, ink label | Secondary |
 | Text | No background, Orange text (links) or ink | Tertiary |
 | Pill | 36pt capsule, Headline label | Row actions: Log, Follow |
@@ -78,21 +51,24 @@ Tour. Same accessibility rule: it's part of its row's combined label, not its ow
 
 ## Navigation
 
-- The native system `TabView` (Liquid Glass bar) with four tabs: **Feed, Explore, My Shows, Profile**. Each tab owns its own `NavigationStack`. No minimize-on-scroll. No `+` in the bar (#144): Search opens from in-screen entry points (search bar, empty states, "Log a show" buttons). Don't hand-build a tab bar.
-- The bar is hidden on Event detail and Wristband detail (`.toolbarVisibility(.hidden, for: .tabBar)`).
+- `Shared/Components/Navigation/` holds the floating tab bar: **Feed, Explore, Stack** in a white pill
+  with a separate orange **+** beside it that opens Search to log a show. Each tab owns its `NavigationStack`.
+- Stack is your profile and your shows in one place (Shows / Ranked). Activity is the bell in Feed.
+- Each tab root carries its own bar (`.floatingTabBar()`), so pushed pages and covers sit over it.
 - **Log** is a `.sheet` at `.large` detent.
-- **Collected** is a `.fullScreenCover` on Night.
-- Share is also on Night.
+- **Collected** is a `.fullScreenCover` in the show's colour. A tied score asks **Versus** first.
+- Share is a `.fullScreenCover`.
 
 ## Materials
 
-- `.ultraThinMaterial` on the tab bar and sticky bottom bars only, with content scrolling
+- `.ultraThinMaterial` on sticky bottom bars only, with content scrolling
   underneath.
 - Sheets: solid Paper over the system dimmed background. No material.
 - Never material on material.
-- `accessibilityReduceTransparency` → use solid Paper (or Night) instead of material.
+- `accessibilityReduceTransparency` → use solid Paper instead of material.
 
 ## Fields and segmented controls
 
-- Fields: Fill background, radius 12, Body text, 44pt minimum height.
+- Fields: `.wbFieldBox()`, a Fill capsule, 52pt minimum height. Search uses `WBSearchField`.
+- Filters: `WBChip`; icon buttons: `WBCircleButton`; two or three views of one list: `WBSegmentedControl`.
 - Segmented tracks: Fill track, capsule.

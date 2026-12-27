@@ -1,13 +1,14 @@
 ---
 name: wristband-ui
-description: Wristband v4 design system. Use whenever creating or changing any SwiftUI view, component, style, animation or copy in this app.
+description: Wristband v8 design system. Use whenever creating or changing any SwiftUI view, component, style, animation or copy in this app.
 ---
 
-# Wristband UI (design system v4)
+# Wristband UI (design system v8)
 
 Wristband is a concert-logging app. The collectible is a **wristband**. This skill is the
 source of truth for how every screen looks, moves, reads and sounds. Approved screens are
-reproduced, never redesigned.
+reproduced, never redesigned. The approved screens are `design/v8/*.dc.html`; v8 replaces v4 to v7
+wherever they disagree.
 
 ## Where the values live
 
@@ -22,15 +23,18 @@ Read the reference file for the task you're doing:
 | Read | When |
 |---|---|
 | [tokens.md](tokens.md) | Any colour, font, spacing, radius or size. Creating or changing `Shared/Design/`. |
-| [components.md](components.md) | Building or using WristbandView, DateTile, buttons, navigation, sheets, materials. |
+| [components.md](components.md) | Building or using WristbandView, the tower, show tiles, buttons, navigation, sheets, materials. |
 | [motion.md](motion.md) | Any animation, transition, gesture, or haptic. |
 | [accessibility.md](accessibility.md) | Every new view (VoiceOver labels, Dynamic Type, contrast) and every review. |
 
 ## Principles
 
-1. **The wristband is the only loud object.** Everything else is white, ink and one orange.
+1. **Every show has its own colour and pattern.** `BandStyle(eventID:)` picks one of 6 colours and
+   6 patterns from the event ID, so a show looks the same on every screen and for everyone. The
+   colour belongs to the show: use it for bands, tiles, pins and the show's own pages, never as
+   decoration. Everything else is white, ink and one orange.
 2. **One orange action per screen.** Orange filled is reserved for the action that makes a
-   wristband ("I was there", "Collect wristband"). Every other primary is ink.
+   wristband ("I was there", "Collect wristband") and the + button. Every other primary is ink.
 3. **Hairlines before cards.** Separate rows with 1pt hairlines. Reach for a card only when
    hairlines can't express the grouping.
 4. **Scores are big type, never badges.** A score is a number set in the type scale, not a
@@ -46,14 +50,18 @@ Read the reference file for the task you're doing:
 
 ## Non-negotiable rules
 
-- **Every wristband goes through `WristbandView`.** Never hand-build one from shapes. Dense
-  lists that only need the date use `DateTile`.
-- **Fonts**: Plus Jakarta Sans for everything, each style `relativeTo:` a Dynamic Type style,
-  tabular figures for numbers. Bagel Fat One is only for the wordmark.
+- **Every wristband goes through a shared component**: `WristbandView` (flat band), `WristbandRing`
+  and `WristbandThumbnail` (ring), `WristbandTower` (stack). Never hand-build one from shapes.
+  Upcoming shows use `ShowTile`.
+- **Fonts**: Bricolage Grotesque ExtraBold for titles and scores, Plus Jakarta Sans for everything
+  else, each style `relativeTo:` a Dynamic Type style, tabular figures for numbers. Bagel Fat One is
+  only for the wordmark.
 - **Layout**: 4pt grid, 20pt side margins everywhere, touch targets ≥ 44pt, primary buttons
   54pt tall and bottom-anchored.
-- **Surfaces**: Paper is the page. Night (`#0E0E11`) only on Collected and Share.
-- **Materials**: `.ultraThinMaterial` only on the tab bar and sticky bottom bars, with
+- **Surfaces**: Paper is the page. A show's own pages (event header, your wristband, Collected) flood
+  with its colour, with ink text. Share, the year recap and the welcome screen sit on Ink or colour.
+- **Copy**: short and friendly. No exclamation marks, emoji or em dashes.
+- **Materials**: `.ultraThinMaterial` only on sticky bottom bars, with
   content scrolling underneath. Sheets are solid paper over a dimmed background. Never put
   material on material. Reduce Transparency makes materials solid.
 - **Motion**: springs from `motion.md` only, interruptible, starting from the current
@@ -76,19 +84,21 @@ Read the reference file for the task you're doing:
 ## Reviewing a UI diff: compliance check
 
 Flag each as a finding, citing the rule:
+- A show drawn in a colour or pattern that isn't its `BandStyle`.
 - Raw hex / point size / spring / `Color.orange` instead of a token.
-- A hand-built wristband, or a wristband not using `WristbandView`.
+- A hand-built wristband, or a wristband not using the shared components.
 - More than one orange action on a screen; orange used for a non-collect primary.
 - Score shown as a badge; meaning carried by colour alone.
 - "Ticket" used for a wristband anywhere (UI, code, comments).
-- Opacity used for disabled; material on material; Night used outside Collected/Share.
+- Opacity used for disabled; material on material.
 - Animation that can't be interrupted, or no Reduce Motion path; a haptic not on the list.
 - Missing VoiceOver label, truncation at accessibility sizes, contrast under 4.5:1.
 
 ## Decided exceptions (2026-11-14)
 
-- **When the HTML spec (`design/v4/screens/`) and this skill differ on a value, the spec
+- **When the HTML spec (`design/v8/`) and this skill differ on a value, the spec
   wins**; add the missing token rather than approximating.
+- **Text on a show colour is always Ink**, all six pass 4.5:1.
 - **Orange button label is white**, as in the spec (4.15:1, an accepted exception).
 - **MVP is light mode only.** Lock the app to light appearance until F12 picks dark values
   for Ink, Secondary, Orange text, Danger and the oranges.
