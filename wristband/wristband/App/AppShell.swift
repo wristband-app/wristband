@@ -24,14 +24,7 @@ import Observation
 final class AppShell {
 
     /// The currently visible tab.
-    /// Picking `.log` (the +) opens Search over the current tab instead of leaving it.
-    var selectedTab: AppTab = .feed {
-        didSet {
-            guard selectedTab == .log else { return }
-            selectedTab = oldValue
-            isSearchPresented = true
-        }
-    }
+    var selectedTab: AppTab = .feed
 
     /// Whether the Search sheet (SearchStartView), where shows are found and logged, is presented.
     var isSearchPresented: Bool = false

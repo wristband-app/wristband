@@ -190,9 +190,13 @@ struct StackView: View {
     }
 
     private func followLine(_ counts: FollowCounts) -> some View {
-        HStack(spacing: Spacing.xxs) {
+        let isStacked = dynamicTypeSize.isAccessibilitySize
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: Spacing.xxs))
+        return layout {
             followButton("\(counts.followers) \(counts.followers == 1 ? "follower" : "followers")", tab: .followers)
-            Text("·").accessibilityHidden(true)
+            if !isStacked { Text("·").accessibilityHidden(true) }
             followButton("\(counts.following) following", tab: .following)
         }
         .wbType(.meta)

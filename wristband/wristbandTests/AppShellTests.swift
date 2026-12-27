@@ -12,9 +12,9 @@ import Testing
 @Suite("App shell")
 struct AppShellTests {
 
-    @Test("AppTab.allCases order is feed, explore, stack, log")
+    @Test("AppTab.allCases order is feed, explore, stack")
     func tabOrder() {
-        #expect(AppTab.allCases == [.feed, .explore, .stack, .log])
+        #expect(AppTab.allCases == [.feed, .explore, .stack])
     }
 
     @Test("AppTab titles")
@@ -22,7 +22,6 @@ struct AppShellTests {
         #expect(AppTab.feed.title == "Feed")
         #expect(AppTab.explore.title == "Explore")
         #expect(AppTab.stack.title == "Stack")
-        #expect(AppTab.log.title == "Log a show")
     }
 
     @Test("AppTab SF Symbol names")
@@ -30,6 +29,5 @@ struct AppShellTests {
         #expect(AppTab.feed.systemImage == "house")
         #expect(AppTab.explore.systemImage == "map")
         #expect(AppTab.stack.systemImage == "square.stack.3d.up")
-        #expect(AppTab.log.systemImage == "plus")
     }
 }

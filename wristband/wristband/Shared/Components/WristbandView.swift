@@ -97,7 +97,7 @@ struct WristbandView: View {
                 }
                 .padding(Spacing.md)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                patternEnd.frame(maxWidth: .infinity, minHeight: 28)
+                patternEnd.frame(minHeight: 28)
             }
         } else {
             HStack(spacing: 0) {
@@ -142,21 +142,26 @@ struct WristbandView: View {
     }
 
     private var patternEnd: some View {
-        (isUncollected ? wristband.style.color : Color.wbInk)
-            .mask { BandPattern(pattern: wristband.style.pattern) }
-            .overlay {
-                if let score = wristband.score, Self.showsScoreRing(variant: variant, score: score) {
-                    Text("\(score)")
-                        .wbType(size == .hero ? .heroScore : .rowScore)
-                        .contentTransition(.numericText(value: Double(score)))
-                        .padding(.horizontal, Spacing.xs)
-                        .frame(minWidth: 44 * scale, minHeight: 40 * scale)
-                        .background(Color.white, in: .capsule)
-                        .padding(.vertical, isStacked ? Spacing.xs : 0)
-                        .fixedSize()
-                        .wbAnimation(Motion.flick, value: score)
-                }
+        Group {
+            if let score = wristband.score, Self.showsScoreRing(variant: variant, score: score) {
+                Text("\(score)")
+                    .wbType(size == .hero ? .heroScore : .rowScore)
+                    .contentTransition(.numericText(value: Double(score)))
+                    .padding(.horizontal, Spacing.xs)
+                    .frame(minWidth: 44 * scale, minHeight: 40 * scale)
+                    .background(Color.white, in: .capsule)
+                    .padding(.vertical, isStacked ? Spacing.xs : 0)
+                    .fixedSize()
+                    .wbAnimation(Motion.flick, value: score)
+            } else {
+                Color.clear
             }
+        }
+        .frame(maxWidth: .infinity, maxHeight: isStacked ? nil : .infinity)
+        .background {
+            (isUncollected ? wristband.style.color : Color.wbInk)
+                .mask { BandPattern(pattern: wristband.style.pattern) }
+        }
     }
 
     // MARK: - Score helper
