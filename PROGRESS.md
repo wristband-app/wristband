@@ -1,5 +1,22 @@
 # Progress
 
+## Resume (2026-12-27)
+
+### Sign-in options and TestFlight prep
+
+Google (Supabase OAuth) and email + password sign-in with verification and reset, account
+settings, profile connections, and the Explore and onboarding polish on
+`feat/auth-sign-in-options`. Merged `main` through #261 and kept the Debug guest path beside the
+new buttons. The app icon is `favicon.svg` rendered square at 1024 with no alpha. Info.plist
+declares no non-exempt encryption.
+
+Debug and Release builds, all 1,361 unit tests and the launch test passed. Real Google and email
+sign-in have not been tried on a device.
+
+Owner steps still open: `npx supabase db push` (the hosted project has no `wristband_likes` or
+`wristband_replies`), `supabase config push` for the redirect URLs, and the Google provider, which
+is off on the hosted project ([auth.md](docs/launch/auth.md)).
+
 ## Resume (2026-12-22)
 
 ### Latest feature branch
