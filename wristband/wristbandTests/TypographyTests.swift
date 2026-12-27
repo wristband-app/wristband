@@ -104,8 +104,9 @@ struct TypographyTests {
         // + 1 added for Explore detail: exploreRow
         // + 1 added for Explore clusters: clusterCount
         // + 1 added for the v8 Stack: bigStat
-        // = 72
-        #expect(WBType.allCases.count == 72)
+        // + 1 added for the v8 Reveal: revealTitle
+        // = 73
+        #expect(WBType.allCases.count == 73)
     }
 
     // MARK: - F0-04: allCases font loading

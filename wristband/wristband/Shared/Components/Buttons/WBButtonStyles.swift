@@ -176,10 +176,13 @@ struct WBFillButtonStyle: ButtonStyle {
     /// Minimum height in points. V4System.dc.html line 145 (`height: 54px`).
     static let height: CGFloat = 54
 
+    /// White on a page flooded with a show's colour.
+    var background: Color = enabledBackground
+
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let bg: Color = isEnabled ? Self.enabledBackground : Self.disabledBackground
+        let bg: Color = isEnabled ? background : Self.disabledBackground
         let fg: Color = isEnabled ? Self.enabledForeground : Self.disabledForeground
 
         configuration.label
@@ -362,6 +365,7 @@ extension ButtonStyle where Self == WBDangerButtonStyle {
 
 extension ButtonStyle where Self == WBFillButtonStyle {
     static var wbFill: WBFillButtonStyle { .init() }
+    static var wbWhite: WBFillButtonStyle { .init(background: .white) }
 }
 
 extension ButtonStyle where Self == WBTextButtonStyle {
