@@ -114,7 +114,7 @@ struct SupabaseWristbandWriter: OwnerScopedWristbandWriter, WristbandDeleter {
         struct InsertPayload: Encodable {
             let user_id: UUID
             let event_id: UUID
-            let score: Int
+            let score: Int?
             let note: String
             let visibility: String
         }
@@ -123,7 +123,7 @@ struct SupabaseWristbandWriter: OwnerScopedWristbandWriter, WristbandDeleter {
         // column-level grant. user_id / event_id / serial / created_at must
         // never appear here.
         struct UpdatePayload: Encodable {
-            let score: Int
+            let score: Int?
             let note: String
             let visibility: String
         }

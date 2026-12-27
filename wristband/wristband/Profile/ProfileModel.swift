@@ -61,7 +61,7 @@ struct FollowCounts: Equatable, Sendable {
 struct ProfileWristband: Identifiable, Hashable, Sendable {
     /// `wristbands.id`: the stable identity swipe-to-remove (F4-04) deletes by.
     let id: UUID
-    let score: Int
+    let score: Int?
     let serial: Int
     let event: Event
     var category: EventCategory? = nil
@@ -70,7 +70,7 @@ struct ProfileWristband: Identifiable, Hashable, Sendable {
     var visibility: LogVisibility = .friends
 
     /// Same wristband with new edit values. A note that is blank after trimming becomes nil.
-    func edited(score: Int, note: String, visibility: LogVisibility) -> ProfileWristband {
+    func edited(score: Int?, note: String, visibility: LogVisibility) -> ProfileWristband {
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return ProfileWristband(id: id, score: score, serial: serial, event: event, category: category,
                                 note: trimmed.isEmpty ? nil : note, visibility: visibility)
@@ -185,10 +185,11 @@ enum ProfileInsights {
                 return lhs.title < rhs.title
             }
         case .score:
-            let buckets: [(id: String, title: String, matches: (Int) -> Bool)] = [
-                ("s1", "All-timers", { $0 >= 9 }),
+            let buckets: [(id: String, title: String, matches: (Int?) -> Bool)] = [
+                ("s1", "All-timers", { ($0 ?? -1) >= 9 }),
                 ("s2", "Solid nights", { $0 == 7 || $0 == 8 }),
-                ("s3", "Off nights", { $0 <= 6 }),
+                ("s3", "Off nights", { if let score = $0 { score <= 6 } else { false } }),
+                ("s4", "Unrated", { $0 == nil }),
             ]
             return buckets.compactMap { bucket in
                 let bucketItems = sorted.filter { bucket.matches($0.score) }
@@ -237,9 +238,10 @@ enum ProfileInsights {
     }
 
     /// Mean score in tenths, rounded half up with integer maths. Nil when empty.
-    static func averageTenths(_ scores: [Int]) -> Int? {
-        guard !scores.isEmpty else { return nil }
-        return (20 * scores.reduce(0, +) + scores.count) / (2 * scores.count)
+    static func averageTenths(_ scores: [Int?]) -> Int? {
+        let rated = scores.compactMap { $0 }
+        guard !rated.isEmpty else { return nil }
+        return (20 * rated.reduce(0, +) + rated.count) / (2 * rated.count)
     }
 
     /// 81 -> "8.1"

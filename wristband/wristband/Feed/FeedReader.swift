@@ -59,7 +59,7 @@ struct FeedRow: Decodable {
             guard id == event.id else { throw FeedReaderError.invalidRow }
             return .artist(ArtistPost(event: event, createdAt: created_at, average: average, photos: photos))
         }
-        guard let owner, let score else { throw FeedReaderError.invalidRow }
+        guard let owner else { throw FeedReaderError.invalidRow }
         return .community(FeedItem(
             id: id, ownerID: owner.id, ownerDisplayName: owner.display_name, ownerUsername: owner.username,
             score: score, note: NoteVisibility.shown(note, hidden: note_hidden ?? false),

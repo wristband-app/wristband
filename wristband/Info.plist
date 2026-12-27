@@ -25,6 +25,8 @@
         <key>UIColorName</key>
         <string>wbOrange</string>
     </dict>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>UIUserInterfaceStyle</key>
     <string>Light</string>
     <key>CFBundleURLTypes</key>

@@ -3,6 +3,15 @@
 What's built, and the steps that need a person with access (Supabase dashboard, the paid Apple
 Developer account). Branch `feat/launch-essentials`.
 
+## Current owner steps
+
+These are the hosted steps the app cannot do from a client build:
+
+1. Apply pending migrations with `npx supabase db push`, including `20261222120000_private_visibility.sql`, `20261222130000_nullable_score.sql`, and `20261222140000_likes_replies.sql`.
+2. Deploy `harvest-events` and keep the harvest secrets in [events.md](events.md) set. Search still imports on demand when results are thin.
+3. For simulator walkthroughs without Sign in with Apple, turn on Anonymous sign-ins in Supabase Auth. The Debug **Continue as guest** button uses that session when it is available.
+4. Finish the Apple and push secrets listed below before a store build.
+
 | # | Item | Built | Still needs |
 |---|------|-------|-------------|
 | 1 | Terms + Privacy Policy, linked in the app | Welcome links, Settings → About, pages in `wristband-app/wristband-web` | GitHub Pages turned on for wristband-web |

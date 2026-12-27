@@ -1,5 +1,11 @@
 # Progress
 
+## Resume (2026-12-22)
+
+### Latest feature branch
+
+Guest walkthrough, Only me visibility, unrated logs (`score` nullable, ratings stay 0–10), likes and one-level replies, and the launch owner steps. Hosted `db push` and Anonymous sign-ins are still owner steps.
+
 ## Resume (2026-12-19)
 
 ### Discover #146

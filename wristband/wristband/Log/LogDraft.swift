@@ -16,8 +16,8 @@ import Foundation
 struct LogDraft: Sendable, Equatable {
     /// The event being logged.
     let eventID: UUID
-    /// The user's score, 0–10. Defaults to 9 in the Log sheet (V4Log HTML initial state).
-    let score: Int
+    /// The user's score, 0–10, or nil when the log is unrated.
+    let score: Int?
     /// The user's optional note. Not trimmed in F4-01; F4-02 may trim before persisting.
     let note: String
     /// Who can see this log entry.

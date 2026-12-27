@@ -20,8 +20,8 @@ struct FriendWristbandEntry: Identifiable, Sendable {
     let username: String
     /// Public URL of the owner's avatar photo; `nil` when they have none.
     let avatarURL: URL?
-    /// Score (0–10) the friend gave this event.
-    let score: Int
+    /// Score (0–10) the friend gave this event, or nil when unrated.
+    let score: Int?
     /// The friend's note on the wristband. `nil` or empty → show "No note" in the UI.
     let note: String?
 

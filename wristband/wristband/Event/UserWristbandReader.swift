@@ -49,7 +49,7 @@ struct SupabaseUserWristbandReader: UserWristbandReader {
         }
 
         struct Row: Decodable {
-            let score: Int
+            let score: Int?
             let note: String?
             let visibility: String
             let serial: Int?

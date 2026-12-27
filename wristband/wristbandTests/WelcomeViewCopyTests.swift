@@ -42,4 +42,9 @@ struct WelcomeViewCopyTests {
             "WelcomeView.termsLine: got \"\(WelcomeView.termsLine)\""
         )
     }
+
+    @Test("Guest walkthrough label reads \"Continue as guest\"")
+    func guestLabelIsContinueAsGuest() {
+        #expect(WelcomeView.guestLabel == "Continue as guest")
+    }
 }

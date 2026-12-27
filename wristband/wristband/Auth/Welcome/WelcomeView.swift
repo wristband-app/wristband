@@ -43,6 +43,8 @@ struct WelcomeView: View {
     /// Terms and Privacy fine-print line (plain-text form, for accessibility and tests). The view
     /// shows `LegalLinks.agreementLine`, the same sentence with tappable links.
     static let termsLine = "By continuing you agree to the Terms and Privacy Policy."
+    /// Temporary Debug walkthrough label. Shown only in Debug builds.
+    static let guestLabel = "Continue as guest"
 
     // MARK: - Layout constants
     // Off-grid values: HTML V4Welcome.dc.html wins over the 4pt grid.
@@ -102,6 +104,7 @@ struct WelcomeView: View {
                             subtitleText
                             authButtonsStack
                             signInLink
+                            guestButton
                             authErrorLine
                             termsText
                         }
@@ -242,6 +245,20 @@ struct WelcomeView: View {
         action.font = WBType.wideButtonLabel.font
         prefix.append(action)
         return prefix
+    }
+
+    /// Temporary VM walkthrough. Debug-only so Release stays Apple-only.
+    @ViewBuilder
+    private var guestButton: some View {
+        #if DEBUG
+        Button(Self.guestLabel) {
+            Task { await auth.continueAsGuest(router: router) }
+        }
+        .buttonStyle(WBFillButtonStyle())
+        .disabled(auth.isLoading)
+        .padding(.top, Spacing.sm)
+        .accessibilityHint("Opens Wristband without signing in. For testing only.")
+        #endif
     }
 
     /// Inline error line shown below the Continue button when `auth.lastError` is non-nil.

@@ -39,7 +39,7 @@ private struct FolloweeRow: Decodable {
 }
 
 private struct WristbandWithProfile: Decodable {
-    let score: Int
+    let score: Int?
     let note: String?
     let noteHidden: Bool
     let user: EmbeddedProfile
