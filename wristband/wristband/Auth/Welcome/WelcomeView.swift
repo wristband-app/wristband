@@ -146,8 +146,7 @@ struct WelcomeView: View {
         WristbandView(
             wristband: Self.sampleWristband,
             size: .hero,
-            variant: .yours,
-            pageColor: .wbPaper
+            variant: .yours
         )
         // 6pt inset on each side: V4Welcome margin: 0 6px 44px
         .padding(.horizontal, 6)

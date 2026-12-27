@@ -82,7 +82,8 @@ struct ProfileWristband: Identifiable, Hashable, Sendable {
             venueName: event.venueName,
             date: event.startsAt,
             score: score,
-            serial: serial
+            serial: serial,
+            eventID: event.id
         )
     }
 }

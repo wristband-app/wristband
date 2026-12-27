@@ -13,6 +13,7 @@
         <string>PlusJakartaSans-Bold.ttf</string>
         <string>PlusJakartaSans-ExtraBold.ttf</string>
         <string>BagelFatOne-Regular.ttf</string>
+        <string>BricolageGrotesque-ExtraBold.ttf</string>
     </array>
     <key>NSPhotoLibraryAddUsageDescription</key>
     <string>Wristband saves the images you share to your Photos library.</string>

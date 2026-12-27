@@ -36,7 +36,7 @@ struct ShareCanvasView: View {
 
     private var wristbandLayout: some View {
         ZStack {
-            WristbandView(wristband: wristband, size: .hero, variant: .yours, pageColor: .clear)
+            WristbandView(wristband: wristband, size: .hero, variant: .yours)
                 .frame(width: 320) // V4Share: band drawn at 320pt then scaled
                 .fixedSize(horizontal: false, vertical: true)
                 .rotationEffect(.degrees(-6))

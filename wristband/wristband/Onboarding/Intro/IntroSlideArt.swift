@@ -40,7 +40,7 @@ private struct WristbandArt: View {
     )
 
     var body: some View {
-        WristbandView(wristband: Self.sample, size: .hero, variant: .yours, pageColor: .wbPaper)
+        WristbandView(wristband: Self.sample, size: .hero, variant: .yours)
             .fixedSize(horizontal: false, vertical: true)
             .rotationEffect(.degrees(-6))
             .shadow(color: Color.wbInk.opacity(0.18), radius: 15, x: 0, y: 22)
@@ -144,8 +144,7 @@ private struct FriendsArt: View {
                         wristband: Wristband(eventName: "Night Fever", venueName: "Rogers Place",
                                              date: Self.date, score: friend.score, serial: nil),
                         size: .row,
-                        variant: .friend(ownerFirstName: friend.initials),
-                        pageColor: .wbPaper
+                        variant: .friend(ownerFirstName: friend.initials)
                     )
                     .fixedSize(horizontal: false, vertical: true)
                 }

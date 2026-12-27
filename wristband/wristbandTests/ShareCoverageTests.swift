@@ -99,17 +99,4 @@ struct ShareCoverageTests {
         let decoded = try #require(UIImage(data: exported)?.cgImage)
         #expect(decoded.width == 1080 && decoded.height == 1920)
     }
-
-    @Test("default and .wbNight page colours keep an opaque notch fill")
-    func otherCallersUnchanged() throws {
-        for color in [Color?.none, Color.wbNight] {
-            let view = Group {
-                if let color { WristbandView(wristband: band, size: .hero, variant: .yours, pageColor: color) }
-                else { WristbandView(wristband: band, size: .hero, variant: .yours) }
-            }.frame(width: 320).fixedSize(horizontal: false, vertical: true)
-            let r = ImageRenderer(content: view); r.scale = 1; r.isOpaque = false
-            let cg = try #require(r.uiImage?.cgImage)
-            #expect(ShareRendererTests.alpha(of: cg, x: 69, y: 2) == 255)
-        }
-    }
 }

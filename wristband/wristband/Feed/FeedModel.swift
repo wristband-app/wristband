@@ -80,7 +80,8 @@ struct FeedItem: Identifiable, Equatable, Sendable {
     var trimmedNote: String? { Self.nonEmpty(note) }
 
     var wristband: Wristband {
-        Wristband(eventName: event.name, venueName: event.venueName, date: event.startsAt, score: score, serial: nil)
+        Wristband(eventName: event.name, venueName: event.venueName, date: event.startsAt, score: score,
+                  serial: nil, eventID: event.id)
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

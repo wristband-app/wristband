@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Email sign-in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&amp;family=Bricolage+Grotesque:opsz,wght@12..96,800&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}a:hover{opacity:.86}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding-top: 54px; background: #FFFFFF; color: #141418; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; position: relative; overflow: hidden; display: flex; flex-direction: column">
+<div style="flex-shrink: 0; height: 52px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; gap: 10px"><a href="Welcome.dc.html" aria-label="Back" style="position: relative; width: 44px; height: 44px; border: 0; border-radius: 22px; background: #F4F4F7; color: #141418; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M15 5l-7 7 7 7"/></svg></a></div><div style="flex: 1; padding: 16px 20px 0; display: flex; flex-direction: column; gap: 22px"><h1 style="margin: 0; font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', sans-serif; font-weight: 800; letter-spacing: -0.035em; font-size: 42px; line-height: 1.040; text-wrap: balance; ">{{ title }}</h1><div style="display: flex; padding: 4px; border-radius: 26px; background: #F4F4F7"><sc-for list="{{ modes }}" as="m" hint-placeholder-count="2"><button type="button" aria-pressed="{{ m.on }}" onClick="{{ m.pick }}" style="flex: 1; height: 44px; border: 0; border-radius: 22px; background: {{ m.bg }}; color: #141418; font: inherit; font-size: 15px; font-weight: 800">{{ m.name }}</button></sc-for></div><label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700">Email<span style="display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 18px; border-radius: 28px; background: #F4F4F7"><input type="email" value="maya@example.com" style="flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 17px; font-weight: 600; color: #141418; outline-offset: 6px"></span></label><label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700">Password<span style="display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 18px; border-radius: 28px; background: #F4F4F7"><input type="password" value="twelvecharacters" style="flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 17px; font-weight: 600; color: #141418; outline-offset: 6px"><button type="button" aria-label="Show password" style="width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: #141418; padding: 0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.500"/></svg></button></span></label><sc-if value="{{ isIn }}" hint-placeholder-val="{{ false }}"><a href="#" style="font-size: 15px; line-height: 44px; font-weight: 700; color: #C43507">Forgot your password?</a></sc-if><sc-if value="{{ isUp }}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 15px; line-height: 22px; font-weight: 500; color: #6E6E7A">We’ll email you a code to check it’s you.</p></sc-if></div><div style="padding: 0 20px 34px; display: flex; flex-direction: column"><a href="You.dc.html" style="display: flex; align-items: center; justify-content: center; gap: 8px; height: 54px; box-sizing: border-box; padding: 0 22px; border: 0; border-radius: 27px; background: #141418; color: #FFFFFF; font-family: inherit; font-size: 17px; font-weight: 800; white-space: nowrap; cursor: pointer; ">{{ cta }}</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { mode: 'New here' };
+renderVals() {
+const up = this.state.mode === 'New here';
+return { isUp: up, isIn: !up, title: up ? 'Nice to meet you.' : 'Welcome back.', cta: up ? 'Create account' : 'Sign in', modes: ['New here', 'Been before'].map((name) => ({ name, on: this.state.mode === name, bg: this.state.mode === name ? '#FFFFFF' : 'transparent', pick: () => this.setState({ mode: name }) })) };
+}
+}
+</script>
+</body>
+</html>

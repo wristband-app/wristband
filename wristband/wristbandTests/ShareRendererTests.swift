@@ -60,32 +60,18 @@ struct ShareRendererTests {
         }
     }
 
-    // MARK: - WristbandView notches
+    // MARK: - WristbandView transparency
 
-    private func renderHero(pageColor: Color?) throws -> CGImage {
-        let view = Group {
-            if let pageColor {
-                WristbandView(wristband: band, size: .hero, variant: .yours, pageColor: pageColor)
-            } else {
-                WristbandView(wristband: band, size: .hero, variant: .yours)
-            }
-        }
-        .frame(width: 320)
-        .fixedSize(horizontal: false, vertical: true)
+    @Test("a band exports with see-through corners and a solid body")
+    func bandCorners() throws {
+        let view = WristbandView(wristband: band, size: .hero, variant: .yours)
+            .frame(width: 320)
+            .fixedSize(horizontal: false, vertical: true)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 1
         renderer.isOpaque = false
-        return try #require(renderer.uiImage?.cgImage)
-    }
-
-    @Test("pageColor .clear cuts a real hole at the top notch; paper stays opaque")
-    func notchCutOut() throws {
-        let clear = try renderHero(pageColor: .clear)
-        #expect(Self.alpha(of: clear, x: 69, y: 2) == 0)
-        // Away from the notch the band is still solid.
-        #expect(Self.alpha(of: clear, x: 200, y: 48) == 255)
-
-        let paper = try renderHero(pageColor: nil)
-        #expect(Self.alpha(of: paper, x: 69, y: 2) == 255)
+        let image = try #require(renderer.uiImage?.cgImage)
+        #expect(Self.alpha(of: image, x: 1, y: 1) == 0)
+        #expect(Self.alpha(of: image, x: 160, y: 40) == 255)
     }
 }

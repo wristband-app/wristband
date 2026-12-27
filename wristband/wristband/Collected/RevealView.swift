@@ -167,7 +167,7 @@ struct RevealView: View {
     // MARK: - Wristband hero layer
 
     private var wristbandLayer: some View {
-        WristbandView(wristband: wristband, size: .hero, variant: .yours, pageColor: .wbNight)
+        WristbandView(wristband: wristband, size: .hero, variant: .yours)
             .rotationEffect(.degrees(-5))
             .shadow(color: .black.opacity(0.5), radius: 17, y: 22)
             // Offset and opacity driven by isLanded.

@@ -15,7 +15,6 @@ struct WristbandStackView: View {
     let wristband: Wristband
     /// Wristbands hidden behind the top one. 0 means the stack is open (no plates).
     let moreCount: Int
-    var pageColor: Color = .wbPaper
 
     private var isStacked: Bool { moreCount > 0 }
 
@@ -24,23 +23,22 @@ struct WristbandStackView: View {
             wristband: wristband,
             size: .row,
             variant: .yours,
-            pageColor: pageColor,
             subtitleSuffix: isStacked ? "+\(moreCount) more" : nil
         )
         // A background shape takes the band's own size, so the plates always match its height.
         .background(alignment: .top) {
             ZStack {
-                plate(.wbStackPlate2, inset: 22, offset: 20) // V4Profile line 62: left/right 22, top 20
-                plate(.wbStackPlate1, inset: 11, offset: 10) // V4Profile line 63: left/right 11, top 10
+                plate(0.35, inset: 22, offset: 20)
+                plate(0.6, inset: 11, offset: 10)
             }
             .accessibilityHidden(true)
         }
         .padding(.bottom, isStacked ? 20 : 0) // room for the plates (76pt stack = 56 + 20)
     }
 
-    private func plate(_ color: Color, inset: CGFloat, offset: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
-            .fill(color)
+    private func plate(_ opacity: Double, inset: CGFloat, offset: CGFloat) -> some View {
+        Capsule()
+            .fill(wristband.style.color.opacity(opacity))
             .padding(.horizontal, isStacked ? inset : 0)
             .offset(y: isStacked ? offset : 0)
             .opacity(isStacked ? 1 : 0)

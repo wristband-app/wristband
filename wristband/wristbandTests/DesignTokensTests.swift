@@ -59,6 +59,13 @@ struct DesignTokensTests {
         ("wbNightChecker", 0x303038), // F8-01: transparency checkerboard; V4Share
         ("wbOrangeOnNight", 0xFF6A3C), // F8-01: score digit and ring on Night exports; V4Share
         ("wbNightSecondary", 0xB8B8C2), // F8-01: caption on Night; V4Share
+        ("wbShowPink",   0xFF8FBF), // v8: per-show band colours
+        ("wbShowBlue",   0x3D8BFF),
+        ("wbShowViolet", 0x9478FF),
+        ("wbShowMint",   0x19B88F),
+        ("wbShowYellow", 0xF2C230),
+        ("wbShowCoral",  0xFF5A3C),
+        ("wbGhostBand",  0xE1E1E8), // v8: a ring the viewer doesn't share
     ]
 
     /// (asset-catalog name, dark-override sRGB hex)

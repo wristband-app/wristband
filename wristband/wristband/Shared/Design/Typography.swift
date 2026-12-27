@@ -108,8 +108,8 @@ enum WBType: CaseIterable {
     /// Design-specified point size.
     var size: CGFloat {
         switch self {
-        case .display:    return 44
-        case .largeTitle: return 34
+        case .display:    return 46 // v8
+        case .largeTitle: return 36 // v8
         case .title:      return 20
         case .headline:   return 16
         case .body:       return 15
@@ -125,8 +125,8 @@ enum WBType: CaseIterable {
         case .heroName:   return 19
         // F0-04 correction 1: V4System line 98 (9px tile month), line 72 (15px), line 59 (20px)
         case .tileMonth:  return 9
-        case .rowScore:   return 15
-        case .heroScore:  return 20
+        case .rowScore:   return 24 // v8
+        case .heroScore:  return 30 // v8
         // F0-04 correction 2: V4System line 58 (9px serial), line 58 (12px hero venue), line 71 (11px row venue)
         case .serial:     return 9
         case .heroVenue:  return 12
@@ -140,14 +140,14 @@ enum WBType: CaseIterable {
         // F1-04: V4Username.dc.html line 29 (17px text field)
         case .fieldInput: return 17
         // F3-01: V4Event.dc.html line 42 (56px score display)
-        case .displayBig: return 56
+        case .displayBig: return 64 // v8
         // F4-01: V4Log.dc.html line 46 (64px log-sheet score)
-        case .logScore:   return 64
+        case .logScore:   return 148 // v8
         // F5-01: V4Profile.dc.html
-        case .profileName:   return 24
+        case .profileName:   return 26 // v8
         case .profileHandle: return 14
         case .profileCount:  return 14
-        case .statValue:     return 22
+        case .statValue:     return 26 // v8
         case .statLabel:     return 12
         case .tasteLabel:    return 11
         case .tasteValue:    return 17
@@ -165,12 +165,12 @@ enum WBType: CaseIterable {
         case .posterTitle:           return 17
         case .posterChipDay:         return 11
         case .posterChipDate:        return 13
-        case .emptyTitle:            return 28
+        case .emptyTitle:            return 36 // v8
         case .activityText, .activityName: return 15
         case .avatarMedium:          return 16
         case .wideButtonLabel:       return 15 // V4Friend: Following 15px/700
         case .metaStrong:            return 13 // V4Friend: score digits 13px/800
-        case .shareScore:            return 76 // V4Share line 22: 76px
+        case .shareScore:            return 100 // v8
         case .shareName:             return 12 // V4Share: 12px
         case .shareMeta:             return 9  // V4Share: 9px
         case .shareMiniScore:        return 26 // V4Share: 26px
@@ -197,8 +197,8 @@ enum WBType: CaseIterable {
     /// `.lineSpacing(lineHeight - size)`, or use `.wbType(_:)` which does this automatically.
     var lineHeight: CGFloat {
         switch self {
-        case .display:    return 46
-        case .largeTitle: return 38
+        case .display:    return 48 // v8
+        case .largeTitle: return 38 // v8
         case .title:      return 24
         case .headline:   return 22
         case .body:       return 22
@@ -212,8 +212,8 @@ enum WBType: CaseIterable {
         case .tileDay:    return 16
         case .heroName:   return 22
         case .tileMonth:  return 12
-        case .rowScore:   return 15
-        case .heroScore:  return 20
+        case .rowScore:   return 24 // v8
+        case .heroScore:  return 30 // v8
         case .serial:     return 12
         case .heroVenue:  return 16
         case .rowVenue:   return 14
@@ -226,13 +226,13 @@ enum WBType: CaseIterable {
         // F1-04: V4Username line 29 — same line-height as buttonLabel (also 17pt)
         case .fieldInput: return 22
         // F3-01: V4Event line 42 (line-height 52px — tighter than size for large display numerals)
-        case .displayBig: return 52
+        case .displayBig: return 56 // v8
         // F4-01: V4Log line 46 (line-height 54px — tighter than size for the log-sheet score)
-        case .logScore:   return 54
-        case .profileName:   return 30
+        case .logScore:   return 136 // v8
+        case .profileName:   return 30 // v8
         case .profileHandle: return 20
         case .profileCount:  return 20
-        case .statValue:     return 26
+        case .statValue:     return 30 // v8
         case .statLabel:     return 16
         case .tasteLabel:    return 14
         case .tasteValue:    return 22
@@ -248,12 +248,12 @@ enum WBType: CaseIterable {
         case .posterTitle:           return 20 // V4Home line 39 line-height 20px
         case .posterChipDay:         return 14
         case .posterChipDate:        return 16
-        case .emptyTitle:            return 32 // V4States line 27 line-height 32px
+        case .emptyTitle:            return 38 // v8
         case .activityText, .activityName: return 20 // V4Activity line-height 20px
         case .avatarMedium:          return 16 // V4Activity avatar: no explicit line-height, matches size
         case .wideButtonLabel:       return 20
         case .metaStrong:            return 18
-        case .shareScore:            return 64 // V4Share: line-height 64px
+        case .shareScore:            return 90 // v8
         case .shareName:             return 15
         case .shareMeta:             return 12
         case .shareMiniScore:        return 26 // V4Share: line-height 26px
@@ -275,8 +275,8 @@ enum WBType: CaseIterable {
     /// Design-specified letter-spacing in points. Negative values tighten; positive open.
     var tracking: CGFloat {
         switch self {
-        case .display:    return -1.6
-        case .largeTitle: return -1.1
+        case .display:    return -1.61 // v8
+        case .largeTitle: return -1.26 // v8
         case .title:      return -0.4
         case .headline:   return 0
         case .body:       return 0
@@ -290,8 +290,8 @@ enum WBType: CaseIterable {
         case .tileDay:    return 0
         case .heroName:   return -0.1 // V4System line 58: letter-spacing: -0.1px
         case .tileMonth:  return 1.0  // V4System line 98: letter-spacing: 1px (DateTile month)
-        case .rowScore:   return 0    // V4System line 72: no explicit tracking (normal)
-        case .heroScore:  return 0    // V4System line 59: no explicit tracking (normal)
+        case .rowScore:   return -0.84 // v8
+        case .heroScore:  return -1.05 // v8
         case .serial:     return 1.4  // V4System line 58: letter-spacing: 1.4px ("NO. 0024")
         case .heroVenue:  return 0    // V4System line 58: no explicit tracking
         case .rowVenue:   return 0    // V4System lines 71, 82, 93: no explicit tracking
@@ -300,12 +300,12 @@ enum WBType: CaseIterable {
         case .introBody:  return 0  // V4Welcome line 39: no letter-spacing
         case .finePrint:  return 0  // V4Welcome line 46: no letter-spacing
         case .fieldInput: return 0  // V4Username line 29: no letter-spacing
-        case .displayBig: return -2.4  // V4Event line 42: letter-spacing: -2.4px
-        case .logScore:   return -3.0  // F4-01: V4Log line 46: letter-spacing: -3px
-        case .profileName:   return -0.5
+        case .displayBig: return -2.24 // v8
+        case .logScore:   return -5.18 // v8
+        case .profileName:   return -0.91 // v8
         case .profileHandle: return 0
         case .profileCount:  return 0
-        case .statValue:     return -0.4
+        case .statValue:     return -0.91 // v8
         case .statLabel:     return 0
         case .tasteLabel:    return 0
         case .tasteValue:    return -0.3
@@ -316,10 +316,10 @@ enum WBType: CaseIterable {
         case .feedName, .feedAction, .avatarSmall, .posterChipDate: return 0
         case .posterTitle:   return -0.3 // V4Home line 39
         case .posterChipDay: return 0.6  // V4Home line 38
-        case .emptyTitle:    return -0.8 // V4States line 27
+        case .emptyTitle:    return -1.26 // v8
         case .activityText, .activityName, .avatarMedium: return 0 // V4Activity: no letter-spacing
         case .wideButtonLabel, .metaStrong: return 0 // V4Friend: no letter-spacing
-        case .shareScore:    return -4 // V4Share: letter-spacing -4px
+        case .shareScore:    return -3.5 // v8
         case .shareName, .shareMeta, .shareMiniScore, .shareMiniSuffix, .shareAction: return 0
         case .introNumeral:  return -14 // V4Intro2: letter-spacing -14px
         case .introRank, .introScore: return 0
@@ -414,18 +414,20 @@ enum WBType: CaseIterable {
     /// ever diverges from expectation, update here and nowhere else.
     var postScriptName: String {
         switch self {
-        case .display, .largeTitle, .title, .overline, .rowTitle, .heroDay,
+        // v8: titles and scores
+        case .display, .largeTitle, .rowScore, .heroScore, .displayBig, .logScore, .profileName, .statValue,
+             .emptyTitle, .shareScore, .posterTitle, .introNumeral, .introScore, .shareMiniScore:
+            return "BricolageGrotesque-36ptExtraBold"
+        case .title, .overline, .rowTitle, .heroDay,
              .stubMonth, .stubDay, .tileDay, .heroName,
-             .tileMonth, .rowScore, .heroScore,
+             .tileMonth,
              .serial,
-             .displayBig,        // F3-01: 56pt score display (V4Event line 42 font-weight: 800)
-             .logScore,          // F4-01: 64pt log-sheet score (V4Log line 46 font-weight: 800)
-             .profileName, .profileCount, .statValue, .tasteValue, .groupTitle,  // F5-01
-             .avatarSmall, .posterTitle, .posterChipDay, .posterChipDate, .emptyTitle,  // F7-02
+             .profileCount, .tasteValue, .groupTitle,  // F5-01
+             .avatarSmall, .posterChipDay, .posterChipDate,  // F7-02
              .avatarMedium,  // F7-04: ExtraBold (800) per V4Activity avatar
              .metaStrong,    // F7-05: ExtraBold (800) per V4Friend score digits
-             .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix,  // F8-01: ExtraBold (800) per V4Share
-             .introNumeral, .introRank, .introScore,  // F9-01: ExtraBold (800) per V4Intro2/3
+             .shareName, .shareMiniSuffix,  // F8-01: ExtraBold (800) per V4Share
+             .introRank,  // F9-01: ExtraBold (800) per V4Intro2/3
              .artistMonogram,  // F9-03: ExtraBold (800) per V4Artists
              .pinLabel,  // ExtraBold (800) per V6ExploreEvent line 162
              .clusterCount,  // ExtraBold (800) per V6Explore line 51
@@ -557,18 +559,19 @@ enum WBType: CaseIterable {
     /// CSS/UIFont weight name, e.g. "ExtraBold".
     var weightName: String {
         switch self {
-        case .display, .largeTitle, .title, .overline, .rowTitle, .heroDay,
+        case .display, .largeTitle, .rowScore, .heroScore, .displayBig, .logScore, .profileName, .statValue,
+             .emptyTitle, .shareScore, .posterTitle, .introNumeral, .introScore, .shareMiniScore:
+            return "ExtraBold"
+        case .title, .overline, .rowTitle, .heroDay,
              .stubMonth, .stubDay, .tileDay, .heroName,
-             .tileMonth, .rowScore, .heroScore,
+             .tileMonth,
              .serial,
-             .displayBig,  // F3-01
-             .logScore,    // F4-01
-             .profileName, .profileCount, .statValue, .tasteValue, .groupTitle,  // F5-01
-             .avatarSmall, .posterTitle, .posterChipDay, .posterChipDate, .emptyTitle,  // F7-02
+             .profileCount, .tasteValue, .groupTitle,  // F5-01
+             .avatarSmall, .posterChipDay, .posterChipDate,  // F7-02
              .avatarMedium,  // F7-04
              .metaStrong,    // F7-05
-             .shareScore, .shareName, .shareMiniScore, .shareMiniSuffix,  // F8-01
-             .introNumeral, .introRank, .introScore,  // F9-01
+             .shareName, .shareMiniSuffix,  // F8-01
+             .introRank,  // F9-01
              .artistMonogram,  // F9-03
              .pinLabel, .clusterCount,
              .exploreCardTitle, .exploreDateMonth, .exploreDateDay:

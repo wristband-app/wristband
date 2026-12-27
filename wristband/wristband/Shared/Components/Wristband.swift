@@ -6,8 +6,7 @@
 //  Display spec: design/v4/screens/V4System.dc.html lines 52–99.
 //
 //  This is the pure data shape the view reads. A Supabase schema row will
-//  arrive in F0-07 and map into this type. No IDs, user references, photo
-//  arrays, or notes — those enter in later tickets.
+//  arrive in F0-07 and map into this type. No user references, photo arrays, or notes.
 //
 //  IMPORTANT: Every wristband must be rendered via WristbandView. Never
 //  hand-build a wristband from shapes. See WristbandView.swift file header.
@@ -38,4 +37,7 @@ struct Wristband: Equatable, Hashable, Sendable {
     /// undecided (PROGRESS.md open question 15); the view only renders
     /// what it is handed.
     let serial: Int?
+
+    /// Picks the show's colour and pattern (`BandStyle`). `nil` only for sample bands.
+    var eventID: UUID? = nil
 }
