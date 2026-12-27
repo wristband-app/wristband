@@ -46,6 +46,8 @@ struct WBSegmentedControl<Option: Hashable & Identifiable>: View {
                 .wbType(.wideButtonLabel)
                 .foregroundStyle(isSelected ? Color.wbInk : Color.wbInkMuted)
                 .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .center : .leading)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
                 .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget)
                 .background {

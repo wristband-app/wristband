@@ -28,8 +28,8 @@ struct SearchBar: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.wbReduceMotion) private var reduceMotionOverride
 
-    // V7Search bar: 48 pt high; shadow 0 6px 24px ink .14 plus 0 1px 3px ink .08.
-    static let baseHeight: CGFloat = 48
+    // v8 Explore: 52 pt high; shadow 0 6px 24px ink .14 plus 0 1px 3px ink .08.
+    static let baseHeight: CGFloat = 52
     static let shadowOpacity = 0.14
     static let shadowRadius: CGFloat = 24
     static let shadowY: CGFloat = 6
@@ -98,11 +98,11 @@ struct SearchBar: View {
                 .padding(.trailing, -Self.clearButtonOverhang(iconSide: clearIconSide))
             }
         }
-        .padding(.leading, Spacing.sm)
+        .padding(.leading, Spacing.md)
         .padding(.trailing, Spacing.xs)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: Radius.hero, style: .continuous)
+            Capsule()
                 .fill(floats ? Color.wbPaper : Color.wbFill)
                 .shadow(color: Color.wbInk.opacity(floats ? Self.shadowOpacity : 0), radius: Self.shadowRadius, y: Self.shadowY)
                 .shadow(color: Color.wbInk.opacity(floats ? Self.contactShadowOpacity : 0), radius: Self.contactShadowRadius, y: Self.contactShadowY)

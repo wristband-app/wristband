@@ -26,7 +26,7 @@ struct ExploreArtwork<Content: View>: View {
         if let image = phase.image {
             image.resizable().scaledToFit()
         } else {
-            ExplorePosterBackground()
+            Color.wbFill
         }
     }
 }

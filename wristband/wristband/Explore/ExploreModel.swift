@@ -288,31 +288,20 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
     /// "Concert · Rogers Place".
     var detailSubtitle: String { "\(category.title) · \(venueName)" }
 
-    /// "7 PM" for the doors time, "—" when it isn't listed.
-    func doorsText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        doorsAt.map { Self.timeText($0, locale: locale, timeZone: timeZone) } ?? "—"
+    /// "Fri, Nov 27 · doors 7 PM", else the start time. A past show carries its year and drops the time.
+    func detailWhenText(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
+        let style = calendarFormat(locale, timeZone).weekday(.abbreviated).month(.abbreviated).day()
+        guard !isPast(now: now) else { return startsAt.formatted(style.year()) }
+        let time = doorsAt.map { "doors \(Self.timeText($0, locale: locale, timeZone: timeZone))" }
+            ?? pinTimeText(locale: locale, timeZone: timeZone)
+        return "\(startsAt.formatted(style)) · \(time)"
     }
 
-    func doorsAccessibilityText(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        doorsAt == nil ? "Doors, not listed" : "Doors, \(doorsText(locale: locale, timeZone: timeZone))"
-    }
-
-    /// "NOV 27" in the stats row; a past show adds its year: "NOV 27 2019".
-    func dateStatText(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
-        let text = "\(dateChipMonth(locale: locale, timeZone: timeZone)) \(dateChipDay(locale: locale, timeZone: timeZone))"
-        return isPast(now: now) ? text + " " + startsAt.formatted(calendarFormat(locale, timeZone).year()) : text
-    }
-
-    /// "Date, November 27" ("Date, November 27, 2019" for a past show).
-    func dateStatAccessibilityText(locale: Locale = .current, timeZone: TimeZone = .current, now: Date = Date()) -> String {
-        let style = calendarFormat(locale, timeZone).month(.wide).day()
-        return "Date, " + startsAt.formatted(isPast(now: now) ? style.year() : style)
-    }
-
-    /// The TICKETS stat: "Free", "$79", "See tickets" (link only) or "—".
-    var ticketsStatText: String {
-        if let priceLabel { return priceLabel.hasPrefix("From ") ? String(priceLabel.dropFirst("From ".count)) : priceLabel }
-        return ticketURL == nil ? "—" : "See tickets"
+    /// Nights until the show, 0 on the day. Nil once it's over.
+    func sleeps(now: Date, calendar: Calendar = .current) -> Int? {
+        guard !isPast(now: now) else { return nil }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: startsAt)).day
+        return days.map { max(0, $0) }
     }
 
     /// The tickets row title: the price, or "Tickets".

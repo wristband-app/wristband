@@ -144,7 +144,7 @@ struct SearchScopeMenuLabel: View {
         .foregroundStyle(Color.wbInk)
         .padding(.horizontal, Spacing.sm)
         .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget, alignment: .leading)
-        .background(Color.wbFill, in: RoundedRectangle(cornerRadius: Radius.chip, style: .continuous))
+        .background(Color.wbFill, in: Capsule())
         .contentShape(Rectangle())
     }
 }

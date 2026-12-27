@@ -270,8 +270,6 @@ struct ExploreModelTests {
         let later = past.startsAt.addingTimeInterval(86_400 * 30)
         #expect(past.suggestionSubtitle(locale: english, timeZone: edmontonZone, now: later) == "Past · Edmonton · Nov 27, 2026")
         #expect(past.cardWhenText(locale: english, timeZone: edmontonZone, now: later) == "Concert · Fri, Nov 27, 2026 · 8 PM")
-        #expect(past.dateStatText(locale: english, timeZone: edmontonZone, now: later) == "NOV 27 2026")
-        #expect(past.dateStatAccessibilityText(locale: english, timeZone: edmontonZone, now: later) == "Date, November 27, 2026")
     }
 
     @Test func aPastCardDoesNotSpeakItsPrice() {
@@ -285,7 +283,6 @@ struct ExploreModelTests {
     @Test func aPastShowWithoutPriceOrImageHasNoMadeUpPrice() {
         let past = card(cents: nil)
         #expect(past.priceLabel == nil)
-        #expect(past.ticketsStatText == "—")
         #expect(past.imageURL == nil && past.pinImageURL == nil)
     }
 

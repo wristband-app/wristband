@@ -19,7 +19,7 @@ struct ArtistShowRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     static let minimumHeight: CGFloat = 76
-    static let stubSize = CGSize(width: 48, height: 56)
+    static let stubSize = CGSize(width: 56, height: 56)
     private var showsPill: Bool { show.isPast && !show.isLogged && !isOpening }
 
     var body: some View {
@@ -28,32 +28,26 @@ struct ArtistShowRow: View {
             : AnyLayout(HStackLayout(spacing: Spacing.sm))
         layout {
             Button(action: onOpen) {
-                HStack(spacing: Spacing.sm) {
-                    ShowDateStub(day: show.day)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(show.title).wbType(.headline).foregroundStyle(Color.wbInk)
-                        Text(show.meta()).wbType(.profileHandle).foregroundStyle(Color.wbSecondary).lineLimit(2)
-                        if let friends = show.friendsText {
-                            Text(friends).wbType(.meta).foregroundStyle(Color.wbOrangeText)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if isOpening {
-                        ProgressView()
-                    } else if show.isLogged {
-                        ScoreRing(score: show.myScore)
-                    }
+                if show.isLogged, !isOpening {
+                    // One of your nights with them.
+                    WristbandView(
+                        wristband: Wristband(eventName: show.title, venueName: show.venueName, date: show.startsAt,
+                                             score: show.myScore, serial: nil, eventID: show.id),
+                        size: .row, variant: .yours
+                    )
+                    .padding(.vertical, Spacing.xxs)
+                } else {
+                    row
                 }
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if showsPill {
-                Button(action: onLog) { Label("I was there", systemImage: "plus") }
+                Button(action: onLog) { Text("I was there") }
                     .buttonStyle(WBPillButtonStyle(.fill))
             }
         }
         .frame(minHeight: Self.minimumHeight)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.wbHairline).frame(height: 1) }
+        .overlay(alignment: .bottom) { if !show.isLogged { Rectangle().fill(Color.wbHairline).frame(height: 1) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(show.accessibilityLabel())
         .accessibilityHint("Opens the show")
@@ -61,50 +55,24 @@ struct ArtistShowRow: View {
         .accessibilityAction { onOpen() }
         .accessibilityActions { if showsPill { Button("I was there", action: onLog) } }
     }
-}
 
-// MARK: - ShowDateStub
-
-private struct ShowDateStub: View {
-
-    let day: ShowDay
-    @ScaledMetric(relativeTo: .body) private var width: CGFloat = ArtistShowRow.stubSize.width
-    @ScaledMetric(relativeTo: .body) private var height: CGFloat = ArtistShowRow.stubSize.height
-
-    var body: some View {
-        VStack(spacing: 1) {
-            Text(day.monthAbbreviation()).wbType(.overline).foregroundStyle(Color.wbOrangeText)
-            Text(day.dayText).wbType(.stubDay).foregroundStyle(Color.wbInk)
-        }
-        .frame(width: width, height: height)
-        .background(Color.wbPaper, in: RoundedRectangle(cornerRadius: Radius.row, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.row, style: .continuous).strokeBorder(Color.wbHairline, lineWidth: 1))
-        .accessibilityHidden(true)
-    }
-}
-
-// MARK: - ScoreRing
-
-private struct ScoreRing: View {
-
-    let score: Int?
-    @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 40
-
-    var body: some View {
-        Group {
-            if let score {
-                Text("\(score)").wbType(.rowTitle).foregroundStyle(Color.wbOrangeText)
-            } else {
-                Image(systemName: "checkmark").wbType(.rowTitle).foregroundStyle(Color.wbOrangeText)
+    private var row: some View {
+        HStack(spacing: Spacing.sm) {
+            ShowTile(style: BandStyle(eventID: show.id), month: show.day.monthAbbreviation(), day: show.day.dayText, side: 56)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(show.title).wbType(.headline).foregroundStyle(Color.wbInk)
+                Text(show.meta()).wbType(.profileHandle).foregroundStyle(Color.wbSecondary).lineLimit(2)
+                if let friends = show.friendsText {
+                    Text(friends).wbType(.controlLabel).foregroundStyle(Color.wbInk)
+                }
             }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if isOpening { ProgressView() }
         }
-        .frame(width: diameter, height: diameter)
-        .overlay(Circle().strokeBorder(Color.wbOrange, lineWidth: 2))
-        .accessibilityHidden(true)
+        .contentShape(Rectangle())
     }
 }
-
-// MARK: - Skeleton
 
 /// A placeholder row while the dates load.
 struct ArtistShowRowSkeleton: View {
@@ -115,7 +83,7 @@ struct ArtistShowRowSkeleton: View {
 
     var body: some View {
         HStack(spacing: Spacing.sm) {
-            RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Color.wbFill)
+            RoundedRectangle(cornerRadius: Radius.poster, style: .continuous).fill(Color.wbFill)
                 .frame(width: ArtistShowRow.stubSize.width, height: ArtistShowRow.stubSize.height)
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 Capsule().fill(Color.wbFill).frame(width: Self.titleBarWidth, height: Self.barHeight)

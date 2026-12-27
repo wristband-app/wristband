@@ -129,7 +129,7 @@ struct ExploreChipLabel: View {
         .padding(.horizontal, Spacing.sm)
         .frame(minHeight: WBPillButtonStyle.visualHeight)
         .background(
-            RoundedRectangle(cornerRadius: Radius.chip, style: .continuous)
+            Capsule()
                 .fill(fill)
                 .shadow(
                     color: Color.wbInk.opacity(floats && !isSelected ? Self.floatShadowOpacity : 0),

@@ -780,26 +780,26 @@ struct ExploreViewModelTests {
     @Test func countTextFollowsTheState() async {
         let repository = StubExploreRepository([.success([makeEvent("A")]), .success([makeEvent("A"), makeEvent("B")])])
         let model = makeModel(repository)
-        #expect(model.countText == "Finding events…")
+        #expect(model.countText == "Finding shows…")
         model.cameraDidChange(to: region())
         await model.refetchTask?.value
-        #expect(model.countText == "1 event in this area")
+        #expect(model.countText == "1 show around here")
         model.cameraDidChange(to: region(latitude: 54.5))
         await model.refetchTask?.value
-        #expect(model.countText == "2 events in this area")
+        #expect(model.countText == "2 shows around here")
     }
 
     @Test func countTextWhenFailedAndAtTheLimit() async {
         let failing = makeModel(StubExploreRepository([.failure(StubFailure())]))
         failing.cameraDidChange(to: region())
         await failing.refetchTask?.value
-        #expect(failing.countText == "Couldn't load events")
+        #expect(failing.countText == "Couldn't load shows")
 
         let many = (0..<ExploreQuery.defaultLimit).map { makeEvent("E\($0)") }
         let full = makeModel(StubExploreRepository([.success(many)]))
         full.cameraDidChange(to: region())
         await full.refetchTask?.value
-        #expect(full.countText == "100+ events in this area")
+        #expect(full.countText == "100+ shows around here")
     }
 
     @Test func selectFromListSelectsDropsToMiddleAndCentresTheMap() async throws {

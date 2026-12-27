@@ -85,7 +85,7 @@ extension FeedPage {
 protocol FeedReader: Sendable {
     func stories() async throws -> [DiscoverStory]
     func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage
-    /// Shows the viewer saved that started in `[start, end)` and have no wristband yet, newest first.
+    /// Shows the viewer saved or said they're going to that started in `[start, end)` and have no wristband yet, newest first.
     func unloggedShows(from start: Date, to end: Date) async throws -> [Event]
 }
 
@@ -138,20 +138,28 @@ struct SupabaseFeedReader: FeedReader {
         struct Logged: Decodable { let event_id: UUID }
         let (client, userID) = try session()
         let range = [start, end].map { $0.ISO8601Format() }
-        let saved: [Saved] = try await client.from("saved_events")
-            .select("event:events!inner(\(Event.selectColumns))")
-            .eq("user_id", value: userID.uuidString)
-            .gte("event.starts_at", value: range[0])
-            .lt("event.starts_at", value: range[1])
-            .execute().value
-        guard !saved.isEmpty else { return [] }
+        func events(from table: String) async throws -> [Event] {
+            var query = client.from(table)
+                .select("event:events!inner(\(Event.selectColumns))")
+                .eq("user_id", value: userID.uuidString)
+                .gte("event.starts_at", value: range[0])
+                .lt("event.starts_at", value: range[1])
+            if table == "event_rsvps" { query = query.eq("status", value: "going") }
+            let rows: [Saved] = try await query.execute().value
+            return rows.map(\.event)
+        }
+        async let saved = events(from: "saved_events")
+        async let going = events(from: "event_rsvps")
+        var seen = Set<UUID>()
+        let shows = try await (saved + going).filter { seen.insert($0.id).inserted }
+        guard !shows.isEmpty else { return [] }
         let logged: [Logged] = try await client.from("wristbands")
             .select("event_id")
             .eq("user_id", value: userID.uuidString)
-            .in("event_id", values: saved.map(\.event.id.uuidString))
+            .in("event_id", values: shows.map(\.id.uuidString))
             .execute().value
         let done = Set(logged.map(\.event_id))
-        return saved.map(\.event).filter { !done.contains($0.id) }.sorted { $0.startsAt > $1.startsAt }
+        return shows.filter { !done.contains($0.id) }.sorted { $0.startsAt > $1.startsAt }
     }
 
     func stories() async throws -> [DiscoverStory] {

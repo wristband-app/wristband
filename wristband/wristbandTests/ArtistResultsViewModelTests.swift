@@ -122,6 +122,7 @@ struct ArtistResultsViewModelTests {
         await results.load()
         #expect(results.year == 2026 && results.visibleShows.count == 5 && results.loadState == .loaded)
         #expect(results.headerMeta == "Artist · 5 shows in 2026 · not touring")
+        #expect(results.seenText == "You've seen them once" || results.seenText == "You've seen them twice")
         #expect(results.segmentTitle(.upcoming) == "Upcoming 0" && results.segmentTitle(.past) == "Past 5")
     }
 
