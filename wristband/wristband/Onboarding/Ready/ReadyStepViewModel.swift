@@ -2,13 +2,14 @@
 //  ReadyStepViewModel.swift
 //  wristband
 //
-//  F9-07: loads the greeting name and up to three past shows to offer. Every read failure
+//  Loads past shows to offer, keeps what you tap, and collects them unrated. Every read failure
 //  degrades to "less content"; nothing here blocks finishing onboarding.
 //
 
 import Foundation
 import Observation
 import OSLog
+import Supabase
 
 nonisolated private let logger = Logger(subsystem: "com.wristband.wristband", category: "ReadyStep")
 
@@ -19,12 +20,59 @@ final class ReadyStepViewModel {
     enum Phase: Equatable { case loading, loaded([Event]) }
 
     private(set) var phase: Phase = .loading
-    private(set) var greetingName: String?
+    /// In the order they were tapped, which is the order they stack.
+    private(set) var picked: [Event] = []
+    private(set) var isCollecting = false
+    var toast: WBToastContent?
+
+    /// Saves what couldn't be sent, as the Log flow does. Set by the view.
+    var pendingStore: PendingWristbandWritesStore?
 
     private let reader: any ReadyEventsReader
+    private let writer: any WristbandWriter
+    private let currentUserID: () -> UUID?
 
-    init(reader: any ReadyEventsReader) {
+    init(
+        reader: any ReadyEventsReader,
+        writer: any WristbandWriter = SupabaseWristbandWriter(client: SupabaseClientProvider.shared),
+        currentUserID: @escaping () -> UUID? = { SupabaseClientProvider.shared?.auth.currentUser?.id }
+    ) {
         self.reader = reader
+        self.writer = writer
+        self.currentUserID = currentUserID
+    }
+
+    func isPicked(_ event: Event) -> Bool { picked.contains(event) }
+
+    func toggle(_ event: Event) {
+        guard !isCollecting else { return }
+        if let index = picked.firstIndex(of: event) { picked.remove(at: index) } else { picked.append(event) }
+    }
+
+    /// Collects every picked show without a score. Returns how many are safe (sent, or saved on this
+    /// phone for later); nil when any was lost, which stay picked so the button can be tried again.
+    func collect() async -> Int? {
+        guard !isCollecting else { return nil }
+        isCollecting = true
+        defer { isCollecting = false }
+        let total = picked.count
+        for event in picked {
+            let draft = LogDraft(eventID: event.id, score: nil, note: "", visibility: .friends)
+            do {
+                try await writer.saveKeepingWristband(draft)
+            } catch {
+                logger.error("collect failed: \(error.localizedDescription, privacy: .public)")
+                guard !isWristbandWriteErrorPermanent(error), let userID = currentUserID(), let pendingStore,
+                      (try? pendingStore.enqueue(draft, for: userID)) != nil else { continue }
+            }
+            picked.removeAll { $0 == event }
+        }
+        guard picked.isEmpty else {
+            toast = WBToastContent(message: "We couldn't save \(picked.count == 1 ? "one" : "some") of those. Try again.",
+                                   variant: .error)
+            return nil
+        }
+        return total
     }
 
     func load(now: Date = .now) async {
@@ -33,7 +81,6 @@ final class ReadyStepViewModel {
             logger.error("profile read failed: \(error.localizedDescription, privacy: .public)")
             profile = ReadyProfile()
         }
-        greetingName = ReadyModel.greetingName(displayName: profile.displayName, username: profile.username)
 
         let start = Calendar.current.date(byAdding: .day, value: -ReadyModel.lookbackDays, to: now)
             ?? now.addingTimeInterval(-Double(ReadyModel.lookbackDays) * 86_400)

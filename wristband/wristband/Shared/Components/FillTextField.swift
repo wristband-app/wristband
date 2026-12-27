@@ -2,9 +2,7 @@
 //  FillTextField.swift
 //  wristband
 //
-//  F9-02b: Fill-background text field with the Ink inset outline, without a prefix.
-//  Box matches V4Photo.dc.html (name field): 52 high, radius 12, #F4F4F7, inset 1.5 Ink,
-//  17/600, 14 horizontal padding.
+//  Plain text field and the capsule box shared by every field (design/v8/Account.dc.html).
 //
 
 import SwiftUI
@@ -24,16 +22,20 @@ struct FillTextField: View {
             .trackingFocus(isFocused)
             .accessibilityLabel(label)
             .accessibilityHint(hint)
-            .padding(.horizontal, 14) // V4Photo: padding 0 14px
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading) // grows at AX sizes
-            .background(
-                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .fill(Color.wbFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .strokeBorder(Color.wbInk, lineWidth: 1.5)
-            )
+            .wbFieldBox(outline: .wbInk)
+    }
+}
+
+extension View {
+    /// The 56pt capsule every text field sits in. `outline` marks focus or an error.
+    func wbFieldBox(outline: Color) -> some View {
+        padding(.horizontal, Spacing.lg)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .background(Color.wbFill, in: .rect(cornerRadius: Radius.sheet, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous).strokeBorder(outline, lineWidth: 1.5)
+            }
+            .wbAnimation(Motion.standard, value: outline)
     }
 }
 

@@ -2,7 +2,7 @@
 //  OnboardingModelTests.swift
 //  wristbandTests
 //
-//  F9-01: step order, progress numbering and intro copy.
+//  Step order, progress numbering and steps stored by older builds.
 //
 
 import Testing
@@ -11,30 +11,20 @@ import Testing
 @Suite("Onboarding model")
 struct OnboardingModelTests {
 
-    @Test("Onboarding order and progress positions")
+    @Test("order and progress positions, username first")
     func steps() {
-        #expect(OnboardingStep.allCases == [.intro, .photo, .artists, .city, .friends, .location, .notify, .ready])
-        #expect(OnboardingStep.intro.progressPosition == nil)
-        #expect(OnboardingStep.photo.progressPosition == 2)
-        #expect(OnboardingStep.artists.progressPosition == 3)
-        #expect(OnboardingStep.city.progressPosition == 4)
-        #expect(OnboardingStep.friends.progressPosition == 5)
-        #expect(OnboardingStep.location.progressPosition == 6)
-        #expect(OnboardingStep.notify.progressPosition == 7)
-        #expect(OnboardingStep.ready.progressPosition == nil)
-    }
-
-    @Test("progress numbering")
-    func progress() {
-        #expect(OnboardingProgress.totalSteps == 7)
+        #expect(OnboardingStep.allCases == [.photo, .artists, .city, .friends, .ready])
+        #expect(OnboardingStep.allCases.map(\.progressPosition) == [2, 3, 4, 5, 6])
         #expect(OnboardingProgress.usernamePosition == 1)
+        #expect(OnboardingProgress.totalSteps == 6)
     }
 
-    @Test("three slides, CTAs and spoken headlines")
-    func slides() {
-        #expect(IntroSlide.allCases.count == 3)
-        #expect(IntroSlide.allCases.map(\.ctaTitle) == ["Continue", "Continue", "Get started"])
-        #expect(IntroSlide.allCases.allSatisfy { !$0.headlineSpoken.contains("\n") })
-        #expect(IntroSlide.rank.headlineSpoken == "Rate it. Rank it.")
+    @Test("a step that no longer exists resumes at the one after it")
+    func storedSteps() {
+        #expect(OnboardingStep(stored: "intro") == .photo)
+        #expect(OnboardingStep(stored: "location") == .ready)
+        #expect(OnboardingStep(stored: "notify") == .ready)
+        #expect(OnboardingStep(stored: "city") == .city)
+        #expect(OnboardingStep(stored: "later") == nil)
     }
 }

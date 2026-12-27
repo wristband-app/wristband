@@ -49,7 +49,7 @@ final class PhotoStepViewModel {
 
     private let avatars: any AvatarStoring
     private let profiles: any ProfileWriting
-    private let userID: UUID?
+    let userID: UUID?
     private let processor: @Sendable (Data) throws -> Data
     private var pickedJPEG: Data?
     private var uploadedPath: String?

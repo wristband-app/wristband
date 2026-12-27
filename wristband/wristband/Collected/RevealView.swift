@@ -51,6 +51,7 @@ struct RevealView: View {
     var loadStack: () async -> [ProfileWristband] = {
         (try? await SupabaseProfileReader.live.myWristbands()) ?? []
     }
+    var canAskForNotifications: () async -> Bool = SystemNotificationPermission.canAsk
     let onDone: () -> Void
 
     // MARK: - Private state
@@ -64,6 +65,7 @@ struct RevealView: View {
     @State private var hasPlayed = false
     /// Presents the Share cover. Separate from the Reveal cover, so closing Share leaves Reveal up.
     @State private var showShare = false
+    @State private var offersNotifications = false
 
     private static let newBandID = UUID()
     private var isQueued: Bool { outcome == .queued }
@@ -119,6 +121,12 @@ struct RevealView: View {
                         Button("Done", action: onDone)
                             .buttonStyle(.wbWhite)
                             .accessibilityHint("Goes to your stack.")
+                        if offersNotifications {
+                            Button("Hear when a friend was there too", systemImage: "bell") { Task { await askForNotifications() } }
+                                .buttonStyle(.wbTextInk)
+                                .accessibilityHint("Asks iOS for permission to send notifications")
+                                .transition(.opacity)
+                        }
                     }
                     .padding(.horizontal, Spacing.lg)
                 }
@@ -132,6 +140,7 @@ struct RevealView: View {
         .background(wristband.style.color, ignoresSafeAreaEdges: .all)
         .task { await play() }
         .wbAnimation(Motion.standard, value: line)
+        .wbAnimation(Motion.standard, value: offersNotifications)
         .sensoryFeedback(Haptics.land(), trigger: landHaptic)
         .fullScreenCover(isPresented: $showShare) { 
             // One band means the stack never loaded (offline), so "1 show" could be wrong.
@@ -157,6 +166,14 @@ struct RevealView: View {
         bands.append(.init(id: Self.newBandID, style: wristband.style))
         try? await Task.sleep(for: .seconds(Motion.arrivalResponse * 0.7))
         landHaptic.toggle()
+        if !isQueued { offersNotifications = await canAskForNotifications() }
+    }
+
+    private func askForNotifications() async {
+        offersNotifications = false
+        if (try? await SystemNotificationPermission().requestAuthorization()) == true {
+            await PushRegistrar.shared.registerIfAuthorized()
+        }
     }
 
     /// A slow connection must not hold up the moment: after 1.5s the band lands on its own.

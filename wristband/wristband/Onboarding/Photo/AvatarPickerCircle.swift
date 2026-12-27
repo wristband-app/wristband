@@ -2,10 +2,8 @@
 //  AvatarPickerCircle.swift
 //  wristband
 //
-//  F9-02b: the 132pt photo circle of V4Photo.dc.html. Dashed outline and person glyph when
-//  empty, the picked image when set, a spinner while processing, and a camera badge.
-//  132 / 52 / 40 / 20 are HTML values (2026-11-14 rule); the circle is an image and does not
-//  scale with Dynamic Type.
+//  Your photo inside a big wristband (design/v8/You.dc.html). The band turns a notch when a photo
+//  lands. It is an image and does not scale with Dynamic Type.
 //
 
 import SwiftUI
@@ -14,59 +12,49 @@ struct AvatarPickerCircle: View {
 
     let image: UIImage?
     let isProcessing: Bool
+    var style = BandStyle(hue: .pink, pattern: .stripes)
 
-    private static let diameter: CGFloat = 132   // V4Photo: width/height 132px
-    private static let glyphWidth: CGFloat = 52  // V4Photo: svg 52px
-    private static let badgeDiameter: CGFloat = 40
-    private static let badgeGlyphWidth: CGFloat = 20
-    private static let badgeRing: CGFloat = 3    // V4Photo: box-shadow 0 0 0 3px
-    private static let badgeInset: CGFloat = 2   // V4Photo: right/bottom 2px
+    private static let bandDiameter: CGFloat = 168
+    private static let photoDiameter: CGFloat = 128
+    private static let stripeCount = 24
 
     var body: some View {
-        circle
-            .frame(width: Self.diameter, height: Self.diameter)
-            .overlay { if isProcessing { ProgressView() } }
-            .overlay(alignment: .bottomTrailing) { badge }
+        ZStack {
+            Circle().fill(style.color)
+            ForEach(0..<Self.stripeCount, id: \.self) { index in
+                Capsule()
+                    .fill(Color.wbInk)
+                    .frame(width: 7, height: Self.bandDiameter)
+                    .rotationEffect(.degrees(Double(index) * 180 / Double(Self.stripeCount)))
+            }
+            .rotationEffect(.degrees(image == nil ? 0 : 90))
+            Circle().fill(Color.wbPaper).frame(width: Self.photoDiameter)
+            face
+        }
+        .frame(width: Self.bandDiameter, height: Self.bandDiameter)
+        .clipShape(.circle)
+        .overlay { if isProcessing { ProgressView() } }
+        .wbAnimation(Motion.arrival, value: image)
     }
 
     @ViewBuilder
-    private var circle: some View {
+    private var face: some View {
         if let image {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
-                .frame(width: Self.diameter, height: Self.diameter)
-                .clipShape(Circle())
-        } else {
-            Circle()
-                .fill(Color.wbFill)
-                .overlay {
-                    Circle().strokeBorder(Color.wbDashedStroke, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                }
-                .overlay {
-                    Image(systemName: "person")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: Self.glyphWidth)
-                        .fontWeight(.light)
-                        .foregroundStyle(Color.wbDashedStroke)
-                }
-        }
-    }
-
-    private var badge: some View {
-        Circle()
-            .fill(Color.wbInk)
-            .frame(width: Self.badgeDiameter, height: Self.badgeDiameter)
-            .overlay {
-                Image(systemName: "camera")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: Self.badgeGlyphWidth)
-                    .foregroundStyle(Color.wbPaper)
+                .frame(width: Self.photoDiameter - 8, height: Self.photoDiameter - 8)
+                .clipShape(.circle)
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+        } else if !isProcessing {
+            VStack(spacing: Spacing.xxs) {
+                Image(systemName: "camera").imageScale(.large)
+                Text("Add photo")
             }
-            .background(Circle().fill(Color.wbPaper).padding(-Self.badgeRing))
-            .offset(x: -Self.badgeInset, y: -Self.badgeInset)
+            .wbType(.pillLabel)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .foregroundStyle(Color.wbInk)
+        }
     }
 }
 

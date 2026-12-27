@@ -2,9 +2,7 @@
 //  FriendsStepView.swift
 //  wristband
 //
-//  A13 Find your people (F9-05).
-//  Design reference: design/v4/screens/V4Friends.dc.html. The search field takes the slot of the
-//  "Check your contacts" card (contacts matching is deferred). Off-grid values are HTML values.
+//  Find friends (design/v8/People.dc.html).
 //
 //  Onboarding sits outside RootView, so this step owns and injects its own FriendsStore.
 //
@@ -13,12 +11,10 @@ import SwiftUI
 
 struct FriendsStepView: View {
 
-    private static let subtitleTopGap: CGFloat = 10
     private static let searchTopGap: CGFloat = 20
     private static let contentTopPadding: CGFloat = 12
     private static let contentBottomPadding: CGFloat = 34
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var friends: FriendsStore
     private let people: PeopleSearchStore?
     private let query: String
@@ -47,16 +43,11 @@ struct FriendsStepView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            OnboardingProgressDots(
-                current: OnboardingStep.friends.progressPosition ?? 5,
-                total: OnboardingProgress.totalSteps,
-                leading: { backButton },
-                trailing: { OnboardingSkipButton(hint: "Skips finding friends", action: onDone) }
-            )
+            OnboardingTopBar(current: OnboardingStep.friends.progressPosition, onBack: onBack, skipHint: "Skips finding friends", onSkip: onDone)
 
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
-                    headerBlock
+                    OnboardingTitle(title: "Who do you go with?")
                     PeopleFinder(people: people, query: query)
                         .padding(.top, Self.searchTopGap)
                 }
@@ -74,37 +65,6 @@ struct FriendsStepView: View {
     }
 
     // MARK: - Pieces
-
-    private var backButton: some View {
-        Button(action: onBack) {
-            Image(systemName: "chevron.left")
-                .wbType(.title)
-                .fontWeight(.semibold)
-                .foregroundStyle(Color.wbInk)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Back")
-        .accessibilityHint("Returns to city")
-    }
-
-    private var headerBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Find your people.")
-                .wbType(.largeTitle)
-                .foregroundStyle(Color.wbInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
-
-            Text("Wristband is better with the friends you go to shows with.")
-                .wbType(.introBody)
-                .foregroundStyle(Color.wbInkMuted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, Self.subtitleTopGap)
-        }
-        .accessibilityElement(children: .combine)
-    }
 
     private var bottomBar: some View {
         Button("Continue", action: onDone)

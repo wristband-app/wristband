@@ -19,20 +19,8 @@ import Testing
 @Suite("WelcomeView copy constants")
 struct WelcomeViewCopyTests {
 
-    @Test("Headline reads \"Start your\\ncollection.\"")
-    func headlineIsStartYourCollection() {
-        #expect(
-            WelcomeView.headline == "Start your\ncollection.",
-            "WelcomeView.headline: got \"\(WelcomeView.headline)\""
-        )
-    }
-
-    @Test("Subtitle is the account-creation sentence")
-    func subtitleIsAccountCreationSentence() {
-        #expect(
-            WelcomeView.subtitle == "Create an account to keep your wristbands and find your friends.",
-            "WelcomeView.subtitle: got \"\(WelcomeView.subtitle)\""
-        )
+    @Test func theTaglineSaysWhatTheAppIs() {
+        #expect(WelcomeView.tagline == "Every show you've been to, stacked up.")
     }
 
     @Test("Terms line reads \"By continuing you agree to the Terms and Privacy Policy.\"")

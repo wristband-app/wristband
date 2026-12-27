@@ -2,28 +2,19 @@
 //  CityStepView.swift
 //  wristband
 //
-//  A12 Where do you see shows? (F9-04).
-//  Design reference: design/v4/screens/V4City.dc.html. "Use my current location" is deferred.
-//  Off-grid values are HTML values per the 2026-11-14 rule.
+//  City, typed or from your location (design/v8/City.dc.html).
 //
 
 import SwiftUI
 
 struct CityStepView: View {
 
-    private static let subtitleTopGap: CGFloat = 10
-    private static let searchTopGap: CGFloat = 18
-    private static let searchHeight: CGFloat = 48
-    private static let focusStroke: CGFloat = 1.5
     private static let listTopGap: CGFloat = 8
-    private static let rowMinHeight: CGFloat = 56
+    private static let rowMinHeight: CGFloat = 64
     private static let contentTopPadding: CGFloat = 12
     private static let contentBottomPadding: CGFloat = 34
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .caption) private var checkDisc: CGFloat = 26
     @State private var viewModel: CityStepViewModel
-    @FocusState private var isSearchFocused: Bool
     private let onBack: () -> Void
     private let onDone: () -> Void
 
@@ -49,21 +40,15 @@ struct CityStepView: View {
         @Bindable var viewModel = viewModel
 
         VStack(spacing: 0) {
-            OnboardingProgressDots(
-                current: OnboardingStep.city.progressPosition ?? 4,
-                total: OnboardingProgress.totalSteps,
-                leading: { backButton },
-                trailing: {
-                    OnboardingSkipButton(hint: "Skips choosing a city", action: onDone)
-                        .disabled(viewModel.controlsLocked)
-                }
-            )
+            OnboardingTopBar(current: OnboardingStep.city.progressPosition, isLocked: viewModel.controlsLocked, onBack: onBack, skipHint: "Skips choosing a city", onSkip: onDone)
 
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
-                    headerBlock
-                    searchField(text: $viewModel.query)
-                        .padding(.top, Self.searchTopGap)
+                    OnboardingTitle(title: "Where do you go out?", subtitle: "So we can show what's on nearby.")
+                    locationButton
+                        .padding(.top, Spacing.lg)
+                    WBSearchField(text: $viewModel.query, prompt: "Search cities", label: "Search cities")
+                        .padding(.top, Spacing.sm)
                     list
                         .padding(.top, Self.listTopGap)
                 }
@@ -87,71 +72,29 @@ struct CityStepView: View {
 
     // MARK: - Pieces
 
-    private var backButton: some View {
-        Button(action: onBack) {
-            Image(systemName: "chevron.left")
-                .wbType(.title)
-                .fontWeight(.semibold)
-                .foregroundStyle(Color.wbInk)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(viewModel.controlsLocked)
-        .accessibilityLabel("Back")
-        .accessibilityHint("Returns to favourite artists")
-    }
-
-    private var headerBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(dynamicTypeSize.isAccessibilitySize ? "Where do you see shows?" : "Where do you\nsee shows?")
-                .wbType(.largeTitle)
-                .foregroundStyle(Color.wbInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
-
-            Text("We'll start your Feed with what's on near you.")
-                .wbType(.introBody)
-                .foregroundStyle(Color.wbInkMuted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, Self.subtitleTopGap)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func searchField(text: Binding<String>) -> some View {
-        HStack(spacing: Spacing.xs) {
-            Image(systemName: "magnifyingglass")
-                .wbType(.headline)
-                .foregroundStyle(Color.wbSecondary)
-                .accessibilityHidden(true)
-            TextField("", text: text, prompt: Text("Search cities").foregroundStyle(Color.wbSecondary))
-                .wbType(.introBody)
-                .foregroundStyle(Color.wbInk)
-                .focused($isSearchFocused)
-                .submitLabel(.search)
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .accessibilityLabel("Search cities")
-        }
-        .padding(.horizontal, Spacing.sm)
-        .frame(maxWidth: .infinity, minHeight: Self.searchHeight)
-        .background(
-            RoundedRectangle(cornerRadius: Radius.field, style: .continuous).fill(Color.wbFill)
-        )
-        .overlay {
-            if isSearchFocused {
-                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
-                    .strokeBorder(Color.wbInk, lineWidth: Self.focusStroke)
+    private var locationButton: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Button { Task { await viewModel.useLocation() } } label: {
+                Label(viewModel.isLocating ? "Finding you\u{2026}" : "Use my location", systemImage: "location.fill")
+            }
+            .buttonStyle(.wbInk)
+            .disabled(viewModel.isLocating || viewModel.controlsLocked)
+            .accessibilityHint("Finds your city, and lets Explore show what's near you")
+            if let note = viewModel.locationNote {
+                Text(note)
+                    .wbType(.meta)
+                    .foregroundStyle(Color.wbSecondary)
+                    .transition(.opacity)
+                    .accessibilityAddTraits(.updatesFrequently)
             }
         }
+        .wbAnimation(Motion.standard, value: viewModel.locationNote)
     }
 
     private var list: some View {
         LazyVStack(spacing: 0) {
             ForEach(viewModel.rows) { row in
                 cityRow(row)
-                Rectangle().fill(Color.wbHairline).frame(height: 1)
             }
         }
     }
@@ -167,25 +110,27 @@ struct CityStepView: View {
                     if let subtitle = row.subtitle {
                         Text(subtitle)
                             .wbType(.meta)
-                            .foregroundStyle(Color.wbSecondary)
+                            .foregroundStyle(isSelected ? Color.wbInk : Color.wbSecondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if isSelected {
                     Image(systemName: "checkmark")
-                        .wbType(.caption)
-                        .fontWeight(.bold)
-                        .foregroundStyle(Color.wbPaper)
-                        .frame(width: checkDisc, height: checkDisc)
-                        .background(Circle().fill(Color.wbInk))
+                        .wbType(.headline)
+                        .foregroundStyle(Color.wbInk)
                         .accessibilityHidden(true)
+                        .transition(.scale(scale: 0.3).combined(with: .opacity))
                 }
             }
+            .padding(.horizontal, Spacing.lg)
             .padding(.vertical, Spacing.xs)
             .frame(minHeight: Self.rowMinHeight)
+            .background(isSelected ? Color.wbShowViolet : .clear, in: .rect(cornerRadius: Self.rowMinHeight / 2, style: .continuous))
             .contentShape(Rectangle())
+            .wbAnimation(Motion.standard, value: isSelected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.wbPress)
+        .sensoryFeedback(Haptics.selection(), trigger: isSelected)
         .disabled(viewModel.controlsLocked)
         .accessibilityLabel(row.isFreeText ? "Use \(row.name) as your city"
                             : "\(row.name), \(row.subtitle ?? "")")

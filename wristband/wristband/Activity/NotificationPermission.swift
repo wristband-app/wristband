@@ -2,8 +2,8 @@
 //  NotificationPermission.swift
 //  wristband
 //
-//  Reads the iOS notification permission for the "Notifications are off" banner (F7-04).
-//  Authorization is requested only from the onboarding notify step (F9-06). No push registration (APNs is a later ticket).
+//  Reads and asks for the iOS notification permission. It is asked for after a wristband is
+//  collected (RevealView) or from Settings, never on launch.
 //
 
 import Foundation
@@ -22,12 +22,13 @@ struct SystemNotificationPermission: NotificationPermissionChecking {
     }
 }
 
-protocol NotificationAuthorizationRequesting: Sendable {
-    /// Shows the iOS prompt when undetermined. Returns whether alerts were granted.
-    func requestAuthorization() async throws -> Bool
-}
+extension SystemNotificationPermission {
+    /// iOS shows its prompt only once, so there is nothing to offer after that.
+    static func canAsk() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
+    }
 
-extension SystemNotificationPermission: NotificationAuthorizationRequesting {
+    /// Shows the iOS prompt when undetermined. Returns whether alerts were granted.
     func requestAuthorization() async throws -> Bool {
         try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
     }
@@ -37,9 +38,5 @@ extension SystemNotificationPermission: NotificationAuthorizationRequesting {
 struct PreviewNotificationPermission: NotificationPermissionChecking {
     var denied: Bool
     func isDenied() async -> Bool { denied }
-}
-
-struct PreviewNotificationRequester: NotificationAuthorizationRequesting {
-    func requestAuthorization() async throws -> Bool { true }
 }
 #endif

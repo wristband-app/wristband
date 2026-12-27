@@ -26,8 +26,8 @@ final class OnboardingViewModel {
         self.progress = progress
         self.steps = steps
         let stored = userID.flatMap { progress.pendingStep(for: $0) }
-        // `steps` is never empty in production; `.intro` backs the impossible empty case.
-        step = stored.flatMap { steps.contains($0) ? $0 : nil } ?? steps.first ?? .intro
+        // `steps` is never empty in production; `.photo` backs the impossible empty case.
+        step = stored.flatMap { steps.contains($0) ? $0 : nil } ?? steps.first ?? .photo
     }
 
     /// Moves to the next step and persists it. On the last step clears the flag and

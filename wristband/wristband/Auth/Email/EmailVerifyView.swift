@@ -195,11 +195,11 @@ struct EmailVerifyView: View {
         }
         .frame(maxWidth: .infinity, minHeight: 64) // V4Verify: height: 64px
         .background(
-            RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.shareTile, style: .continuous)
                 .fill(Color.wbFill)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.shareTile, style: .continuous)
                 .strokeBorder(isActive ? Color.wbInk : Color.clear, lineWidth: 1.5)
         )
     }
