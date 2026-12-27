@@ -253,10 +253,8 @@ struct FriendProfileView: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
+            Image(systemName: "ellipsis") // the glass bar button supplies the 44pt circle
                 .foregroundStyle(Color.wbInk)
-                .frame(minWidth: Self.touchTarget, minHeight: Self.touchTarget)
-                .contentShape(Rectangle())
         }
         .disabled(viewModel.isUpdatingBlock)
         .accessibilityLabel("More options")

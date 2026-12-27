@@ -25,7 +25,12 @@ enum SupabaseClientProvider {
             return SupabaseClient(
                 supabaseURL: resolved.url,
                 supabaseKey: resolved.key,
-                options: SupabaseClientOptions(auth: .init(emitLocalSessionAsInitialSession: true))
+                options: SupabaseClientOptions(
+                    auth: .init(
+                        redirectToURL: AuthDeepLink.callbackURL,
+                        emitLocalSessionAsInitialSession: true
+                    )
+                )
             )
         } catch let error as SupabaseConfig.SupabaseConfigError {
             logger.error("Supabase client not configured: \(error)")

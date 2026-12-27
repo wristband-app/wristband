@@ -22,6 +22,7 @@ struct ProfileView: View {
     @State private var viewModel: ProfileViewModel
     @State private var showSettings = false
     @State private var selectedWristband: ProfileWristband?
+    @State private var connectionsTab: ProfileConnectionsTab?
     @Namespace private var wristbandZoom
 
     // Optional so previews that don't inject AppShell still compile.
@@ -57,6 +58,13 @@ struct ProfileView: View {
         .onChange(of: selectedWristband != nil) { _, isShown in
             if isShown { commitPendingRemoval() }
         }
+        .navigationDestination(item: $connectionsTab) { tab in
+            ProfileConnectionsView(userID: viewModel.header?.userID, initialTab: tab)
+        }
+        .onChange(of: connectionsTab) { oldValue, newValue in
+            if newValue != nil { commitPendingRemoval() }
+            if oldValue != nil, newValue == nil { Task { await viewModel.refresh() } }
+        }
         .background(Color.wbPaper)
         .wbToast($viewModel.toast)
         .toolbar {
@@ -67,7 +75,7 @@ struct ProfileView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Settings", systemImage: "slider.horizontal.3") { showSettings = true }
+                Button("Settings", systemImage: "gearshape") { showSettings = true }
             }
         }
         .refreshable { await viewModel.refresh() }
@@ -140,8 +148,13 @@ struct ProfileView: View {
             errorState
         case .loaded:
             if let header = viewModel.header {
-                ProfileHeaderView(header: header, followCounts: viewModel.followCounts)
-                ProfileStatBand(stats: viewModel.stats)
+                ProfileHeaderView(
+                    header: header,
+                    followCounts: viewModel.followCounts,
+                    onTapFollowers: { connectionsTab = .followers },
+                    onTapFollowing: { connectionsTab = .following }
+                )
+                ProfileStatBand(stats: viewModel.stats, onTapArtists: { connectionsTab = .artists })
                     .padding(.top, Spacing.lg)
                 if !viewModel.tasteCards.isEmpty {
                     TasteCardsView(cards: viewModel.tasteCards)

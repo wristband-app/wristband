@@ -3,8 +3,8 @@
 //  wristband
 //
 //  Inert Ticketmaster import row (V4Profile lines 47-51). Static content, not a button:
-//  the "Soon" pill is a label, so there is no dead control. Ticketmaster blue is allowed
-//  only here (wristband-ui decided exceptions).
+//  "Soon" is a label, so there is no dead control. It stays quiet (Fill and Ink) until the
+//  import exists; Ticketmaster blue is for the live version.
 //
 
 import SwiftUI
@@ -25,20 +25,19 @@ struct TicketmasterImportRow: View {
                     .wbType(.importTitle)
                 Text("Pull past shows from your ticket history")
                     .wbType(.finePrint)
+                    .foregroundStyle(Color.wbInkMuted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text("Soon")
-                .wbType(.controlLabel)
-                .padding(.horizontal, 14) // V4Profile line 143
-                .frame(minHeight: 34) // V4Profile: 34px pill
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.6), lineWidth: 1.5)) // V4Profile "done" ghost style
+                .wbType(.meta)
+                .foregroundStyle(Color.wbSecondary)
         }
-        .foregroundStyle(Color.white)
+        .foregroundStyle(Color.wbInk)
         .padding(.leading, 14) // V4Profile line 47: padding 0 12px 0 14px
-        .padding(.trailing, Spacing.sm)
+        .padding(.trailing, 14)
         .padding(.vertical, Spacing.xs)
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading) // V4Profile: height 60px
-        .background(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous).fill(Color.wbTicketmaster))
+        .background(RoundedRectangle(cornerRadius: Radius.hero, style: .continuous).fill(Color.wbFill))
         .padding(.top, Spacing.md) // V4Profile line 47: margin-top 16px
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Import from Ticketmaster. Not available yet.")

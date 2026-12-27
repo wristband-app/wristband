@@ -13,6 +13,8 @@ private final class FakeStore: FavouriteArtistsStoring, @unchecked Sendable {
     struct Save: Equatable { let add: [String]; let remove: [String] }
     var stored: [String] = []
     var searchable: [String] = []
+    var searchableArtists: [ArtistSuggestion]?
+    var featuredArtists: [ArtistSuggestion] = []
     var saveError: (any Error)?
     var duringLoad: (@MainActor () async -> Void)?
     var loadError: (any Error)?
@@ -21,9 +23,14 @@ private final class FakeStore: FavouriteArtistsStoring, @unchecked Sendable {
     private(set) var searchedQueries: [String] = []
     private(set) var loadCalls = 0
 
-    func configure(stored: [String] = [], searchable: [String] = [], saveError: (any Error)? = nil,
+    func configure(stored: [String] = [], searchable: [String] = [],
+                   searchableArtists: [ArtistSuggestion]? = nil,
+                   featuredArtists: [ArtistSuggestion] = [],
+                   saveError: (any Error)? = nil,
                    loadError: (any Error)? = nil, searchError: (any Error)? = nil) {
-        self.stored = stored; self.searchable = searchable; self.saveError = saveError
+        self.stored = stored; self.searchable = searchable
+        self.searchableArtists = searchableArtists; self.featuredArtists = featuredArtists
+        self.saveError = saveError
         self.loadError = loadError; self.searchError = searchError
     }
 
@@ -41,6 +48,15 @@ private final class FakeStore: FavouriteArtistsStoring, @unchecked Sendable {
         searchedQueries.append(query)
         if let searchError { throw searchError }
         return searchable
+    }
+    func searchArtists(_ query: String, limit: Int) async throws -> [ArtistSuggestion] {
+        searchedQueries.append(query)
+        if let searchError { throw searchError }
+        if let searchableArtists { return searchableArtists }
+        return searchable.map { ArtistSuggestion(name: $0) }
+    }
+    func loadFeaturedArtists(limit: Int) async throws -> [ArtistSuggestion] {
+        featuredArtists
     }
 }
 
@@ -224,6 +240,53 @@ struct ArtistsStepViewModelTests {
         await viewModel.queryChanged()
         #expect(viewModel.gridNames.first == "Crimson Echo")
         #expect(viewModel.selected == ["Crimson Echo"])
+    }
+
+    @Test("featured artists with photos replace placeholder catalog and show skeleton while loading")
+    func featuredPhotosAndSkeleton() async throws {
+        let thumb = try #require(URL(string: "https://example.org/thumb.jpg"))
+        let full = try #require(URL(string: "https://example.org/full.jpg"))
+        let store = FakeStore()
+        store.configure(featuredArtists: [
+            ArtistSuggestion(name: "Tiffany Day", imageURL: full, thumbURL: thumb)
+        ])
+        let viewModel = makeViewModel(store)
+        var sawSkeleton = false
+        store.duringLoad = { [unowned viewModel] in
+            sawSkeleton = viewModel.showsSkeleton
+        }
+        await viewModel.load()
+        #expect(sawSkeleton)
+        #expect(!viewModel.showsSkeleton)
+        #expect(viewModel.gridItems.first?.name == "Tiffany Day")
+        #expect(viewModel.gridItems.first?.primaryPhotoURL == thumb)
+        #expect(viewModel.gridItems.first?.fallbackPhotoURL == full)
+    }
+
+    @Test("search caches repeated queries and preserves selected artist photos after clearing")
+    func searchCacheAndPhotoRetention() async throws {
+        let photo = try #require(URL(string: "https://example.org/tiffany.jpg"))
+        let store = FakeStore()
+        store.configure(searchableArtists: [
+            ArtistSuggestion(name: "Tiffany Day", imageURL: photo)
+        ])
+        let viewModel = makeViewModel(store)
+        viewModel.query = "tiffany"
+        await viewModel.queryChanged()
+        #expect(store.searchedQueries == ["tiffany"])
+        #expect(viewModel.gridItems.first?.primaryPhotoURL == photo)
+
+        // Pick artist, clear search, and verify photo stays on the prepended disc.
+        viewModel.toggle("Tiffany Day")
+        viewModel.query = ""
+        await viewModel.queryChanged()
+        #expect(viewModel.gridItems.first?.name == "Tiffany Day")
+        #expect(viewModel.gridItems.first?.primaryPhotoURL == photo)
+
+        // Repeat query should hit cache without another remote call.
+        viewModel.query = "Tiffany"
+        await viewModel.queryChanged()
+        #expect(store.searchedQueries == ["tiffany"])
     }
 }
 

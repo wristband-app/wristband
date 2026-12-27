@@ -27,7 +27,7 @@ struct AppShellTests {
 
     @Test("AppTab SF Symbol names")
     func symbols() {
-        #expect(AppTab.feed.systemImage == "safari")
+        #expect(AppTab.feed.systemImage == "house")
         #expect(AppTab.explore.systemImage == "map")
         #expect(AppTab.myShows.systemImage == "music.note.list")
         #expect(AppTab.profile.systemImage == "person")

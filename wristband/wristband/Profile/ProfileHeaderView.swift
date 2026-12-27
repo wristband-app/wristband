@@ -12,6 +12,8 @@ struct ProfileHeaderView: View {
     let header: ProfileHeader
     /// Nil hides the counts line (the follows query failed).
     let followCounts: FollowCounts?
+    var onTapFollowers: (() -> Void)? = nil
+    var onTapFollowing: (() -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -47,13 +49,29 @@ struct ProfileHeaderView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(spacing: 14)) // V4Profile line 31: gap 14px
         return layout {
-            count(counts.followers, word: "followers")
-            count(counts.following, word: "following")
+            countControl(counts.followers, word: counts.followers == 1 ? "follower" : "followers", hint: "Opens followers list", action: onTapFollowers)
+            countControl(counts.following, word: "following", hint: "Opens following list", action: onTapFollowing)
         }
         .wbType(.profileHandle)
         .foregroundStyle(Color.wbInkMuted)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(counts.followers) followers, \(counts.following) following")
+    }
+
+    @ViewBuilder
+    private func countControl(_ number: Int, word: String, hint: String, action: (() -> Void)?) -> some View {
+        if let action {
+            Button(action: action) {
+                count(number, word: word)
+                    .frame(minHeight: Spacing.touchTarget, alignment: .center)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -Spacing.xs)
+            .accessibilityLabel("\(number) \(word)")
+            .accessibilityHint(hint)
+        } else {
+            count(number, word: word)
+                .accessibilityLabel("\(number) \(word)")
+        }
     }
 
     private func count(_ number: Int, word: String) -> some View {

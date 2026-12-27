@@ -56,6 +56,16 @@ struct AppRootView: View {
             guard scenePhase == .active, let ownerID else { return }
             Task { await pendingStore?.flushAfterSignIn(for: ownerID) }
         }
+        // Deep-link sign-in (e.g. tapping the email confirmation link while on Welcome / Verify):
+        // once the session and profile are loaded, advance automatically out of `.welcome`.
+        .onChange(of: auth.isProfileLoaded) { _, loaded in
+            guard loaded, auth.isSignedIn, router.route == .welcome else { return }
+            router.advanceAfterSignIn(
+                needsUsername: auth.needsUsername,
+                needsOnboarding: auth.needsOnboarding,
+                needsAgeCheck: auth.needsAgeCheck
+            )
+        }
         // Push: save this phone's token for whoever signs in (no-op until a token exists).
         .task(id: auth.currentUserID) {
             if auth.currentUserID != nil { await PushRegistrar.shared.saveForCurrentUser() }
@@ -64,6 +74,12 @@ struct AppRootView: View {
             if phase == .active {
                 Task { await pendingStore?.flush() }
             }
+        }
+        .sheet(isPresented: Binding(
+            get: { auth.isPendingPasswordReset },
+            set: { auth.isPendingPasswordReset = $0 }
+        )) {
+            SetNewPasswordSheet()
         }
     }
 

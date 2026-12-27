@@ -46,6 +46,17 @@ struct SettingsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     sectionHeader("Account")
+                    NavigationLink {
+                        AccountSettingsView()
+                    } label: {
+                        SettingsRowLabel(
+                            title: "Email and password",
+                            systemImage: "person.badge.key",
+                            showsChevron: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    divider
                     notificationsRow
                     divider
                     NavigationLink {

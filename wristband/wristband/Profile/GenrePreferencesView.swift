@@ -24,7 +24,7 @@ struct GenrePreferencesView: View {
             case .loaded:
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.sm) {
-                        Text("Choose the music you like for Discover. Only you can see your choices.")
+                        Text("Choose the music you like for your picks in Explore. Only you can see your choices.")
                             .wbType(.body)
                             .foregroundStyle(Color.wbSecondary)
                         ForEach(model.choices, id: \.self) { genre in

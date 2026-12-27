@@ -58,7 +58,7 @@ struct WristbandDetailModelTests {
         #expect(shown.caption == "everyone's average")
         let hidden = DetailStatText.average(.loaded(EventScore(avg: 9, count: 2, buckets: [])))
         #expect(hidden.value == "—")
-        #expect(hidden.caption == "2 ratings · score at 3")
+        #expect(hidden.caption == "2 of 3 ratings")
         let failed = DetailStatText.average(.unavailable)
         #expect(failed.value == "—")
         #expect(failed.caption == "everyone's average")

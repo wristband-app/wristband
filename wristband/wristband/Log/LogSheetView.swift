@@ -348,6 +348,8 @@ private struct VisibilityRow: View {
                             .font(WBType.headline.font) // 16pt match for the label (V4Log line 62)
                             .foregroundStyle(Color.wbSecondary)
                     }
+                    .frame(minHeight: Spacing.touchTarget)
+                    .contentShape(Rectangle())
                 }
                 .menuOrder(.fixed) // Preserve Friends-first order from the spec
             }

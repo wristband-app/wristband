@@ -33,7 +33,7 @@ struct FeedEmptyStateView: View {
                 .wbType(.emptyTitle)
                 .foregroundStyle(Color.wbInk)
                 .accessibilityAddTraits(.isHeader)
-            Text("Log a show you've been to, or bring your history in from Ticketmaster.")
+            Text("Log a show you've been to and start your collection.")
                 .wbType(.body)
                 .foregroundStyle(Color.wbInkMuted)
                 .padding(.top, Spacing.xs)
@@ -41,9 +41,9 @@ struct FeedEmptyStateView: View {
                 Button("Log your first show", action: onLogFirstShow)
                     .buttonStyle(.wbInk)
                 // Inert until the Ticketmaster import ticket, as on Profile.
-                Button("Import from Ticketmaster") {}
+                Button("Ticketmaster import coming soon") {}
                     .buttonStyle(.wbFill)
-                    .accessibilityLabel("Import from Ticketmaster. Not available yet.")
+                    .disabled(true)
             }
             .padding(.top, 22) // V4States line 28: margin-top 22px
         }

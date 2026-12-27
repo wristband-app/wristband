@@ -42,6 +42,7 @@ struct LocationStepView: View {
                     Button(action: onBack) {
                         Image(systemName: "chevron.left")
                             .wbType(.title)
+                            .fontWeight(.semibold)
                             .frame(width: Spacing.touchTarget, height: Spacing.touchTarget)
                             .contentShape(Rectangle())
                     }
@@ -65,21 +66,6 @@ struct LocationStepView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.wbFill, in: RoundedRectangle(cornerRadius: Radius.hero))
                         .padding(.top, Spacing.sm)
-                    if permission.access == .notDetermined {
-                        Button("Use my location") { permission.request() }
-                            .buttonStyle(.wbInk)
-                            .disabled(permission.requesting)
-                            .accessibilityHint("Asks iOS for location access while using Wristband")
-                        Button(action: onDone) {
-                            Text("Not now")
-                                .wbType(.linkRow)
-                                .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Button("Continue", action: onDone).buttonStyle(.wbInk)
-                    }
                 }
                 .padding(.horizontal, Spacing.lg)
                 .padding(.vertical, Spacing.md)
@@ -87,15 +73,41 @@ struct LocationStepView: View {
         }
         .foregroundStyle(Color.wbInk)
         .background(Color.wbPaper)
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .onChange(of: permission.requesting) { wasRequesting, requesting in
             if wasRequesting && !requesting { onDone() }
         }
     }
 
+    /// Pinned like the other onboarding steps' actions.
+    private var bottomBar: some View {
+        VStack(spacing: 0) {
+            if permission.access == .notDetermined {
+                Button("Use my location") { permission.request() }
+                    .buttonStyle(.wbInk)
+                    .disabled(permission.requesting)
+                    .accessibilityHint("Asks iOS for location access while using Wristband")
+                Button(action: onDone) {
+                    Text("Not now")
+                        .wbType(.linkRow)
+                        .foregroundStyle(Color.wbInk)
+                        .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button("Continue", action: onDone).buttonStyle(.wbInk)
+            }
+        }
+        .padding(.horizontal, Spacing.lg)
+        .padding(.vertical, Spacing.sm)
+        .background(Color.wbPaper)
+    }
+
     private var explanation: String {
         switch permission.access {
         case .notDetermined:
-            "Use your location while you’re in Wristband to see concerts near you and how far away they are."
+            "Use your location while you’re in Wristband to see concerts near you and how far they are."
         case .allowed:
             "Location is on. Explore can show nearby concerts and distances."
         case .denied:

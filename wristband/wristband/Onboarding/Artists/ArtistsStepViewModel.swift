@@ -9,7 +9,7 @@ import Foundation
 import Observation
 import OSLog
 
-private let logger = Logger(subsystem: "com.wristband.wristband", category: "ArtistsStep")
+private nonisolated let logger = Logger(subsystem: "com.wristband.wristband", category: "ArtistsStep")
 
 @MainActor
 @Observable
@@ -19,22 +19,29 @@ final class ArtistsStepViewModel {
 
     static let minimumPicks = 3
     static let saveErrorMessage = "We couldn't save your artists. Check your connection and try again."
-    private static let remoteLimit = 50
+    private static let featuredLimit = 18
+    private static let remoteLimit = 20
     private static let resultLimit = 30
 
     var query = ""
     private(set) var selected: [String] = []
-    private(set) var results: [String] = []
+    private(set) var featured: [ArtistSuggestion] = []
+    private(set) var searchResults: [ArtistSuggestion] = []
     private(set) var phase: Phase = .idle
     private(set) var searchFailed = false
     private(set) var saveError: String?
     private(set) var loaded: Set<String> = []
 
+    /// Remembers photo URLs seen in featured/search results so selected artists keep their photos.
+    private var knownArtists: [String: ArtistSuggestion] = [:]
+    /// Per-session cache of remote search responses keyed by normalized query.
+    private var searchCache: [String: [ArtistSuggestion]] = [:]
+
     private let store: any FavouriteArtistsStoring
     private let userID: UUID?
     private let debounce: Duration
 
-    init(store: any FavouriteArtistsStoring, userID: UUID?, debounce: Duration = .milliseconds(300)) {
+    init(store: any FavouriteArtistsStoring, userID: UUID?, debounce: Duration = .milliseconds(200)) {
         self.store = store
         self.userID = userID
         self.debounce = debounce
@@ -45,16 +52,28 @@ final class ArtistsStepViewModel {
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     var isSearchActive: Bool { trimmedQuery.count >= ArtistCatalog.minimumQueryLength }
 
-    /// Names the grid shows: search matches, or the catalog with picked extras first.
-    var gridNames: [String] {
-        if isSearchActive { return results }
-        let extras = selected.filter { name in
-            !ArtistCatalog.featured.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
-        }
-        return extras + ArtistCatalog.featured
+    private var baseCatalog: [ArtistSuggestion] {
+        featured.isEmpty ? ArtistCatalog.featured.map { ArtistSuggestion(name: $0) } : featured
     }
 
-    var showsNoResults: Bool { isSearchActive && results.isEmpty && phase != .searching }
+    /// Artists the grid shows: search matches, or the featured catalog with picked extras first.
+    var gridItems: [ArtistSuggestion] {
+        if isSearchActive { return searchResults }
+        let catalog = baseCatalog
+        let catalogKeys = Set(catalog.map { $0.name.lowercased() })
+        let extras = selected
+            .filter { !catalogKeys.contains($0.lowercased()) }
+            .map { name in knownArtists[name.lowercased()] ?? ArtistSuggestion(name: name) }
+        return extras + catalog
+    }
+
+    var gridNames: [String] { gridItems.map(\.name) }
+
+    var showsSkeleton: Bool {
+        phase == .loading || (phase == .searching && searchResults.isEmpty)
+    }
+
+    var showsNoResults: Bool { isSearchActive && searchResults.isEmpty && phase != .searching }
     var canContinue: Bool { selected.count >= Self.minimumPicks && phase != .saving && phase != .loading }
     var controlsLocked: Bool { phase == .saving }
 
@@ -67,13 +86,19 @@ final class ArtistsStepViewModel {
     /// Spoken once a search settles; nil otherwise.
     var resultAnnouncement: String? {
         guard isSearchActive, phase == .idle else { return nil }
-        return results.isEmpty ? "No artists match" : "\(results.count) artists"
+        return searchResults.isEmpty ? "No artists match" : "\(searchResults.count) artists"
     }
 
     func isSelected(_ name: String) -> Bool { index(of: name) != nil }
 
     private func index(of name: String) -> Int? {
         selected.firstIndex { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    private func remember(_ items: [ArtistSuggestion]) {
+        for item in items where item.primaryPhotoURL != nil {
+            knownArtists[item.name.lowercased()] = item
+        }
     }
 
     // MARK: - Actions
@@ -87,18 +112,37 @@ final class ArtistsStepViewModel {
         }
     }
 
-    /// Preselects the caller's saved rows. A missing hosted table or a failure starts empty.
+    /// Preselects the caller's saved rows and loads featured artists with photos in parallel.
     func load() async {
         guard let userID else { return }
         phase = .loading
-        do {
-            let names = try await store.load(userID: userID)
-            loaded = Set(names)
-            selected = ArtistCatalog.distinctValid(names + selected)
-        } catch FavouriteArtistsStoreError.unavailable {
-            logger.info("favourite_artists is not available yet; starting empty")
-        } catch {
-            logger.error("Artists load failed: \(error)")
+        async let savedTask: [String]? = {
+            do {
+                return try await store.load(userID: userID)
+            } catch FavouriteArtistsStoreError.unavailable {
+                logger.info("favourite_artists is not available yet; starting empty")
+                return nil
+            } catch {
+                logger.error("Artists load failed: \(error)")
+                return nil
+            }
+        }()
+        async let featuredTask: [ArtistSuggestion] = {
+            do {
+                return try await store.loadFeaturedArtists(limit: Self.featuredLimit)
+            } catch {
+                logger.info("Featured artists load failed; using fallback catalog: \(error)")
+                return []
+            }
+        }()
+        let (savedNames, featuredArtists) = await (savedTask, featuredTask)
+        if let savedNames {
+            loaded = Set(savedNames)
+            selected = ArtistCatalog.distinctValid(savedNames + selected)
+        }
+        if !featuredArtists.isEmpty {
+            featured = featuredArtists
+            remember(featuredArtists)
         }
         phase = .idle
         // A query typed while loading was skipped by queryChanged; run it now.
@@ -110,23 +154,34 @@ final class ArtistsStepViewModel {
         searchFailed = false
         let text = trimmedQuery
         guard text.count >= ArtistCatalog.minimumQueryLength else {
-            results = []
+            searchResults = []
             if phase == .searching { phase = .idle }
             return
         }
-        let local = ArtistCatalog.featured.filter { $0.localizedCaseInsensitiveContains(text) }
-        results = local
+        let local = baseCatalog.filter { $0.name.localizedCaseInsensitiveContains(text) }
+        let remoteQuery = ArtistCatalog.sanitisedQuery(text)
+        let cacheKey = remoteQuery.lowercased()
+
+        // Serve cached remote matches immediately without entering `.searching`.
+        if let cached = searchCache[cacheKey] {
+            searchResults = ArtistCatalog.distinctValidSuggestions(local + cached, limit: Self.resultLimit)
+            if phase == .searching { phase = .idle }
+            return
+        }
+
+        searchResults = local
         guard phase == .idle || phase == .searching else { return }
         phase = .searching
         do {
             try await Task.sleep(for: debounce)
-            let remoteQuery = ArtistCatalog.sanitisedQuery(text)
-            var remote: [String] = []
+            var remote: [ArtistSuggestion] = []
             if remoteQuery.count >= ArtistCatalog.minimumQueryLength {
-                remote = try await store.searchNames(remoteQuery, limit: Self.remoteLimit)
+                remote = try await store.searchArtists(remoteQuery, limit: Self.remoteLimit)
+                remember(remote)
+                searchCache[cacheKey] = remote
             }
             guard text == trimmedQuery else { return }
-            results = ArtistCatalog.distinctValid(local + remote, limit: Self.resultLimit)
+            searchResults = ArtistCatalog.distinctValidSuggestions(local + remote, limit: Self.resultLimit)
         } catch is CancellationError {
             return
         } catch {

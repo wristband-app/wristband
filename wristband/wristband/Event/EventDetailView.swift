@@ -9,8 +9,8 @@
 //    HeroHeader       — radial-gradient hero; Back / Save / Share are the native toolbar
 //    ScoreBlock       — Display score + 11-bucket histogram
 //    FriendsSection   — Friends who were there (initials rows)
-//    DetailsSection   — Venue / Opener / Source
-//    StickyActionBar  — "I was there" orange button (opens the Log sheet)
+//    DetailsSection   — Venue / Source
+//    StickyActionBar  — "I was there" (orange) or, once logged, "Edit your wristband" (ink)
 //
 
 import SwiftUI
@@ -36,6 +36,8 @@ struct EventDetailView: View {
     /// Opened from a row's Log pill: show the Log sheet once, after load so the edit prefill is ready.
     private var openLogOnLoad = false
     @State private var didAutoOpenLog = false
+    /// Light status bar and toolbar icons while the dark hero is behind them.
+    @State private var heroIsUnderBar = true
     // F4-02: optional so previews that do not inject the store still compile.
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
     // F4-03: optional so previews that do not inject AppShell still compile.
@@ -99,6 +101,10 @@ struct EventDetailView: View {
         .background(Color.wbPaper)
         .navigationBarTitleDisplayMode(.inline)
         .scrollEdgeEffectHidden(true, for: .top)
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y < HeroHeader.height - 100 } action: { _, isUnder in
+            heroIsUnderBar = isUnder
+        }
+        .toolbarColorScheme(heroIsUnderBar ? .dark : .light, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(vm.isSaved ? "Saved" : "Save show",
@@ -116,11 +122,15 @@ struct EventDetailView: View {
         .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
-                Button(vm.collectInFlight ? "Collecting…" : "I was there") {
-                    // F4-01: presents the Log sheet, once the own-wristband lookup is safe.
-                    Task { if await vm.prepareLogSheet() { showLogSheet = true } }
+                Group {
+                    if vm.prefill != nil, !vm.collectInFlight {
+                        Button("Edit your wristband", action: openLog)
+                            .buttonStyle(.wbInk)
+                    } else {
+                        Button(vm.collectInFlight ? "Collecting…" : "I was there", action: openLog)
+                            .buttonStyle(.wbOrange)
+                    }
                 }
-                .buttonStyle(.wbOrange)
                 .disabled(!vm.isLookupSettled || vm.isRetryingLookup || vm.collectInFlight)
                 .accessibilityHint("Opens the show logging flow.")
             }
@@ -178,6 +188,11 @@ struct EventDetailView: View {
         }
     }
 
+    /// F4-01: presents the Log sheet, once the own-wristband lookup is safe.
+    private func openLog() {
+        Task { if await vm.prepareLogSheet() { showLogSheet = true } }
+    }
+
     private func artistRow(_ name: String) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Spacing.sm) {
@@ -232,6 +247,8 @@ struct EventDetailView: View {
 // MARK: - HeroHeader
 
 private struct HeroHeader: View {
+    static let height: CGFloat = 372 // V4Event line 24
+
     let cover: EventCover?
 
     let event: Event
@@ -318,7 +335,7 @@ private struct HeroHeader: View {
             }
             .foregroundStyle(Color.white) // All hero content is white
         }
-        .frame(minHeight: 372, alignment: .bottom) // V4Event line 24: height 372px; min to allow AX5 growth
+        .frame(minHeight: Self.height, alignment: .bottom) // min to allow AX5 growth
     }
 
     private var heroDateVenue: String {
@@ -376,12 +393,13 @@ private struct ScoreBlock: View {
         HStack(alignment: .bottom, spacing: 18) { // V4Event line 41: gap 18px
             // Score number + caption
             VStack(alignment: .leading, spacing: 6) {
-                Text(score.averageDisplay)
-                    .wbType(.displayBig)                // V4Event line 42: 56px 800 weight -2.4 tracking
+                Text(score.isShown ? score.averageDisplay : "No score yet")
+                    .wbType(score.isShown ? .displayBig : .title) // V4Event line 42: 56px 800 weight -2.4 tracking
                     .foregroundStyle(Color.wbInk)
                     .accessibilityHidden(true)          // Combined label on the HStack covers this
 
-                Text(score.countCaption)
+                Text(score.isShown ? score.countCaption
+                     : score.count == 0 ? "\(EventScore.minimumRatings) ratings needed" : "\(score.countCaption) needed")
                     .wbType(.meta)                      // V4Event line 42: 13px color #6E6E7A
                     .foregroundStyle(Color.wbSecondary)
                     .accessibilityHidden(true)
@@ -417,6 +435,7 @@ private struct ScoreBlock: View {
                 .accessibilityHidden(true) // Combined row label covers the whole block
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(scoreAccessibilityLabel(score))
     }
@@ -517,11 +536,13 @@ private struct FriendWristbandRow: View {
                     .foregroundStyle(Color.wbInk)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
-                Text(noteText)
-                    .wbType(.meta)
-                    .foregroundStyle(Color.wbSecondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    .truncationMode(.tail)
+                if !note.isEmpty {
+                    Text(note)
+                        .wbType(.meta)
+                        .foregroundStyle(Color.wbSecondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .truncationMode(.tail)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
@@ -541,12 +562,11 @@ private struct FriendWristbandRow: View {
         }
         .padding(.vertical, Spacing.xs)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(entry.displayName). Rated \(entry.score) out of 10. \(noteText).")
+        .accessibilityLabel("\(entry.displayName). Rated \(entry.score) out of 10.\(note.isEmpty ? "" : " \(note).")")
     }
 
-    private var noteText: String {
-        let trimmed = entry.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? "No note" : trimmed
+    private var note: String {
+        entry.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
     private var initials: String {
@@ -576,13 +596,6 @@ private struct DetailsSection: View {
                 )
                 Color.wbHairline.frame(height: 1)
 
-                DetailRow(
-                    systemName: "person.2",
-                    label: "Opener",
-                    value: "TBA" // F11: replace with real opener data
-                )
-                Color.wbHairline.frame(height: 1)
-
                 // Imported shows link back to their source (Ticketmaster's API terms ask for it).
                 if let url = event.sourceURL {
                     Link(destination: url) {
@@ -606,7 +619,7 @@ private struct DetailsSection: View {
         guard let city = event.venueCity, !city.isEmpty else {
             return event.venueName
         }
-        return "\(event.venueName) · \(city)"
+        return "\(event.venueName), \(city)"
     }
 
     private var sourceDisplayName: String {
@@ -631,17 +644,28 @@ private struct DetailRow: View {
     let value: String
     var isLink = false
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Label over value at accessibility sizes, where the fixed gutter would split words.
+    private var layout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxs))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.sm))
+    }
+
     var body: some View {
-        HStack(alignment: .center, spacing: Spacing.sm) {
-            Image(systemName: systemName)
-                .foregroundStyle(Color.wbSecondary)
-                .frame(width: 20, height: 20) // V4Event line 61: 20pt SF Symbol
-                .accessibilityHidden(true)
+        layout {
+            if !dynamicTypeSize.isAccessibilitySize {
+                Image(systemName: systemName)
+                    .foregroundStyle(Color.wbSecondary)
+                    .frame(width: 20, height: 20) // V4Event line 61: 20pt SF Symbol
+                    .accessibilityHidden(true)
+            }
 
             Text(label)
                 .wbType(.caption)
                 .foregroundStyle(Color.wbSecondary)
-                .frame(width: 70, alignment: .leading) // V4Event line 61: 70px label gutter
+                .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 70, alignment: .leading) // V4Event line 61: 70px label gutter
 
             Text(value)
                 .wbType(.headline)
@@ -734,6 +758,12 @@ private struct StubSavedClient: SavedEventsClient {
     func setSaved(eventID: UUID, saved: Bool) async throws {}
 }
 
+private struct StubUserWristbandReader: UserWristbandReader {
+    func myWristband(for eventID: UUID) async throws -> ExistingWristband? {
+        ExistingWristband(score: 9, note: nil, visibility: "friends", serial: 12)
+    }
+}
+
 private let previewScore = EventScore(
     avg: 8.7,
     count: 212,
@@ -786,6 +816,23 @@ private func makePreviewVM(
 #Preview("EventDetailView · default (B08)") {
     NavigationStack {
         EventDetailView(event: previewEvent, viewModel: makePreviewVM())
+    }
+}
+
+#Preview("EventDetailView · already logged") {
+    NavigationStack {
+        EventDetailView(
+            event: previewEvent,
+            viewModel: EventDetailViewModel(
+                event: previewEvent,
+                artistClient: PreviewArtistClient(),
+                scoreReader: StubScoreReader(result: previewScore),
+                friendsReader: StubFriendsReader(result: previewFriends),
+                savedEventsClient: StubSavedClient(),
+                userWristbandReader: StubUserWristbandReader(),
+                currentUserIDProvider: { UUID() }
+            )
+        )
     }
 }
 

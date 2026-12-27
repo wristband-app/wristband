@@ -88,6 +88,7 @@ struct FeedView: View {
             .font(Font.wbWordmark(size: 26)) // V4Home: Bagel Fat One 26px, same as Splash
             .foregroundStyle(Color.wbInk)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // keeps the fixed-height bar from clipping
+            .fixedSize() // the bar proposes too little width and Bagel truncates to "•••"
             .accessibilityAddTraits(.isHeader)
     }
 

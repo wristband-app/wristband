@@ -287,17 +287,38 @@ struct ExplorePanel: View {
             emptyBlock
         case .none, .failed:
             let events = viewModel.listEvents
-            let sections = showPicks ? viewModel.picks?.sections(for: pickRequest, events: events) : nil
+            let sections = (showPicks || viewModel.isFilteringForYou) ? viewModel.picks?.sections(for: pickRequest, events: events) : nil
             if let featured = sections?.featured, !featured.isEmpty {
-                sectionTitle("For you")
+                // The header already says "N picks for you" while the chip is on.
+                if !viewModel.isFilteringForYou { sectionTitle("For you") }
                 ForEach(featured) { pick in
                     if let event = events.first(where: { $0.id == pick.id }) {
                         card(event, reason: pick.reason)
                     }
                 }
-                if sections?.rest.isEmpty == false { sectionTitle("More in this area") }
+                if viewModel.isFilteringForYou {
+                    if let restCount = sections?.rest.count, restCount > 0 {
+                        Button {
+                            viewModel.setForYouOnly(false)
+                        } label: {
+                            Text("Show all \(events.count) events in this area")
+                                .wbType(.pillLabel)
+                                .foregroundStyle(Color.wbInk)
+                                .frame(maxWidth: .infinity, minHeight: Spacing.touchTarget)
+                                .background(
+                                    RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+                                        .fill(Color.wbFill)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
+                    if sections?.rest.isEmpty == false { sectionTitle("More in this area") }
+                    ForEach(sections?.rest ?? []) { event in card(event) }
+                }
+            } else {
+                ForEach(events) { event in card(event) }
             }
-            ForEach(sections?.rest ?? events) { event in card(event) }
         }
     }
 

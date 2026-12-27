@@ -24,12 +24,30 @@ struct ExploreFilterRow: View {
 
     var body: some View {
         HStack(spacing: Spacing.xs) {
+            forYouButton
             dateButton
             typeMenu
             Spacer(minLength: 0)
         }
         .dynamicTypeSize(...Self.largestTextSize)
         .sensoryFeedback(Haptics.selection(), trigger: viewModel.filters.filterSelection)
+        .sensoryFeedback(Haptics.selection(), trigger: viewModel.forYouOnly)
+    }
+
+    private var forYouButton: some View {
+        let isActive = viewModel.isFilteringForYou
+        return Button { viewModel.toggleForYouOnly() } label: {
+            ExploreChipLabel(
+                title: "For you", systemImage: "sparkles", showsChevron: false,
+                isSelected: isActive, floats: true
+            )
+        }
+        .buttonStyle(.plain)
+        .layoutPriority(1)
+        .accessibilityShowsLargeContentViewer { Label("For you", systemImage: "sparkles") }
+        .accessibilityLabel("For you")
+        .accessibilityValue(isActive ? "On" : "Off")
+        .accessibilityHint("Filters the map and list to artists you follow and genres you like")
     }
 
     private var dateButton: some View {

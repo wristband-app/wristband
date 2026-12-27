@@ -42,12 +42,12 @@ struct EventScore: Sendable {
         isShown ? String(format: "%.1f", avg) : "—"
     }
 
-    /// "1 rating", "12 ratings", or "2 ratings · score at 3" while hidden.
+    /// "1 rating", "12 ratings", or "2 of 3 ratings" while hidden.
     var countCaption: String {
         let noun = count == 1 ? "rating" : "ratings"
         return isShown || count == 0
             ? "\(count) \(noun)"
-            : "\(count) \(noun) · score at \(Self.minimumRatings)"
+            : "\(count) of \(Self.minimumRatings) ratings"
     }
 }
 
