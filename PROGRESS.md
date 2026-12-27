@@ -14,8 +14,9 @@ Debug and Release builds, all 1,361 unit tests and the launch test passed. Real 
 sign-in have not been tried on a device.
 
 Owner steps still open: `npx supabase db push` (the hosted project has no `wristband_likes` or
-`wristband_replies`), `supabase config push` for the redirect URLs, and the Google provider, which
-is off on the hosted project ([auth.md](docs/launch/auth.md)).
+`wristband_replies`), the redirect URLs in the dashboard, and the Google provider, which is off on
+the hosted project ([auth.md](docs/launch/auth.md)). Never run `supabase config push`: it would turn
+off Sign in with Apple.
 
 ## Resume (2026-12-22)
 

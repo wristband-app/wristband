@@ -2,14 +2,16 @@
 
 The iOS app supports **Sign in with Apple**, **Google** (via Supabase OAuth + `ASWebAuthenticationSession`), and **Email + password** (with 6-digit email verification and password reset).
 
-## 1. Redirect URLs & OTP Length (configured via Supabase CLI)
+## 1. Redirect URLs & OTP Length (Supabase Dashboard)
 
-Configured in `supabase/config.toml` and pushed with `supabase config push`:
+**Do not run `supabase config push` on the hosted project.** `supabase/config.toml` is for local
+and CI use. The CLI fills anything it omits with local defaults, so a push turns off Sign in with
+Apple and sets the site URL to `http://127.0.0.1:3000`.
 
-- `auth.additional_redirect_urls`:
+- **Authentication → URL Configuration → Redirect URLs:**
   - `com.wristband.wristband://auth/callback`
   - `com.wristband.wristband://auth/reset-password`
-- `auth.email.otp_length = 6`
+- **Authentication → Providers → Email:** Confirm email on, OTP length 6
 
 Both URLs match the `com.wristband.wristband` URL scheme registered in `wristband/Info.plist`.
 
@@ -18,11 +20,11 @@ Both URLs match the `com.wristband.wristband` URL scheme registered in `wristban
 1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an **OAuth 2.0 Client ID** of type **Web application** (Supabase OAuth exchanges the code server-side).
 2. Add your Supabase callback URL as an **Authorized redirect URI**:
    `https://huvtbvszdttoretofeje.supabase.co/auth/v1/callback`
-3. Add `[auth.external.google]` to `supabase/config.toml` (using `env(...)` for the secret) and push with `supabase config push`, or paste the **Client ID** and **Client Secret** into **Supabase Dashboard → Authentication → Providers → Google**.
+3. Paste the **Client ID** and **Client Secret** into **Supabase Dashboard → Authentication → Providers → Google**.
 
 No third-party Google SDK is required in Xcode.
 
 ## 3. Email + Password Confirmation
 
 - **Free tier (default SMTP):** Supabase's default confirmation email sends a link (`{{ .ConfirmationURL }}`). Tapping it redirects to `com.wristband.wristband://auth/callback`, signs the user in, and automatically advances out of `EmailVerifyView`.
-- **Custom SMTP / Pro tier (6-digit OTP code in email):** Once custom SMTP is configured in Supabase, uncomment/add `[auth.email.template.confirmation]` pointing to `./supabase/templates/confirmation.html` (which includes `{{ .Token }}`) and run `supabase config push`.
+- **Custom SMTP / Pro tier (6-digit OTP code in email):** Once custom SMTP is configured in Supabase, paste `supabase/templates/confirmation.html` (which includes `{{ .Token }}`) into **Authentication → Email Templates → Confirm signup**.
