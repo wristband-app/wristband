@@ -42,7 +42,7 @@ struct RequestShowViewModelTests {
         #expect(writer.calls.count == 1)
         #expect(writer.calls.first?.query == "night fever")
         #expect(vm.toast?.variant == .success)
-        #expect(vm.toast?.message == "Thanks — we'll look into it.")
+        #expect(vm.toast?.message == "Thanks. We'll look into it.")
     }
 
     @Test("requestShow with nil query (CantFindCard path) inserts with nil query and sets success toast")

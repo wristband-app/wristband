@@ -258,7 +258,7 @@ private struct WBToastModifier: ViewModifier {
     ZStack(alignment: .bottom) {
         Color.wbPaper.ignoresSafeArea()
         WBToast(content: WBToastContent(
-            message: "Thanks — we'll look into it.",
+            message: "Thanks. We'll look into it.",
             variant: .success
         ))
         .padding(.horizontal, Spacing.md)
@@ -322,7 +322,7 @@ private struct WBToastModifier: ViewModifier {
 
 #Preview("WBToast · Reduce Motion") {
     @Previewable @State var toast: WBToastContent? = WBToastContent(
-        message: "Thanks — we'll look into it.",
+        message: "Thanks. We'll look into it.",
         variant: .success
     )
 
@@ -332,7 +332,7 @@ private struct WBToastModifier: ViewModifier {
             Spacer()
             Button("Show toast") {
                 toast = WBToastContent(
-                    message: "Thanks — we'll look into it.",
+                    message: "Thanks. We'll look into it.",
                     variant: .success
                 )
             }

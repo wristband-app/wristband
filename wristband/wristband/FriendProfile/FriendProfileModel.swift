@@ -66,8 +66,8 @@ struct FriendHeader: Equatable, Sendable {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// "Maya's wristbands".
-    var wristbandsTitle: String { "\(firstName)'s wristbands" }
+    /// "More of Maya's nights" under the ones you share, else "Maya's nights".
+    func wristbandsTitle(hasCommon: Bool) -> String { "\(hasCommon ? "More of " : "")\(firstName)'s nights" }
 
     nonisolated private static func nonEmpty(_ value: String?) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
@@ -90,8 +90,11 @@ struct FriendStats: Equatable, Sendable {
     let averageText: String
     let inCommon: Int
 
-    /// Fixed values for the redacted loading skeleton.
-    static let placeholder = FriendStats(shows: 41, averageText: "8.1", inCommon: 4)
+    /// "31 shows · 8.6 average", without the average when nothing is rated.
+    var summary: String {
+        [ProfileInsights.showsText(shows), averageText == "–" ? nil : "\(averageText) average"]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
 }
 
 enum FriendInsights {
@@ -109,6 +112,17 @@ enum FriendInsights {
             .sorted {
                 $0.event.startsAt != $1.event.startsAt ? $0.event.startsAt > $1.event.startsAt : $0.event.name < $1.event.name
             }
+    }
+
+    /// A side-by-side tower: shared shows in their colour, the rest grey. Shared shows are kept first
+    /// when there are more than `limit`, so the colour never drops out of an old friendship.
+    static func tower(of items: [ProfileWristband], shared: Set<UUID>, limit: Int = 9) -> [WristbandTower.Band] {
+        let newest = items.sorted { $0.event.startsAt > $1.event.startsAt }
+        let picked = Set((newest.filter { shared.contains($0.event.id) } + newest.filter { !shared.contains($0.event.id) })
+            .prefix(limit).map(\.id))
+        return newest.reversed().filter { picked.contains($0.id) }.map {
+            WristbandTower.Band(id: $0.id, style: shared.contains($0.event.id) ? $0.wristband.style : nil)
+        }
     }
 
     static func stats(theirs: [ProfileWristband], commonCount: Int) -> FriendStats {

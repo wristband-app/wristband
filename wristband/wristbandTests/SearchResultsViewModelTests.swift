@@ -19,10 +19,10 @@ private final class StubWristbandsReader: WristbandsReader, @unchecked Sendable 
     var stubbedError: Error?
     private(set) var callCount = 0
 
-    func loggedEventIDs(in eventIDs: [UUID]) async throws -> Set<UUID> {
+    func loggedScores(in eventIDs: [UUID]) async throws -> [UUID: Int?] {
         callCount += 1
         if let error = stubbedError { throw error }
-        return stubbedResult
+        return Dictionary(uniqueKeysWithValues: stubbedResult.map { ($0, 9) })
     }
 }
 
@@ -116,7 +116,7 @@ struct SearchResultsViewModelTests {
         #expect(vm.eventsStore.results.count == 1)
     }
 
-    @Test("onQueryChange loads loggedEventIDs after results arrive")
+    @Test("onQueryChange loads loggedScores after results arrive")
     func onQueryChangeLoadsLoggedEventIDsAfterResults() async {
         let eventID = UUID()
         let (vm, _, wbReader) = makeVM(
@@ -129,10 +129,10 @@ struct SearchResultsViewModelTests {
         await vm.eventsStore.awaitSearch()
 
         #expect(wbReader.callCount == 1)
-        #expect(vm.loggedEventIDs.contains(eventID))
+        #expect(vm.loggedScores.keys.contains(eventID))
     }
 
-    @Test("wristbandsReader error keeps prior loggedEventIDs intact")
+    @Test("wristbandsReader error keeps prior loggedScores intact")
     func wristbandsReaderErrorKeepsPriorLoggedEventIDs() async {
         struct TestError: Error {}
         let eventID = UUID()
@@ -141,11 +141,11 @@ struct SearchResultsViewModelTests {
             loggedIDs: [eventID]
         )
 
-        // First query populates loggedEventIDs.
+        // First query populates loggedScores.
         vm.query = "night"
         await vm.onQueryChange("night")
         await vm.eventsStore.awaitSearch()
-        #expect(vm.loggedEventIDs.contains(eventID), "Pre-condition: IDs populated")
+        #expect(vm.loggedScores.keys.contains(eventID), "Pre-condition: IDs populated")
 
         // Now throw on the second wristbands lookup.
         wbReader.stubbedError = TestError()
@@ -154,8 +154,8 @@ struct SearchResultsViewModelTests {
         await vm.onQueryChange("day")
         await vm.eventsStore.awaitSearch()
 
-        // loggedEventIDs unchanged — false-negative fallback.
-        #expect(vm.loggedEventIDs.contains(eventID), "Prior IDs must be retained after error")
+        // loggedScores unchanged — false-negative fallback.
+        #expect(vm.loggedScores.keys.contains(eventID), "Prior IDs must be retained after error")
         // But results update with the new search.
         #expect(vm.eventsStore.results.count == 1)
     }
@@ -318,20 +318,6 @@ struct SearchResultsViewModelTests {
         await vm.eventsStore.awaitSearch()
 
         #expect(vm.filteredEmptyState(for: .shows) == false)
-    }
-
-    @Test("filteredEmptyState tours and festivals tabs never return true")
-    func filteredEmptyStateToursFestivalsNeverTrue() async {
-        // Even with an empty query result set, tours/festivals always show their stub row.
-        let (vm, _, _) = makeVM(events: [])
-        vm.query = "velvet hors"
-        await vm.onQueryChange("velvet hors")
-        await vm.eventsStore.awaitSearch()
-
-        #expect(vm.filteredEmptyState(for: .tours) == false,
-                "tours always has the stub row — empty state must never fire")
-        #expect(vm.filteredEmptyState(for: .festivals) == false,
-                "festivals always has the stub row — empty state must never fire")
     }
 
     @Test("filteredEmptyState people-tab returns true once loaded with no people")

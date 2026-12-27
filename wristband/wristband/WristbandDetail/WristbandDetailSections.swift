@@ -10,7 +10,7 @@ import SwiftUI
 
 // MARK: - Stat band
 
-/// Rank, everyone's average, friends there. Same look as `ProfileStatBand`.
+/// Rank, everyone's average, friends there.
 struct DetailStatBand: View {
     let rank: WristbandRank?
     let scoreState: SectionState<EventScore>

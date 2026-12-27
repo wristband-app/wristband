@@ -2,13 +2,36 @@
 //  CommonShowRow.swift
 //  wristband
 //
-//  One "You were both there" row (V4Friend lines 24-26): filled DateTile, name over
-//  "Venue · Year", and both scores. One button. Stacks at accessibility sizes.
+//  One "You were both there" row (design/v8/Friend.dc.html): ring, name over "Venue · Year", and both
+//  scores under the You / name columns. One button. Stacks at accessibility sizes.
 //
 
 import SwiftUI
 
+/// The You / Maya labels over the score columns. The rows say the same to VoiceOver.
+struct CommonShowColumns: View {
+    let friendFirstName: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if !dynamicTypeSize.isAccessibilitySize {
+            HStack(spacing: 0) {
+                Spacer()
+                ForEach(["You", friendFirstName], id: \.self) { name in
+                    Text(name).lineLimit(1).minimumScaleFactor(0.7).frame(width: CommonShowRow.scoreColumn)
+                }
+            }
+            .wbType(.meta)
+            .foregroundStyle(Color.wbSecondary)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
 struct CommonShowRow: View {
+
+    static let scoreColumn: CGFloat = 52
+
 
     let show: CommonShow
     let friendFirstName: String
@@ -18,17 +41,14 @@ struct CommonShowRow: View {
 
     private var event: Event { show.event }
 
-    /// Keeps a long first name from squeezing the title at default sizes.
-    private static let maxScoreColumnWidth: CGFloat = 120
-
     var body: some View {
         Button(action: onTap) {
             layout
-                .padding(.vertical, 10) // V4Friend line 25: padding 10px 0
+                .padding(.vertical, Spacing.xs)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.wbPress)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
         .accessibilityHint("Opens the show")
@@ -39,30 +59,29 @@ struct CommonShowRow: View {
     private var layout: some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                HStack(spacing: Spacing.sm) {
-                    tile
-                    Spacer(minLength: Spacing.xs)
-                    scores(lineLimit: nil)
-                }
+                ring
                 titleAndMeta(lineLimit: nil)
+                scoreLine("You", show.myScore)
+                scoreLine(friendFirstName, show.theirScore)
             }
         } else {
-            HStack(spacing: Spacing.sm) { // V4Friend line 25: gap 12px
-                tile
-                titleAndMeta(lineLimit: 1)
-                Spacer(minLength: 0)
-                scores(lineLimit: 1)
-                    .frame(maxWidth: Self.maxScoreColumnWidth, alignment: .trailing)
+            HStack(spacing: 0) {
+                ring
+                titleAndMeta(lineLimit: 1).padding(.leading, Spacing.sm)
+                Spacer(minLength: Spacing.xs)
+                ForEach(Array([show.myScore, show.theirScore].enumerated()), id: \.offset) { _, score in
+                    digits(score).frame(width: Self.scoreColumn)
+                }
             }
         }
     }
 
-    private var tile: some View {
-        DateTile(
-            month: WristbandView.stubMonth(from: event.startsAt),
-            day: WristbandView.stubDay(from: event.startsAt),
-            filled: true
-        )
+    private var ring: some View {
+        WristbandThumbnail(style: BandStyle(eventID: event.id), size: 50)
+    }
+
+    private func digits(_ score: Int?) -> some View {
+        Text(score.map(String.init) ?? "–").wbType(.rowScore).foregroundStyle(Color.wbInk)
     }
 
     private func titleAndMeta(lineLimit: Int?) -> some View {
@@ -78,17 +97,11 @@ struct CommonShowRow: View {
         }
     }
 
-    private func scores(lineLimit: Int?) -> some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            scoreLine(friendFirstName, show.theirScore, lineLimit: lineLimit)
-            scoreLine("You", show.myScore, lineLimit: lineLimit)
+    private func scoreLine(_ label: String, _ score: Int?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+            digits(score)
+            Text(label).wbType(.meta).foregroundStyle(Color.wbSecondary)
         }
-    }
-
-    private func scoreLine(_ label: String, _ score: Int?, lineLimit: Int?) -> some View {
-        let name = Text(verbatim: "\(label) ").font(.wbMeta).foregroundStyle(Color.wbSecondary)
-        let number = Text(score.map(String.init) ?? "–").font(.wbMetaStrong).foregroundStyle(Color.wbInk)
-        return Text("\(name)\(number)").lineLimit(lineLimit)
     }
 
     private var spokenLabel: String {

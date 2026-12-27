@@ -21,9 +21,9 @@ private let logger = Logger(subsystem: "com.wristband.wristband", category: "Sea
 
 // MARK: - SearchResultTab
 
-/// The five segmented tabs shown above the results list in B03.
+/// The chips shown above the results list in B03.
 enum SearchResultTab: String, CaseIterable, Identifiable {
-    case all, shows, tours, festivals, people
+    case all, shows, people
 
     var id: String { rawValue }
 
@@ -31,8 +31,6 @@ enum SearchResultTab: String, CaseIterable, Identifiable {
         switch self {
         case .all:       return "All"
         case .shows:     return "Shows"
-        case .tours:     return "Tours"
-        case .festivals: return "Festivals"
         case .people:    return "People"
         }
     }
@@ -56,8 +54,8 @@ final class SearchResultsViewModel {
     /// The active segmented tab; drives which sections are visible.
     var selectedTab: SearchResultTab = .all
 
-    /// IDs of events the current user has already logged. Populated after each search.
-    private(set) var loggedEventIDs: Set<UUID> = []
+    /// Shows in the results the current user has already logged, and the score they gave.
+    private(set) var loggedScores: [UUID: Int?] = [:]
 
     /// Current toast to display. `nil` when no toast is visible.
     /// Read-write so the parent can pass `$resultsVM.toast` to `.wbToast(_:)`.
@@ -134,7 +132,7 @@ final class SearchResultsViewModel {
     /// Called on every change to `query` (via the view's `.onChange` modifier).
     ///
     /// Runs the debounced search and then looks up the user's logged event IDs for
-    /// the new result set. If the lookup throws, the prior `loggedEventIDs` is kept
+    /// the new result set. If the lookup throws, the prior `loggedScores` is kept
     /// so every row falls back to its Log pill variant (false-negative, clears on
     /// next search).
     func onQueryChange(_ newValue: String) async {
@@ -146,16 +144,21 @@ final class SearchResultsViewModel {
         await eventsStore.search(query: newValue)
         await eventsStore.awaitSearch()
         await peopleSearch
+        await refreshLogged()
+    }
+
+    /// Also run when a show pops back, so a new score shows up on its row.
+    func refreshLogged() async {
         guard !eventsStore.results.isEmpty else { return }
         let ids = eventsStore.results.map(\.id)
         do {
-            let logged = try await wristbandsReader.loggedEventIDs(in: ids)
+            let logged = try await wristbandsReader.loggedScores(in: ids)
             // A slower lookup from an older keystroke must not overwrite a newer result set.
             guard ids == eventsStore.results.map(\.id) else { return }
-            loggedEventIDs = logged
+            loggedScores = logged
         } catch {
-            logger.error("WristbandsReader.loggedEventIDs failed (keeping prior IDs): \(error)")
-            // Keep prior loggedEventIDs — false-negative, clears on next successful query.
+            logger.error("WristbandsReader.loggedScores failed (keeping prior IDs): \(error)")
+            // Keep prior loggedScores — false-negative, clears on next successful query.
         }
     }
 
@@ -229,7 +232,7 @@ final class SearchResultsViewModel {
         do {
             try await eventRequestWriter.create(query: trimmed)
             toast = WBToastContent(
-                message: "Thanks — we'll look into it.",
+                message: "Thanks. We'll look into it.",
                 variant: .success
             )
         } catch {
@@ -249,8 +252,6 @@ final class SearchResultsViewModel {
     }
 
     /// Returns `true` when the given tab has zero result rows and loading/error are clear.
-    ///
-    /// Tours and Festivals always show a stub row and never reach the empty state.
     func filteredEmptyState(for tab: SearchResultTab) -> Bool {
         guard !eventsStore.isLoading, eventsStore.lastError == nil else { return false }
         switch tab {
@@ -258,8 +259,6 @@ final class SearchResultsViewModel {
             return eventsStore.results.isEmpty
         case .people:
             return peopleSettledEmpty
-        case .tours, .festivals:
-            return false  // Always has the "No tours/festivals yet" stub row.
         case .all:
             return eventsStore.results.isEmpty && peopleSettledEmpty
         }

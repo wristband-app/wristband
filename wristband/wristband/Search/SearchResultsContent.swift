@@ -6,14 +6,8 @@
 //  Rendered inside SearchStartView's ScrollView when resultsVM.hasQuery == true.
 //
 //  Sections (driven by selectedTab):
-//    Shows    — real data via EventsStore / events.search tsvector (F2-01)
-//    Tours    — empty-state stub ("No tours yet. Coming in F11.") // F11:
-//    Festivals — empty-state stub ("No festivals yet. Coming in F11.") // F11:
-//    People   — real profiles via PeopleSearchStore (F9-05)
-//
-//  Row taps to event detail are inert; F3-01 owns the drill-in.
-//  Log pill is inert; F4 owns that flow.
-//  Request pill is inert; F2-04 owns the insert.
+//    Shows  — EventsStore / events.search
+//    People — PeopleSearchStore
 //
 
 import SwiftUI
@@ -35,8 +29,6 @@ struct SearchResultsContent: View {
         VStack(alignment: .leading, spacing: 0) {
             errorRow
             showsSection
-            toursSection
-            festivalsSection
             peopleSection
             emptyState
         }
@@ -66,7 +58,7 @@ struct SearchResultsContent: View {
         if (vm.selectedTab == .all || vm.selectedTab == .shows),
            vm.eventsStore.isLoading || !vm.eventsStore.results.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                sectionHeader("SHOWS")
+                sectionHeader("Shows")
                 showsContent
             }
             .padding(.top, Spacing.xs)
@@ -76,82 +68,28 @@ struct SearchResultsContent: View {
     @ViewBuilder
     private var showsContent: some View {
         if vm.eventsStore.isLoading {
-            // Loading skeleton: three redacted rows, same approach as WereYouThereRow.
             VStack(spacing: 0) {
-                ForEach(0..<3, id: \.self) { index in
-                    SearchShowsRow(
-                        event: .placeholder(),
-                        isLogged: false,
-                        onLog: {},
-                        onOpen: {}
-                    )
-                    .redacted(reason: .placeholder)
-
-                    if index < 2 {
-                        Color.wbHairline.frame(height: 1)
-                    }
+                ForEach(0..<3, id: \.self) { _ in
+                    SearchShowRow(event: .placeholder(), detail: "Apr 5, 2026 · Venue name", isLogged: false, score: nil)
                 }
             }
-            .padding(.top, Spacing.xxs)
+            .redacted(reason: .placeholder)
         } else {
-            let events = vm.eventsStore.results
-            if !events.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
-                        SearchShowsRow(
-                            event: event,
-                            isLogged: vm.loggedEventIDs.contains(event.id),
-                            onLog: { vm.onResultOpened(event, log: true) },
-                            onOpen: { vm.onResultOpened(event) /* F3-01: push detail */ }
-                        )
-                        // F3-01b: mark row as the zoom transition source.
-                        .matchedTransitionSource(id: event.id, in: heroNamespace)
-
-                        if index < events.count - 1 {
-                            Color.wbHairline.frame(height: 1)
-                        }
-                    }
+            VStack(spacing: 0) {
+                ForEach(vm.eventsStore.results) { event in
+                    SearchShowRow(
+                        event: event,
+                        detail: "\(event.startsAt.formatted(.dateTime.month(.abbreviated).day().year())) · \(event.venueName)",
+                        isLogged: vm.loggedScores.keys.contains(event.id),
+                        score: vm.loggedScores[event.id] ?? nil,
+                        onOpen: { vm.onResultOpened(event) },
+                        onLog: { vm.onResultOpened(event, log: true) }
+                    )
+                    .matchedTransitionSource(id: event.id, in: heroNamespace)
+                    .transition(.opacity)
                 }
-                .padding(.top, Spacing.xxs)
             }
-        }
-    }
-
-    // MARK: - Tours section
-
-    @ViewBuilder
-    private var toursSection: some View {
-        // Stub only on its own tab: V4Search hides empty sections on All.
-        if vm.selectedTab == .tours {
-            VStack(alignment: .leading, spacing: 0) {
-                sectionHeader("TOURS")
-                // F11: replace with real tours when tour model ships.
-                Text("No tours yet. Coming in F11.")
-                    .wbType(.meta)
-                    .foregroundStyle(Color.wbSecondary)
-                    .padding(.top, Spacing.xxs)
-                    .accessibilityLabel("No tours yet. Coming in a future update.")
-            }
-            .padding(.top, Spacing.section)
-        }
-    }
-
-    // MARK: - Festivals section
-
-    @ViewBuilder
-    private var festivalsSection: some View {
-        // Stub only on its own tab: V4Search hides empty sections on All.
-        if vm.selectedTab == .festivals {
-            VStack(alignment: .leading, spacing: 0) {
-                sectionHeader("FESTIVALS")
-                // F11: replace with real festivals when festival model ships.
-                Text("No festivals yet. Coming in F11.")
-                    .wbType(.meta)
-                    .foregroundStyle(Color.wbSecondary)
-                    .padding(.top, Spacing.xxs)
-                    .accessibilityLabel("No festivals yet. Coming in a future update.")
-            }
-            .padding(.top, Spacing.section)
+            .wbAnimation(Motion.standard, value: vm.eventsStore.results.map(\.id))
         }
     }
 
@@ -163,7 +101,7 @@ struct SearchResultsContent: View {
             let persons = vm.people.results
             if !persons.isEmpty || vm.people.errorMessage != nil {
                 VStack(alignment: .leading, spacing: 0) {
-                    sectionHeader("PEOPLE")
+                    sectionHeader("People")
                     if let message = vm.people.errorMessage {
                         Text(message)
                             .wbType(.meta)
@@ -174,10 +112,6 @@ struct SearchResultsContent: View {
                     VStack(spacing: 0) {
                         ForEach(persons) { person in
                             PersonRow(person: person) { vm.openPerson(person) }
-
-                            if person.id != persons.last?.id {
-                                Color.wbHairline.frame(height: 1)
-                            }
                         }
                     }
                     .padding(.top, Spacing.xxs)
@@ -200,9 +134,8 @@ struct SearchResultsContent: View {
 
     private func sectionHeader(_ label: String) -> some View {
         Text(label)
-            .wbType(.overline)
-            .textCase(.uppercase)
-            .foregroundStyle(Color.wbSecondary)
+            .wbType(.title)
+            .foregroundStyle(Color.wbInk)
             .accessibilityAddTraits(.isHeader)
             .padding(.top, Spacing.xxs)
     }
@@ -210,114 +143,22 @@ struct SearchResultsContent: View {
 
 // MARK: - SearchTabBar
 
-/// Horizontally-scrollable segmented tab row. Lives in the non-scrolling header above the
-/// scroll view, shown only when `hasQuery == true`.
-///
-/// V4Search lines 28–29: 34pt visual height, Capsule shape, 6pt gap.
 struct SearchTabBar: View {
 
     @Binding var selectedTab: SearchResultTab
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) { // V4Search line 28: gap: 6px; off-grid, inline per spec
+            HStack(spacing: Spacing.xs) {
                 ForEach(SearchResultTab.allCases) { tab in
-                    tabButton(tab)
+                    WBChip(title: tab.displayName, isOn: selectedTab == tab) { selectedTab = tab }
                 }
             }
-            .padding(.vertical, Spacing.xxs)
         }
         .contentMargins(.horizontal, Spacing.lg, for: .scrollContent)
+        .sensoryFeedback(Haptics.selection(), trigger: selectedTab)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Result type")
-    }
-
-    private func tabButton(_ tab: SearchResultTab) -> some View {
-        Button {
-            selectedTab = tab
-        } label: {
-            Text(tab.displayName)
-                .wbType(.pillLabel)
-                .foregroundStyle(selectedTab == tab ? Color.wbPaper : Color.wbInk)
-                .padding(.horizontal, Spacing.sm)
-                .frame(minHeight: 34)
-                .background(Capsule().fill(selectedTab == tab ? Color.wbInk : Color.wbFill))
-                // Pad to 44pt hit area (HIG minimum; visual remains 34pt)
-                .padding(.vertical, 5)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(tab.displayName) results")
-        .accessibilityAddTraits(selectedTab == tab ? [.isSelected] : [])
-        .wbAnimation(Motion.standard, value: selectedTab)
-    }
-}
-
-// MARK: - SearchShowsRow
-
-private struct SearchShowsRow: View {
-
-    let event: Event
-    let isLogged: Bool
-    let onLog: () -> Void
-    let onOpen: () -> Void
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var layout: AnyLayout {
-        dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.sm))
-    }
-
-    var body: some View {
-        Button {
-            onOpen()  // F3-01: push event detail view.
-        } label: {
-            layout {
-                DateTile(
-                    month: WristbandView.stubMonth(from: event.startsAt),
-                    day: WristbandView.stubDay(from: event.startsAt),
-                    filled: isLogged
-                )
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(event.name)
-                        .wbType(.headline)
-                        .foregroundStyle(Color.wbInk)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                        .truncationMode(.tail)
-
-                    Text("\(event.venueName) · \(String(event.year))")  // String(): avoid "2,026" grouping
-                        .wbType(.meta)
-                        .foregroundStyle(Color.wbSecondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-
-                if !isLogged {
-                    Button {
-                        onLog()
-                    } label: {
-                        Text("Log")
-                    }
-                    .buttonStyle(WBPillButtonStyle(.orange))
-                    .fixedSize()
-                }
-            }
-            .padding(.vertical, Spacing.xs)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            "\(event.name). \(event.venueName). \(event.year). " +
-            (isLogged ? "Already logged." : "Not logged.")
-        )
-        .accessibilityHint("Double tap to open show details.")
-        .accessibilityAction(named: "Log") {
-            onLog()
-        }
     }
 }
 
@@ -329,51 +170,26 @@ private struct SearchEmptyState: View {
     let vm: SearchResultsViewModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 0) {
+        VStack(spacing: Spacing.lg) {
+            VStack(spacing: Spacing.xs) {
                 Text("Nothing for \u{201C}\(query)\u{201D}")
-                    .wbType(.title)
+                    .wbType(.profileName)
                     .foregroundStyle(Color.wbInk)
-                    .multilineTextAlignment(.center)
-
-                Text("Check the spelling, try another tab, or request the show and we'll add it.")
+                Text("Check the spelling, or tell us and we'll add it.")
                     .wbType(.body)
-                    .foregroundStyle(Color.wbSecondary)
-                    .multilineTextAlignment(.center)
-                    // 6pt top margin: V4Search line 58; off-grid, inline per spec
-                    .padding(.top, 6)
+                    .foregroundStyle(Color.wbInkMuted)
             }
+            .multilineTextAlignment(.center)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(
-                "Nothing found for \(query). Check the spelling, try another tab," +
-                " or request the show and we'll add it."
-            )
 
-            Button {
-                Task { await vm.requestShow(query: query) }
-            } label: {
-                Text("Request this show")
-                    .wbType(.body)
-                    // Disabled while sending = Fill bg + Secondary text (wristband-ui; never opacity).
-                    .foregroundStyle(vm.isRequestingShow ? Color.wbSecondary : Color.wbPaper)
-                    .padding(.horizontal, Spacing.lg)
-                    .frame(minHeight: 44)
-                    .background(Capsule().fill(vm.isRequestingShow ? Color.wbFill : Color.wbInk))
-            }
-            .buttonStyle(.plain)
-            .disabled(vm.isRequestingShow)
-            .padding(.top, Spacing.xl)
-            .accessibilityLabel("Request this show, \(query)")
-            .accessibilityHint(
-                vm.isRequestingShow
-                    ? "Sending…"
-                    : "Sends the show name to our team."
-            )
-            .accessibilityValue(vm.isRequestingShow ? "Sending" : "")
+            Button("Request this show") { Task { await vm.requestShow(query: query) } }
+                .buttonStyle(.wbInk)
+                .fixedSize(horizontal: true, vertical: false)
+                .disabled(vm.isRequestingShow)
+                .accessibilityHint("Sends the show name to our team.")
+                .accessibilityValue(vm.isRequestingShow ? "Sending" : "")
         }
         .frame(maxWidth: .infinity)
-        // 64pt top padding from the top of the scroll content area.
-        // V4Search line 58; = 2 × Spacing.xxl (32pt each), inline per spec.
         .padding(.top, Spacing.xxl + Spacing.xxl)
         .padding(.horizontal, Spacing.lg)
     }
@@ -429,7 +245,9 @@ private struct PreviewErrorEventsReader: EventsReader {
 
 private struct PreviewWristbandsReader: WristbandsReader {
     let loggedIDs: Set<UUID>
-    func loggedEventIDs(in eventIDs: [UUID]) async throws -> Set<UUID> { loggedIDs }
+    func loggedScores(in eventIDs: [UUID]) async throws -> [UUID: Int?] {
+        Dictionary(uniqueKeysWithValues: loggedIDs.map { ($0, 9) })
+    }
 }
 
 private let previewNow = Date()
@@ -537,7 +355,7 @@ private func makeResultsVM(
     }
     .background(Color.wbPaper)
     .wbToast(.constant(WBToastContent(
-        message: "Thanks — we'll look into it.",
+        message: "Thanks. We'll look into it.",
         variant: .success
     )))
     .task {

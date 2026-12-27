@@ -2,9 +2,9 @@
 //  FriendProfileView.swift
 //  wristband
 //
-//  B16 Friend profile (F7-05). Design: design/v4/screens/V4Friend.dc.html.
-//  Native back button, header, Following + Share, stat band, "You were both there" and the friend's
-//  wristbands. Pushed from a Feed card or an Activity row. Everything shown is limited to
+//  Friend profile. Design: design/v8/Friend.dc.html.
+//  Header, Following + Share, your two stacks side by side, "You were both there" and the rest of
+//  their wristbands. Pushed from a Feed card or an Activity row. Everything shown is limited to
 //  what wristbands RLS lets you see.
 //
 //  Refresh triggers: first appearance, pull-to-refresh, Event detail popping back (logging a
@@ -129,7 +129,7 @@ struct FriendProfileView: View {
             }
         case .loaded:
             profileTop
-            statBand(viewModel.stats)
+            together
             bothThere
             theirWristbands
         }
@@ -138,12 +138,15 @@ struct FriendProfileView: View {
     /// Header and the Following / Share row. Shown while loading too, seeded from the `FriendRef`.
     private var profileTop: some View {
         VStack(alignment: .leading, spacing: 0) {
-            FriendHeaderView(header: viewModel.header, followsYou: friends.followers.contains(friend.id))
-            HStack(spacing: 10) { // V4Friend line 19: gap 10px
+            FriendHeaderView(
+                header: viewModel.header, followsYou: friends.followers.contains(friend.id),
+                summary: viewModel.state == .loaded ? viewModel.stats.summary : nil
+            )
+            HStack(spacing: Spacing.xs) {
                 FollowButton(userID: friend.id, name: viewModel.header.name, style: .wide)
                 shareButton
             }
-            .padding(.top, Spacing.md) // V4Friend line 19: margin-top 16px
+            .padding(.top, Spacing.md)
         }
     }
 
@@ -161,15 +164,51 @@ struct FriendProfileView: View {
         .accessibilityHint("Shares \(viewModel.header.firstName)'s name and username.")
     }
 
-    private func statBand(_ stats: FriendStats) -> some View {
-        ProfileStatBand(cells: [
-            .init(value: "\(stats.shows)", label: "shows", spoken: ProfileInsights.showsText(stats.shows)),
-            .init(value: stats.averageText, label: "average",
-                  spoken: stats.averageText == "–" ? "No average yet" : "Average score \(stats.averageText)"),
-            .init(value: "\(stats.inCommon)", label: "in common",
-                  spoken: "\(ProfileInsights.showsText(stats.inCommon)) in common", isHighlighted: true),
-        ])
-        .padding(.top, Spacing.lg) // V4Friend line 20: margin-top 20px
+    // MARK: Nights together
+
+    @ViewBuilder
+    private var together: some View {
+        let count = viewModel.common.count
+        if count > 0 {
+            let shared = Set(viewModel.common.map(\.id))
+            VStack(spacing: Spacing.sm) {
+                Text("\(count) \(count == 1 ? "night" : "nights") together")
+                    .wbType(.largeTitle)
+                    .foregroundStyle(Color.wbInk)
+                    .multilineTextAlignment(.center)
+                    .contentTransition(.numericText())
+                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .bottom, spacing: Spacing.xs) {
+                    tower("You", viewModel.myWristbands, shared: shared)
+                    tower(viewModel.header.firstName, viewModel.wristbands, shared: shared)
+                }
+                Text("Shows in colour are the ones you share")
+                    .wbType(.meta)
+                    .foregroundStyle(Color.wbInkMuted)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Spacing.xl)
+            .padding(.horizontal, Spacing.xs)
+            .background(Color.wbFill, in: .rect(cornerRadius: Radius.sheet, style: .continuous))
+            .padding(.top, Spacing.xl)
+        }
+    }
+
+    private func tower(_ name: String, _ items: [ProfileWristband], shared: Set<UUID>) -> some View {
+        VStack(spacing: Spacing.xxs) {
+            WristbandTower(
+                bands: FriendInsights.tower(of: items, shared: shared), radiusX: 56, pageColor: .wbFill,
+                label: "\(name): \(ProfileInsights.showsText(items.count)), \(shared.count) in common"
+            )
+            Text(name)
+                .wbType(.headline)
+                .foregroundStyle(Color.wbInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: You were both there
@@ -181,12 +220,11 @@ struct FriendProfileView: View {
             let isCollapsed = !showsAllCommon && common.count > Self.initiallyShownCommonCount
             let shown = isCollapsed ? Array(common.prefix(Self.initiallyShownCommonCount)) : common
             sectionTitle("You were both there")
+            CommonShowColumns(friendFirstName: viewModel.header.firstName)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(shown) { show in
                     CommonShowRow(show: show, friendFirstName: viewModel.header.firstName) { open(show.event) }
-                    if show.id != shown.last?.id {
-                        Rectangle().fill(Color.wbHairline).frame(height: 1)
-                    }
+                        .transition(.opacity)
                 }
                 if isCollapsed {
                     Button("Show all \(common.count)") { showsAllCommon = true }
@@ -195,7 +233,6 @@ struct FriendProfileView: View {
                         .accessibilityLabel("Show all \(common.count) shows in common")
                 }
             }
-            .padding(.top, 6) // V4Friend line 22: margin-top 6px
             .wbAnimation(Motion.standard, value: showsAllCommon)
         }
     }
@@ -204,7 +241,11 @@ struct FriendProfileView: View {
 
     @ViewBuilder
     private var theirWristbands: some View {
-        sectionTitle(viewModel.header.wristbandsTitle)
+        let shared = Set(viewModel.common.map(\.id))
+        let others = viewModel.wristbands.filter { !shared.contains($0.event.id) }
+        if !others.isEmpty || shared.isEmpty {
+            sectionTitle(viewModel.header.wristbandsTitle(hasCommon: !shared.isEmpty))
+        }
         if viewModel.wristbands.isEmpty {
             Text(friends.following.contains(friend.id)
                  ? "No wristbands yet."
@@ -214,8 +255,8 @@ struct FriendProfileView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Spacing.xs)
         } else {
-            LazyVStack(spacing: Spacing.xs) { // V4Friend line 28: gap 8px
-                ForEach(viewModel.wristbands) { item in
+            LazyVStack(spacing: Spacing.xs) {
+                ForEach(others) { item in
                     Button { open(item.event) } label: {
                         WristbandView(
                             wristband: item.wristband, size: .row,
@@ -226,7 +267,7 @@ struct FriendProfileView: View {
                     .accessibilityHint("Opens the show")
                 }
             }
-            .padding(.top, 10) // V4Friend line 28: margin-top 10px
+            .padding(.top, Spacing.sm)
         }
     }
 
@@ -234,7 +275,7 @@ struct FriendProfileView: View {
         Text(text)
             .wbType(.title)
             .foregroundStyle(Color.wbInk)
-            .padding(.top, 22) // V4Friend line 21: margin-top 22px
+            .padding(.top, Spacing.xxl)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -282,10 +323,13 @@ struct FriendProfileView: View {
 
     private var skeleton: some View {
         VStack(alignment: .leading, spacing: 0) {
-            statBand(.placeholder)
+            RoundedRectangle(cornerRadius: Radius.sheet, style: .continuous)
+                .fill(Color.wbFill)
+                .frame(height: 260)
+                .padding(.top, Spacing.xl)
             VStack(spacing: Spacing.xs) {
                 ForEach(0..<3, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
+                    Capsule()
                         .fill(Color.wbFill)
                         .frame(minHeight: 56) // WristbandView row height
                 }
