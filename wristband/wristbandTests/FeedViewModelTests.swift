@@ -14,7 +14,6 @@ final class StubFeedReader: FeedReader, @unchecked Sendable {
     struct StubError: Error {}
 
     var feed: Result<[FeedPost], Error> = .success([])
-    var count: Result<Int, Error> = .success(0)
     var storyResult: Result<[DiscoverStory], Error> = .success([])
     private(set) var storyCalls = 0
     func stories() async throws -> [DiscoverStory] {
@@ -38,7 +37,12 @@ final class StubFeedReader: FeedReader, @unchecked Sendable {
         return FeedPage(items: try feed.get(), next: next)
     }
 
-    func myWristbandCount() async throws -> Int { try count.get() }
+    var unlogged: [Event] = []
+    private(set) var askedRange: Range<Date>?
+    func unloggedShows(from start: Date, to end: Date) async throws -> [Event] {
+        askedRange = start..<end
+        return unlogged
+    }
 
     func release() {
         continuation?.resume()
@@ -65,7 +69,6 @@ struct FeedViewModelTests {
     private func loadedReader() -> StubFeedReader {
         let reader = StubFeedReader()
         reader.feed = .success(Self.items)
-        reader.count = .success(3)
         return reader
     }
 
@@ -81,7 +84,6 @@ struct FeedViewModelTests {
         await model.loadStories()
         #expect(reader.storyCalls == 1)
         #expect(model.stories == [story])
-        #expect(!model.isNewAccount)
         reader.feed = .success(Self.items)
         reader.storyResult = .failure(StubFeedReader.StubError())
         await model.refresh()
@@ -101,20 +103,7 @@ struct FeedViewModelTests {
         #expect(model.items == Self.items)
     }
 
-    @Test("empty feed with no own wristbands is a new account; with wristbands it is not")
-    func newAccountDecision() async {
-        let reader = StubFeedReader()
-        let model = makeModel(reader)
-        await model.load()
-        #expect(model.isNewAccount)
-
-        reader.count = .success(3)
-        await model.refresh()
-        #expect(!model.isNewAccount)
-        #expect(model.items.isEmpty)
-    }
-
-    @Test("a feed failure or a count failure on first load is .failed")
+    @Test("a feed failure on first load is .failed")
     func firstLoadFailure() async {
         let feedFails = loadedReader()
         feedFails.feed = .failure(StubFeedReader.StubError())
@@ -122,13 +111,25 @@ struct FeedViewModelTests {
         await first.load()
         #expect(first.state == .failed)
         #expect(first.items.isEmpty)
+    }
 
-        let countFails = loadedReader()
-        countFails.count = .failure(StubFeedReader.StubError())
-        let second = makeModel(countFails)
-        await second.load()
-        #expect(second.state == .failed)
-        #expect(!second.isNewAccount)
+    @Test("asks about a finished show you saved, and never again once you missed it")
+    func lastNight() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "feed.lastNight"))
+        defaults.removePersistentDomain(forName: "feed.lastNight")
+        let reader = loadedReader()
+        let shows = FeedFixtures.items(now: Self.now).map(\.event)
+        reader.unlogged = [shows[0], shows[1]]
+        let model = FeedViewModel(reader: reader, activity: StubActivityReader(), defaults: defaults, now: { Self.now })
+        await model.load()
+        #expect(model.lastNight == shows[0])
+        // Not during the show, and not about something weeks ago.
+        #expect(reader.askedRange == Self.now.addingTimeInterval(-7 * 86_400)..<Self.now.addingTimeInterval(-3 * 3_600))
+
+        model.missLastNight()
+        #expect(model.lastNight == nil)
+        await model.refresh()
+        #expect(model.lastNight == shows[1])
     }
 
     @Test("refresh calls the reader again and replaces the items")
@@ -250,29 +251,6 @@ struct FeedViewModelTests {
         #expect(model.state == .failed)
         #expect(model.toast == nil)
     }
-
-    @Test("a new account that gains a public post stops being new on refresh")
-    func newAccountToLoaded() async {
-        let reader = StubFeedReader()
-        let model = makeModel(reader)
-        await model.load()
-        #expect(model.isNewAccount)
-        reader.feed = .success(Self.items)
-        await model.refresh()
-        #expect(!model.isNewAccount)
-        #expect(model.items.count == 3)
-    }
-
-    @Test("the new-account decision is false while loading and after a failure")
-    func newAccountNotWhileLoadingOrFailed() async {
-        let reader = StubFeedReader()
-        reader.feed = .failure(StubFeedReader.StubError())
-        let model = makeModel(reader)
-        #expect(!model.isNewAccount)
-        await model.load()
-        #expect(!model.isNewAccount)
-    }
-
 
     private static let eventA = Event(id: UUID(), name: "A", venueName: "V", venueCity: "C", startsAt: now, year: 2026, source: "t", sourceId: "a")
     private static let eventB = Event(id: UUID(), name: "B", venueName: "V", venueCity: "C", startsAt: now, year: 2026, source: "t", sourceId: "b")

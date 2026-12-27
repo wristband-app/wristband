@@ -350,7 +350,7 @@ struct ExploreEventDetailBody: View {
     private func friendsRow(_ text: String) -> some View {
         Button { viewModel.showFriendsGoing(event.id) } label: {
             row(showsHairline: true) {
-                ExploreAvatarStack(friends: event.friendsGoing)
+                AvatarStack(friends: event.friendsGoing)
                 Text(text).wbType(.exploreRow).foregroundStyle(Color.wbInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 chevron

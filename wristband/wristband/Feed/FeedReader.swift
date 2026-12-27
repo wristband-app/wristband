@@ -85,8 +85,12 @@ extension FeedPage {
 protocol FeedReader: Sendable {
     func stories() async throws -> [DiscoverStory]
     func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage
-    /// How many wristbands the viewer owns (decides the new-account empty state).
-    func myWristbandCount() async throws -> Int
+    /// Shows the viewer saved that started in `[start, end)` and have no wristband yet, newest first.
+    func unloggedShows(from start: Date, to end: Date) async throws -> [Event]
+}
+
+extension FeedReader {
+    func unloggedShows(from start: Date, to end: Date) async throws -> [Event] { [] }
 }
 
 enum FeedReaderError: Error, Equatable {
@@ -129,16 +133,25 @@ struct SupabaseFeedReader: FeedReader {
         return try FeedPage(rows: rows, limit: limit)
     }
 
-    func myWristbandCount() async throws -> Int {
+    func unloggedShows(from start: Date, to end: Date) async throws -> [Event] {
+        struct Saved: Decodable { let event: Event }
+        struct Logged: Decodable { let event_id: UUID }
         let (client, userID) = try session()
-        // The user_id filter is required: RLS also returns other people's visible rows.
-        let count = try await client
-            .from("wristbands")
-            .select("*", head: true, count: .exact)
+        let range = [start, end].map { $0.ISO8601Format() }
+        let saved: [Saved] = try await client.from("saved_events")
+            .select("event:events!inner(\(Event.selectColumns))")
             .eq("user_id", value: userID.uuidString)
-            .execute()
-            .count
-        return count ?? 0
+            .gte("event.starts_at", value: range[0])
+            .lt("event.starts_at", value: range[1])
+            .execute().value
+        guard !saved.isEmpty else { return [] }
+        let logged: [Logged] = try await client.from("wristbands")
+            .select("event_id")
+            .eq("user_id", value: userID.uuidString)
+            .in("event_id", values: saved.map(\.event.id.uuidString))
+            .execute().value
+        let done = Set(logged.map(\.event_id))
+        return saved.map(\.event).filter { !done.contains($0.id) }.sorted { $0.startsAt > $1.startsAt }
     }
 
     func stories() async throws -> [DiscoverStory] {
@@ -166,22 +179,21 @@ struct SupabaseFeedReader: FeedReader {
 #if DEBUG
 /// Canned reader for previews. `.loading` never returns; `.failing` always throws.
 struct PreviewFeedReader: FeedReader {
-    func stories() async throws -> [DiscoverStory] { [] }
+    var storyRows: [DiscoverStory] = []
+    func stories() async throws -> [DiscoverStory] { storyRows }
 
-    enum Mode { case loaded, newAccount, empty, loading, failing }
+    enum Mode { case loaded, empty, loading, failing }
     var mode: Mode = .loaded
+    var unlogged: [Event] = []
+
+    func unloggedShows(from start: Date, to end: Date) async throws -> [Event] { unlogged }
 
     func visibleFeed(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage {
         try await gate()
         switch mode {
-        case .newAccount, .empty: return FeedPage(items: [], next: nil)
+        case .empty: return FeedPage(items: [], next: nil)
         default: return FeedPage(items: FeedFixtures.items().map(FeedPost.community), next: nil)
         }
-    }
-
-    func myWristbandCount() async throws -> Int {
-        try await gate()
-        return mode == .newAccount ? 0 : 11
     }
 
     private func gate() async throws {

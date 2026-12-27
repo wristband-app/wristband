@@ -33,5 +33,5 @@ enum Spacing {
 
 /// Outline widths in points, independent of the spacing grid.
 enum StrokeWidth {
-    static let storyRing: CGFloat = 2
+    static let storyRing: CGFloat = 3
 }

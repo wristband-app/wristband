@@ -59,4 +59,57 @@ struct FeedModelTests {
         #expect(band.score == 9)
         #expect(band.serial == nil)
     }
+
+    // MARK: Cards
+
+    private func post(_ index: Int, _ name: String, score: Int?, note: String? = nil, event: Int) -> FeedPost {
+        .community(FeedItem(
+            id: UUID(), ownerID: UUID(), ownerDisplayName: name, ownerUsername: nil, score: score, note: note,
+            createdAt: Date(timeIntervalSince1970: Double(1_000 - index)), event: FeedFixtures.items()[event].event
+        ))
+    }
+
+    @Test("posts about one show share a card in the newest one's place")
+    func grouping() throws {
+        let posts = [
+            post(0, "Maya Chen", score: 9, event: 0),
+            post(1, "Priya Nair", score: 7, event: 1),
+            post(2, "Dev Patel", score: 10, note: "Loud.", event: 0),
+            .artist(ArtistPost(event: FeedFixtures.items()[0].event, createdAt: .now, average: nil, photos: [])),
+            post(3, "Sam Okafor", score: nil, event: 0),
+        ]
+        let cards = FeedCard.grouped(posts)
+        #expect(cards.count == 3)
+        guard case .show(let show) = cards[0], case .show(let single) = cards[1], case .artist = cards[2] else {
+            Issue.record("unexpected cards \(cards)")
+            return
+        }
+        #expect(show.names == "Maya, Dev and Sam")
+        #expect(show.average == "9.5")
+        // The one with something to say speaks for the card, whoever was first.
+        #expect(show.lead.ownerName == "Dev Patel")
+        #expect(single.names == "Priya Nair")
+        #expect(single.average == nil)
+    }
+
+    @Test("four or more people are counted")
+    func manyNames() {
+        let posts = ["Maya", "Dev", "Sam", "Ana", "Priya"].enumerated().map { post($0.offset, $0.element, score: 9, event: 0) }
+        guard case .show(let show)? = FeedCard.grouped(posts).first else { return }
+        #expect(show.names == "Maya, Dev and 3 more")
+        #expect(show.average == "9")
+    }
+
+    @Test("the question names the night it means")
+    func overline() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-11-08T09:00:00Z")) // a Sunday
+        func overline(hoursAgo: Double) -> String {
+            LastNight.overline(for: now.addingTimeInterval(-hoursAgo * 3_600), now: now, calendar: calendar)
+        }
+        #expect(overline(hoursAgo: 8) == "Tonight")
+        #expect(overline(hoursAgo: 14) == "Last night")
+        #expect(overline(hoursAgo: 38) == "On Friday")
+    }
 }

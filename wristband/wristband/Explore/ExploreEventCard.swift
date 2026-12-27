@@ -181,7 +181,7 @@ struct ExploreEventCard: View {
 
     private func friendsRow(_ text: String) -> some View {
         HStack(spacing: Spacing.xs) {
-            ExploreAvatarStack(friends: event.friendsGoing)
+            AvatarStack(friends: event.friendsGoing)
             Text(text)
                 .wbType(.meta)
                 .foregroundStyle(Color.wbInkMuted)

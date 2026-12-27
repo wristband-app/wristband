@@ -44,6 +44,8 @@ struct WristbandView: View {
     /// Optional trailing text on the venue line (e.g. "+6 more" on a collapsed stack).
     /// Visual only; the VoiceOver label is unchanged.
     var subtitleSuffix: String? = nil
+    /// Replaces the score, e.g. "9.3" for the average of a few friends. Visual only.
+    var scoreText: String? = nil
 
     // MARK: - Environment
 
@@ -144,7 +146,7 @@ struct WristbandView: View {
     private var patternEnd: some View {
         Group {
             if let score = wristband.score, Self.showsScoreRing(variant: variant, score: score) {
-                Text("\(score)")
+                Text(scoreText ?? "\(score)")
                     .wbType(size == .hero ? .heroScore : .rowScore)
                     .contentTransition(.numericText(value: Double(score)))
                     .padding(.horizontal, Spacing.xs)

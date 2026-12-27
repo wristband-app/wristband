@@ -60,8 +60,4 @@ struct FeedReaderTests {
         let last = try FeedPage(rows: [community], limit: 2)
         #expect(last.next == nil)
     }
-
-    @Test func myWristbandCountThrowsNotConfigured() async {
-        await #expect(throws: FeedReaderError.notConfigured) { try await reader.myWristbandCount() }
-    }
 }
