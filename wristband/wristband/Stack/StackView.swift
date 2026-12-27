@@ -26,6 +26,7 @@ struct StackView: View {
     @State private var showSettings = false
     @State private var selected: ProfileWristband?
     @State private var connectionsTab: ProfileConnectionsTab?
+    @State private var shownRecap: YearRecap?
     @State private var openSwipeID: UUID?
     @Namespace private var bandZoom
 
@@ -106,6 +107,7 @@ struct StackView: View {
         .sheet(isPresented: $showSettings) {
             SettingsSheet(wristbandCount: viewModel.state == .loaded ? profile.wristbands.count : nil)
         }
+        .fullScreenCover(item: $shownRecap) { YearRecapView(recap: $0) }
         // Fire haptic only on false → true (sheet opening). Dismiss produces no haptic.
         .sensoryFeedback(Haptics.sheetOpen(), trigger: showSettings) { _, new in new }
         // On the screen, not the row: the row leaves the tree in the same update.
@@ -155,6 +157,7 @@ struct StackView: View {
                 emptyState
             } else {
                 towerAndStats
+                if let recap = viewModel.recap { recapRow(recap) }
                 sectionPicker
                 Group {
                     switch section {
@@ -241,6 +244,28 @@ struct StackView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func recapRow(_ recap: YearRecap) -> some View {
+        Button { shownRecap = recap } label: {
+            HStack(spacing: Spacing.sm) {
+                HStack(spacing: -18) {
+                    ForEach(Array(recap.months.compactMap { $0 }.suffix(3).enumerated()), id: \.offset) { _, style in
+                        WristbandThumbnail(style: style, size: 40, pageColor: .wbInk)
+                    }
+                }
+                Text(recap.isCurrentYear ? "Your \(String(recap.year)) so far" : "Your \(String(recap.year))")
+                    .wbType(.headline)
+                    .foregroundStyle(Color.wbPaper)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").foregroundStyle(Color.wbNightSecondary).accessibilityHidden(true)
+            }
+            .padding(.horizontal, Spacing.md)
+            .padding(.vertical, Spacing.xs)
+            .frame(minHeight: 60)
+            .background(Color.wbInk, in: .rect(cornerRadius: 30, style: .continuous))
+        }
+        .buttonStyle(.wbPress)
     }
 
     private func stat(_ value: String, _ label: String) -> some View {

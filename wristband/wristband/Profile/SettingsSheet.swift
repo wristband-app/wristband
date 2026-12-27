@@ -2,14 +2,14 @@
 //  SettingsSheet.swift
 //  wristband
 //
-//  Settings (A10 → launch). Opened from Profile.
+//  Settings, opened from Stack. White groups on Fill (design/v8/Settings.dc.html).
 //    Account: Notifications (status; opens iOS Settings, or asks if never asked),
 //             Blocked accounts, Download my data.
 //    About:   Terms of Use, Privacy Policy, Contact & support (the wristband-web site), Photo credits (Wikimedia Commons).
 //    Then Sign out and Delete account (F10-05a), and the app version.
 //
 //  Reads AuthStore and AppRouter from the environment so the caller only presents the sheet.
-//  Solid `.wbPaper` sheet over the system-dimmed background — no material.
+//  Solid sheet over the system-dimmed background, no material.
 //
 
 import SwiftUI
@@ -22,6 +22,7 @@ struct SettingsSheet: View {
     @Environment(AuthStore.self) private var auth
     @Environment(AppRouter.self) private var router
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
 
     /// Passed through to the Delete account sheet for its body copy; nil when unknown.
@@ -44,63 +45,49 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    sectionHeader("Account")
-                    NavigationLink {
-                        AccountSettingsView()
-                    } label: {
-                        SettingsRowLabel(
-                            title: "Email and password",
-                            systemImage: "person.badge.key",
-                            showsChevron: true
-                        )
+                VStack(spacing: Spacing.md) {
+                    SettingsGroup {
+                        notificationsRow
+                        NavigationLink {
+                            GenrePreferencesView()
+                        } label: {
+                            SettingsRowLabel(title: "Music genres", systemImage: "music.note.list", showsChevron: true)
+                        }
+                        NavigationLink {
+                            BlockedAccountsView()
+                        } label: {
+                            SettingsRowLabel(title: "Blocked accounts", systemImage: "hand.raised", showsChevron: true)
+                        }
                     }
-                    .buttonStyle(.plain)
-                    divider
-                    notificationsRow
-                    divider
-                    NavigationLink {
-                        GenrePreferencesView()
-                    } label: {
-                        SettingsRowLabel(title: "Music genres", systemImage: "music.note.list", showsChevron: true)
+                    SettingsGroup {
+                        NavigationLink {
+                            AccountSettingsView()
+                        } label: {
+                            SettingsRowLabel(title: "Email and password", systemImage: "person.badge.key", showsChevron: true)
+                        }
+                        SettingsRowLabel(title: "Import past shows", systemImage: "ticket", value: "Soon")
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Import past shows from Ticketmaster. Not available yet.")
+                        exportRow
                     }
-                    .buttonStyle(.plain)
-                    divider
-                    NavigationLink {
-                        BlockedAccountsView()
-                    } label: {
-                        SettingsRowLabel(title: "Blocked accounts", systemImage: "hand.raised", showsChevron: true)
+                    .wbAnimation(Motion.standard, value: export)
+                    SettingsGroup {
+                        linkRow("Contact and support", systemImage: "envelope", url: LegalLinks.support)
+                        linkRow("Terms of Use", systemImage: "doc.text", url: LegalLinks.terms)
+                        linkRow("Privacy Policy", systemImage: "lock.shield", url: LegalLinks.privacy)
+                        linkRow("Photo credits", systemImage: "camera", url: LegalLinks.photoCredits, value: "Wikimedia")
+                            .accessibilityHint("Artist photos come from Wikimedia Commons under the licence shown with each photo. Opens Wikimedia Commons.")
                     }
-                    .buttonStyle(.plain)
-                    divider
-                    exportRow
-                    divider
-                    SettingsRowLabel(title: "Import past shows", systemImage: "ticket", value: "Soon")
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Import past shows from Ticketmaster. Not available yet.")
 
-                    sectionHeader("About")
-                    linkRow("Terms of Use", systemImage: "doc.text", url: LegalLinks.terms)
-                    divider
-                    linkRow("Privacy Policy", systemImage: "lock.shield", url: LegalLinks.privacy)
-                    divider
-                    linkRow("Contact & support", systemImage: "envelope", url: LegalLinks.support)
-                    divider
-                    linkRow("Photo credits", systemImage: "camera", url: LegalLinks.photoCredits, value: "Wikimedia")
-                        .accessibilityHint("Artist photos come from Wikimedia Commons under the licence shown with each photo. Opens Wikimedia Commons.")
-
-                    sectionHeader("")
-                    Button {
-                        Task { await auth.signOut(router: router) }
-                    } label: {
-                        DangerRowLabel(title: "Sign out")
-                    }
-                    .disabled(auth.isLoading)
-                    divider
-                    Button {
-                        showDelete = true
-                    } label: {
-                        DangerRowLabel(title: "Delete account")
+                    let layout = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: Spacing.xs)) : AnyLayout(HStackLayout(spacing: Spacing.xs))
+                    layout {
+                        Button("Sign out") { Task { await auth.signOut(router: router) } }
+                            .buttonStyle(.wbWhite)
+                        Button { showDelete = true } label: {
+                            Text("Delete account").foregroundStyle(auth.isLoading ? Color.wbSecondary : Color.wbDanger)
+                        }
+                        .buttonStyle(.wbWhite)
                     }
                     .disabled(auth.isLoading)
 
@@ -108,11 +95,11 @@ struct SettingsSheet: View {
                         .wbType(.caption)
                         .foregroundStyle(Color.wbSecondary)
                         .frame(maxWidth: .infinity)
-                        .padding(.top, Spacing.xl)
-                        .padding(.bottom, Spacing.lg)
+                        .padding(.vertical, Spacing.sm)
                 }
+                .padding(Spacing.lg)
             }
-            .background(Color.wbPaper)
+            .background(Color.wbFill)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -135,7 +122,6 @@ struct SettingsSheet: View {
         } label: {
             SettingsRowLabel(title: "Notifications", systemImage: "bell", value: notificationValue)
         }
-        .buttonStyle(.plain)
         .accessibilityHint(notificationStatus == .notDetermined
                            ? "Asks to send you notifications."
                            : "Opens Wristband's notification settings.")
@@ -163,8 +149,7 @@ struct SettingsSheet: View {
                     value: export == .failed ? "Couldn't export. Try again" : nil
                 )
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Creates a file with everything Wristband stores about you.")
+                .accessibilityHint("Creates a file with everything Wristband stores about you.")
         case .working:
             HStack(spacing: Spacing.sm) {
                 ProgressView().tint(.wbSecondary)
@@ -172,14 +157,13 @@ struct SettingsSheet: View {
                     .wbType(.body)
                     .foregroundStyle(Color.wbSecondary)
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .padding(.horizontal, Spacing.lg)
         case .ready(let url):
             ShareLink(item: url) {
                 SettingsRowLabel(title: "Save or share your data file", systemImage: "square.and.arrow.up")
             }
-            .buttonStyle(.plain)
-        }
+            }
     }
 
     private func linkRow(_ title: String, systemImage: String, url: URL, value: String? = nil) -> some View {
@@ -188,24 +172,7 @@ struct SettingsSheet: View {
         } label: {
             SettingsRowLabel(title: title, systemImage: systemImage, value: value, showsExternal: true)
         }
-        .buttonStyle(.plain)
         .accessibilityAddTraits(.isLink)
-    }
-
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title.uppercased())
-            .wbType(.overline)
-            .foregroundStyle(Color.wbSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Spacing.lg)
-            .padding(.top, Spacing.xl)
-            .padding(.bottom, Spacing.xs)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityHidden(title.isEmpty)
-    }
-
-    private var divider: some View {
-        Color.wbHairline.frame(height: 1).padding(.leading, Spacing.lg)
     }
 
     // MARK: Actions
@@ -243,7 +210,19 @@ struct SettingsSheet: View {
     }
 }
 
-// MARK: - Row labels
+// MARK: - Groups and rows
+
+/// Rows in one white card, with the shared press feedback. Used by Settings and its pages.
+struct SettingsGroup<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .buttonStyle(.wbPress)
+            .padding(.vertical, Spacing.xxs)
+            .background(Color.white, in: .rect(cornerRadius: Radius.sheet, style: .continuous))
+    }
+}
 
 /// A regular Settings row: icon, title, optional trailing value / chevron / external-link mark.
 private struct SettingsRowLabel: View {
@@ -260,7 +239,7 @@ private struct SettingsRowLabel: View {
                 .frame(minWidth: 24)
                 .accessibilityHidden(true)
             Text(title)
-                .wbType(.body)
+                .wbType(.headline)
                 .foregroundStyle(Color.wbInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let value {
@@ -276,27 +255,9 @@ private struct SettingsRowLabel: View {
                     .accessibilityHidden(true)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
         .padding(.horizontal, Spacing.lg)
         .contentShape(Rectangle())
-    }
-}
-
-/// Label for a danger row (Sign out, Delete account). Reads `.isEnabled` to apply the design-system
-/// disabled rule (fill background + secondary text; never opacity).
-private struct DangerRowLabel: View {
-
-    @Environment(\.isEnabled) private var isEnabled
-
-    var title: String
-
-    var body: some View {
-        Text(title)
-            .wbType(.body)
-            .foregroundStyle(isEnabled ? Color.wbDanger : Color.wbSecondary)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.horizontal, Spacing.lg)
-            .background(isEnabled ? Color.clear : Color.wbFill)
     }
 }
 

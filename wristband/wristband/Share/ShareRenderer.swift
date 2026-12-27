@@ -15,11 +15,17 @@ enum ShareRenderer {
     static let scale: CGFloat = 4
 
     static func render(_ content: ShareContent) -> SharedStoryImage? {
-        let renderer = ImageRenderer(content: ShareCanvasView(content: content, isExport: true))
-        renderer.proposedSize = ProposedViewSize(canvasSize)
+        render(ShareCanvasView(content: content, isExport: true), size: canvasSize, scale: scale,
+               name: content.wristband.eventName)
+    }
+
+    /// Any fixed-size view as a PNG. `size` times `scale` should land on whole pixels.
+    static func render(_ view: some View, size: CGSize, scale: CGFloat, name: String) -> SharedStoryImage? {
+        let renderer = ImageRenderer(content: view)
+        renderer.proposedSize = ProposedViewSize(size)
         renderer.scale = scale
         renderer.isOpaque = false
         guard let uiImage = renderer.uiImage, let data = uiImage.pngData() else { return nil }
-        return SharedStoryImage(data: data, uiImage: uiImage, eventName: content.wristband.eventName)
+        return SharedStoryImage(data: data, uiImage: uiImage, eventName: name)
     }
 }

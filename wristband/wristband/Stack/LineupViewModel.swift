@@ -27,6 +27,8 @@ final class LineupViewModel {
     /// Oldest first, so the newest band is on top.
     private(set) var tower: [WristbandTower.Band] = []
 
+    private(set) var recap: YearRecap?
+
     private let now: () -> Date
     private let calendar: Calendar
 
@@ -72,6 +74,7 @@ final class LineupViewModel {
         ranked = Lineup.rows(source.wristbands, scope: scope, now: now(), calendar: calendar)
         summary = Lineup.summary(ranked)
         tower = source.wristbands.towerBands
+        recap = YearRecap(source.wristbands, now: now(), calendar: calendar)
         updateVisibleRows()
     }
 

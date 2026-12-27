@@ -2,7 +2,7 @@
 //  ActivityView.swift
 //  wristband
 //
-//  B15 Activity (F7-04). Design: design/v4/screens/V4Activity.dc.html and V4States.dc.html.
+//  B15 Activity (F7-04). Design: design/v8/Activity.dc.html.
 //  Pushed from the Feed bell. Native back button, large title, optional notifications-off banner,
 //  then Today / This week / Earlier rows.
 //
@@ -33,9 +33,12 @@ struct ActivityView: View {
                 if viewModel.showsPermissionBanner {
                     NotificationsOffBanner(onOpenSettings: openNotificationSettings, onDismiss: viewModel.dismissBanner)
                         .padding(.top, Spacing.md)
+                        .transition(.scale(scale: 0.95).combined(with: .opacity))
                 }
                 content
             }
+            .wbAnimation(Motion.standard, value: viewModel.showsPermissionBanner)
+            .wbAnimation(Motion.standard, value: viewModel.items.map(\.id))
             .padding(.horizontal, Spacing.lg)
             .padding(.bottom, Self.bottomPadding)
         }
@@ -69,9 +72,8 @@ struct ActivityView: View {
         let now = viewModel.currentDate
         return ForEach(viewModel.sections, id: \.section) { group in
             Text(group.section.title)
-                .wbType(.overline)
-                .textCase(.uppercase)
-                .foregroundStyle(Color.wbSecondary)
+                .wbType(.title)
+                .foregroundStyle(Color.wbInk)
                 .padding(.top, Self.sectionGap)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
@@ -80,9 +82,6 @@ struct ActivityView: View {
                         guard pushedFriend == nil else { return }
                         pushedFriend = FriendRef(id: item.actorID, displayName: item.actorDisplayName, username: item.actorUsername, avatarURL: item.actorAvatarURL)
                     }
-                    if item.id != group.items.last?.id {
-                        Rectangle().fill(Color.wbHairline).frame(height: 1)
-                    }
                 }
             }
             .padding(.top, Spacing.xxs)
@@ -90,16 +89,19 @@ struct ActivityView: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text("No activity yet.")
-                .wbType(.headline)
+        VStack(spacing: Spacing.sm) {
+            EmptyTower()
+            Text("All quiet")
+                .wbType(.emptyTitle)
                 .foregroundStyle(Color.wbInk)
+                .accessibilityAddTraits(.isHeader)
             Text("When someone follows you or was at one of your shows, you'll see it here.")
                 .wbType(.body)
                 .foregroundStyle(Color.wbSecondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, Self.sectionGap)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.top, Spacing.xxl)
     }
 
     private var errorState: some View {
@@ -119,8 +121,8 @@ struct ActivityView: View {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
     }
 
-    private static let sectionGap: CGFloat = 22 // V4Activity: section header margin-top 22px
-    private static let bottomPadding: CGFloat = 40 // V4Activity: scroll padding 0 20px 40px
+    private static let sectionGap: CGFloat = Spacing.xl
+    private static let bottomPadding: CGFloat = Spacing.xxl
 }
 
 // MARK: - Skeleton
