@@ -168,7 +168,7 @@ final class ArtistResultsViewModel {
 
     func loadRecommendations() async {
         let point = nearPoint()
-        let query = SimilarShowsQuery(artist: artist.id, near_lng: point?.longitude, near_lat: point?.latitude)
+        let query = SimilarShowsQuery(artist: artist.id, near_lng: (point?.longitude).map(coarseDegrees), near_lat: (point?.latitude).map(coarseDegrees))
         let matches = try? await repository.similarShows(query)
         guard !Task.isCancelled else { return }
         recommendations = matches ?? []

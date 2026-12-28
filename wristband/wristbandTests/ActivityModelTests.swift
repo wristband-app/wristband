@@ -85,6 +85,7 @@ struct ActivityModelTests {
         #expect(Self.item(.follow).spokenText == "Dev Patel started following you")
         #expect(Self.item(.sameShow, score: 10, showName: "Night Fever").spokenText == "Dev Patel was at Night Fever too and gave it a 10")
         #expect(Self.item(.sameShow, score: 0, showName: "Night Fever").actionText == "was at Night Fever too and gave it a 0")
+        #expect(Self.item(.sameShow, score: nil, showName: "Night Fever").actionText == "was at Night Fever too")
         #expect(Self.item(.firstWristband, showName: "Night Fever").spokenText == "Dev Patel logged their first wristband: Night Fever")
     }
 

@@ -63,6 +63,9 @@ final class AuthStore {
     /// not dead-lock on a network issue).
     var isProfileLoaded = false
 
+    /// The last profile fetch failed, so a nil `currentUsername` means "unknown", not "none yet".
+    private(set) var profileLoadFailed = false
+
     /// Device-level minimum-age outcome (AgeGate.swift), checked right after sign-in.
     let ageGate = AgeGateStore()
 
@@ -112,10 +115,11 @@ final class AuthStore {
         return isGuest ? Self.localGuestID : nil
     }
 
-    /// `true` when signed in, the profile has been loaded, and `username` is still NULL.
+    /// `true` when signed in, the profile was read, and `username` is still NULL. False after a failed
+    /// read: the username screen would let someone replace a name they already have.
     /// Used by `AppRouter` to route first-time Apple sign-in users to the username screen.
     /// Guests skip the picker and keep a generated `guest…` name.
-    var needsUsername: Bool { isSignedIn && isProfileLoaded && currentUsername == nil && !isGuest }
+    var needsUsername: Bool { isSignedIn && isProfileLoaded && !profileLoadFailed && currentUsername == nil && !isGuest }
 
     /// `true` when signed in with a username and an onboarding step is still pending.
     /// The flag is only written when a username is saved in this app, so existing
@@ -230,8 +234,10 @@ final class AuthStore {
                 .limit(1)
                 .execute()
             currentUsername = response.value.first?.username
+            profileLoadFailed = false
         } catch {
             logger.error("ensureProfileLoaded failed: \(error)")
+            profileLoadFailed = true
             lastError = "We couldn't load your profile. Please try again."
         }
         isProfileLoaded = true
@@ -765,6 +771,8 @@ final class AuthStore {
         currentUser = nil
         currentUsername = nil
         isProfileLoaded = false
+        profileLoadFailed = false
+        WristbandPhotoLoader.shared.clear()
         isPendingPasswordReset = false
         isGuest = false
         lastError = nil

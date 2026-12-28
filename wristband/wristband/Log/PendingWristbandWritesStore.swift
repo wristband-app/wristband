@@ -45,6 +45,17 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
     private let writer: any OwnerScopedWristbandWriter
     private let currentUserIDProvider: @MainActor @Sendable () -> UUID?
 
+    /// A queued log the server refused for good. It stays queued until the user deletes it.
+    struct RejectedWrite: Equatable {
+        let eventID: UUID
+        let score: Int?
+        let note: String
+    }
+
+    /// Shown once per launch by `AppRootView`.
+    var rejectedWrite: RejectedWrite?
+    private var announcedRejections: Set<UUID> = []
+
     /// Coalesce concurrent triggers while remembering a newly signed-in owner.
     private var flushingOwner: UUID?
     private var requestedOwner: UUID?
@@ -100,9 +111,16 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
         )
         if let existing = try modelContext.fetch(descriptor).first {
             // Overwrite the stale draft values in-place.
-            existing.score = draft.score
-            existing.note = draft.note
-            existing.visibility = draft.visibility.rawValue
+            if draft.keepsExistingValues {
+                // The form started blank: add to the queued draft, don't blank it.
+                if let score = draft.score { existing.score = score }
+                if !draft.note.isEmpty { existing.note = draft.note }
+            } else {
+                existing.score = draft.score
+                existing.note = draft.note
+                existing.visibility = draft.visibility.rawValue
+                existing.keepsExistingValues = false
+            }
             // Keep revisions distinct even when the system clock stalls or moves backward.
             let nextRevision = existing.enqueuedAt.timeIntervalSinceReferenceDate.nextUp
             existing.enqueuedAt = max(Date(), Date(timeIntervalSinceReferenceDate: nextRevision))
@@ -114,7 +132,8 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
                 score: draft.score,
                 note: draft.note,
                 visibility: draft.visibility.rawValue,
-                enqueuedAt: Date()
+                enqueuedAt: Date(),
+                keepsExistingValues: draft.keepsExistingValues
             ))
         }
         do {
@@ -217,7 +236,8 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
                 eventID: write.eventID,
                 score: write.score,
                 note: write.note,
-                visibility: LogVisibility(rawValue: write.visibility) ?? .friends
+                visibility: LogVisibility(rawValue: write.visibility) ?? .friends,
+                keepsExistingValues: write.keepsExistingValues
             )
             let revision = write.enqueuedAt
             do {
@@ -229,6 +249,11 @@ final class PendingWristbandWritesStore: PendingWristbandWriting, PendingWristba
                     continue
                 }
                 logger.error("Pending wristband rejected for eventID \(draft.eventID): \(error)")
+                if !write.isDeleted, write.modelContext != nil, write.enqueuedAt == revision,
+                   rejectedWrite == nil, announcedRejections.insert(draft.eventID).inserted {
+                    rejectedWrite = RejectedWrite(eventID: draft.eventID, score: draft.score, note: draft.note)
+                }
+                continue
             }
             guard currentUserIDProvider() == userID else { return }
             guard !write.isDeleted, write.modelContext != nil, write.enqueuedAt == revision else { continue }

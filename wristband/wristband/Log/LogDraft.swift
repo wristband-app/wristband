@@ -24,4 +24,7 @@ struct LogDraft: Sendable, Equatable {
     let visibility: LogVisibility
     /// Who the user went with. Nil when the picker never loaded: leave what is stored alone.
     var companions: Set<UUID>? = nil
+    /// The check for an existing wristband failed (no signal), so this form started blank. If one
+    /// exists, only what the user filled in is written, never the blanks or the default visibility.
+    var keepsExistingValues = false
 }

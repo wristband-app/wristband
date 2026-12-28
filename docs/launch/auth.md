@@ -22,6 +22,8 @@ Both URLs match the `com.wristband.wristband` URL scheme registered in `wristban
    `https://huvtbvszdttoretofeje.supabase.co/auth/v1/callback`
 3. Paste the **Client ID** and **Client Secret** into **Supabase Dashboard → Authentication → Providers → Google**.
 
+4. Set `WelcomeView.isGoogleEnabled` to `true`. The button is hidden until then.
+
 No third-party Google SDK is required in Xcode.
 
 ## 3. Email + Password Confirmation

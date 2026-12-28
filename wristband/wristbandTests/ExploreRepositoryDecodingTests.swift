@@ -313,4 +313,12 @@ struct ExploreRepositoryDecodingTests {
         #expect(people.first?.avatarURL?.absoluteString.hasSuffix(Self.avatarPath) == true)
         #expect(people.last?.avatarURL == nil)
     }
+
+    @Test("the location sent is rounded to about 1 km")
+    func locationIsCoarse() {
+        #expect(coarseDegrees(53.546124) == 53.55)
+        #expect(coarseDegrees(-113.493823) == -113.49)
+        let params = SuggestedArtistsRPCParams(limit: 5, nearLatitude: 53.546124, nearLongitude: -113.493823)
+        #expect(params.near_lat == 53.55 && params.near_lng == -113.49)
+    }
 }

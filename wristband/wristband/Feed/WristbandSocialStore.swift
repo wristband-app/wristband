@@ -17,6 +17,7 @@ struct WristbandSocialCounts: Equatable, Sendable {
 
 struct WristbandReply: Identifiable, Equatable, Sendable {
     let id: UUID
+    let authorID: UUID
     let authorName: String
     let body: String
     let createdAt: Date
@@ -29,7 +30,12 @@ final class WristbandSocialStore {
     private(set) var replies: [WristbandReply] = []
     private(set) var replyError: String?
     private(set) var isLoadingReplies = false
+    private(set) var isSendingReply = false
     var replyDraft = ""
+    /// Matches the length check on `wristband_replies.body`.
+    static let replyLimit = 500
+    /// The wristband the sheet is showing, so a slow answer or an old draft can't land on another one.
+    private var openWristbandID: UUID?
 
     private let client: SupabaseClient?
 
@@ -44,32 +50,18 @@ final class WristbandSocialStore {
     func loadCounts(for ids: [UUID]) async {
         guard let client, !ids.isEmpty else { return }
         do {
-            let likes: [LikeRow] = try await client
-                .from("wristband_likes")
-                .select("user_id,wristband_id")
-                .in("wristband_id", values: ids.map(\.uuidString))
-                .execute()
-                .value
-            let replyRows: [ReplyIDRow] = try await client
-                .from("wristband_replies")
-                .select("wristband_id")
-                .in("wristband_id", values: ids.map(\.uuidString))
-                .execute()
-                .value
-            let me = client.auth.currentUser?.id
-            var next: [UUID: WristbandSocialCounts] = [:]
-            for id in ids { next[id] = WristbandSocialCounts() }
-            for like in likes {
-                var row = next[like.wristband_id] ?? WristbandSocialCounts()
-                row.likeCount += 1
-                if like.user_id == me { row.liked = true }
-                next[like.wristband_id] = row
+            var rows: [CountRow] = []
+            // The function answers for at most 100 posts at a time.
+            for start in stride(from: 0, to: ids.count, by: 100) {
+                let page: [CountRow] = try await client
+                    .rpc("wristband_social_counts", params: ["p_ids": Array(ids[start..<min(start + 100, ids.count)])])
+                    .execute()
+                    .value
+                rows += page
             }
-            for reply in replyRows {
-                var row = next[reply.wristband_id] ?? WristbandSocialCounts()
-                row.replyCount += 1
-                next[reply.wristband_id] = row
-            }
+            let next = Dictionary(rows.map {
+                ($0.wristband_id, WristbandSocialCounts(likeCount: $0.like_count, replyCount: $0.reply_count, liked: $0.liked))
+            }, uniquingKeysWith: { first, _ in first })
             counts.merge(next) { _, new in new }
         } catch {
             // Counts stay at the last successful load. The feed itself is unchanged.
@@ -105,6 +97,8 @@ final class WristbandSocialStore {
     }
 
     func loadReplies(wristbandID: UUID) async {
+        if openWristbandID != wristbandID { replyDraft = "" }
+        openWristbandID = wristbandID
         replyError = nil
         replies = []
         isLoadingReplies = true
@@ -117,16 +111,18 @@ final class WristbandSocialStore {
         do {
             let rows: [ReplyRow] = try await client
                 .from("wristband_replies")
-                .select("id,body,created_at,profile:profiles(display_name,username)")
+                .select("id,user_id,body,created_at,profile:profiles(display_name,username)")
                 .eq("wristband_id", value: wristbandID.uuidString)
                 .order("created_at", ascending: true)
                 .execute()
                 .value
+            guard openWristbandID == wristbandID else { return }
             replies = rows.map { row in
                 let name = row.profile?.display_name?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let username = row.profile?.username
                 return WristbandReply(
                     id: row.id,
+                    authorID: row.user_id,
                     authorName: (name?.isEmpty == false ? name : nil) ?? username ?? "Someone",
                     body: row.body,
                     createdAt: row.created_at
@@ -139,34 +135,58 @@ final class WristbandSocialStore {
 
     func sendReply(wristbandID: UUID) async {
         let body = replyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty, body.count <= 500 else { return }
+        guard !body.isEmpty, !isSendingReply else { return }
+        guard body.unicodeScalars.count <= Self.replyLimit else {
+            replyError = "Replies can be up to \(Self.replyLimit) characters."
+            return
+        }
         guard let client, let me = client.auth.currentUser?.id else {
             replyError = "Please sign in to reply."
             return
         }
+        isSendingReply = true
+        defer { isSendingReply = false }
         do {
             try await client
                 .from("wristband_replies")
                 .insert(ReplyInsert(wristband_id: wristbandID, user_id: me, body: body))
                 .execute()
-            replyDraft = ""
             var current = counts(for: wristbandID)
             current.replyCount += 1
             counts[wristbandID] = current
+            guard openWristbandID == wristbandID else { return } // another post's sheet is open now
+            replyDraft = ""
             await loadReplies(wristbandID: wristbandID)
+        } catch let error as PostgrestError where error.code == "53400" {
+            replyError = "That's a lot of replies. Try again in a few minutes."
         } catch {
             replyError = "We couldn't post that reply."
         }
     }
+
+    func isMine(_ reply: WristbandReply) -> Bool {
+        reply.authorID == client?.auth.currentUser?.id
+    }
+
+    func deleteReply(_ reply: WristbandReply, wristbandID: UUID) async {
+        guard let client else { return }
+        do {
+            try await client.from("wristband_replies").delete().eq("id", value: reply.id.uuidString).execute()
+            replies.removeAll { $0.id == reply.id }
+            var current = counts(for: wristbandID)
+            current.replyCount = max(0, current.replyCount - 1)
+            counts[wristbandID] = current
+        } catch {
+            replyError = "We couldn't delete that reply."
+        }
+    }
 }
 
-private struct LikeRow: Decodable {
-    let user_id: UUID
+private struct CountRow: Decodable {
     let wristband_id: UUID
-}
-
-private struct ReplyIDRow: Decodable {
-    let wristband_id: UUID
+    let like_count: Int
+    let reply_count: Int
+    let liked: Bool
 }
 
 private struct LikeInsert: Encodable {
@@ -186,6 +206,7 @@ private struct ReplyRow: Decodable {
         let username: String?
     }
     let id: UUID
+    let user_id: UUID
     let body: String
     let created_at: Date
     let profile: Profile?

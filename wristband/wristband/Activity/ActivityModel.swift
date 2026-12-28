@@ -51,7 +51,7 @@ struct ActivityItem: Identifiable, Hashable, Sendable {
         let showName = event?.name ?? "a show"
         switch kind {
         case .follow: return "started following you"
-        case .sameShow: return "was at \(showName) too and gave it a \(score ?? 0)"
+        case .sameShow: return "was at \(showName) too" + (score.map { " and gave it a \($0)" } ?? "")
         case .firstWristband: return "logged their first wristband: \(showName)"
         }
     }

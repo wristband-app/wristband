@@ -73,6 +73,11 @@ function hook(record: Record<string, unknown>, secret = "hook-secret"): Request 
 
 const sameShow = { id: NOTE, user_id: ME, actor_id: ACTOR, kind: "same_show", wristband_id: WB };
 
+Deno.test("same_show leaves out a missing rating but keeps a real 0", () => {
+  assertEquals(alertBody("same_show", "Maya", "Night Fever", null), "Maya was at Night Fever too");
+  assertEquals(alertBody("same_show", "Maya", "Night Fever", 0), "Maya was at Night Fever too and gave it a 0");
+});
+
 Deno.test("same_show sends the Activity sentence to every device, signed for APNs", async () => {
   const { handler, calls, publicKey } = await setup({
     tokens: [{ token: TOKEN_A, environment: "sandbox" }, { token: TOKEN_B, environment: "production" }],

@@ -4273,6 +4273,7 @@ begin
      or (v_first.starts_at at time zone 'Pacific/Honolulu')::date <> '1991-01-20' then
     raise exception 'add_show: the day changes with the phone''s time zone';
   end if;
+  perform public.add_show(rpad('Add Show Long', 100, 'x'), repeat('v', 200), repeat('c', 120), '1991-01-20');
   select * into v_again from public.add_show('add show new', 'probe hall', 'Probeville', '1991-01-20');
   if v_again.id <> v_first.id then raise exception 'add_show: added the same show twice'; end if;
   select * into v_again from public.add_show('Add Show New', 'Probe Hall', 'Probeville', '1991-01-21');
@@ -4319,5 +4320,112 @@ begin
   delete from public.events where id = v_known;
   delete from public.profiles where id = v_user;
   delete from auth.users where id = v_user;
+end
+$$;
+
+-- Launch audit (20261228160000): replies are filtered, reportable and limited, created_at can't be
+-- forged, and the feed's counts match what the viewer may see.
+do $$
+declare
+  v_owner uuid := gen_random_uuid();
+  v_author uuid := gen_random_uuid();
+  v_event uuid;
+  v_band uuid;
+  v_reply uuid;
+  v_row record;
+  v_count int;
+  v_blocked boolean := false;
+begin
+  insert into auth.users (id, aud, role, email)
+    values (v_owner, 'authenticated', 'authenticated', 'rls-probe-launch-owner@example.invalid'),
+           (v_author, 'authenticated', 'authenticated', 'rls-probe-launch-author@example.invalid');
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe launch', 'Probe Venue', '2026-01-01 00:00:00+00', 'rls-probe', 'probe-event-launch')
+  returning id into v_event;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  begin
+    insert into public.wristbands (user_id, event_id, score, visibility, created_at)
+      values (v_owner, v_event, 9, 'everyone', '2099-01-01');
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'wristbands: a client chose created_at';
+  end if;
+  insert into public.wristbands (user_id, event_id, score, note, visibility)
+    values (v_owner, v_event, 9, 'n', 'everyone') returning id into v_band;
+  if has_column_privilege('public.wristband_likes', 'created_at', 'INSERT')
+     or has_column_privilege('public.wristband_replies', 'created_at', 'INSERT')
+     or has_column_privilege('public.follows', 'created_at', 'INSERT')
+     or has_column_privilege('public.event_requests', 'created_at', 'INSERT') then
+    raise exception 'rate limits: a client can backdate created_at';
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_author), true);
+  insert into public.wristband_likes (user_id, wristband_id) values (v_author, v_band);
+  insert into public.wristband_replies (wristband_id, user_id, body) values (v_band, v_author, 'great night');
+  insert into public.wristband_replies (wristband_id, user_id, body) values (v_band, v_author, 'you nazi');
+  select * into strict v_row from public.wristband_social_counts(array[v_band, v_band]);
+  if v_row.like_count <> 1 or v_row.reply_count <> 2 or not v_row.liked then
+    raise exception 'social counts: wrong for the author: %', v_row;
+  end if;
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  if exists (select 1 from public.wristband_replies where body = 'you nazi') then
+    raise exception 'replies: a hidden reply reached someone else';
+  end if;
+  select id into strict v_reply from public.wristband_replies where body = 'great night';
+  select * into strict v_row from public.wristband_social_counts(array[v_band]);
+  if v_row.liked or v_row.reply_count <> (select count(*) from public.wristband_replies where wristband_id = v_band) then
+    raise exception 'social counts: disagree with what the viewer can read: %', v_row;
+  end if;
+  insert into public.reports (reporter_id, reported_user_id, reply_id, reason) values (v_owner, v_author, v_reply, 'spam');
+
+  -- 2 replies so far; the 31st in ten minutes is refused.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_author), true);
+  for i in 3..30 loop
+    insert into public.wristband_replies (wristband_id, user_id, body) values (v_band, v_author, 'r' || i);
+  end loop;
+  v_blocked := false;
+  begin
+    insert into public.wristband_replies (wristband_id, user_id, body) values (v_band, v_author, 'one too many');
+  exception when sqlstate '53400' then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'replies: no burst limit';
+  end if;
+
+  -- Deleting a reply keeps the report about it.
+  delete from public.wristband_replies where id = v_reply;
+  reset role;
+  select count(*) into v_count from public.reports where reported_user_id = v_author and reply_id is null;
+  if v_count <> 1 then
+    raise exception 'reports: lost with the reply';
+  end if;
+
+  v_blocked := false;
+  begin
+    update public.wristbands set note = repeat('x', 2001) where id = v_band;
+  exception when check_violation then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'wristbands: a 2,001 character note was accepted';
+  end if;
+
+  delete from public.wristbands where event_id = v_event;
+  delete from public.events where id = v_event;
+  delete from public.profiles where id in (v_owner, v_author);
+  delete from auth.users where id in (v_owner, v_author);
+exception when others then
+  reset role;
+  delete from public.wristbands where user_id in (v_owner, v_author);
+  delete from public.events where source_id = 'probe-event-launch';
+  delete from public.profiles where id in (v_owner, v_author);
+  delete from auth.users where id in (v_owner, v_author);
+  raise;
 end
 $$;

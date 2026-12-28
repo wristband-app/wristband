@@ -77,9 +77,6 @@ final class EventDetailViewModel {
     /// `true` while `prepareLogSheet()` is retrying the lookup; extra taps are ignored.
     private(set) var isRetryingLookup = false
 
-    /// The Log sheet can open without risking a blank draft over an existing wristband.
-    var canOpenLog: Bool { isLookupSettled && !prefillLookupFailed }
-
     /// Toast shown after a collect attempt (error cases only; success/queued use Reveal).
     var collectToast: WBToastContent?
 
@@ -229,8 +226,9 @@ final class EventDetailViewModel {
         isLookupSettled = true
     }
 
-    /// Manual "I was there": returns true when the sheet is safe to open. After a failed
-    /// lookup it re-runs only the own-wristband lookup, and shows the error toast if that fails too.
+    /// Manual "I was there". After a failed lookup it tries the own-wristband lookup once more, then
+    /// opens either way: a show must be loggable with no signal. `collect` marks a draft made without
+    /// an answer so it can't blank an existing wristband. False only for a tap that should be ignored.
     func prepareLogSheet() async -> Bool {
         guard isLookupSettled, !isRetryingLookup else { return false }
         guard prefillLookupFailed else { return true }
@@ -238,19 +236,7 @@ final class EventDetailViewModel {
         defer { isRetryingLookup = false }
         prefillLookupFailed = false
         prefill = await fetchPrefillState()
-        return shouldAutoOpenLog()
-    }
-
-    /// Called once after load when the screen was opened to log (Feed / Search pill).
-    /// Returns false and shows a toast when the own-wristband check failed, so a blank
-    /// draft can't overwrite an existing wristband's note.
-    func shouldAutoOpenLog() -> Bool {
-        guard prefillLookupFailed else { return true }
-        collectToast = WBToastContent(
-            message: "We couldn't check your wristbands for this show. Please try again.",
-            variant: .error
-        )
-        return false
+        return true
     }
 
     // MARK: - Save toggle
@@ -300,13 +286,17 @@ final class EventDetailViewModel {
     func collect(_ draft: LogDraft, photos: LogPhotoChanges = .none) -> Task<Void, Never>? {
         guard !collectInFlight else { return nil }
         collectInFlight = true
+        var draft = draft
+        draft.keepsExistingValues = prefillLookupFailed
 
-        let task = Task { [weak self] in
+        let task = Task { [weak self, draft] in
             guard let self else { return }
             defer { self.collectInFlight = false }
             do {
                 try await self.wristbandWriter.saveKeepingWristband(draft)
+                self.reconcileQueuedWrite(with: draft)
                 if !photos.isEmpty { await self.syncPhotos(photos) }
+                self.prefillLookupFailed = false
                 self.prefill = await self.fetchPrefillState()
                 self.collectedWristband = self.makeCollectedWristband(from: draft)
                 self.lastOutcome = .posted
@@ -362,6 +352,20 @@ final class EventDetailViewModel {
             }
         }
         return task
+    }
+
+    /// An older queued draft must not overwrite what was just saved. A full draft replaces it; a
+    /// blank-start one is merged in, so the queued values it didn't touch still get sent.
+    private func reconcileQueuedWrite(with draft: LogDraft) {
+        guard let store = pendingWritesStore, store.hasPendingWrite(for: draft.eventID) else { return }
+        guard draft.keepsExistingValues, let userID = currentUserIDProvider() else {
+            return store.discard(eventID: draft.eventID)
+        }
+        do {
+            try store.enqueue(draft, for: userID)
+        } catch {
+            logger.error("collect: queued draft not merged: \(error)")
+        }
     }
 
     /// Writes the photo changes for a posted wristband.

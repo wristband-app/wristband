@@ -56,7 +56,15 @@ final class LogSheetViewModel {
     /// The user's score, 0–10. Nil until the user rates the show.
     var score: Int? = nil
     /// The user's optional note.
-    var note: String = ""
+    var note: String = "" {
+        didSet {
+            // Postgres counts code points, not characters.
+            guard note.unicodeScalars.count > Self.noteLimit else { return }
+            note = String(String.UnicodeScalarView(note.unicodeScalars.prefix(Self.noteLimit)))
+        }
+    }
+    /// Matches `wristbands_note_length`.
+    static let noteLimit = 2000
     /// Who can see this log entry. Defaults to `.friends` (V4Log default + DB default).
     var visibility: LogVisibility = .friends
 

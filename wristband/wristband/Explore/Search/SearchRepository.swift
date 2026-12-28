@@ -165,8 +165,8 @@ struct SearchSuggestRPCParams: Encodable, Equatable {
         kinds = query.kinds.isEmpty ? nil : query.kinds.map(\.rawValue).sorted()
         // A point needs both halves.
         let hasPoint = query.nearLatitude != nil && query.nearLongitude != nil
-        near_lng = hasPoint ? query.nearLongitude : nil
-        near_lat = hasPoint ? query.nearLatitude : nil
+        near_lng = hasPoint ? query.nearLongitude.map(coarseDegrees) : nil
+        near_lat = hasPoint ? query.nearLatitude.map(coarseDegrees) : nil
     }
 }
 
@@ -179,8 +179,8 @@ struct SuggestedArtistsRPCParams: Encodable, Equatable {
     init(limit: Int, nearLatitude: Double?, nearLongitude: Double?) {
         lim = clampedLimit(limit)
         let hasPoint = nearLatitude != nil && nearLongitude != nil
-        near_lng = hasPoint ? nearLongitude : nil
-        near_lat = hasPoint ? nearLatitude : nil
+        near_lng = hasPoint ? nearLongitude.map(coarseDegrees) : nil
+        near_lat = hasPoint ? nearLatitude.map(coarseDegrees) : nil
     }
 }
 
@@ -201,8 +201,8 @@ struct ArtistShowsRPCParams: Encodable, Equatable {
         near = query.nearMe
         sort = query.sort.rawValue
         let hasPoint = query.nearLatitude != nil && query.nearLongitude != nil
-        near_lng = hasPoint ? query.nearLongitude : nil
-        near_lat = hasPoint ? query.nearLatitude : nil
+        near_lng = hasPoint ? query.nearLongitude.map(coarseDegrees) : nil
+        near_lat = hasPoint ? query.nearLatitude.map(coarseDegrees) : nil
     }
 }
 

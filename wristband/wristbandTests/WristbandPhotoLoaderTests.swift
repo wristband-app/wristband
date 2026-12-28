@@ -71,4 +71,29 @@ struct WristbandPhotoLoaderTests {
         await #expect(throws: WristbandPhotoError.notConfigured) { try await loader.data(for: loaderPath) }
         #expect(await counter.count == 0)
     }
+
+    @Test("a saved photo survives a relaunch; clear() and old age remove it")
+    func diskCache() async throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let counter = FetchCounter()
+        let viewer = ViewerBox()
+        func launch() -> WristbandPhotoLoader {
+            WristbandPhotoLoader(viewerID: { viewer.id }, fetch: { _ in await counter.hit(); return Data([1]) }, directory: directory)
+        }
+        _ = try await launch().data(for: loaderPath)
+        #expect(try await launch().data(for: loaderPath) == Data([1]))
+        #expect(await counter.count == 1)
+
+        WristbandPhotoLoader.removeFiles(in: directory, olderThan: .distantPast)
+        _ = try await launch().data(for: loaderPath)
+        #expect(await counter.count == 1)
+        WristbandPhotoLoader.removeFiles(in: directory, olderThan: .distantFuture)
+        _ = try await launch().data(for: loaderPath)
+        #expect(await counter.count == 2)
+
+        launch().clear()
+        _ = try await launch().data(for: loaderPath)
+        #expect(await counter.count == 3)
+    }
 }

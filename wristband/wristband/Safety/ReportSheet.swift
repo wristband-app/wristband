@@ -49,7 +49,7 @@ struct ReportSheet: View {
 
     @ViewBuilder
     private var form: some View {
-        Text(viewModel.target.wristbandID == nil ? "Report \(viewModel.target.label)" : "Report this wristband")
+        Text(viewModel.target.replyID != nil ? "Report this reply" : viewModel.target.wristbandID != nil ? "Report this wristband" : "Report \(viewModel.target.label)")
             .wbType(.profileName)
             .foregroundStyle(Color.wbInk)
             .accessibilityAddTraits(.isHeader)

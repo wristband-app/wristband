@@ -11,6 +11,7 @@ struct WristbandRepliesSheet: View {
     let wristbandID: UUID
     @Bindable var social: WristbandSocialStore
     @Environment(\.dismiss) private var dismiss
+    @State private var reporting: WristbandReply?
 
     var body: some View {
         NavigationStack {
@@ -42,20 +43,23 @@ struct WristbandRepliesSheet: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(social.replies) { reply in
-                                VStack(alignment: .leading, spacing: Spacing.xxs) {
-                                    Text(reply.authorName)
-                                        .wbType(.headline)
-                                        .foregroundStyle(Color.wbInk)
-                                    Text(reply.body)
-                                        .wbType(.body)
-                                        .foregroundStyle(Color.wbInk)
+                                HStack(alignment: .top, spacing: Spacing.sm) {
+                                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                                        Text(reply.authorName)
+                                            .wbType(.headline)
+                                            .foregroundStyle(Color.wbInk)
+                                        Text(reply.body)
+                                            .wbType(.body)
+                                            .foregroundStyle(Color.wbInk)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .accessibilityElement(children: .combine)
+                                    replyMenu(reply)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.vertical, Spacing.sm)
                                 .overlay(alignment: .bottom) {
                                     Rectangle().fill(Color.wbHairline).frame(height: 1)
                                 }
-                                .accessibilityElement(children: .combine)
                             }
                         }
                         .padding(.horizontal, Spacing.lg)
@@ -72,7 +76,7 @@ struct WristbandRepliesSheet: View {
                         Task { await social.sendReply(wristbandID: wristbandID) }
                     }
                     .buttonStyle(.wbFill)
-                    .disabled(social.replyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(social.isSendingReply || social.replyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding(Spacing.lg)
             }
@@ -85,8 +89,31 @@ struct WristbandRepliesSheet: View {
                 }
             }
             .task { await social.loadReplies(wristbandID: wristbandID) }
+            .sheet(item: $reporting) { reply in
+                ReportSheet(target: ReportTarget(userID: reply.authorID, label: reply.authorName, replyID: reply.id)) { blocked in
+                    if blocked { Task { await social.loadReplies(wristbandID: wristbandID) } }
+                }
+            }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func replyMenu(_ reply: WristbandReply) -> some View {
+        Menu {
+            if social.isMine(reply) {
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    Task { await social.deleteReply(reply, wristbandID: wristbandID) }
+                }
+            } else {
+                Button("Report or block", systemImage: "flag") { reporting = reply }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .foregroundStyle(Color.wbSecondary)
+                .frame(width: Spacing.touchTarget, height: Spacing.touchTarget)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Options for \(reply.authorName)'s reply")
     }
 }
 

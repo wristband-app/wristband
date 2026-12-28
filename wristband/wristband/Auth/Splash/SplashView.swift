@@ -38,6 +38,8 @@ struct SplashView: View {
     /// Hold duration before auto-advancing to the next route.
     /// Exposed as a constant so it is pinned by tests and easy to tune.
     static let holdSeconds: TimeInterval = 1.0
+    /// Longest wait for the profile on a slow network. After it the app opens without the username.
+    static let profileTimeoutSeconds: TimeInterval = 8
 
     /// Bottom inset for the wordmark: 54pt from the container bottom.
     /// Source: V4Splash.dc.html line 23 (`bottom: 54px`).
@@ -80,7 +82,7 @@ struct SplashView: View {
         // until both complete (simpler than a provisional route). F3, AC-5.
         .task {
             async let sleep: Void = Task.sleep(for: .seconds(Self.holdSeconds))
-            async let profile: Void = auth.ensureProfileLoaded()
+            async let profile: Void = loadProfile()
             do {
                 try await sleep
                 await profile
@@ -89,6 +91,15 @@ struct SplashView: View {
                                      needsUsername: auth.needsUsername,
                                      needsOnboarding: auth.needsOnboarding,
                                      needsAgeCheck: auth.needsAgeCheck)
+        }
+    }
+
+    /// Not a task group: that would wait for a token refresh that ignores cancellation.
+    private func loadProfile() async {
+        Task { await auth.ensureProfileLoaded() }
+        let deadline = ContinuousClock.now + .seconds(Self.profileTimeoutSeconds)
+        while !auth.isProfileLoaded, ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
         }
     }
 }

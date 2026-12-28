@@ -45,6 +45,28 @@ read the newest visible community posts first. The old version block-checked eve
 On in-memory Postgres 17 with synthetic data, 40,000 wristbands went from 237 ms to 5 ms and 10,000 from
 62 ms to 4 ms, with identical rows over 8 pages. No Swift changes. Hosted `db push` is an owner step.
 
+### Launch audit fixes (2026-12-28)
+
+Branch `fix/launch-audit`. App and server changes ship together: run the hosted `db push`
+(`20261228160000_launch_safety.sql`) and deploy `import-events` and `send-push` **before** the build
+that uses them, or like and reply counts stay empty.
+
+- A failed or slow (8 s) profile read opens the app instead of the username screen, which could
+  replace an existing name.
+- "Friends who went" was failing for everyone: `wristband_companions` gave `wristbands` a second link
+  to `profiles`, so embeds must name `wristbands_user_id_fkey`.
+- Replies use the note filter (`hidden`), can be reported, blocked or deleted, and are rate-limited.
+- Clients can no longer set `created_at` on a wristband. Notes, cities and requests have length limits.
+- With no signal the log sheet still opens; such a draft never blanks an existing wristband
+  (`LogDraft.keepsExistingValues`). A log the server refuses stays queued and the user is told.
+- Feed photos are cached on disk for two weeks and removed at sign-out. Smaller feed versions are not
+  done: Supabase image resizing needs a paid plan.
+- The location sent is rounded to 0.01 degrees, so the "coarse location" privacy answer is right.
+- The Google button is hidden (`WelcomeView.isGoogleEnabled`) until the provider is on.
+
+Owner steps: GitHub Pages for `wristband-web` (private repo, Terms and Privacy links return 404),
+custom SMTP plus the code template, the Supabase plan, and a reviewer test account.
+
 ## Resume (2026-12-27)
 
 ### Sign-in options and TestFlight prep

@@ -20,6 +20,8 @@ struct ReportTarget: Equatable, Sendable {
     let label: String
     /// Set when the report is about one wristband (its note).
     var wristbandID: UUID?
+    /// Set when the report is about one reply.
+    var replyID: UUID?
 }
 
 @MainActor
@@ -62,7 +64,7 @@ final class ReportViewModel {
         guard canSend, let reason else { return }
         phase = .sending
         do {
-            try await client.report(target.userID, wristbandID: target.wristbandID, reason: reason, details: details)
+            try await client.report(target.userID, wristbandID: target.wristbandID, replyID: target.replyID, reason: reason, details: details)
             if alsoBlock {
                 do {
                     try await client.block(target.userID)

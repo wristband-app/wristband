@@ -127,7 +127,7 @@ struct SupabaseFeedReader: FeedReader {
         } catch let error as PostgrestError where error.code == "PGRST202" {
             // Keep community posts available until the mixed feed migration is live.
             var query = client.from("wristbands")
-                .select("id,score,note,note_hidden,created_at,cursor_time:created_at,owner:profiles!inner(id,username,display_name,avatar_url),event:events(\(Event.selectColumns)),photos:wristband_photos(id,wristband_id,path,position)")
+                .select("id,score,note,note_hidden,created_at,cursor_time:created_at,owner:profiles!wristbands_user_id_fkey!inner(id,username,display_name,avatar_url),event:events(\(Event.selectColumns)),photos:wristband_photos(id,wristband_id,path,position)")
                 .neq("user_id", value: userID.uuidString)
             if let cursor { query = query.or(cursor.olderRowsFilter) }
             rows = try await query.order("created_at", ascending: false)

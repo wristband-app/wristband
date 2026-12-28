@@ -29,6 +29,9 @@ struct WelcomeView: View {
         return .init(id: UUID(), style: BandStyle(hue: hues[index % hues.count], pattern: patterns[(index * 5 + 2) % patterns.count]))
     }
 
+    /// Off until the Google provider is turned on in Supabase (docs/launch/auth.md).
+    static let isGoogleEnabled = false
+
     // MARK: - Environment
 
     @Environment(AuthStore.self) private var auth
@@ -96,10 +99,12 @@ struct WelcomeView: View {
     private var authButtons: some View {
         VStack(spacing: Spacing.xs) {
             appleButton
-            Button("Continue with Google") {
-                Task { await auth.signInWithGoogle(router: router) }
+            if Self.isGoogleEnabled {
+                Button("Continue with Google") {
+                    Task { await auth.signInWithGoogle(router: router) }
+                }
+                .buttonStyle(.wbFill)
             }
-            .buttonStyle(.wbFill)
             Button("Use email") {
                 auth.lastError = nil
                 path.append(AuthDestination.email)

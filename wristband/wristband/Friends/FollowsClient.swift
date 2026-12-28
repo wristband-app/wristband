@@ -56,16 +56,29 @@ struct SupabaseFollowsClient: FollowsReader, FollowWriter {
             enum CodingKeys: String, CodingKey { case followerID = "follower_id" }
         }
 
-        async let followingRows: [FolloweeRow] = client
-            .from("follows")
-            .select("followee_id")
-            .eq("follower_id", value: me.uuidString)
-            .execute()
-            .value
+        // The server returns at most 1,000 rows at a time.
+        @Sendable func allFollowing() async throws -> [FolloweeRow] {
+            var rows: [FolloweeRow] = []
+            while true {
+                let page: [FolloweeRow] = try await client
+                    .from("follows")
+                    .select("followee_id")
+                    .eq("follower_id", value: me.uuidString)
+                    .order("followee_id")
+                    .range(from: rows.count, to: rows.count + 999)
+                    .execute()
+                    .value
+                rows += page
+                if page.count < 1000 { return rows }
+            }
+        }
+        async let followingRows = allFollowing()
+        // shortcut: the 1,000 newest followers. Older ones read "Follow", not "Follow back".
         async let followerRows: [FollowerRow] = client
             .from("follows")
             .select("follower_id")
             .eq("followee_id", value: me.uuidString)
+            .order("created_at", ascending: false)
             .execute()
             .value
 
