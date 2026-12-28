@@ -530,6 +530,7 @@ private struct DetailsSection: View {
         case "setlistfm":    return "setlist.fm"
         case "seatgeek":     return "SeatGeek"
         case "seed":         return "Seed"
+        case "user":         return "Added by a fan"
         default:             return event.source.capitalized
         }
     }

@@ -73,7 +73,7 @@ struct SearchStartContent: View {
                         VStack(alignment: .leading, spacing: Spacing.xl) {
                             wereYouThereSection
                             recentSection
-                            SearchRequestCard(vm: resultsVM)
+                            AddShowCard(vm: resultsVM)
                         }
                         .padding(.horizontal, Spacing.lg)
                         .padding(.top, Spacing.xs)
@@ -101,8 +101,9 @@ struct SearchStartContent: View {
                 FriendProfileView(friend: friend)
             }
         }
-        // F2-04: toast overlays the full NavigationStack (B02 and B03 share one resultsVM).
-        .wbToast($resultsVM.toast)
+        .sheet(isPresented: $resultsVM.isAddingShow, onDismiss: resultsVM.finishAddingShow) {
+            AddShowSheet(viewModel: AddShowViewModel(name: resultsVM.query)) { resultsVM.addedShow = $0 }
+        }
         .onChange(of: resultsVM.pushedEvent == nil) { _, isBack in
             guard isBack else { return }
             Task {
@@ -228,9 +229,10 @@ private struct RecentSearchRow: View {
     }
 }
 
-// MARK: - SearchRequestCard
+// MARK: - AddShowCard
 
-private struct SearchRequestCard: View {
+/// Under the start screen and under results, because an artist's other nights can match when yours is missing.
+struct AddShowCard: View {
 
     let vm: SearchResultsViewModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -242,16 +244,13 @@ private struct SearchRequestCard: View {
         layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Can't find your show?").wbType(.headline).foregroundStyle(Color.wbInk)
-                Text("Tell us and we'll add it.").wbType(.meta).foregroundStyle(Color.wbInkMuted)
+                Text("Add it yourself.").wbType(.meta).foregroundStyle(Color.wbInkMuted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Request") { Task { await vm.requestShow(query: nil) } }
+            Button("Add") { vm.startAddingShow() }
                 .buttonStyle(WBPillButtonStyle(.paper))
                 .fixedSize()
-                .disabled(vm.isRequestingShow)
-                .accessibilityLabel("Request a show")
-                .accessibilityHint("Sends a request to our team.")
-                .accessibilityValue(vm.isRequestingShow ? "Sending" : "")
+                .accessibilityLabel("Add your show")
         }
         .padding(Spacing.lg)
         .background(Color.wbFill, in: .rect(cornerRadius: Radius.sheet, style: .continuous))
@@ -317,22 +316,10 @@ private func makePreviewDefaultsWithTerms(suite: String) -> UserDefaults {
     return d
 }
 
-// MARK: - Preview stub writers (file-private)
-
-private struct PreviewSuccessEventRequestWriter: EventRequestWriter {
-    func create(query: String?) async throws { }
-}
-
-private struct PreviewErrorEventRequestWriter: EventRequestWriter {
-    struct E: Error {}
-    func create(query: String?) async throws { throw E() }
-}
-
 private func makePreviewContent(
     eventsReader: any EventsReader,
     loggedIDs: Set<UUID> = [],
-    defaults: UserDefaults,
-    eventRequestWriter: (any EventRequestWriter)? = nil
+    defaults: UserDefaults
 ) -> some View {
     let startVM = SearchStartViewModel(
         eventsReader: eventsReader,
@@ -343,8 +330,7 @@ private func makePreviewContent(
     let resultsVM = SearchResultsViewModel(
         eventsStore: EventsStore(reader: eventsReader, debounceDuration: .zero),
         recentSearches: recents,
-        wristbandsReader: PreviewWristbandsReader(loggedIDs: loggedIDs),
-        eventRequestWriter: eventRequestWriter ?? PreviewSuccessEventRequestWriter()
+        wristbandsReader: PreviewWristbandsReader(loggedIDs: loggedIDs)
     )
     // SearchStartView owns `.task { load() }` at runtime; previews render SearchStartContent directly.
     return SearchStartContent(vm: startVM, resultsVM: resultsVM, onCancel: {})
@@ -402,30 +388,4 @@ private func makePreviewContent(
         defaults: makePreviewDefaults(suite: "preview.b02.rm")
     )
     .environment(\.wbReduceMotion, true)
-}
-
-#Preview("SearchStartView · B02 toast visible (success)") {
-    makePreviewContent(
-        eventsReader: PreviewEventsReader(events: [previewEvent1, previewEvent2, previewEvent3]),
-        loggedIDs: [previewEvent1.id],
-        defaults: makePreviewDefaultsWithTerms(suite: "preview.b02.toast.success"),
-        eventRequestWriter: PreviewSuccessEventRequestWriter()
-    )
-    .wbToast(.constant(WBToastContent(
-        message: "Thanks. We'll look into it.",
-        variant: .success
-    )))
-}
-
-#Preview("SearchStartView · B02 toast visible (error)") {
-    makePreviewContent(
-        eventsReader: PreviewEventsReader(events: [previewEvent1, previewEvent2, previewEvent3]),
-        loggedIDs: [previewEvent1.id],
-        defaults: makePreviewDefaultsWithTerms(suite: "preview.b02.toast.error"),
-        eventRequestWriter: PreviewErrorEventRequestWriter()
-    )
-    .wbToast(.constant(WBToastContent(
-        message: "We couldn't send your request. Please try again.",
-        variant: .error
-    )))
 }

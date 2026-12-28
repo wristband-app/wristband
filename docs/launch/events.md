@@ -6,6 +6,7 @@
 | SeatGeek | Upcoming concerts | Venue | 100/minute | harvest (4,000/day) + search |
 | setlist.fm | Past (and announced) shows | City centre | 1,440/day, 2/sec | harvest (1,300) + search |
 | MusicBrainz | Past shows (sparse) | — | 1/sec | search only |
+| `user` | Past shows people add themselves | — | 50/person/day | `add_show()`, from "Can't find your show?" |
 
 All writes go through `public.ingest_events()`, which merges the same show from different
 sources (same artist, same local date, same city or venue). A venue's coordinates replace

@@ -24,7 +24,7 @@ Privacy Policy.
 | Contact Info | Name | Display name |
 | Identifiers | User ID | Account ID / username |
 | User Content | Photos or Videos | Profile photo |
-| User Content | Other User Content | Wristbands, scores, notes, follows, reports, show requests |
+| User Content | Other User Content | Wristbands, scores, notes, follows, reports, shows people add |
 | Location | Coarse Location | The city the user picks (no GPS) |
 
 ## Age rating

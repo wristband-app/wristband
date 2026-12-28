@@ -3,14 +3,14 @@
 //  wristband
 //
 //  Observable view-model for the B03 search-results layout (F2-03).
-//  F2-04 adds `requestShow(query:)`, `toast`, and `isRequestingShow`.
+//  Also runs "Can't find your show?": the Add your show sheet, then the new show's Log sheet.
 //
 //  Ownership note: SearchResultsViewModel owns the single RecentSearchesStore
 //  instance for the entire search sheet. B02 (SearchStartContent) reads
 //  `resultsVM.recentSearches` so both modes share the same list.
 //
 //  No Supabase SDK import — data access goes through EventsStore, EventsReader,
-//  WristbandsReader and EventRequestWriter protocol seams.
+//  WristbandsReader protocol seam.
 //
 
 import Foundation
@@ -57,12 +57,10 @@ final class SearchResultsViewModel {
     /// Shows in the results the current user has already logged, and the score they gave.
     private(set) var loggedScores: [UUID: Int?] = [:]
 
-    /// Current toast to display. `nil` when no toast is visible.
-    /// Read-write so the parent can pass `$resultsVM.toast` to `.wbToast(_:)`.
-    var toast: WBToastContent?
-
-    /// `true` while a show request is in-flight. Disables both Request pills.
-    private(set) var isRequestingShow = false
+    /// The "Add your show" sheet.
+    var isAddingShow = false
+    /// The show that sheet added, opened when it closes.
+    @ObservationIgnored var addedShow: Event?
 
     /// Set to push an event onto the NavigationStack owned by `SearchStartContent`.
     /// Cleared by NavigationStack when the destination view is dismissed.
@@ -80,7 +78,6 @@ final class SearchResultsViewModel {
     let recentSearches: RecentSearchesStore
     private let wristbandsReader: any WristbandsReader
     let people: PeopleSearchStore
-    private let eventRequestWriter: any EventRequestWriter
 
     // MARK: - Init
 
@@ -95,17 +92,14 @@ final class SearchResultsViewModel {
     ///   - people: Inject a stub-backed store in tests. Defaults to the live `PeopleSearchStore`.
     ///   - eventImporter: Fetches real shows on submit when results are thin; used only when
     ///     `eventsStore` is nil. Defaults to the live importer.
-    ///   - eventRequestWriter: Inject a stub in tests. Defaults to
-    ///     `SupabaseEventRequestWriter` created in the init body (F2-04).
     init(
         eventsStore: EventsStore? = nil,
         recentSearches: RecentSearchesStore? = nil,
         wristbandsReader: (any WristbandsReader)? = nil,
         people: PeopleSearchStore? = nil,
-        eventRequestWriter: (any EventRequestWriter)? = nil,
         eventImporter: (any EventImporting)? = nil
     ) {
-        // All five dependencies are @MainActor-isolated (or call @MainActor-isolated code)
+        // All of these dependencies are @MainActor-isolated (or call @MainActor-isolated code)
         // so they cannot be default parameter-value expressions. Create them here — the
         // init body runs on the main actor because the class is @MainActor.
         // The live store fetches real shows when a search is thin (EventImporter.swift).
@@ -115,9 +109,6 @@ final class SearchResultsViewModel {
             client: SupabaseClientProvider.shared
         )
         self.people = people ?? PeopleSearchStore()
-        self.eventRequestWriter = eventRequestWriter ?? SupabaseEventRequestWriter(
-            client: SupabaseClientProvider.shared
-        )
     }
 
     // MARK: - Computed
@@ -213,38 +204,26 @@ final class SearchResultsViewModel {
         pushedFriend = person.friendRef
     }
 
-    // MARK: - Request this show (F2-04)
+    // MARK: - Add a show
 
-    /// Submits a show request for the given query.
-    ///
-    /// Trims whitespace from `query`; a whitespace-only string becomes `nil`.
-    /// Sets `isRequestingShow = true` for the duration of the call (via `defer`)
-    /// so both Request pills remain disabled until the writer resolves.
-    /// Sets `toast` on success (`variant: .success`) and on failure (`variant: .error`).
-    func requestShow(query: String?) async {
-        let trimmed: String? = query
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .flatMap { $0.isEmpty ? nil : $0 }
+    func startAddingShow() {
+        guard pushedEvent == nil, pushedFriend == nil else { return }
+        isAddingShow = true
+    }
 
-        isRequestingShow = true
-        defer { isRequestingShow = false }
-
-        do {
-            try await eventRequestWriter.create(query: trimmed)
-            toast = WBToastContent(
-                message: "Thanks. We'll look into it.",
-                variant: .success
-            )
-        } catch {
-            logger.error("EventRequestWriter.create failed: \(error)")
-            toast = WBToastContent(
-                message: "We couldn't send your request. Please try again.",
-                variant: .error
-            )
-        }
+    /// Once the Add sheet has gone: opens the new show with its Log sheet up.
+    func finishAddingShow() {
+        guard let event = addedShow else { return }
+        addedShow = nil
+        onResultOpened(event, log: true)
     }
 
     // MARK: - Empty-state predicate
+
+    /// Under the shows we did find. With none, the empty state offers it instead.
+    var showsAddCard: Bool {
+        selectedTab != .people && !eventsStore.isLoading && !eventsStore.results.isEmpty
+    }
 
     /// No people to show and nothing still loading or failed (the error line covers failure).
     private var peopleSettledEmpty: Bool {

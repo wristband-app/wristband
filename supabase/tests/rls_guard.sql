@@ -4238,3 +4238,82 @@ exception when others then
   raise;
 end
 $$;
+
+-- add_show: people can add a past show, get the existing one when there is one, and nothing else.
+do $$
+declare
+  v_user  uuid := gen_random_uuid();
+  v_known uuid;
+  v_first public.events;
+  v_again public.events;
+  v_case  record;
+begin
+  insert into auth.users (id, aud, role, email)
+    values (v_user, 'authenticated', 'authenticated', 'rls-probe-add-show@example.invalid');
+  insert into public.events (name, venue_name, venue_city, starts_at, local_date, source, source_id)
+    values ('Add Show Known', 'Probe Hall', 'Probeville', '2001-05-05 03:00:00+00', '2001-05-04', 'rls-probe', 'probe-add-show')
+    returning id into v_known;
+
+  if has_function_privilege('anon', 'public.add_show(text, text, text, date)', 'execute') then
+    raise exception 'add_show: signed-out callers can add shows';
+  end if;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_user), true);
+
+  select * into v_first from public.add_show('add show known', 'A Different Name', 'PROBEVILLE', '2001-05-04');
+  if v_first.id <> v_known then raise exception 'add_show: duplicated a show we already have'; end if;
+
+  select * into v_first from public.add_show('  Add Show   New ', 'Probe Hall', 'Probeville', '1991-07-20');
+  if v_first.name <> 'Add Show New' or v_first.source <> 'user' or v_first.local_date <> '1991-07-20'
+     or v_first.artist_name is not null then
+    raise exception 'add_show: stored the wrong show: %', v_first;
+  end if;
+  select * into v_again from public.add_show('add show new', 'probe hall', 'Probeville', '1991-07-20');
+  if v_again.id <> v_first.id then raise exception 'add_show: added the same show twice'; end if;
+  select * into v_again from public.add_show('Add Show New', 'Probe Hall', 'Probeville', '1991-07-21');
+  if v_again.id = v_first.id then raise exception 'add_show: merged two different nights'; end if;
+
+  for v_case in
+    select * from (values
+      ('Add Show New', 'Probe Hall', 'Probeville', current_date + 5, '22023'),
+      ('Add Show New', 'Probe Hall', 'Probeville', null::date,       '22023'),
+      ('   ',          'Probe Hall', 'Probeville', date '1991-07-20', '22023'),
+      ('Add Show New', null,         'Probeville', date '1991-07-20', '22023'),
+      ('Add Show New', 'fuck',       'Probeville', date '1991-07-20', '23514')
+    ) c(name, venue, city, day, code)
+  loop
+    begin
+      perform public.add_show(v_case.name, v_case.venue, v_case.city, v_case.day);
+      raise exception 'add_show: accepted a bad show' using errcode = 'P0001';
+    exception when others then
+      if sqlstate <> v_case.code then
+        raise exception 'add_show: expected % for %, got % (%)', v_case.code, v_case, sqlstate, sqlerrm;
+      end if;
+    end;
+  end loop;
+
+  -- Direct writes stay closed.
+  begin
+    insert into public.events (name, venue_name, starts_at, source, source_id)
+      values ('Add Show Direct', 'Probe Hall', now(), 'user', 'probe-add-show-direct');
+    raise exception 'add_show: a client wrote to events directly' using errcode = 'P0001';
+  exception when insufficient_privilege then null;
+  end;
+
+  reset role;
+  insert into public.event_requests (user_id, status) select v_user, 'added' from generate_series(1, 50);
+  set local role authenticated;
+  begin
+    perform public.add_show('Add Show Limit', 'Probe Hall', 'Probeville', '1991-07-20');
+    raise exception 'add_show: no daily limit' using errcode = 'P0001';
+  exception when sqlstate '53400' then null;
+  end;
+  reset role;
+
+  delete from public.events where source = 'user' and name like 'Add Show %';
+  delete from public.events where id = v_known;
+  delete from public.profiles where id = v_user;
+  delete from auth.users where id = v_user;
+end
+$$;

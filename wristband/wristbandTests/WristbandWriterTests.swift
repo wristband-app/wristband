@@ -6,7 +6,7 @@
 //  No live Supabase calls. The nil-client path is tested here; the live
 //  insert-then-update path is verified manually on-device (see spec §Manual).
 //
-//  Mirrors EventRequestWriterTests structure.
+//  Protocol stubs live beside the suite.
 //
 
 import Testing
