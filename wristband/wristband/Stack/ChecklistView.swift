@@ -15,7 +15,7 @@ struct ChecklistView: View {
     let onRemind: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .subheadline) private var markSize: CGFloat = 28
+    @ScaledMetric(relativeTo: .subheadline) private var markSize: CGFloat = Spacing.stepMark
 
     var body: some View {
         let steps = model.steps(wristbands)
@@ -89,7 +89,7 @@ struct ChecklistView: View {
                 Circle().fill(Color.wbInk)
                 Image(systemName: "checkmark").foregroundStyle(Color.wbPaper)
             } else {
-                Circle().strokeBorder(isCurrent ? Color.wbInk : Color.wbHairline, lineWidth: 2)
+                Circle().strokeBorder(isCurrent ? Color.wbInk : Color.wbHairline, lineWidth: StrokeWidth.stepMark)
                 Text(number, format: .number).foregroundStyle(isCurrent ? Color.wbInk : Color.wbSecondary)
             }
         }

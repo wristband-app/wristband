@@ -31,9 +31,14 @@ enum Spacing {
     static let touchTarget: CGFloat = 44
     /// 36pt — how far a feed post's band rides up over its photo: half a 64pt band and its 4pt white edge.
     static let bandOverlap: CGFloat = 36
+    /// 52pt — minimum height of a full-screen step's top bar.
+    static let topBar: CGFloat = 52
+    /// 28pt — the numbered circle beside a getting started step. Scale it with Dynamic Type.
+    static let stepMark: CGFloat = 28
 }
 
 /// Outline widths in points, independent of the spacing grid.
 enum StrokeWidth {
     static let storyRing: CGFloat = 3
+    static let stepMark: CGFloat = 2
 }

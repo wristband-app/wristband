@@ -55,7 +55,7 @@ struct ReadyStepView: View {
             } else {
                 WBCircleButton("Close", systemImage: "xmark", action: onBack)
                     .disabled(viewModel.isCollecting)
-                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: Spacing.topBar, alignment: .leading)
                     .padding(.horizontal, Spacing.lg)
             }
             ScrollView {
