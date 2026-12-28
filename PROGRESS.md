@@ -30,6 +30,13 @@ canvas (approved 2026-12-27), which replaces the feed card in `design/v8/Main.dc
 cropped to 4:5, because their size isn't stored and the feed would jump as they load. Branch
 `feat/feed-photo-posts` builds on `feat/skeletons-photos-centering` (#267).
 
+### Feed query speed
+
+`20261228120000_discover_feed_speed.sql` adds `wristbands_created_idx` and rewrites `discover_feed` to
+read the newest visible community posts first. The old version block-checked every wristband per page.
+On in-memory Postgres 17 with synthetic data, 40,000 wristbands went from 237 ms to 5 ms and 10,000 from
+62 ms to 4 ms, with identical rows over 8 pages. No Swift changes. Hosted `db push` is an owner step.
+
 ## Resume (2026-12-27)
 
 ### Sign-in options and TestFlight prep
