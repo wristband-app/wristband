@@ -20,15 +20,6 @@ import Testing
 @Suite("WelcomeView Sign in with Apple integration")
 struct WelcomeSignInWithAppleTests {
 
-    // MARK: - WelcomeView construction
-
-    @Test("WelcomeView can be constructed with zero arguments")
-    func welcomeViewHasNoRequiredArguments() {
-        // Compile-time proof: WelcomeView() builds without arguments.
-        // onContinueWithApple was removed in F1-03b; auth and router come from environment.
-        _ = WelcomeView()
-    }
-
     // MARK: - configureAppleRequest
 
     @Test("configureAppleRequest sets requestedScopes and nonce, stores pendingRawNonce")

@@ -100,28 +100,13 @@ struct EventDetailViewModelCollectTests {
 
     // MARK: - collect — happy path
 
-    @Test("collect on success sets lastOutcome to .posted")
+    @Test("collect on success is posted, builds the wristband and shows no toast")
     func collectSuccessSetsPosted() async {
         let vm = makeVM()
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
+        await vm.collect(sampleDraft)?.value
         #expect(vm.lastOutcome == .posted)
-    }
-
-    @Test("collect on success sets collectedWristband")
-    func collectSuccessSetsCollectedWristband() async {
-        let vm = makeVM()
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(vm.collectedWristband != nil, "collectedWristband must be set on success (F4-03 AC-6)")
-    }
-
-    @Test("collect on success sets collectToast to nil (no success toast — Reveal handles it)")
-    func collectSuccessSetsNoToast() async {
-        let vm = makeVM()
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(vm.collectToast == nil, "collectToast must be nil on success path (F4-03 AC-6)")
+        #expect(vm.collectedWristband != nil)
+        #expect(vm.collectToast == nil)
     }
 
     // MARK: - collect — offline / failure path
@@ -152,21 +137,7 @@ struct EventDetailViewModelCollectTests {
         #expect(prefill.serial == 12)
     }
 
-    @Test("collect on writer failure sets lastOutcome to .queued")
-    func collectFailureSetsQueued() async {
-        struct NetworkError: Error {}
-        let writer = StubWristbandWriter()
-        writer.stubbedError = NetworkError()
-        let store = StubPendingWritesStore()
-        let vm = makeVM(writer: writer, pendingStore: store)
-
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
-
-        #expect(vm.lastOutcome == .queued)
-    }
-
-    @Test("collect on writer failure enqueues the draft to the pending store")
+    @Test("collect on writer failure queues the draft, builds the wristband and shows no toast")
     func collectFailureEnqueuesDraft() async {
         struct NetworkError: Error {}
         let writer = StubWristbandWriter()
@@ -174,40 +145,14 @@ struct EventDetailViewModelCollectTests {
         let store = StubPendingWritesStore()
         let vm = makeVM(writer: writer, pendingStore: store)
 
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
+        await vm.collect(sampleDraft)?.value
 
+        #expect(vm.lastOutcome == .queued)
+        #expect(vm.collectedWristband != nil)
+        #expect(vm.collectToast == nil)
         #expect(store.enqueuedDrafts.count == 1)
         #expect(store.enqueuedDrafts[0].draft == sampleDraft)
         #expect(store.enqueuedDrafts[0].userID == sampleUserID)
-    }
-
-    @Test("collect on writer failure sets collectToast to nil (no offline toast — Reveal handles it)")
-    func collectFailureSetsNoToast() async {
-        struct NetworkError: Error {}
-        let writer = StubWristbandWriter()
-        writer.stubbedError = NetworkError()
-        let store = StubPendingWritesStore()
-        let vm = makeVM(writer: writer, pendingStore: store)
-
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
-
-        #expect(vm.collectToast == nil, "collectToast must be nil on queued path (F4-03 AC-6)")
-    }
-
-    @Test("collect on writer failure sets collectedWristband")
-    func collectFailureSetsCollectedWristband() async {
-        struct NetworkError: Error {}
-        let writer = StubWristbandWriter()
-        writer.stubbedError = NetworkError()
-        let store = StubPendingWritesStore()
-        let vm = makeVM(writer: writer, pendingStore: store)
-
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
-
-        #expect(vm.collectedWristband != nil, "collectedWristband must be set on queued path (F4-03 AC-6)")
     }
 
     @Test("collect with enqueue save failure shows permanent-error toast and does not set lastOutcome")
@@ -223,8 +168,7 @@ struct EventDetailViewModelCollectTests {
         store.stubbedEnqueueError = SwiftDataSaveError()
         let vm = makeVM(writer: writer, pendingStore: store)
 
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
+        await vm.collect(sampleDraft)?.value
 
         #expect(store.enqueuedDrafts.isEmpty, "enqueue threw before persisting the draft")
         #expect(vm.collectToast?.message == "We couldn't save your wristband. Please try again.")
@@ -241,8 +185,7 @@ struct EventDetailViewModelCollectTests {
         let store = StubPendingWritesStore()
         let vm = makeVM(writer: writer, pendingStore: store)
 
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
+        await vm.collect(sampleDraft)?.value
 
         #expect(store.enqueuedDrafts.isEmpty, "permanent errors must not enqueue")
         #expect(vm.collectToast?.message == "We couldn't save your wristband. Please try again.")
@@ -260,31 +203,13 @@ struct EventDetailViewModelCollectTests {
         let store = StubPendingWritesStore()
         let vm = makeVM(writer: writer, pendingStore: store)
 
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
+        await vm.collect(sampleDraft)?.value
 
         #expect(store.enqueuedDrafts.isEmpty, "must not enqueue when not configured")
         #expect(vm.collectToast?.message == "Please sign in to save a wristband.")
+        #expect(vm.collectToast?.variant == .error)
         #expect(vm.lastOutcome == nil, "lastOutcome must remain nil on notConfigured (F4-03 AC-7)")
         #expect(vm.collectedWristband == nil, "collectedWristband must be nil on notConfigured (F4-03 AC-7)")
-    }
-
-    // MARK: - collect — notConfigured toast variant (AC-7)
-
-    @Test("collect with notConfigured error sets collectToast variant to .error")
-    func collectNotConfiguredToastVariantIsError() async {
-        // AC-7: collectToast?.variant == .error on the notConfigured path.
-        // The existing test checks the message; this test pins the variant.
-        let writer = StubWristbandWriter()
-        writer.stubbedError = WristbandWriterError.notConfigured
-        let store = StubPendingWritesStore()
-        let vm = makeVM(writer: writer, pendingStore: store)
-
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
-
-        #expect(vm.collectToast?.variant == .error,
-                "collectToast must be .error variant on notConfigured path (F4-03 AC-7)")
     }
 
     // MARK: - collect — collectedWristband content (AC-6)
@@ -294,8 +219,7 @@ struct EventDetailViewModelCollectTests {
         // AC-6: "built from the draft + event". Verifies score, eventName, venueName
         // and that serial is nil when no prefill exists (new collect path, A5).
         let vm = makeVM()
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
+        await vm.collect(sampleDraft)?.value
 
         let wb = vm.collectedWristband
         #expect(wb?.score == sampleDraft.score,
@@ -322,8 +246,7 @@ struct EventDetailViewModelCollectTests {
         await vm.load()
         #expect(vm.prefill?.serial == 42, "Precondition: prefill must carry the serial after load()")
 
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
+        await vm.collect(sampleDraft)?.value
 
         #expect(vm.collectedWristband?.serial == 42,
                 "collectedWristband.serial must be carried from prefill on the edit path (F4-03 AC-6/A5)")
@@ -339,8 +262,7 @@ struct EventDetailViewModelCollectTests {
         let store = StubPendingWritesStore()
         let vm = makeVM(writer: writer, pendingStore: store, currentUserID: nil)
 
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
+        await vm.collect(sampleDraft)?.value
 
         #expect(store.enqueuedDrafts.isEmpty, "must not enqueue when no current user ID available")
         #expect(vm.collectToast?.message == "Please sign in to save a wristband.")
@@ -352,8 +274,7 @@ struct EventDetailViewModelCollectTests {
     @Test("clearRevealState nils both lastOutcome and collectedWristband")
     func clearRevealStateNilsBoth() async {
         let vm = makeVM()
-        vm.collect(sampleDraft)
-        try? await Task.sleep(for: .milliseconds(50))
+        await vm.collect(sampleDraft)?.value
 
         // Precondition: collect has set both values.
         #expect(vm.lastOutcome == .posted)
@@ -370,12 +291,11 @@ struct EventDetailViewModelCollectTests {
     @Test("collect debounces re-entrant calls while collectInFlight == true")
     func collectDebounces() async {
         let writer = StubWristbandWriter()
-        writer.sleepDuration = .milliseconds(100)
         let vm = makeVM(writer: writer)
 
-        vm.collect(sampleDraft)
-        vm.collect(sampleDraft) // Second call must be ignored
-        try? await Task.sleep(for: .milliseconds(200))
+        let first = vm.collect(sampleDraft)
+        #expect(vm.collect(sampleDraft) == nil)
+        await first?.value
 
         #expect(writer.calls.count == 1, "writer must be called exactly once")
     }

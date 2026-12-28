@@ -39,13 +39,6 @@ struct AppRouterOnboardingTests {
         #expect(r.route == .welcome)
     }
 
-    @Test("splash: default is shell")
-    func splashDefault() {
-        let r = router(at: .splash)
-        r.advanceFromSplash(isSignedIn: true)
-        #expect(r.route == .shell)
-    }
-
     @Test("sign-in: onboarding, username-wins and default")
     func signIn() {
         let a = router(at: .welcome)

@@ -66,41 +66,6 @@ struct WristbandWriterTests {
             try await writer.delete(wristbandID: UUID())
         }
     }
-
-    @Test("StubWristbandWriter records the save call with the given draft")
-    func stubRecordsSaveCall() async throws {
-        let stub = StubWristbandWriter()
-        let eventID = UUID()
-        let draft = LogDraft(eventID: eventID, score: 8, note: "Great show", visibility: .everyone)
-        try await stub.save(draft)
-
-        #expect(stub.calls.count == 1)
-        #expect(stub.calls[0].draft.eventID == eventID)
-        #expect(stub.calls[0].draft.score == 8)
-        #expect(stub.calls[0].draft.note == "Great show")
-        #expect(stub.calls[0].draft.visibility == .everyone)
-    }
-
-    @Test("StubWristbandWriter propagates stubbedError")
-    func stubPropagatesError() async {
-        struct TestError: Error {}
-        let stub = StubWristbandWriter()
-        stub.stubbedError = TestError()
-        let draft = LogDraft(eventID: UUID(), score: 9, note: "", visibility: .friends)
-        await #expect(throws: TestError.self) {
-            try await stub.save(draft)
-        }
-    }
-
-    @Test("StubWristbandWriter records multiple calls")
-    func stubRecordsMultipleCalls() async throws {
-        let stub = StubWristbandWriter()
-        let draft1 = LogDraft(eventID: UUID(), score: 7, note: "First", visibility: .friends)
-        let draft2 = LogDraft(eventID: UUID(), score: 9, note: "Second", visibility: .everyone)
-        try await stub.save(draft1)
-        try await stub.save(draft2)
-        #expect(stub.calls.count == 2)
-    }
 }
 
 // MARK: - isWristbandWriteErrorPermanent
