@@ -200,10 +200,11 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
     let rows: EventRow[] = [];
     // A source that failed means the search should be retried soon, not cached for a day.
     let sourceFailed = false;
+    let quotaUsedUp = false;
 
     if (tmKey && !(await budget("ticketmaster"))) {
       deps.log({ fn: "import-events", step: "ticketmaster", skipped: "daily_quota" });
-      sourceFailed = true;
+      quotaUsedUp = true;
     } else if (tmKey) {
       const query: TicketmasterQuery = parsed.kind === "search"
         ? { keyword: parsed.q }
@@ -291,11 +292,16 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
 
     // Record the run even when nothing was found, so a dead search isn't retried all day —
     // but not when a source failed, so the next search tries it again.
+    // A used-up quota can't recover today: remember the search until quotas reset at 00:00 UTC.
     if (!sourceFailed) try {
       const response = await timed(`${baseURL}/rest/v1/event_import_runs?on_conflict=run_key`, {
         method: "POST",
         headers: restHeaders(key, { Prefer: "resolution=merge-duplicates,return=minimal" }),
-        body: JSON.stringify({ run_key: keyName, ran_at: new Date(deps.now()).toISOString(), imported: rows.length }),
+        body: JSON.stringify({
+          run_key: keyName,
+          ran_at: new Date(quotaUsedUp ? Math.floor(deps.now() / DAY_MS) * DAY_MS : deps.now()).toISOString(),
+          imported: rows.length,
+        }),
       });
       await response.body?.cancel();
     } catch (error) {

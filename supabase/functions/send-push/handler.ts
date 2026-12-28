@@ -50,7 +50,7 @@ export function alertBody(kind: string, actor: string, showName: string | null, 
     case "follow":
       return `${actor} started following you`;
     case "same_show":
-      return showName ? `${actor} was at ${showName} too and gave it a ${score ?? 0}` : null;
+      return showName ? `${actor} was at ${showName} too${score === null ? "" : ` and gave it a ${score}`}` : null;
     case "first_wristband":
       return showName ? `${actor} logged their first wristband: ${showName}` : null;
     default:

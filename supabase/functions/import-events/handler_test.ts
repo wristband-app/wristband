@@ -295,12 +295,13 @@ Deno.test("setlist.fm 404 is an empty result, not a failure", async () => {
   assert(calls.some(isRunWrite)); // nothing failed, so the search is cached
 });
 
-Deno.test("a used-up quota skips that source and the search isn't cached", async () => {
+Deno.test("a used-up quota skips that source and caches the search until midnight UTC", async () => {
   const { handler, calls } = setup({ quotaUsedUp: true });
   const body = await (await handler(post({ q: "Arkells" }))).json();
   assertEquals(body.ticketmaster, 0);
   assert(!calls.some((c) => c.url.startsWith("https://app.ticketmaster.com/")));
-  assert(!calls.some(isRunWrite));
+  const run = JSON.parse(String(calls.find(isRunWrite)?.init?.body));
+  assertEquals(run.ran_at.slice(10), "T00:00:00.000Z");
 });
 
 Deno.test("user lookup uses the publishable key when the anon key is absent", async () => {
