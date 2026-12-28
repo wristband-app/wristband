@@ -62,7 +62,8 @@ struct ExploreEventCard: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
             : AnyLayout(HStackLayout(alignment: .center, spacing: Spacing.sm))
         return layout {
-            ShowTile(style: BandStyle(eventID: event.id), month: event.dateChipMonth(), day: event.dateChipDay())
+            ShowTile(style: BandStyle(eventID: event.id), month: event.dateChipMonth(), day: event.dateChipDay(),
+                     photo: event.pinImageURL, fallbackPhoto: event.pinImageURL.flatMap(event.alternateImageURL))
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.name)
                     .wbType(.exploreCardTitle)
@@ -114,8 +115,7 @@ struct ExploreEventCardSkeleton: View {
             }
             Spacer(minLength: 0)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading events")
+        .wbSkeleton("Loading events")
     }
 }
 

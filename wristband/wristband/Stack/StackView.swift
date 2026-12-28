@@ -366,8 +366,7 @@ struct StackView: View {
                 Capsule().fill(Color.wbFill).frame(height: 64)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading your stack")
+        .wbSkeleton("Loading your stack")
     }
 
     private var errorState: some View {

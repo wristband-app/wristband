@@ -126,6 +126,7 @@ struct ArtistDiscSkeleton: View {
                 .frame(width: Self.labelWidth, height: Self.labelHeight)
         }
         .frame(maxWidth: .infinity, minHeight: 44)
+        .wbSkeletonPulse()
         .accessibilityHidden(true)
     }
 }

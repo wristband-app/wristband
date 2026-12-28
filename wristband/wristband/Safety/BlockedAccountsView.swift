@@ -94,10 +94,7 @@ struct BlockedAccountsView: View {
     private var content: some View {
         switch viewModel.state {
         case .loading:
-            ProgressView()
-                .frame(maxWidth: .infinity)
-                .padding(.top, Spacing.xxl)
-                .accessibilityLabel("Loading blocked accounts")
+            SkeletonRows(avatar: 40, label: "Loading blocked accounts")
         case .failed:
             VStack(spacing: Spacing.md) {
                 Text("We couldn't load your blocked accounts.")

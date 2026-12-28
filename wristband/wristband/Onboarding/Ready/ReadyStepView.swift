@@ -73,7 +73,7 @@ struct ReadyStepView: View {
     // MARK: Tower
 
     private var tower: some View {
-        ZStack(alignment: .bottom) {
+        ZStack {
             if viewModel.picked.isEmpty {
                 EmptyTower().transition(.opacity)
             } else {
@@ -85,7 +85,7 @@ struct ReadyStepView: View {
             }
         }
         // Room for a full pile, so the list doesn't jump on every tap.
-        .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : 170, alignment: .bottom)
+        .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : 170)
         .wbAnimation(Motion.standard, value: viewModel.picked.isEmpty)
     }
 
@@ -100,8 +100,7 @@ struct ReadyStepView: View {
                     Capsule().fill(Color.wbFill).frame(height: 64)
                 }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Loading shows")
+            .wbSkeleton("Loading shows")
         case .loaded(let events):
             VStack(spacing: Spacing.xs) {
                 ForEach(events) { event in

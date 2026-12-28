@@ -10,6 +10,7 @@ Define these once in `Shared/Design/Motion.swift` and `Haptics.swift`; views use
 | `Motion.flick` | `.spring(response: 0.3, dampingFraction: 0.8)` | Settling after a flick / swipe release (pass the gesture velocity) |
 | `Motion.arrival` | `.spring(response: 0.4, dampingFraction: 0.8)` | Something arriving: the collected wristband, tower bands, the podium, Versus posters. Once per appearance |
 | `Motion.reduced` | `.easeInOut(duration: 0.2)` | Reduce Motion replacement (cross-fade) |
+| `Motion.skeleton` | `.easeInOut(duration: 0.8)` | The pulse of loading placeholders (`.wbSkeleton`) |
 | Press | 100ms to scale 0.97 | Button touch-down |
 
 ## Small moments (v8)
@@ -36,7 +37,7 @@ arriving once. Reuse them before inventing another.
   and flights with `Motion.reduced` cross-fades (`.transition(.opacity)`). The arrival
   becomes a fade-in; the haptic still fires. `.wbAnimation` only swaps the curve, so use
   `.wbMotionScale`, `.wbMotionRotation` and `.transition(.wbPop(_:))`, which drop the movement itself.
-- No looping, decorative or attention-seeking animation.
+- No looping, decorative or attention-seeking animation. The one loop is the loading pulse, still under Reduce Motion.
 
 ## Haptics: exactly these, nothing else
 

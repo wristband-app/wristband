@@ -34,10 +34,7 @@ struct ExploreFriendsGoingView: View {
     private var content: some View {
         switch viewModel.state {
         case .loading:
-            ProgressView()
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, Spacing.xxl)
-                .accessibilityLabel("Loading friends going")
+            SkeletonRows(label: "Loading friends going")
         case .loaded(let people):
             LazyVStack(spacing: 0) {
                 ForEach(people) { person in

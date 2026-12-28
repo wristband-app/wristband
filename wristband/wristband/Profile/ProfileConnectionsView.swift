@@ -149,8 +149,7 @@ struct ProfileConnectionsView: View {
                 .padding(.vertical, Spacing.sm)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading \(viewModel.selectedTab.title.lowercased())")
+        .wbSkeleton("Loading \(viewModel.selectedTab.title.lowercased())")
     }
 
     private func emptyState(title: String, body: String) -> some View {

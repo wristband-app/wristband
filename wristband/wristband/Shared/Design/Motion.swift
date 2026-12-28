@@ -81,6 +81,9 @@ nonisolated enum Motion {
     ///   Per the skill: "Flights and springs become 0.2s cross-fades. Haptics and status text stay."
     static let reduced: Animation = .easeInOut(duration: reducedDuration)
 
+    /// The slow breathing of loading placeholders, the only animation that loops.
+    static let skeleton: Animation = .easeInOut(duration: 0.8)
+
     // MARK: - Reduce Motion resolver
 
     /// Returns `reduced` when `reduceMotion` is `true`; otherwise returns `animation` unchanged.

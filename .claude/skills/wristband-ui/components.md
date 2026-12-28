@@ -11,7 +11,8 @@ Never hand-build a wristband. All of these take a `BandStyle`, which comes from 
 | `WristbandThumbnail(style:size:pageColor:)` | A small ring | Rows, the podium, avatars of shows |
 | `WristbandTower(bands:…)` | A stack of rings that drop in | Stack, Friend, Collected, Welcome, recap. A nil style is a ghost band |
 | `EmptyTower` | Ghost bands | Empty and loading states |
-| `ShowTile(event:)` | Square of the show's pattern with the date in a disc | Upcoming shows |
+| `ShowTile(event:)` | Square of the show's pattern with the date in a disc; in Explore the artist's photo, with the date in a disc of the show's colour | Upcoming shows |
+| `SkeletonRows`, `SkeletonBar`, `.wbSkeleton(_:)` | Pulsing grey placeholders | Every content load. Spinners are only for an action in progress (sending, saving) |
 | `ShowHero` | Full-width header in the show's colour | Event and artist pages |
 | `BandPattern(pattern:scale:)` | Just the pattern | Large areas |
 
