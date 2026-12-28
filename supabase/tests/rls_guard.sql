@@ -4280,7 +4280,7 @@ begin
       ('Add Show New', 'Probe Hall', 'Probeville', null::date,       '22023'),
       ('   ',          'Probe Hall', 'Probeville', date '1991-07-20', '22023'),
       ('Add Show New', null,         'Probeville', date '1991-07-20', '22023'),
-      ('Add Show New', 'fuck',       'Probeville', date '1991-07-20', '23514')
+      ('Add Show New', 'kkk',        'Probeville', date '1991-07-20', '23514')
     ) c(name, venue, city, day, code)
   loop
     begin
