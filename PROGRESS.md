@@ -33,9 +33,10 @@ cropped to 4:5, because their size isn't stored and the feed would jump as they 
 ### Test purge (2026-12-28)
 
 Removed tests that couldn't catch a bug: pinned colours, sizes and copy, tests of the test stubs, views that
-"render without crashing", and duplicates. The four live Supabase tests are gone too: they never ran in CI, and
-`EventsRecentLiveTests` was the recurring 57014 failure (#210) in local runs. Collect, save and undo tests now
-wait for the work itself instead of sleeping. The clustering speed test stays; it guards a real map freeze.
+"render without crashing", and duplicates. Three live Supabase tests are gone too (search, read, score); they
+never ran in CI. `EventsRecentLiveTests` stays: it caught the real slow query in #210. Collect, save and undo
+tests now wait for the work itself instead of sleeping. The clustering speed test stays; it guards a real map
+freeze.
 
 ### Feed query speed
 
