@@ -47,6 +47,15 @@ struct AppShellSelectionTests {
         #expect(shell.isSearchPresented)
     }
 
+    @Test("the + opens the sheet and keeps the current tab; a real tab switches")
+    func selectLogOpensSheet() {
+        let shell = AppShell()
+        shell.select(.stack)
+        #expect(shell.selectedTab == .stack && !shell.isSearchPresented)
+        shell.select(.log)
+        #expect(shell.selectedTab == .stack && shell.isSearchPresented)
+    }
+
     @Test("resetForNewSession returns to Feed and closes the sheet")
     func resetForNewSession() {
         let shell = AppShell()

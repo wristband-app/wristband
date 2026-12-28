@@ -511,11 +511,6 @@ enum WBType: CaseIterable {
 // MARK: - Font statics
 
 extension Font {
-    /// Tab bar symbols: 20pt and 28pt at the default size, growing with Dynamic Type.
-    static let wbTabIcon         = Font.system(.title3, weight: .medium)
-    static let wbTabIconSelected = Font.system(.title3, weight: .bold)
-    static let wbPlusIcon        = Font.system(.title, weight: .heavy)
-
     static let wbDisplay    = WBType.display.font
     static let wbLargeTitle = WBType.largeTitle.font
     static let wbTitle      = WBType.title.font

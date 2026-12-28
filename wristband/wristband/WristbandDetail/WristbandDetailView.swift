@@ -69,6 +69,7 @@ struct WristbandDetailView: View {
                 .accessibilityHint("Edit or delete this wristband")
             }
         }
+        .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
                 DetailActionButtons(isSaving: vm.isSaving, onEdit: { showLog = true }, onShare: { showShare = true })

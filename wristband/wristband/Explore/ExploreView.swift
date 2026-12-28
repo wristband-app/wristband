@@ -121,7 +121,7 @@ struct ExploreView: View {
             contentMaxY = $0.maxY
             viewModel.mapWidth = $0.width
         }
-        .floatingTabBar(isHidden: viewModel.search.hidesTabBar)
+        .toolbarVisibility(viewModel.search.hidesTabBar ? .hidden : .visible, for: .tabBar)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             keyboardTop = frame.minY

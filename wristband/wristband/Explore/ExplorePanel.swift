@@ -89,7 +89,7 @@ struct ExplorePanel: View {
         .frame(maxWidth: .infinity)
         .frame(height: height, alignment: .top)
         .clipShape(panelShape)
-        // Paper runs on down behind the floating tab bar so no map shows around it. The panel's frame
+        // Paper runs on down behind the tab bar so no map shows around it. The panel's frame
         // ends at the tab bar's top edge, so the fill overshoots by more than the tab bar's height.
         .background(alignment: .top) {
             panelShape.fill(Color.wbPaper)

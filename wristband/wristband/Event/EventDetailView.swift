@@ -119,6 +119,7 @@ struct EventDetailView: View {
                 .accessibilityHint("Shares this show's name, venue and date.")
             }
         }
+        .toolbarVisibility(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             StickyActionBar {
                 Group {

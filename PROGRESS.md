@@ -5,8 +5,9 @@
 ### v8 redesign
 
 Every screen follows `design/v8/` (approved 2026-12-27). Each show has a colour and pattern picked
-from its event ID. My Shows and Profile are one **Stack** tab, and the orange + is back in the tab
-bar. This replaces the older decisions on the native tab bar without a + (#144), the four tabs, orange
+from its event ID. My Shows and Profile are one **Stack** tab, opening on Ranked. The tab bar is the
+native Liquid Glass one with a separate + (`TabRole.prominent` on the iOS 27 SDK, search role on 26),
+not the custom bar drawn in v8. This replaces the older decisions on having no + (#144), the four tabs, orange
 bands for your own shows and Plus Jakarta Sans titles (now Bricolage Grotesque, OFL).
 
 New: year recap, side-by-side stacks on friend profiles, share stickers, the feed grouped by show with

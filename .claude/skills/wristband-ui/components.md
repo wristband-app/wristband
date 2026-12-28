@@ -51,10 +51,10 @@ The serial number and barcode are decorative (hidden from VoiceOver).
 
 ## Navigation
 
-- `Shared/Components/Navigation/` holds the floating tab bar: **Feed, Explore, Stack** in a white pill
-  with a separate orange **+** beside it that opens Search to log a show. Each tab owns its `NavigationStack`.
-- Stack is your profile and your shows in one place (Shows / Ranked). Activity is the bell in Feed.
-- Each tab root carries its own bar (`.floatingTabBar()`), so pushed pages and covers sit over it.
+- The tab bar is the native Liquid Glass one (`RootView`): **Feed, Explore, Stack**, with a separate **+**
+  beside it that opens Search to log a show. Never draw a custom bar. Each tab owns its `NavigationStack`.
+- Stack is your profile and your shows in one place (Ranked first, then Shows). Activity is the bell in Feed.
+- The bar is hidden on Event detail and Wristband detail (`.toolbarVisibility(.hidden, for: .tabBar)`).
 - **Log** is a `.sheet` at `.large` detent.
 - **Collected** is a `.fullScreenCover` in the show's colour. A tied score asks **Versus** first.
 - Share is a `.fullScreenCover`.
