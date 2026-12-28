@@ -37,6 +37,13 @@ Removed tests that couldn't catch a bug: pinned colours, sizes and copy, tests o
 `EventsRecentLiveTests` was the recurring 57014 failure (#210) in local runs. Collect, save and undo tests now
 wait for the work itself instead of sleeping. The clustering speed test stays; it guards a real map freeze.
 
+### Feed query speed
+
+`20261228120000_discover_feed_speed.sql` adds `wristbands_created_idx` and rewrites `discover_feed` to
+read the newest visible community posts first. The old version block-checked every wristband per page.
+On in-memory Postgres 17 with synthetic data, 40,000 wristbands went from 237 ms to 5 ms and 10,000 from
+62 ms to 4 ms, with identical rows over 8 pages. No Swift changes. Hosted `db push` is an owner step.
+
 ## Resume (2026-12-27)
 
 ### Sign-in options and TestFlight prep
