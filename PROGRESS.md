@@ -37,6 +37,14 @@ read the newest visible community posts first. The old version block-checked eve
 On in-memory Postgres 17 with synthetic data, 40,000 wristbands went from 237 ms to 5 ms and 10,000 from
 62 ms to 4 ms, with identical rows over 8 pages. No Swift changes. Hosted `db push` is an owner step.
 
+### Getting started steps
+
+New accounts see "Start your stack" on Stack: collect, rate, say you're going, then look through more
+shows, which opens the next day. Design: `docs/design/explore/GettingStarted.html`. The record is local
+(`ChecklistStore`) and starts when onboarding ends, so existing accounts never see it. It ends when all
+steps are done, after 7 days, or on Hide. "Remind me" is one local notification at 6 PM; tapping it opens
+Stack. The last step reuses the onboarding show list without the shows already offered. No migration.
+
 ## Resume (2026-12-27)
 
 ### Sign-in options and TestFlight prep

@@ -93,6 +93,12 @@ final class PushRegistrar {
 /// Receives the APNs token and shows Activity pushes while the app is open.
 final class WristbandAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
 
+    /// Opens Stack. A tap that launched the app can arrive before the app sets this.
+    var openStack: (() -> Void)? {
+        didSet { if wantsStack, let openStack { wantsStack = false; openStack() } }
+    }
+    private var wantsStack = false
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -116,5 +122,17 @@ final class WristbandAppDelegate: NSObject, UIApplicationDelegate, UNUserNotific
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        guard response.notification.request.identifier == ChecklistReminder.identifier else { return }
+        await reminderTapped()
+    }
+
+    func reminderTapped() {
+        if let openStack { openStack() } else { wantsStack = true }
     }
 }
