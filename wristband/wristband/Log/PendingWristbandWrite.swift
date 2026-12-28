@@ -5,9 +5,8 @@
 //  SwiftData model for the local offline queue (F4-02). Rows are created when
 //  WristbandWriter.save throws, and deleted after a successful flush.
 //
-//  SHAPE NOTE — this is version 1 of the model (implicit; no explicit
-//  VersionedSchema used yet). Any column addition or renaming requires a
-//  SwiftData migration plan in the ticket that makes the change.
+//  SHAPE NOTE — no explicit VersionedSchema. `keepsExistingValues` was added with a default, which
+//  SwiftData migrates by itself. Renaming or removing a column needs a migration plan.
 //
 //  Compound uniqueness (userID + eventID) is enforced in application code
 //  (PendingWristbandWritesStore.enqueue) rather than in the schema, because
@@ -33,10 +32,13 @@ protocol PendingWristbandWriting: AnyObject {
     func enqueue(_ draft: LogDraft, for userID: UUID) throws
     /// True while a queued write for `eventID` hasn't synced yet.
     func hasPendingWrite(for eventID: UUID) -> Bool
+    /// Drops the queued write for `eventID`, so it can't overwrite a newer save.
+    func discard(eventID: UUID)
 }
 
 extension PendingWristbandWriting {
     func hasPendingWrite(for eventID: UUID) -> Bool { false }
+    func discard(eventID: UUID) {}
 }
 
 /// The subset of the store that wristband removal (F4-04) needs.
@@ -69,6 +71,8 @@ final class PendingWristbandWrite {
     var note: String
     var visibility: String
     var enqueuedAt: Date
+    /// See `LogDraft.keepsExistingValues`.
+    var keepsExistingValues: Bool = false
 
     init(
         id: UUID,
@@ -77,7 +81,8 @@ final class PendingWristbandWrite {
         score: Int?,
         note: String,
         visibility: String,
-        enqueuedAt: Date
+        enqueuedAt: Date,
+        keepsExistingValues: Bool = false
     ) {
         self.id = id
         self.userID = userID
@@ -86,5 +91,6 @@ final class PendingWristbandWrite {
         self.note = note
         self.visibility = visibility
         self.enqueuedAt = enqueuedAt
+        self.keepsExistingValues = keepsExistingValues
     }
 }

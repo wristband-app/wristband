@@ -32,7 +32,7 @@ final class StubSafetyClient: SafetyClient, @unchecked Sendable {
         try blocked.get()
     }
 
-    func report(_ userID: UUID, wristbandID: UUID?, reason: ReportReason, details: String?) async throws {
+    func report(_ userID: UUID, wristbandID: UUID?, replyID: UUID?, reason: ReportReason, details: String?) async throws {
         if let reportError { throw reportError }
         reports.append((userID, wristbandID, reason, details))
     }

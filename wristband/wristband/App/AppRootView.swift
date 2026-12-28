@@ -81,6 +81,17 @@ struct AppRootView: View {
         )) {
             SetNewPasswordSheet()
         }
+        .alert("A saved wristband couldn't be sent", isPresented: Binding(
+            get: { pendingStore?.rejectedWrite != nil },
+            set: { if !$0 { pendingStore?.rejectedWrite = nil } }
+        ), presenting: pendingStore?.rejectedWrite) { write in
+            Button("Keep on this phone", role: .cancel) {}
+            Button("Delete", role: .destructive) { pendingStore?.discard(eventID: write.eventID) }
+        } message: { write in
+            let score = write.score.map { "You rated it \($0). " } ?? ""
+            let note = write.note.isEmpty ? "" : "Your note: \u{201C}\(write.note.prefix(120))\u{201D} "
+            Text("\(score)\(note)If you keep it, we'll try again next time you open the app.")
+        }
     }
 
     // MARK: - Private

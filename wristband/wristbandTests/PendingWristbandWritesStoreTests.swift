@@ -10,7 +10,7 @@
 //    - Enqueuing the same (userID, eventID) twice replaces the first row.
 //    - flush with a succeeding writer removes all matching rows.
 //    - flush with a transient writer error retains all rows.
-//    - flush with a permanent writer error deletes the offending row.
+//    - flush with a permanent writer error keeps the row and reports it.
 //    - flush ignores rows for a different user.
 //    - Re-entrant flush while one is in progress is coalesced.
 //
@@ -54,6 +54,30 @@ private final class EventIDRoutingWriter: OwnerScopedWristbandWriter, @unchecked
     func save(_ draft: LogDraft) async throws {
         calledEventIDs.append(draft.eventID)
         if let error = errorsByEventID[draft.eventID] { throw error }
+    }
+}
+
+/// The queue row as it shipped before `keepsExistingValues`.
+private enum PreviousSchema {
+    @Model
+    final class PendingWristbandWrite {
+        var id: UUID
+        var userID: UUID
+        var eventID: UUID
+        var score: Int?
+        var note: String
+        var visibility: String
+        var enqueuedAt: Date
+
+        init(eventID: UUID) {
+            id = UUID()
+            userID = UUID()
+            self.eventID = eventID
+            score = 7
+            note = "old"
+            visibility = "friends"
+            enqueuedAt = Date()
+        }
     }
 }
 
@@ -267,47 +291,75 @@ struct PendingWristbandWritesStoreTests {
         #expect(pendingWriteCount(in: container.mainContext) == 1, "transient error must retain the row")
     }
 
-    @Test("flush with permanent writer error deletes the row")
-    func flushPermanentErrorDeletesRow() async throws {
+    @Test("flush with permanent writer error keeps the row and tells the user once")
+    func flushPermanentErrorKeepsRow() async throws {
         let container = try makeInMemoryContainer()
         let writer = StubWristbandWriter()
         // 42501 = insufficient_privilege — class 42 is permanent.
         writer.stubbedError = PostgrestError(code: "42501", message: "insufficient privilege")
         let store = makeStore(container: container, writer: writer)
-
         try store.enqueue(makeDraft(), for: testUserID)
-        #expect(pendingWriteCount(in: container.mainContext) == 1)
 
         await store.flush()
 
-        #expect(pendingWriteCount(in: container.mainContext) == 0, "permanent error must drop the row")
+        #expect(pendingWriteCount(in: container.mainContext) == 1)
+        #expect(store.rejectedWrite == .init(eventID: testEventID, score: 9, note: "Test note"))
+
+        store.rejectedWrite = nil // the alert was dismissed
+        await store.flush()
+        #expect(store.rejectedWrite == nil, "one alert per launch for each show")
+
+        store.discard(eventID: testEventID)
+        #expect(pendingWriteCount(in: container.mainContext) == 0)
     }
 
-    @Test("flush in one pass: permanent error deletes its row, transient error retains its row")
-    func flushPermanentDeletesAndTransientRetainsInSamePass() async throws {
-        // Two pending writes for two different events.
-        // Event A gets a permanent (class-42) error → its row must be deleted.
-        // Event B gets a transient (network) error → its row must be retained.
-        struct NetworkError: Error {}
-        let eventA = UUID()
-        let eventB = UUID()
+    @Test("flush in one pass: a rejected row doesn't stop the next one")
+    func flushRejectionDoesNotBlockOthers() async throws {
+        let eventA = UUID(), eventB = UUID()
         let container = try makeInMemoryContainer()
         let writer = EventIDRoutingWriter()
         writer.errorsByEventID[eventA] = PostgrestError(code: "42501", message: "insufficient privilege")
-        writer.errorsByEventID[eventB] = NetworkError()
         let store = makeStore(container: container, writer: writer)
-
         try store.enqueue(makeDraft(eventID: eventA), for: testUserID)
         try store.enqueue(makeDraft(eventID: eventB), for: testUserID)
-        #expect(pendingWriteCount(in: container.mainContext) == 2)
 
         await store.flush()
 
-        // After flush: exactly one row must remain and it must be for event B.
         let remaining = try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>())
-        #expect(remaining.count == 1, "only the transiently-failed row must survive")
-        #expect(remaining.first?.eventID == eventB, "the retained row must belong to the transient-error event")
-        #expect(writer.calledEventIDs.count == 2, "writer must have been called once per row")
+        #expect(remaining.map(\.eventID) == [eventA])
+        #expect(writer.calledEventIDs.count == 2)
+    }
+
+    // MARK: - drafts made without checking for an existing wristband
+
+    @Test("a blank-start draft adds to the queued draft instead of blanking it")
+    func blankStartKeepsQueuedValues() throws {
+        let container = try makeInMemoryContainer()
+        let store = makeStore(container: container)
+        try store.enqueue(LogDraft(eventID: testEventID, score: 9, note: "Test note", visibility: .onlyMe), for: testUserID)
+        try store.enqueue(LogDraft(eventID: testEventID, score: 4, note: "", visibility: .friends, keepsExistingValues: true), for: testUserID)
+
+        let row = try #require(try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>()).first)
+        #expect(row.score == 4)
+        #expect(row.note == "Test note")
+        #expect(row.visibility == LogVisibility.onlyMe.rawValue)
+        #expect(!row.keepsExistingValues, "the queued draft was a full one")
+    }
+
+    @Test("logs queued by the previous app version still load")
+    func migratesPreviousSchema() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "queue.store")
+        do {
+            let old = try ModelContainer(for: PreviousSchema.PendingWristbandWrite.self, configurations: ModelConfiguration(url: url))
+            old.mainContext.insert(PreviousSchema.PendingWristbandWrite(eventID: testEventID))
+            try old.mainContext.save()
+        }
+        let container = try ModelContainer(for: PendingWristbandWrite.self, configurations: ModelConfiguration(url: url))
+        let row = try #require(try container.mainContext.fetch(FetchDescriptor<PendingWristbandWrite>()).first)
+        #expect(row.eventID == testEventID && row.note == "old" && !row.keepsExistingValues)
     }
 
     // MARK: - flush — user scoping

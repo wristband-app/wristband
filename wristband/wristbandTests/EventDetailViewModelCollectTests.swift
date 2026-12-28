@@ -442,38 +442,23 @@ struct EventDetailViewModelCollectTests {
         #expect(vm.prefill?.note == "")
     }
 
-    @Test("lookup finds a wristband: prefill set, auto-open allowed, no toast")
-    func autoOpenWithExistingWristband() async {
+    @Test("lookup finds a wristband: prefill set, no toast")
+    func lookupFindsWristband() async {
         let reader = StubUserWristbandReader()
         reader.stubbedResult = ExistingWristband(score: 7, note: "n", visibility: "friends", serial: 12)
         let vm = makeVM(wristbandReader: reader)
         await vm.load()
         #expect(vm.prefill != nil)
         #expect(!vm.prefillLookupFailed)
-        #expect(vm.shouldAutoOpenLog())
         #expect(vm.collectToast == nil)
     }
 
-    @Test("lookup finds nothing: no prefill, auto-open allowed")
-    func autoOpenWithNoWristband() async {
+    @Test("lookup finds nothing: no prefill")
+    func lookupFindsNothing() async {
         let vm = makeVM(wristbandReader: StubUserWristbandReader())
         await vm.load()
         #expect(vm.prefill == nil)
         #expect(!vm.prefillLookupFailed)
-        #expect(vm.shouldAutoOpenLog())
-    }
-
-    @Test("lookup throws: auto-open blocked with an error toast")
-    func autoOpenBlockedWhenLookupFails() async {
-        struct NetworkError: Error {}
-        let reader = StubUserWristbandReader()
-        reader.stubbedError = NetworkError()
-        let vm = makeVM(wristbandReader: reader)
-        await vm.load()
-        #expect(vm.prefillLookupFailed)
-        #expect(!vm.shouldAutoOpenLog())
-        #expect(vm.collectToast?.message == "We couldn't check your wristbands for this show. Please try again.")
-        #expect(vm.collectToast?.variant == .error)
     }
 
     @Test("reloading after a failed lookup resets the failure flag")
@@ -488,43 +473,42 @@ struct EventDetailViewModelCollectTests {
         #expect(!vm.prefillLookupFailed)
     }
 
-    @Test("canOpenLog is false before load completes, true after a clean lookup")
-    func canOpenLogLifecycle() async {
+    @Test("the log sheet waits for the first load")
+    func logSheetWaitsForLoad() async {
         let vm = makeVM(wristbandReader: StubUserWristbandReader())
-        #expect(!vm.canOpenLog)
+        #expect(!(await vm.prepareLogSheet()))
         await vm.load()
-        #expect(vm.canOpenLog)
-        #expect(vm.prefill == nil)
         #expect(await vm.prepareLogSheet())
     }
 
-    @Test("failed lookup: canOpenLog false; retry success opens with prefill")
+    @Test("failed lookup: retry success opens with prefill")
     func retrySuccessPrefills() async {
         struct NetworkError: Error {}
         let reader = StubUserWristbandReader()
         reader.stubbedError = NetworkError()
         let vm = makeVM(wristbandReader: reader)
         await vm.load()
-        #expect(!vm.canOpenLog)
 
         reader.stubbedError = nil
         reader.stubbedResult = ExistingWristband(score: 9, note: "n", visibility: "friends", serial: 3)
         #expect(await vm.prepareLogSheet())
         #expect(vm.prefill?.score == 9)
-        #expect(vm.canOpenLog)
         #expect(reader.queriedEventIDs.count == 2)
     }
 
-    @Test("failed lookup: retry failure returns false with the error toast")
-    func retryFailureShowsToast() async {
+    @Test("no signal: the sheet still opens, and the draft can't blank an existing wristband", arguments: [true, false])
+    func failedLookupStillLogs(lookupFails: Bool) async throws {
         struct NetworkError: Error {}
         let reader = StubUserWristbandReader()
-        reader.stubbedError = NetworkError()
-        let vm = makeVM(wristbandReader: reader)
+        if lookupFails { reader.stubbedError = NetworkError() }
+        let writer = StubWristbandWriter()
+        let vm = makeVM(writer: writer, wristbandReader: reader)
         await vm.load()
-        #expect(!(await vm.prepareLogSheet()))
-        #expect(vm.collectToast?.variant == .error)
-        #expect(vm.prefill == nil)
+        #expect(await vm.prepareLogSheet())
+        #expect(vm.collectToast == nil)
+
+        await vm.collect(LogDraft(eventID: vm.event.id, score: 8, note: "", visibility: .friends))?.value
+        #expect(try #require(writer.calls.last).draft.keepsExistingValues == lookupFails)
     }
 
     @Test("double tap during a retry runs the lookup once")
@@ -572,7 +556,7 @@ struct EventDetailViewModelCollectTests {
         reader.stubbedError = NetworkError()
         let vm = makeVM(wristbandReader: reader)
         await vm.load()
-        #expect(!(await vm.prepareLogSheet()))
+        #expect(await vm.prepareLogSheet())
         #expect(!vm.isRetryingLookup)
         #expect(vm.prefillLookupFailed)
     }

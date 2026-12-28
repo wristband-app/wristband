@@ -74,8 +74,7 @@ struct SupabaseProfileConnectionsStore: ProfileConnectionsStoring {
         self.client = client
     }
 
-    private struct FollowerIDRow: Decodable { let follower_id: UUID }
-    private struct FolloweeIDRow: Decodable { let followee_id: UUID }
+    private struct FollowRow: Decodable { let profile: ProfileRow }
     private struct ProfileRow: Decodable {
         let id: UUID
         let username: String?
@@ -96,21 +95,23 @@ struct SupabaseProfileConnectionsStore: ProfileConnectionsStoring {
     }
 
     func loadFollowers(userID: UUID) async throws -> [PersonResult] {
-        let client = try requireClient()
-        let rows: [FollowerIDRow] = try await client.from("follows")
-            .select("follower_id")
-            .eq("followee_id", value: userID.uuidString.lowercased())
-            .execute().value
-        return try await fetchProfiles(ids: rows.map(\.follower_id), client: client)
+        try await people("follower_id", where: "followee_id", is: userID)
     }
 
     func loadFollowing(userID: UUID) async throws -> [PersonResult] {
-        let client = try requireClient()
-        let rows: [FolloweeIDRow] = try await client.from("follows")
-            .select("followee_id")
-            .eq("follower_id", value: userID.uuidString.lowercased())
+        try await people("followee_id", where: "follower_id", is: userID)
+    }
+
+    /// The profiles on one side of `follows`, joined on the server so no list of ids goes in the URL.
+    // shortcut: the 1,000 newest, add paging when someone has more.
+    private func people(_ side: String, where other: String, is userID: UUID) async throws -> [PersonResult] {
+        let rows: [FollowRow] = try await requireClient().from("follows")
+            .select("profile:profiles!follows_\(side)_fkey!inner(id,username,display_name,avatar_url,city)")
+            .eq(other, value: userID.uuidString.lowercased())
+            .order("created_at", ascending: false)
+            .limit(1000)
             .execute().value
-        return try await fetchProfiles(ids: rows.map(\.followee_id), client: client)
+        return Self.people(from: rows.map(\.profile))
     }
 
     func loadFollowedArtists(userID: UUID) async throws -> [FollowedArtistItem] {
@@ -168,7 +169,11 @@ struct SupabaseProfileConnectionsStore: ProfileConnectionsStoring {
             .select("id,username,display_name,avatar_url,city")
             .in("id", values: unique.map { $0.uuidString.lowercased() })
             .execute().value
-        return rows.map { row in
+        return Self.people(from: rows)
+    }
+
+    private static func people(from rows: [ProfileRow]) -> [PersonResult] {
+        rows.map { row in
             PersonResult(
                 id: row.id,
                 username: row.username ?? "user",

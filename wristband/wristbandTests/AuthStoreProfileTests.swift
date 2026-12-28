@@ -10,6 +10,7 @@
 
 import Testing
 import Foundation
+import Supabase
 @testable import wristband
 
 // MARK: - Suite
@@ -28,6 +29,23 @@ struct AuthStoreProfileTests {
         #expect(AuthStore.needsProfileReload(from: a, to: b, isProfileLoaded: true))          // user switch
         #expect(AuthStore.needsProfileReload(from: a, to: nil, isProfileLoaded: true))        // signed out
         #expect(AuthStore.needsProfileReload(from: nil, to: a, isProfileLoaded: true))        // signed in
+    }
+
+    @Test("a failed profile read never asks for a username: picking one would replace the real name")
+    func failedReadDoesNotAskForUsername() async throws {
+        // Nothing listens on port 1, so the read fails at once.
+        let client = SupabaseClient(supabaseURL: try #require(URL(string: "http://127.0.0.1:1")), supabaseKey: "test")
+        let store = AuthStore(client: client)
+        while !store.isProfileLoaded { try await Task.sleep(for: .milliseconds(5)) } // the client's first "signed out" event
+        store.currentUser = User(id: UUID(), appMetadata: [:], userMetadata: [:], aud: "authenticated",
+                                 createdAt: Date(), updatedAt: Date())
+        #expect(store.needsUsername) // signed in, read fine, no name
+
+        await store.ensureProfileLoaded()
+
+        #expect(store.isProfileLoaded)
+        #expect(store.profileLoadFailed)
+        #expect(!store.needsUsername)
     }
 
     // MARK: - F9-01 onboarding

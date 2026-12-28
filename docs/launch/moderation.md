@@ -9,11 +9,13 @@ the Supabase SQL editor (it runs as the owner, so it can see the locked tables).
 ```sql
 select r.created_at, r.reason, r.details,
        reporter.username as reporter, target.username as reported,
-       r.reported_user_id, r.wristband_id, w.note as reported_note, r.id
+       r.reported_user_id, r.wristband_id, w.note as reported_note,
+       r.reply_id, rp.body as reported_reply, r.id
 from reports r
 join profiles reporter on reporter.id = r.reporter_id
 join profiles target   on target.id   = r.reported_user_id
 left join wristbands w on w.id = r.wristband_id
+left join wristband_replies rp on rp.id = r.reply_id
 where r.status = 'open'
 order by r.created_at;
 ```
@@ -24,6 +26,7 @@ Look at the reported person's other content too:
 select username, display_name, avatar_url from profiles where id = '<reported_user_id>';
 select e.name, w.note, w.created_at from wristbands w join events e on e.id = w.event_id
 where w.user_id = '<reported_user_id>' and w.note is not null order by w.created_at desc;
+select id, body, hidden, created_at from wristband_replies where user_id = '<reported_user_id>' order by created_at desc;
 ```
 
 ## Actions
@@ -31,6 +34,8 @@ where w.user_id = '<reported_user_id>' and w.note is not null order by w.created
 | Problem | Action |
 |---------|--------|
 | One bad note | `update wristbands set note = null where id = '<wristband_id>';` |
+| Bad reply | `delete from wristband_replies where id = '<reply_id>';` |
+| Bad wristband photo | `select path from wristband_photos where wristband_id = '<wristband_id>';`, then Storage → `wristband-photos` → delete that file, then `delete from wristband_photos where path = '<path>';` |
 | Bad display name | `update profiles set display_name = null where id = '<user_id>';` |
 | Bad username | `update profiles set username = null where id = '<user_id>';` (they pick a new one next launch) |
 | Bad photo | Storage → `avatars` → delete `<user_id>/…`, then `update profiles set avatar_url = null where id = '<user_id>';` |
@@ -46,7 +51,7 @@ update reports set status = 'dismissed', reviewed_at = now() where id = '<report
 
 ## Filter words
 
-Usernames, display names and wristband notes are checked against `moderation.blocked_terms`
+Usernames, display names, wristband notes and replies are checked against `moderation.blocked_terms`
 (whole words; punctuation ignored, so `f.u.c.k` matches). Add words as they come up:
 
 ```sql
@@ -64,6 +69,6 @@ where public.contains_blocked_term(username::text) or public.contains_blocked_te
 
 ## Limits
 
-- Each person can file 20 reports a day.
+- Each person can file 20 reports a day, and post 30 replies in 10 minutes.
 - Reporters stay anonymous to the reported person.
 - Reports disappear if either account is deleted.

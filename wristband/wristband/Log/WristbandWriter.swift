@@ -66,7 +66,7 @@ private func savingWithNoteFallback(_ draft: LogDraft, save: (LogDraft) async th
     } catch where isObjectionableContentError(error) {
         logger.error("wristband save: note rejected as objectionable for eventID \(draft.eventID), saving without it")
         try await save(LogDraft(eventID: draft.eventID, score: draft.score, note: "", visibility: draft.visibility,
-                                companions: draft.companions))
+                                companions: draft.companions, keepsExistingValues: draft.keepsExistingValues))
     }
 }
 
@@ -129,6 +129,12 @@ struct SupabaseWristbandWriter: OwnerScopedWristbandWriter, WristbandDeleter {
             let visibility: String
         }
 
+        // Nil keys are left out, so the stored values stay.
+        struct FilledInPayload: Encodable {
+            let score: Int?
+            let note: String?
+        }
+
         do {
             // Step 1: attempt insert.
             try await client
@@ -145,13 +151,20 @@ struct SupabaseWristbandWriter: OwnerScopedWristbandWriter, WristbandDeleter {
             guard client.auth.currentUser?.id == userID else { throw WristbandWriterError.notConfigured }
             // Step 2: row already exists — update the mutable columns only.
             // The unique constraint is wristbands_user_event_key (user_id, event_id).
-            try await client
-                .from("wristbands")
-                .update(UpdatePayload(
+            let table = client.from("wristbands")
+            let update: PostgrestFilterBuilder?
+            if !draft.keepsExistingValues {
+                update = try table.update(UpdatePayload(
                     score: draft.score,
                     note: draft.note,
                     visibility: draft.visibility.rawValue
                 ))
+            } else if draft.score != nil || !draft.note.isEmpty {
+                update = try table.update(FilledInPayload(score: draft.score, note: draft.note.isEmpty ? nil : draft.note))
+            } else {
+                update = nil // nothing filled in, and the wristband is already there
+            }
+            try await update?
                 .eq("user_id", value: userID.uuidString)
                 .eq("event_id", value: draft.eventID.uuidString)
                 .execute()

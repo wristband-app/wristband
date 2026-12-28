@@ -67,7 +67,7 @@ protocol SafetyClient: Sendable {
     /// Idempotent: unblocking someone not blocked is success.
     func unblock(_ userID: UUID) async throws
     func blockedAccounts() async throws -> [BlockedAccount]
-    func report(_ userID: UUID, wristbandID: UUID?, reason: ReportReason, details: String?) async throws
+    func report(_ userID: UUID, wristbandID: UUID?, replyID: UUID?, reason: ReportReason, details: String?) async throws
 }
 
 // MARK: - Supabase implementation
@@ -110,12 +110,13 @@ struct SupabaseSafetyClient: SafetyClient {
         return try await client.rpc("my_blocked_accounts").execute().value
     }
 
-    func report(_ userID: UUID, wristbandID: UUID?, reason: ReportReason, details: String?) async throws {
+    func report(_ userID: UUID, wristbandID: UUID?, replyID: UUID?, reason: ReportReason, details: String?) async throws {
         let (client, me) = try session()
         struct Row: Encodable {
             let reporter_id: UUID
             let reported_user_id: UUID
             let wristband_id: UUID?
+            let reply_id: UUID?
             let reason: String
             let details: String?
         }
@@ -125,6 +126,7 @@ struct SupabaseSafetyClient: SafetyClient {
                 reporter_id: me,
                 reported_user_id: userID,
                 wristband_id: wristbandID,
+                reply_id: replyID,
                 reason: reason.rawValue,
                 details: (trimmed?.isEmpty ?? true) ? nil : String(trimmed!.prefix(1000))
             )).execute()
@@ -167,7 +169,7 @@ struct PreviewSafetyClient: SafetyClient {
         return mode == .empty ? [] : Self.blocked
     }
 
-    func report(_ userID: UUID, wristbandID: UUID?, reason: ReportReason, details: String?) async throws {
+    func report(_ userID: UUID, wristbandID: UUID?, replyID: UUID?, reason: ReportReason, details: String?) async throws {
         try await pause()
     }
 

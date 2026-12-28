@@ -20,12 +20,12 @@ Privacy Policy.
 
 | Category | Type | What it is |
 |----------|------|------------|
-| Contact Info | Email Address | From Sign in with Apple (may be a relay address) |
+| Contact Info | Email Address | From Sign in with Apple (may be a relay address) or email sign-up |
 | Contact Info | Name | Display name |
 | Identifiers | User ID | Account ID / username |
 | User Content | Photos or Videos | Profile photo |
 | User Content | Other User Content | Wristbands, scores, notes, follows, reports, show requests |
-| Location | Coarse Location | The city the user picks (no GPS) |
+| Location | Coarse Location | The city the user picks, and with permission the phone's location rounded to about 1 km, for shows nearby |
 
 ## Age rating
 
@@ -37,10 +37,13 @@ Privacy Policy.
 
 ## Review notes (paste into "Notes" for App Review)
 
-> Wristband is a concert diary. Sign in with Apple is the only sign-in.
+> Wristband is a concert diary. People sign in with Apple or with email and a password.
+> Test account: <email> / <password> (create it before submitting, and log a few shows with it).
+> Location is optional. It centres the map and is rounded to about 1 km before it leaves the phone.
 > Safety (Guideline 1.2): open any person's profile (Feed → a friend's card, or Search →
 > People) and tap ••• in the top right to **Report** or **Block**. Blocked accounts are listed
-> in Profile → Settings → Blocked accounts. Usernames, display names and notes are filtered
+> in Profile → Settings → Blocked accounts. To report a reply, open the replies on a Feed post and
+> tap ••• next to it. Usernames, display names, notes and replies are filtered
 > server-side, and reports are reviewed within 24 hours.
 > Account deletion: Profile → Settings → Delete account (also revokes Sign in with Apple).
 > Data export: Profile → Settings → Download my data.

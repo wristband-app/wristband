@@ -183,7 +183,7 @@ struct EventDetailView: View {
             guard !Task.isCancelled else { return }
             if openLogOnLoad, !didAutoOpenLog {
                 didAutoOpenLog = true
-                if vm.shouldAutoOpenLog() { showLogSheet = true }
+                showLogSheet = true
             }
         }
     }

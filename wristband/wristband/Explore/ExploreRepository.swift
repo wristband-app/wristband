@@ -182,8 +182,8 @@ struct ExploreRPCParams: Encodable, Equatable {
         sort = query.sort.rawValue
         // A point needs both halves.
         let hasPoint = query.userLatitude != nil && query.userLongitude != nil
-        user_lng = hasPoint ? query.userLongitude : nil
-        user_lat = hasPoint ? query.userLatitude : nil
+        user_lng = hasPoint ? query.userLongitude.map(coarseDegrees) : nil
+        user_lat = hasPoint ? query.userLatitude.map(coarseDegrees) : nil
         lim = query.limit
         free_only = query.freeOnly ? true : nil
     }
@@ -207,8 +207,8 @@ struct ExploreSearchRPCParams: Encodable, Equatable {
         to_ts = query.to.map(iso8601.string(from:))
         // A point needs both halves.
         let hasPoint = query.nearLatitude != nil && query.nearLongitude != nil
-        near_lng = hasPoint ? query.nearLongitude : nil
-        near_lat = hasPoint ? query.nearLatitude : nil
+        near_lng = hasPoint ? query.nearLongitude.map(coarseDegrees) : nil
+        near_lat = hasPoint ? query.nearLatitude.map(coarseDegrees) : nil
         lim = query.limit
     }
 }

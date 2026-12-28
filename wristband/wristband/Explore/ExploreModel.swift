@@ -383,15 +383,16 @@ struct ExploreSearchQuery: Hashable, Sendable {
         categories = filters.categories
         from = window?.from
         to = window?.to
-        nearLatitude = near.map { Self.rounded($0.latitude) }
-        nearLongitude = near.map { Self.rounded($0.longitude) }
+        nearLatitude = near.map { coarseDegrees($0.latitude) }
+        nearLongitude = near.map { coarseDegrees($0.longitude) }
         self.limit = limit
     }
+}
 
-    /// Same scaled rounding as `ExploreBox`: the 1e-6 step absorbs binary noise.
-    private static func rounded(_ degrees: Double) -> Double {
-        ((degrees * 100 * 1e6).rounded() / 1e6).rounded() / 100
-    }
+/// 0.01 degrees, about 1 km. The app never sends a more exact location, as its privacy label says.
+/// Same scaled rounding as `ExploreBox`: the 1e-6 step absorbs binary noise.
+nonisolated func coarseDegrees(_ degrees: Double) -> Double {
+    ((degrees * 100 * 1e6).rounded() / 1e6).rounded() / 100
 }
 
 // MARK: - ExploreBox
