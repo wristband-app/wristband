@@ -32,6 +32,10 @@ import Supabase
 private final class StubPendingWritesStore: PendingWristbandWriting, @unchecked Sendable {
     private(set) var enqueuedDrafts: [(draft: LogDraft, userID: UUID)] = []
     var stubbedEnqueueError: Error?
+    var hasQueued = false
+    private(set) var discardedEventIDs: [UUID] = []
+    func hasPendingWrite(for eventID: UUID) -> Bool { hasQueued }
+    func discard(eventID: UUID) { discardedEventIDs.append(eventID) }
     func enqueue(_ draft: LogDraft, for userID: UUID) throws {
         if let error = stubbedEnqueueError { throw error }
         enqueuedDrafts.append((draft, userID))
@@ -509,6 +513,22 @@ struct EventDetailViewModelCollectTests {
 
         await vm.collect(LogDraft(eventID: vm.event.id, score: 8, note: "", visibility: .friends))?.value
         #expect(try #require(writer.calls.last).draft.keepsExistingValues == lookupFails)
+    }
+
+    @Test("a save reconciles the older queued draft: merged after a failed lookup, dropped otherwise", arguments: [true, false])
+    func saveReconcilesQueuedDraft(lookupFails: Bool) async {
+        struct NetworkError: Error {}
+        let reader = StubUserWristbandReader()
+        if lookupFails { reader.stubbedError = NetworkError() }
+        let store = StubPendingWritesStore()
+        store.hasQueued = true
+        let vm = makeVM(wristbandReader: reader, pendingStore: store)
+        await vm.load()
+
+        await vm.collect(LogDraft(eventID: vm.event.id, score: 8, note: "", visibility: .friends))?.value
+
+        #expect(store.enqueuedDrafts.map(\.draft.score) == (lookupFails ? [8] : []))
+        #expect(store.discardedEventIDs == (lookupFails ? [] : [vm.event.id]))
     }
 
     @Test("double tap during a retry runs the lookup once")

@@ -294,8 +294,8 @@ final class EventDetailViewModel {
             defer { self.collectInFlight = false }
             do {
                 try await self.wristbandWriter.saveKeepingWristband(draft)
+                self.reconcileQueuedWrite(with: draft)
                 if !photos.isEmpty { await self.syncPhotos(photos) }
-                if !draft.keepsExistingValues { self.pendingWritesStore?.discard(eventID: draft.eventID) }
                 self.prefillLookupFailed = false
                 self.prefill = await self.fetchPrefillState()
                 self.collectedWristband = self.makeCollectedWristband(from: draft)
@@ -352,6 +352,20 @@ final class EventDetailViewModel {
             }
         }
         return task
+    }
+
+    /// An older queued draft must not overwrite what was just saved. A full draft replaces it; a
+    /// blank-start one is merged in, so the queued values it didn't touch still get sent.
+    private func reconcileQueuedWrite(with draft: LogDraft) {
+        guard let store = pendingWritesStore, store.hasPendingWrite(for: draft.eventID) else { return }
+        guard draft.keepsExistingValues, let userID = currentUserIDProvider() else {
+            return store.discard(eventID: draft.eventID)
+        }
+        do {
+            try store.enqueue(draft, for: userID)
+        } catch {
+            logger.error("collect: queued draft not merged: \(error)")
+        }
     }
 
     /// Writes the photo changes for a posted wristband.

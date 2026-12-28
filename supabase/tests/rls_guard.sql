@@ -4272,6 +4272,12 @@ begin
   end if;
   insert into public.wristbands (user_id, event_id, score, note, visibility)
     values (v_owner, v_event, 9, 'n', 'everyone') returning id into v_band;
+  if has_column_privilege('public.wristband_likes', 'created_at', 'INSERT')
+     or has_column_privilege('public.wristband_replies', 'created_at', 'INSERT')
+     or has_column_privilege('public.follows', 'created_at', 'INSERT')
+     or has_column_privilege('public.event_requests', 'created_at', 'INSERT') then
+    raise exception 'rate limits: a client can backdate created_at';
+  end if;
 
   perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_author), true);
   insert into public.wristband_likes (user_id, wristband_id) values (v_author, v_band);

@@ -63,6 +63,12 @@ alter table public.event_requests
 
 -- ---------- burst limits -------------------------------------------------------------------
 -- Args: the column holding the author, the most rows allowed, the window.
+-- The window trusts created_at, so clients must not be able to set it on these tables.
+revoke insert on public.wristband_likes, public.follows, public.event_requests from anon, authenticated;
+grant insert (user_id, wristband_id) on public.wristband_likes to authenticated;
+grant insert (follower_id, followee_id) on public.follows to authenticated;
+grant insert (user_id, query) on public.event_requests to authenticated;
+
 -- shortcut: undoing and redoing isn't counted, add a log table if someone abuses that.
 create or replace function public.limit_rows()
 returns trigger
