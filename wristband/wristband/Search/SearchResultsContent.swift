@@ -42,9 +42,7 @@ struct SearchResultsContent: View {
     @ViewBuilder
     private var errorRow: some View {
         if let error = vm.eventsStore.lastError {
-            Text(error)
-                .wbType(.meta)
-                .foregroundStyle(Color.wbSecondary)
+            SearchErrorRow(message: error) { Task { await vm.retry() } }
                 .padding(.top, Spacing.xl)
                 .padding(.bottom, Spacing.xs)
         }
@@ -139,6 +137,25 @@ struct SearchResultsContent: View {
             .foregroundStyle(Color.wbInk)
             .accessibilityAddTraits(.isHeader)
             .padding(.top, Spacing.xxs)
+    }
+}
+
+// MARK: - SearchErrorRow
+
+/// A failed load in the search sheet, with a way out that isn't retyping or reopening the sheet.
+struct SearchErrorRow: View {
+
+    let message: String
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Text(message)
+                .wbType(.meta)
+                .foregroundStyle(Color.wbSecondary)
+            Button("Retry", action: onRetry)
+                .buttonStyle(.wbPill)
+        }
     }
 }
 
