@@ -2,7 +2,8 @@
 //  EmailVerifyView.swift
 //  wristband
 //
-//  A07 Check your email (6-digit OTP verification).
+//  A07 Check your email. The email has a 6-digit code, a link, or both, depending on the Supabase
+//  template (docs/launch/auth.md), so the copy never promises only a code.
 //  Design reference: design/v4/screens/V4Verify.dc.html
 //
 
@@ -134,7 +135,7 @@ struct EmailVerifyView: View {
     // MARK: - Subviews
 
     private var subtitleText: some View {
-        var text = AttributedString("We sent a 6-digit code to ")
+        var text = AttributedString("Tap the link on this phone, or enter the 6-digit code, in the email we sent to ")
         text.foregroundColor = .wbInkMuted
         var address = AttributedString(email)
         address.foregroundColor = .wbInk
@@ -206,7 +207,7 @@ struct EmailVerifyView: View {
 
     private var resendSection: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
-            Text("The code fills in by itself when it arrives. Didn't get it?")
+            Text("Didn't get it? Check your spam folder.")
                 .wbType(.profileHandle)
                 .foregroundStyle(Color.wbSecondary)
 
@@ -216,7 +217,7 @@ struct EmailVerifyView: View {
                     .foregroundStyle(Color.wbInk)
                     .padding(.top, Spacing.xxs)
             } else {
-                Button("Resend code") {
+                Button("Resend email") {
                     Task { await resend() }
                 }
                 .wbType(.pillLabel)
@@ -238,7 +239,7 @@ struct EmailVerifyView: View {
         resendNotice = nil
         if await auth.resendVerificationEmail(email: email) {
             cooldownRemaining = Self.resendCooldownSeconds
-            resendNotice = "We sent a new code to \(email)."
+            resendNotice = "We sent a new email to \(email)."
         }
     }
 }
