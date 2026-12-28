@@ -146,9 +146,7 @@ struct SearchStartContent: View {
             .redacted(reason: .placeholder)
             .wbSkeleton("Loading shows")
         } else if let error = vm.lastError {
-            Text(error)
-                .wbType(.meta)
-                .foregroundStyle(Color.wbSecondary)
+            SearchErrorRow(message: error) { Task { await vm.load() } }
         } else if vm.events.isEmpty {
             Text("No shows near you this week.")
                 .wbType(.meta)
