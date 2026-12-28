@@ -502,7 +502,7 @@ final class AuthStore {
         defer { isLoading = false }
 
         guard let client else {
-            lastError = "We couldn't resend the code. Please try again."
+            lastError = "We couldn't resend the email. Please try again."
             return false
         }
 
@@ -517,7 +517,7 @@ final class AuthStore {
             logger.error("Resend verification failed: \(error)")
             lastError = EmailAuthValidation.friendlyErrorMessage(
                 for: error,
-                fallback: "We couldn't resend the code. Please try again."
+                fallback: "We couldn't resend the email. Please try again."
             )
             return false
         }

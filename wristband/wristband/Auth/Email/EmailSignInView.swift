@@ -83,7 +83,7 @@ struct EmailSignInView: View {
                     VStack(alignment: .leading, spacing: Spacing.xs) {
                         AuthErrorLine(message: error)
                         if let unconfirmedEmail {
-                            Button("Enter verification code") {
+                            Button("Verify your email") {
                                 auth.lastError = nil
                                 path.append(AuthDestination.verify(email: unconfirmedEmail))
                             }
