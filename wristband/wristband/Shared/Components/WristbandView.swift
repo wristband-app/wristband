@@ -46,6 +46,8 @@ struct WristbandView: View {
     var subtitleSuffix: String? = nil
     /// Replaces the score, e.g. "9.3" for the average of a few friends. Visual only.
     var scoreText: String? = nil
+    /// Replaces the venue where it's already written nearby, e.g. the city in the feed. Visual only.
+    var place: String? = nil
 
     // MARK: - Environment
 
@@ -141,7 +143,7 @@ struct WristbandView: View {
                 .textCase(.uppercase)
                 .lineLimit(lines)
             Text(WristbandView.subtitle(
-                venue: wristband.venueName, date: wristband.date, suffix: subtitleSuffix
+                venue: place ?? wristband.venueName, date: wristband.date, suffix: subtitleSuffix
             ))
             .wbType(.heroVenue)
             .lineLimit(lines)

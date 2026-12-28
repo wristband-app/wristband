@@ -2,8 +2,9 @@
 //  FeedCardView.swift
 //  wristband
 //
-//  One community wristband in the Feed (V4Home lines 59-66): avatar row, the ink band, the
-//  optional note, likes, one-level replies, and the "I was there too" pill.
+//  One post in the Feed, photo first: who and where, the photos edge to edge with the band strapped
+//  over their lower edge, likes, one-level replies, the "I was there too" pill and the note.
+//  Design: "A. Strapped on", https://claude.ai/artifact/UQoozNijDgLsEVZJ9ikRhY
 //
 
 import SwiftUI
@@ -28,27 +29,39 @@ struct FeedCardView: View {
     private var isGroup: Bool { show.posts.count > 1 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            header
-            Button(action: onOpenEvent) {
-                WristbandView(wristband: show.wristband, size: .row, variant: .friend(ownerFirstName: lead.ownerFirstName),
-                              scoreText: show.average)
+        VStack(alignment: .leading, spacing: 0) {
+            header.padding(.horizontal, Spacing.lg)
+            if show.photos.isEmpty {
+                note(.noteBody).padding(.top, Spacing.xxs).padding(.bottom, Spacing.xs)
+            } else {
+                FeedPhotoPager(photos: show.photos, loader: loader, onOpenEvent: onOpenEvent)
+                    .padding(.top, Spacing.xs)
             }
-            .buttonStyle(.wbPress)
-            .accessibilityLabel(isGroup ? "\(show.event.name), \(show.event.venueName)" : bandLabel)
-            .accessibilityHint("Opens the show")
-            FeedPhotoStrip(photos: show.photos, loader: loader, onOpenEvent: onOpenEvent)
-            if let note = lead.trimmedNote {
-                Text(isGroup ? "\(Text(lead.ownerFirstName).font(.wbHeadline)) \(note)" : "\(note)")
-                    .wbType(.body)
-                    .foregroundStyle(Color.wbInk)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            FeedBand(wristband: show.wristband, variant: .friend(ownerFirstName: lead.ownerFirstName),
+                     place: show.event.venueCity, scoreText: show.average, overlapsPhoto: !show.photos.isEmpty,
+                     label: isGroup ? "\(show.event.name), \(show.event.venueName)" : bandLabel, onOpenEvent: onOpenEvent)
             actions
+                .padding(.horizontal, Spacing.lg)
+                .padding(.top, Spacing.xxs)
+            if !show.photos.isEmpty { note(.body) }
         }
-        .padding(.vertical, Spacing.md)
+        .padding(.top, Spacing.sm)
+        .padding(.bottom, Spacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+    }
+
+    /// A caption under a photo says whose it is; on its own under one person's name it doesn't need to.
+    @ViewBuilder
+    private func note(_ type: WBType) -> some View {
+        if let note = lead.trimmedNote {
+            Text(isGroup || !show.photos.isEmpty ? "\(Text(lead.ownerFirstName).font(.wbHeadline)) \(note)" : "\(note)")
+                .wbType(type)
+                .foregroundStyle(Color.wbInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Spacing.lg)
+                .padding(.top, Spacing.xxs)
+        }
     }
 
     private var bandLabel: String {
@@ -57,14 +70,9 @@ struct FeedCardView: View {
 
     // MARK: Header
 
-    private var detail: String {
-        let time = FeedTime.label(for: show.newest, now: now, calendar: .current)
-        return show.average.map { "\($0) between them · \(time)" } ?? time
-    }
-
     private var spokenHeader: String {
         let time = FeedTime.spokenLabel(for: show.newest, now: now, calendar: .current)
-        return "\(show.names) \(isGroup ? "were" : "was") there, " + (show.average.map { "\($0) out of 10 between them, " } ?? "") + time
+        return "\(show.names) \(isGroup ? "were" : "was") at \(show.event.venueName), " + (show.average.map { "\($0) out of 10 between them, " } ?? "") + time
     }
 
     private var header: some View {
@@ -77,15 +85,18 @@ struct FeedCardView: View {
             layout {
                 AvatarStack(friends: show.posts.map(\.owner), diameter: 36, type: .avatarSmall)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("\(Text(show.names).font(.wbHeadline)) \(isGroup ? "were" : "was") there")
-                        .wbType(.body)
+                    Text(show.names)
+                        .wbType(.headline)
                         .foregroundStyle(Color.wbInk)
-                    Text(detail)
+                    Text(show.event.venueName)
                         .wbType(.caption)
                         .foregroundStyle(Color.wbSecondary)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                Text(FeedTime.label(for: show.newest, now: now, calendar: .current))
+                    .wbType(.caption)
+                    .foregroundStyle(Color.wbSecondary)
             }
             .frame(minHeight: Spacing.touchTarget)
             .contentShape(Rectangle())
@@ -116,17 +127,7 @@ struct FeedCardView: View {
                 .accessibilityLabel(social.replyCount == 1 ? "1 reply" : "\(social.replyCount) replies")
                 .accessibilityHint("Opens replies")
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            if isLogged {
-                Label("You too", systemImage: "checkmark")
-                    .wbType(.pillLabel)
-                    .foregroundStyle(Color.wbSecondary)
-                    .accessibilityLabel("You were there too")
-                    .transition(.opacity)
-            } else {
-                Button("I was there too", action: onIWasThere)
-                    .buttonStyle(WBPillButtonStyle(.fill))
-                    .accessibilityHint("Opens the Log sheet for \(show.event.name).")
-            }
+            WasTherePill(title: "I was there too", eventName: show.event.name, isLogged: isLogged, action: onIWasThere)
         }
     }
 
@@ -152,11 +153,12 @@ struct FeedCardView: View {
     let items = FeedFixtures.items(now: now)
     ScrollView {
         VStack(spacing: 0) {
-            FeedCardView(show: FeedShow(posts: FeedFixtures.crowd(now: now)), now: now, onOpenEvent: {}, onOpenFriend: { _ in },
-                         onIWasThere: {}, social: WristbandSocialCounts(likeCount: 12, replyCount: 3, liked: true))
+            FeedCardView(show: FeedShow(posts: FeedFixtures.crowd(now: now, photos: samplePhotos)), now: now, onOpenEvent: {},
+                         onOpenFriend: { _ in }, onIWasThere: {},
+                         social: WristbandSocialCounts(likeCount: 12, replyCount: 3, liked: true), loader: PreviewPhotoLoader())
+            FeedPostDivider()
             FeedCardView(show: FeedShow(posts: [items[1]]), now: now, onOpenEvent: {}, onOpenFriend: { _ in }, onIWasThere: {})
         }
-        .padding(.horizontal, Spacing.lg)
     }
 }
 #endif
@@ -213,87 +215,198 @@ struct WereYouThereCard: View {
 }
 #endif
 
+/// A show by an artist you follow, with photos from people who were there.
 struct ArtistFeedCard: View {
     let post: ArtistPost
+    /// You have a wristband for this show.
+    var isLogged = false
     let onOpenEvent: () -> Void
+    let onIWasThere: () -> Void
     var loader: any WristbandPhotoLoading = WristbandPhotoLoader.shared
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private var event: Event { post.event }
+
+    private var wristband: Wristband {
+        Wristband(eventName: event.artistName ?? event.name, venueName: event.venueName, date: event.startsAt,
+                  score: nil, serial: nil, eventID: event.id)
+    }
+
+    /// "Son of Spergy", else the city.
+    private var place: String? {
+        if let tour = event.tourName, !tour.isEmpty { tour } else { event.venueCity }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            Button(action: onOpenEvent) {
-                details
+        VStack(alignment: .leading, spacing: 0) {
+            header.padding(.horizontal, Spacing.lg)
+            if !post.photos.isEmpty {
+                FeedPhotoPager(photos: post.photos, loader: loader, onOpenEvent: onOpenEvent)
+                    .padding(.top, Spacing.xs)
             }
-            .buttonStyle(.wbPress)
-            .accessibilityElement(children: .combine)
-            .accessibilityHint("Opens the show")
-            FeedPhotoStrip(photos: post.photos, loader: loader, onOpenEvent: onOpenEvent)
+            FeedBand(wristband: wristband, variant: isLogged ? .yours : .notLogged, place: place,
+                     overlapsPhoto: !post.photos.isEmpty,
+                     label: WristbandAccessibilityLabel.label(for: wristband, variant: isLogged ? .yours : .notLogged),
+                     onOpenEvent: onOpenEvent)
+            footer
+                .padding(.horizontal, Spacing.lg)
+                .padding(.top, Spacing.xxs)
         }
-        .padding(.vertical, Spacing.md)
+        .padding(.top, Spacing.sm)
+        .padding(.bottom, Spacing.md)
         .accessibilityElement(children: .contain)
     }
 
-    private var details: some View {
-        let event = post.event
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.sm))
-        return layout {
-            ShowTile(event: event, side: 76)
-            VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(event.artistName ?? event.name)
-                    .wbType(.title)
-                if let tour = event.tourName, !tour.isEmpty {
-                    Text(tour).wbType(.headline)
-                }
-                Text(event.venueName).wbType(.body)
-                Text(event.startsAt, format: .dateTime.month(.abbreviated).day().year())
-                    .wbType(.caption)
-                    .foregroundStyle(Color.wbSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let average = post.average {
-                VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: Spacing.xxs) {
-                    Text(average, format: .number.precision(.fractionLength(1)))
-                        .wbType(.statValue)
-                        .monospacedDigit()
-                    Text("Average")
-                        .wbType(.statLabel)
+    private var header: some View {
+        let style = BandStyle(eventID: event.id)
+        return Button(action: onOpenEvent) {
+            HStack(spacing: Spacing.sm) {
+                BandPattern(pattern: style.pattern)
+                    .background(style.color)
+                    .frame(width: Spacing.touchTarget, height: Spacing.touchTarget)
+                    .clipShape(.rect(cornerRadius: Radius.field, style: .continuous))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(event.artistName ?? event.name)
+                        .wbType(.headline)
+                        .foregroundStyle(Color.wbInk)
+                    Text(event.venueName)
+                        .wbType(.caption)
                         .foregroundStyle(Color.wbSecondary)
                 }
-                .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .contentShape(Rectangle())
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .foregroundStyle(Color.wbInk)
-        .multilineTextAlignment(.leading)
-        .contentShape(Rectangle())
+        .buttonStyle(.wbPress)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the show")
+    }
+
+    private var footer: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs))
+            : AnyLayout(HStackLayout(spacing: Spacing.sm))
+        return layout {
+            Group {
+                if let average = post.average {
+                    Text("\(average, format: .number.precision(.fractionLength(1))) average")
+                } else if !post.photos.isEmpty {
+                    Text("Photos from people who were there")
+                }
+            }
+            .wbType(.caption)
+            .foregroundStyle(Color.wbSecondary)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            WasTherePill(title: "I was there", eventName: event.name, isLogged: isLogged, action: onIWasThere)
+        }
+        .frame(minHeight: Spacing.touchTarget)
     }
 }
 
-private struct FeedPhotoStrip: View {
+// MARK: - Shared pieces
+
+/// The quiet button that logs the show, or a note that you already have.
+private struct WasTherePill: View {
+    let title: String
+    let eventName: String
+    let isLogged: Bool
+    let action: () -> Void
+
+    var body: some View {
+        if isLogged {
+            Label("You too", systemImage: "checkmark")
+                .wbType(.pillLabel)
+                .foregroundStyle(Color.wbSecondary)
+                .accessibilityLabel("You were there too")
+                .transition(.opacity)
+        } else {
+            Button(title, action: action)
+                .buttonStyle(WBPillButtonStyle(.fill))
+                .accessibilityHint("Opens the Log sheet for \(eventName).")
+        }
+    }
+}
+
+/// Splits two posts: a full-width strip, heavier than the 1pt hairline used inside lists.
+struct FeedPostDivider: View {
+    var body: some View {
+        Rectangle().fill(Color.wbHairline).frame(height: Spacing.xs).accessibilityHidden(true)
+    }
+}
+
+/// The show's band. With a photo above, it straddles the photo's lower edge like a sticker.
+private struct FeedBand: View {
+    let wristband: Wristband
+    let variant: WristbandView.Variant
+    let place: String?
+    var scoreText: String? = nil
+    let overlapsPhoto: Bool
+    let label: String
+    let onOpenEvent: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var edge: AnyShape {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyShape(.rect(cornerRadius: Radius.sheet + Spacing.xxs, style: .continuous))
+            : AnyShape(.capsule)
+    }
+
+    var body: some View {
+        Button(action: onOpenEvent) {
+            WristbandView(wristband: wristband, size: .row, variant: variant, scoreText: scoreText, place: place)
+                .padding(Spacing.xxs)
+                .background(Color.wbPaper, in: edge)
+        }
+        .buttonStyle(.wbPress)
+        .accessibilityLabel(label)
+        .accessibilityHint("Opens the show")
+        .padding(.horizontal, Spacing.md) // the white edge takes the other 4pt of the 20pt margin
+        .padding(.top, overlapsPhoto ? -Spacing.bandOverlap : Spacing.xxs)
+    }
+}
+
+/// Photos edge to edge, one at a time.
+private struct FeedPhotoPager: View {
     let photos: [WristbandPhoto]
     let loader: any WristbandPhotoLoading
     let onOpenEvent: () -> Void
+    @State private var current: UUID?
+
+    private var page: Int { (photos.firstIndex { $0.id == current } ?? 0) + 1 }
 
     var body: some View {
-        if !photos.isEmpty {
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: Spacing.xs) {
-                    ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
-                        Button(action: onOpenEvent) {
-                            WristbandPhotoTile(path: photo.path, loader: loader)
-                                .containerRelativeFrame(.horizontal, count: 5, span: 2, spacing: Spacing.xs)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Photo \(index + 1) of \(photos.count)")
-                        .accessibilityHint("Opens the show")
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
+                    Button(action: onOpenEvent) {
+                        // One shape for every photo: its real one isn't known until it loads, and the feed would jump.
+                        WristbandPhotoTile(path: photo.path, loader: loader, aspectRatio: 4 / 5, cornerRadius: 0)
+                            .containerRelativeFrame(.horizontal)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Photo \(index + 1) of \(photos.count)")
+                    .accessibilityHint("Opens the show")
                 }
-                .scrollTargetLayout()
             }
-            .scrollIndicators(.hidden)
-            .scrollTargetBehavior(.viewAligned)
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $current)
+        .overlay(alignment: .topTrailing) {
+            if photos.count > 1 {
+                Text("\(page)/\(photos.count)")
+                    .wbType(.metaStrong)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, Spacing.sm)
+                    .padding(.vertical, Spacing.xxs)
+                    .background(Color.wbInk, in: .capsule)
+                    .padding(Spacing.sm)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
     }
 }
@@ -304,7 +417,7 @@ private let samplePhotos = (0..<4).map {
 }
 
 #Preview("Show photos") {
-    FeedPhotoStrip(photos: samplePhotos, loader: PreviewPhotoLoader(), onOpenEvent: {})
+    FeedPhotoPager(photos: samplePhotos, loader: PreviewPhotoLoader(), onOpenEvent: {})
 }
 
 #Preview("Artist and community · AX5") {
@@ -321,14 +434,14 @@ private let samplePhotos = (0..<4).map {
         VStack(spacing: 0) {
             ArtistFeedCard(
                 post: ArtistPost(event: event, createdAt: Date(), average: 8.7, photos: samplePhotos),
-                onOpenEvent: {}, loader: PreviewPhotoLoader()
+                onOpenEvent: {}, onIWasThere: {}, loader: PreviewPhotoLoader()
             )
+            FeedPostDivider()
             FeedCardView(
                 show: FeedShow(posts: [item]), now: Date(), onOpenEvent: {}, onOpenFriend: { _ in }, onIWasThere: {},
                 loader: PreviewPhotoLoader()
             )
         }
-        .padding(.horizontal, Spacing.lg)
     }
     .environment(\.dynamicTypeSize, .accessibility5)
 }

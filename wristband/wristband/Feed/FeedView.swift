@@ -179,18 +179,23 @@ struct FeedView: View {
                             onReplies: { repliesFor = ReplyTarget(id: show.lead.id) }
                         )
                     case .artist(let artist):
-                        ArtistFeedCard(post: artist) { viewModel.openEvent(artist.event) }
+                        ArtistFeedCard(
+                            post: artist,
+                            isLogged: viewModel.logged.contains(artist.event.id),
+                            onOpenEvent: { viewModel.openEvent(artist.event) },
+                            onIWasThere: { viewModel.openEvent(artist.event, log: true) }
+                        )
                     }
                 }
-                .padding(.horizontal, Spacing.lg)
-                // Cards settle into place as they scroll up from the bottom.
-                .scrollTransition(.animated(Motion.resolved(Motion.standard, reduceMotion: reduceMotion))) { content, phase in
+                // Cards settle into place as they scroll up from the bottom. A post is nearly a screen
+                // tall, so it settles as soon as its top shows.
+                .scrollTransition(.animated(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)).threshold(.visible(0.1))) { content, phase in
                     content
                         .opacity(phase == .bottomTrailing ? 0.3 : 1)
                         .scaleEffect(phase == .bottomTrailing && !reduceMotion ? 0.94 : 1)
                 }
                 if card.id != cards.last?.id {
-                    Rectangle().fill(Color.wbHairline).frame(height: 1).padding(.horizontal, Spacing.lg)
+                    FeedPostDivider()
                 }
             }
             if viewModel.hasMore {
@@ -248,7 +253,6 @@ private struct ReplyTarget: Identifiable {
 // MARK: - Skeleton
 
 private struct FeedSkeletonView: View {
-    private static let bandHeight: CGFloat = 56    // WristbandView row height
     private static let blockRadius: CGFloat = 6
     private static let lineHeight: CGFloat = 14
     private static let nameLineWidth: CGFloat = 150
@@ -260,7 +264,10 @@ private struct FeedSkeletonView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(0..<count, id: \.self) { _ in cardSkeleton }
+            ForEach(0..<count, id: \.self) { index in
+                if index > 0 { FeedPostDivider() }
+                cardSkeleton
+            }
         }
         .wbSkeleton(label)
     }
@@ -271,15 +278,15 @@ private struct FeedSkeletonView: View {
                 Circle().fill(Color.wbFill).frame(width: Self.avatarDiameter, height: Self.avatarDiameter)
                 block(width: Self.nameLineWidth, height: Self.lineHeight, radius: Self.blockRadius)
             }
-            RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
-                .fill(Color.wbFill)
-                .frame(height: Self.bandHeight)
-            block(width: nil, height: Self.lineHeight, radius: Self.blockRadius)
-            block(width: Self.shortLineWidth, height: Self.lineHeight, radius: Self.blockRadius)
+            .padding(.horizontal, Spacing.lg)
+            Rectangle().fill(Color.wbFill).aspectRatio(4 / 5, contentMode: .fit)
+            Group {
+                block(width: nil, height: Self.lineHeight, radius: Self.blockRadius)
+                block(width: Self.shortLineWidth, height: Self.lineHeight, radius: Self.blockRadius)
+            }
+            .padding(.horizontal, Spacing.lg)
         }
         .padding(.vertical, Spacing.md)
-        .padding(.horizontal, Spacing.lg)
-        .overlay(alignment: .top) { Rectangle().fill(Color.wbHairline).frame(height: 1).padding(.horizontal, Spacing.lg) }
     }
 
     private func block(width: CGFloat?, height: CGFloat, radius: CGFloat) -> some View {

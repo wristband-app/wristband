@@ -29,6 +29,8 @@ enum Spacing {
     static let section: CGFloat = 28
     /// 44pt — minimum touch target height.
     static let touchTarget: CGFloat = 44
+    /// 36pt — how far a feed post's band rides up over its photo: half a 64pt band and its 4pt white edge.
+    static let bandOverlap: CGFloat = 36
 }
 
 /// Outline widths in points, independent of the spacing grid.

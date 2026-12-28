@@ -23,6 +23,13 @@ After the first phone test: the stack on Collected is centred, content loads sho
 (`Shared/Components/Skeleton.swift`; spinners only for an action in progress), and Explore cards,
 search hits and the artist banner show the artist's photo again.
 
+### Photo-first feed posts
+
+Feed posts follow "A. Strapped on" in the [Feed post redesign](https://claude.ai/artifact/UQoozNijDgLsEVZJ9ikRhY)
+canvas (approved 2026-12-27), which replaces the feed card in `design/v8/Main.dc.html`. Photos are always
+cropped to 4:5, because their size isn't stored and the feed would jump as they load. Branch
+`feat/feed-photo-posts` builds on `feat/skeletons-photos-centering` (#267).
+
 ## Resume (2026-12-27)
 
 ### Sign-in options and TestFlight prep
