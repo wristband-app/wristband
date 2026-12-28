@@ -50,6 +50,13 @@ The serial number and barcode are decorative (hidden from VoiceOver).
 - Rows separated by 1pt Hairline inset to the 20pt margin. Use hairlines before cards.
 - Scores in rows use type (Title/Display), never badges.
 
+## Feed posts
+
+- Photo first, edge to edge at 4:5, with the band over the photo's lower edge on a 4pt white edge.
+  Order: who and venue, photos, band (city and year, since the venue is above), actions, note.
+- No photo: the note moves above the band, in `.noteBody`.
+- Posts are split by `FeedPostDivider` (8pt, full width). Lists elsewhere keep 1pt hairlines.
+
 ## Navigation
 
 - The tab bar is the native Liquid Glass one (`RootView`): **Feed, Explore, Stack**, with a separate **+**

@@ -265,12 +265,12 @@ enum FeedFixtures {
     }
 
     /// Three friends at the same show.
-    static func crowd(now: Date = Date()) -> [FeedItem] {
+    static func crowd(now: Date = Date(), photos: [WristbandPhoto] = []) -> [FeedItem] {
         let items = items(now: now)
         return zip(items, [9, 10, 9]).map { item, score in
             FeedItem(id: item.id, ownerID: item.ownerID, ownerDisplayName: item.ownerDisplayName,
                      ownerUsername: item.ownerUsername, score: score, note: item.note, createdAt: items[0].createdAt,
-                     event: items[0].event)
+                     event: items[0].event, photos: item.id == items[0].id ? photos : [])
         }
     }
 }
