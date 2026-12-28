@@ -100,11 +100,6 @@ struct ArtistResultsHeader: View {
         let isAccessibility = dynamicTypeSize.isAccessibilitySize
         let identity = HStack(spacing: Spacing.sm) {
             artistPattern(scale: 1)
-                .overlay(alignment: .top) {
-                    if let url = results.artist.thumbURL ?? results.artist.imageURL {
-                        AsyncImage(url: url) { $0.image?.resizable().scaledToFill() }
-                    }
-                }
                 .frame(width: ArtistHeaderStyle.avatarDiameter, height: ArtistHeaderStyle.avatarDiameter)
                 .clipShape(.circle)
             VStack(alignment: .leading, spacing: 0) {
