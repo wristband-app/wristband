@@ -30,6 +30,14 @@ canvas (approved 2026-12-27), which replaces the feed card in `design/v8/Main.dc
 cropped to 4:5, because their size isn't stored and the feed would jump as they load. Branch
 `feat/feed-photo-posts` builds on `feat/skeletons-photos-centering` (#267).
 
+### Add your show
+
+"Can't find your show?" now adds the show instead of sending a request (`20261228130000_add_show.sql`,
+`Search/AddShowSheet.swift`). It also sits under results, as v8 draws it. App Store reviews of Momento,
+Gigvault and Concert Archives complain about exactly this gap. `add_show()` returns the show we already
+have when the artist, date and venue or city match. Added shows are found by search but never suggested.
+Hosted `db push` is an owner step, and until it runs Add shows "We couldn't add your show."
+
 ### Feed query speed
 
 `20261228120000_discover_feed_speed.sql` adds `wristbands_created_idx` and rewrites `discover_feed` to

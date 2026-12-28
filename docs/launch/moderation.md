@@ -39,6 +39,7 @@ select id, body, hidden, created_at from wristband_replies where user_id = '<rep
 | Bad display name | `update profiles set display_name = null where id = '<user_id>';` |
 | Bad username | `update profiles set username = null where id = '<user_id>';` (they pick a new one next launch) |
 | Bad photo | Storage → `avatars` → delete `<user_id>/…`, then `update profiles set avatar_url = null where id = '<user_id>';` |
+| Fake or offensive show someone added | `delete from wristbands where event_id = '<id>'; delete from events where id = '<id>' and source = 'user';` Who added it: `select r.user_id from event_requests r join events e on e.source_id = r.id::text where e.id = '<id>';` |
 | Repeated or serious abuse | Dashboard → Authentication → Users → the user → **Ban user**. For illegal content, delete the account (Authentication → delete user; everything cascades) and keep a note of why. |
 
 Then close the report:
@@ -51,7 +52,7 @@ update reports set status = 'dismissed', reviewed_at = now() where id = '<report
 
 ## Filter words
 
-Usernames, display names, wristband notes and replies are checked against `moderation.blocked_terms`
+Usernames, display names, wristband notes, replies and shows people add are checked against `moderation.blocked_terms`
 (whole words; punctuation ignored, so `f.u.c.k` matches). Add words as they come up:
 
 ```sql

@@ -58,8 +58,9 @@ alter table public.wristbands
   add constraint wristbands_note_length check (char_length(note) <= 2000) not valid;
 alter table public.profiles
   add constraint profiles_city_length check (char_length(city) <= 120) not valid;
+-- Room for the longest name, venue, city and date add_show() writes here.
 alter table public.event_requests
-  add constraint event_requests_query_length check (char_length(query) <= 200) not valid;
+  add constraint event_requests_query_length check (char_length(query) <= 500) not valid;
 
 -- ---------- burst limits -------------------------------------------------------------------
 -- Args: the column holding the author, the most rows allowed, the window.
@@ -98,8 +99,9 @@ create trigger follows_limit before insert on public.follows
   for each row execute function public.limit_rows('follower_id', '200', '1 hour');
 create trigger wristband_likes_limit before insert on public.wristband_likes
   for each row execute function public.limit_rows('user_id', '500', '1 hour');
+-- add_show() records each show here and enforces its own 50 a day; this only stops direct inserts.
 create trigger event_requests_limit before insert on public.event_requests
-  for each row execute function public.limit_rows('user_id', '20', '1 day');
+  for each row execute function public.limit_rows('user_id', '100', '1 day');
 
 -- ---------- counts for one page of the feed ------------------------------------------------
 -- Security invoker: likes and replies from people in a block with the viewer aren't counted.
