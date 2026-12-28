@@ -15,7 +15,9 @@ declare
   v_name    text := btrim(regexp_replace(p_name, '\s+', ' ', 'g'));
   v_venue   text := btrim(regexp_replace(p_venue, '\s+', ' ', 'g'));
   v_city    text := btrim(regexp_replace(p_city, '\s+', ' ', 'g'));
-  v_noon    timestamptz := (p_date + time '12:00') at time zone 'utc'; -- as setlist.fm shows, which have no time either
+  -- We have no start time, and the app shows starts_at in the phone's time zone. 10:00 UTC falls on
+  -- p_date from Hawaii (UTC-10) to New Zealand in summer (UTC+13); noon is already tomorrow there.
+  v_starts  timestamptz := (p_date + time '10:00') at time zone 'utc';
   v_request uuid;
   v_id      uuid;
 begin
@@ -33,6 +35,8 @@ begin
     raise exception 'objectionable_content' using errcode = '23514';
   end if;
 
+  -- One add at a time per person, so the daily limit holds. Always taken before the show's lock.
+  perform pg_advisory_xact_lock(hashtextextended('add_show:' || v_uid::text, 0));
   -- Two friends adding the same night at once get one show.
   perform pg_advisory_xact_lock(hashtextextended(lower(v_name) || p_date::text, 0));
 
@@ -41,7 +45,7 @@ begin
    where lower(coalesce(e.artist_name, e.name)) = lower(v_name)
      and (e.local_date = p_date
           or (e.local_date is null
-              and e.starts_at between v_noon - interval '18 hours' and v_noon + interval '18 hours'))
+              and e.starts_at between v_starts - interval '18 hours' and v_starts + interval '18 hours'))
      and (lower(e.venue_name) = lower(v_venue) or lower(e.venue_city) = lower(v_city))
    order by lower(e.venue_name) = lower(v_venue) desc, e.id
    limit 1;
@@ -56,7 +60,7 @@ begin
       returning id into v_request;
     -- artist_name only when we already know the artist, so a typo can't become an artist for everyone.
     insert into public.events (name, venue_name, venue_city, starts_at, local_date, source, source_id, artist_name)
-      values (v_name, v_venue, v_city, v_noon, p_date, 'user', v_request::text,
+      values (v_name, v_venue, v_city, v_starts, p_date, 'user', v_request::text,
               (select a.name from public.artists a where a.name_key = lower(v_name)))
       returning id into v_id;
   end if;

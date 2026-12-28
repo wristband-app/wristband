@@ -4264,23 +4264,27 @@ begin
   select * into v_first from public.add_show('add show known', 'A Different Name', 'PROBEVILLE', '2001-05-04');
   if v_first.id <> v_known then raise exception 'add_show: duplicated a show we already have'; end if;
 
-  select * into v_first from public.add_show('  Add Show   New ', 'Probe Hall', 'Probeville', '1991-07-20');
-  if v_first.name <> 'Add Show New' or v_first.source <> 'user' or v_first.local_date <> '1991-07-20'
+  select * into v_first from public.add_show('  Add Show   New ', 'Probe Hall', 'Probeville', '1991-01-20');
+  if v_first.name <> 'Add Show New' or v_first.source <> 'user' or v_first.local_date <> '1991-01-20'
      or v_first.artist_name is not null then
     raise exception 'add_show: stored the wrong show: %', v_first;
   end if;
-  select * into v_again from public.add_show('add show new', 'probe hall', 'Probeville', '1991-07-20');
+  if (v_first.starts_at at time zone 'Pacific/Auckland')::date <> '1991-01-20'
+     or (v_first.starts_at at time zone 'Pacific/Honolulu')::date <> '1991-01-20' then
+    raise exception 'add_show: the day changes with the phone''s time zone';
+  end if;
+  select * into v_again from public.add_show('add show new', 'probe hall', 'Probeville', '1991-01-20');
   if v_again.id <> v_first.id then raise exception 'add_show: added the same show twice'; end if;
-  select * into v_again from public.add_show('Add Show New', 'Probe Hall', 'Probeville', '1991-07-21');
+  select * into v_again from public.add_show('Add Show New', 'Probe Hall', 'Probeville', '1991-01-21');
   if v_again.id = v_first.id then raise exception 'add_show: merged two different nights'; end if;
 
   for v_case in
     select * from (values
       ('Add Show New', 'Probe Hall', 'Probeville', current_date + 5, '22023'),
       ('Add Show New', 'Probe Hall', 'Probeville', null::date,       '22023'),
-      ('   ',          'Probe Hall', 'Probeville', date '1991-07-20', '22023'),
-      ('Add Show New', null,         'Probeville', date '1991-07-20', '22023'),
-      ('Add Show New', 'kkk',        'Probeville', date '1991-07-20', '23514')
+      ('   ',          'Probe Hall', 'Probeville', date '1991-01-20', '22023'),
+      ('Add Show New', null,         'Probeville', date '1991-01-20', '22023'),
+      ('Add Show New', 'kkk',        'Probeville', date '1991-01-20', '23514')
     ) c(name, venue, city, day, code)
   loop
     begin
@@ -4305,7 +4309,7 @@ begin
   insert into public.event_requests (user_id, status) select v_user, 'added' from generate_series(1, 50);
   set local role authenticated;
   begin
-    perform public.add_show('Add Show Limit', 'Probe Hall', 'Probeville', '1991-07-20');
+    perform public.add_show('Add Show Limit', 'Probe Hall', 'Probeville', '1991-01-20');
     raise exception 'add_show: no daily limit' using errcode = 'P0001';
   exception when sqlstate '53400' then null;
   end;
