@@ -15,8 +15,12 @@ Onboarding is six steps: username, photo, artists, city, people, first shows. Th
 location step and the notification step are gone; location is asked on the city step and
 notifications after collecting.
 
-Owner step: `npx supabase db push` for `20261227120000_ties_companions.sql`. Until then the app hides
-the tie-breaker and the "with" picker. The likes and replies push below is still open too.
+All migrations through `20261227120000_ties_companions.sql` are on the hosted project (pushed
+2026-12-27). 1.0 (2) is on TestFlight for the Internal group; Xcode sets the build number at upload.
+
+After the first phone test: the stack on Collected is centred, content loads show pulsing skeletons
+(`Shared/Components/Skeleton.swift`; spinners only for an action in progress), and Explore cards,
+search hits and the artist banner show the artist's photo again.
 
 ## Resume (2026-12-27)
 
@@ -31,8 +35,7 @@ declares no non-exempt encryption.
 Debug and Release builds, all 1,361 unit tests and the launch test passed. Real Google and email
 sign-in have not been tried on a device.
 
-Owner steps still open: `npx supabase db push` (the hosted project has no `wristband_likes` or
-`wristband_replies`), the redirect URLs in the dashboard, and the Google provider, which is off on
+Owner steps still open: the redirect URLs in the dashboard, and the Google provider, which is off on
 the hosted project ([auth.md](docs/launch/auth.md)). Never run `supabase config push`: it would turn
 off Sign in with Apple.
 

@@ -131,7 +131,9 @@ struct RevealView: View {
                             )
                         }
                     }
-                    .frame(minHeight: 270, alignment: .bottom)
+                    // Centred between the words and the buttons, whatever the stack's height.
+                    .frame(minHeight: 270)
+                    .wbAnimation(Motion.arrival, value: bands)
                     Spacer(minLength: 0)
                     VStack(spacing: Spacing.sm) {
                         Button { showShare = true } label: {

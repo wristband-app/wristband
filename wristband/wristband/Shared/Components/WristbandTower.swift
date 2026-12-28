@@ -96,10 +96,18 @@ struct WristbandTower: View {
     private static let nudges: [CGFloat] = [0, 5, -4, 3, -6, 4, -2, 6, -5, 2, -3, 5]
     private static let tilts: [Double] = [-3, 2.5, -2, 3.5, -1, 2, -3.5, 1.5, -2.5, 3, -1.5, 4]
 
+    /// The leans don't cancel out, so this shift puts the middle of the pile back on the centre line.
+    static func centring(seats: Range<Int>) -> CGFloat {
+        let leans = seats.map { nudges[$0 % nudges.count] }
+        guard let left = leans.min(), let right = leans.max() else { return 0 }
+        return -(left + right) / 2
+    }
+
     var body: some View {
         let shown = Array(bands.suffix(limit))
         // The offset into the full list keeps a band's lean when older ones fall out of view.
         let hidden = bands.count - shown.count
+        let centring = Self.centring(seats: hidden..<bands.count) * scale
         ZStack(alignment: .bottom) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, band in
                 ring(band, seat: hidden + index)
@@ -114,6 +122,7 @@ struct WristbandTower: View {
                     .transition(reduceMotion ? .opacity : .offset(y: -160 * scale).combined(with: .opacity))
             }
         }
+        .offset(x: centring)
         .padding(.top, gap * CGFloat(max(0, shown.count - 1)))
         .padding(.horizontal, 18 * scale)
         .padding(.vertical, 14 * scale)

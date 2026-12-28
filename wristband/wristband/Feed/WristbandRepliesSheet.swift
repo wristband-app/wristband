@@ -16,9 +16,8 @@ struct WristbandRepliesSheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 if social.isLoadingReplies && social.replies.isEmpty {
-                    ProgressView("Loading replies")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Spacing.lg)
+                    SkeletonRows(count: 3, avatar: nil, label: "Loading replies")
+                        .padding(.horizontal, Spacing.lg)
                 } else if let error = social.replyError, social.replies.isEmpty {
                     Text(error)
                         .wbType(.body)

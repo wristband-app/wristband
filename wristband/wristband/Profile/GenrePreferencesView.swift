@@ -14,7 +14,9 @@ struct GenrePreferencesView: View {
         Group {
             switch model.state {
             case .loading:
-                ProgressView("Loading genres…")
+                SkeletonRows(count: 8, avatar: nil, label: "Loading genres")
+                    .padding(Spacing.lg)
+                    .frame(maxHeight: .infinity, alignment: .top)
             case .failed:
                 VStack(spacing: Spacing.md) {
                     Text("Couldn’t load your genres.").wbType(.body)

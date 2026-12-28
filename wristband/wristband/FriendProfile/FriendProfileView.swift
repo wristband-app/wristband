@@ -336,9 +336,7 @@ struct FriendProfileView: View {
             }
             .padding(.top, Spacing.xl)
         }
-        .redacted(reason: .placeholder)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading this profile")
+        .wbSkeleton("Loading this profile")
     }
 
     private func messageState(_ message: String, showsRetry: Bool) -> some View {

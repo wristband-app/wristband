@@ -195,8 +195,7 @@ struct FeedView: View {
             }
             if viewModel.hasMore {
                 if viewModel.isLoadingMore {
-                    ProgressView("Loading more posts")
-                        .frame(maxWidth: .infinity)
+                    FeedSkeletonView(count: 1, label: "Loading more posts")
                 } else {
                     Button("Load more posts") { Task { await viewModel.loadMore() } }
                         .buttonStyle(.wbFill)
@@ -256,14 +255,14 @@ private struct FeedSkeletonView: View {
     private static let shortLineWidth: CGFloat = 200
     private static let avatarDiameter: CGFloat = 36
     private static let rowGap: CGFloat = 10
+    var count = 2
+    var label = "Loading Feed"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(0..<2, id: \.self) { _ in cardSkeleton }
+            ForEach(0..<count, id: \.self) { _ in cardSkeleton }
         }
-        .redacted(reason: .placeholder)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading Feed")
+        .wbSkeleton(label)
     }
 
     private var cardSkeleton: some View {

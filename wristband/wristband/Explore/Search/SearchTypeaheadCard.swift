@@ -85,9 +85,7 @@ struct SearchTypeaheadCard: View {
                 }
             } else {
                 if search.isFirstLoad {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: SearchHitRow.minHeight)
-                        .accessibilityLabel("Searching")
+                    SkeletonRows(count: 3, label: "Searching")
                 }
                 let hits = search.visibleHits
                 ForEach(hits) { hit in

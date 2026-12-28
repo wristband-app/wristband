@@ -233,6 +233,7 @@ private struct SuggestedArtistPlaceholder: View {
             Capsule().fill(Color.wbFill).frame(width: itemWidth * Self.reasonBarWidthShare, height: Self.reasonBarHeight)
         }
         .frame(width: itemWidth)
+        .wbSkeletonPulse()
     }
 }
 

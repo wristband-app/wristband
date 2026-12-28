@@ -126,9 +126,7 @@ struct LogPhotosField: View {
         Color.wbFill
             .frame(width: Self.tileSide, height: Self.tileSide)
             .clipShape(RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
-            .overlay { ProgressView() }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Loading photos")
+            .wbSkeleton("Loading photos")
     }
 
     @ViewBuilder

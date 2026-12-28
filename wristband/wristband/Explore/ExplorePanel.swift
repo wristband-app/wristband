@@ -189,10 +189,9 @@ struct ExplorePanel: View {
                     .foregroundStyle(Color.wbInk)
                     .contentTransition(.numericText())
                     .wbAnimation(Motion.standard, value: viewModel.countText)
+                    .wbSkeletonPulse(viewModel.isRefreshing)
+                    .accessibilityValue(viewModel.isRefreshing ? "Refreshing" : "")
                     .accessibilityAddTraits(.isHeader)
-                if viewModel.isRefreshing {
-                    ProgressView().accessibilityLabel("Refreshing")
-                }
             }
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: Spacing.xs) }
             sortMenu

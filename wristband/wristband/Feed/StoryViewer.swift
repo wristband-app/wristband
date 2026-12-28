@@ -104,7 +104,8 @@ private struct StoryPhoto: View {
                         .buttonStyle(WBPillButtonStyle(.fill))
                 }
             } else {
-                ProgressView("Loading photo")
+                // A step darker than the Fill page it sits on, or the pulse wouldn't show.
+                Color.wbGrabber.wbSkeleton("Loading photo")
             }
         }
         .task(id: attempt) {

@@ -223,7 +223,8 @@ struct EventDetailView: View {
     private var artistAction: some View {
         switch vm.artistState {
         case .loading:
-            ProgressView().accessibilityLabel("Checking artist follow status")
+            SkeletonBar(width: 84, height: WBPillButtonStyle.visualHeight)
+                .wbSkeleton("Checking artist follow status")
         case .unavailable:
             Button("Retry") { Task { await vm.loadArtist() } }
                 .buttonStyle(.wbPill)
@@ -279,8 +280,7 @@ private struct ScoreBlock: View {
                 Spacer()
             }
             .redacted(reason: .placeholder)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Loading score")
+            .wbSkeleton("Loading score")
 
         case .loaded(let score):
             loadedScoreView(score)

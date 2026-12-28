@@ -26,10 +26,10 @@ struct ArtistResultsHeader: View {
                 AsyncImage(url: photo.url) { phase in
                     if case .failure = phase, let alternate = photo.alternate {
                         AsyncImage(url: alternate) { fallback in
-                            portrait(fallback.image, credit: photo.credit)
+                            portrait(fallback, credit: photo.credit)
                         }
                     } else {
-                        portrait(phase.image, credit: photo.credit)
+                        portrait(phase, credit: photo.credit)
                     }
                 }
             } else {
@@ -47,10 +47,11 @@ struct ArtistResultsHeader: View {
     }
 
     @ViewBuilder
-    private func portrait(_ image: Image?, credit: PhotoCredit?) -> some View {
-        if let image {
+    private func portrait(_ phase: AsyncImagePhase, credit: PhotoCredit?) -> some View {
+        if phase.error == nil {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                followButton.frame(maxWidth: .infinity, alignment: .trailing)
+                // Keeps the words clear of the button pinned to the corner below.
+                followButton.hidden()
                 Spacer(minLength: Spacing.xs)
                 Text(results.artist.name).wbType(.largeTitle).accessibilityAddTraits(.isHeader)
                 Text(results.headerMeta).wbType(.profileHandle)
@@ -74,10 +75,18 @@ struct ArtistResultsHeader: View {
             .multilineTextAlignment(.leading)
             .padding(Spacing.md)
             .frame(maxWidth: .infinity, minHeight: ArtistHeaderStyle.height, alignment: .bottomLeading)
-            .background {
-                image.resizable().scaledToFill()
-                    .overlay(ArtistHeaderStyle.scrim)
-                    .accessibilityHidden(true)
+            .overlay(alignment: .topTrailing) { followButton.padding(Spacing.md) }
+            .background(dynamicTypeSize.isAccessibilitySize ? ArtistHeaderStyle.fullScrim : ArtistHeaderStyle.scrim)
+            .background(alignment: .top) {
+                // Until the photo lands, the artist's pattern holds the banner so nothing jumps.
+                Group {
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        artistPattern(scale: 2.4)
+                    }
+                }
+                .accessibilityHidden(true)
             }
             .clipShape(.rect(cornerRadius: Radius.sheet, style: .continuous))
             .padding(.horizontal, Spacing.lg)
@@ -90,9 +99,12 @@ struct ArtistResultsHeader: View {
     private var artistRow: some View {
         let isAccessibility = dynamicTypeSize.isAccessibilitySize
         let identity = HStack(spacing: Spacing.sm) {
-            let style = BandStyle(seed: results.artist.name)
-            BandPattern(pattern: style.pattern)
-                .background(style.color)
+            artistPattern(scale: 1)
+                .overlay(alignment: .top) {
+                    if let url = results.artist.thumbURL ?? results.artist.imageURL {
+                        AsyncImage(url: url) { $0.image?.resizable().scaledToFill() }
+                    }
+                }
                 .frame(width: ArtistHeaderStyle.avatarDiameter, height: ArtistHeaderStyle.avatarDiameter)
                 .clipShape(.circle)
             VStack(alignment: .leading, spacing: 0) {
@@ -122,6 +134,11 @@ struct ArtistResultsHeader: View {
                 .padding(.horizontal, Spacing.lg)
                 .padding(.top, Spacing.xxs)
         }
+    }
+
+    private func artistPattern(scale: CGFloat) -> some View {
+        let style = BandStyle(seed: results.artist.name)
+        return BandPattern(pattern: style.pattern, scale: scale).background(style.color)
     }
 
     private var followButton: some View {

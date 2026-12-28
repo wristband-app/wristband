@@ -144,6 +144,7 @@ struct SearchStartContent: View {
                 }
             }
             .redacted(reason: .placeholder)
+            .wbSkeleton("Loading shows")
         } else if let error = vm.lastError {
             Text(error)
                 .wbType(.meta)

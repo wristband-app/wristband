@@ -74,6 +74,7 @@ struct SearchResultsContent: View {
                 }
             }
             .redacted(reason: .placeholder)
+            .wbSkeleton("Loading shows")
         } else {
             VStack(spacing: 0) {
                 ForEach(vm.eventsStore.results) { event in

@@ -150,9 +150,7 @@ private struct ActivitySkeletonView: View {
             }
         }
         .padding(.top, Spacing.xl)
-        .redacted(reason: .placeholder)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading activity")
+        .wbSkeleton("Loading activity")
     }
 
     private func bar(width: CGFloat) -> some View {

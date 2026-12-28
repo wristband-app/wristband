@@ -82,9 +82,23 @@ struct SearchHitRow: View {
                 diameter: thumbnailSide, type: .avatarMedium
             )
         case .show:
-            WristbandThumbnail(
+            let ring = WristbandThumbnail(
                 style: hit.entityID.map(BandStyle.init(eventID:)) ?? BandStyle(seed: hit.title), size: thumbnailSide
             )
+            if let url = hit.imageURL {
+                // Square, so a show doesn't read as an artist.
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                            .frame(width: thumbnailSide, height: thumbnailSide, alignment: .top)
+                            .clipShape(.rect(cornerRadius: Radius.row, style: .continuous))
+                    } else {
+                        ring
+                    }
+                }
+            } else {
+                ring
+            }
         case .venue:
             Image(systemName: "mappin")
                 .foregroundStyle(Color.wbSecondary)

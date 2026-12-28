@@ -92,6 +92,7 @@ struct ArtistShowRowSkeleton: View {
             Spacer(minLength: 0)
         }
         .frame(minHeight: ArtistShowRow.minimumHeight)
+        .wbSkeletonPulse()
         .accessibilityHidden(true)
     }
 }
