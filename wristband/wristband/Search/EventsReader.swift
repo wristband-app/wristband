@@ -83,6 +83,7 @@ struct SupabaseEventsReader: EventsReader {
         return try await client
             .from("events")
             .select(Event.selectColumns)
+            .neq("source", value: "user") // Shows people added turn up when you search, never as a suggestion.
             .gte("starts_at", value: iso8601.string(from: from))
             .lte("starts_at", value: iso8601.string(from: now))
             .order("starts_at", ascending: false, nullsFirst: true) // Match events_starts_at_idx (DESC NULLS FIRST).
