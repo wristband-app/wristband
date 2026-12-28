@@ -346,9 +346,6 @@ private struct FeedBand: View {
     let onOpenEvent: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// Half a 64pt band and its white edge.
-    private static let overlap: CGFloat = 36
-
     private var edge: AnyShape {
         dynamicTypeSize.isAccessibilitySize
             ? AnyShape(.rect(cornerRadius: Radius.sheet + Spacing.xxs, style: .continuous))
@@ -365,7 +362,7 @@ private struct FeedBand: View {
         .accessibilityLabel(label)
         .accessibilityHint("Opens the show")
         .padding(.horizontal, Spacing.md) // the white edge takes the other 4pt of the 20pt margin
-        .padding(.top, overlapsPhoto ? -Self.overlap : Spacing.xxs)
+        .padding(.top, overlapsPhoto ? -Spacing.bandOverlap : Spacing.xxs)
     }
 }
 
