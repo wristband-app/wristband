@@ -263,7 +263,7 @@ private struct ShrinkAtAccessibilitySizes: ViewModifier {
 
 // MARK: - WBPillButtonStyle
 
-/// Compact capsule button. Row actions: Log, Follow, Request this show, etc.
+/// Compact capsule button. Row actions: Log, Follow, Add, etc.
 ///
 /// Three tints via `Tint` enum. Default `.fill`: Fill background, Ink label.
 /// Visual height: 36pt. Hit area padded to 44pt minimum. Horizontal padding: `Spacing.md`.

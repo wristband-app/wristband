@@ -38,6 +38,14 @@ never ran in CI. `EventsRecentLiveTests` stays: it caught the real slow query in
 tests now wait for the work itself instead of sleeping. The clustering speed test stays; it guards a real map
 freeze.
 
+### Add your show
+
+"Can't find your show?" now adds the show instead of sending a request (`20261228130000_add_show.sql`,
+`Search/AddShowSheet.swift`). It also sits under results, as v8 draws it. App Store reviews of Momento,
+Gigvault and Concert Archives complain about exactly this gap. `add_show()` returns the show we already
+have when the artist, date and venue or city match. Added shows are found by search but never suggested.
+Hosted `db push` is an owner step, and until it runs Add shows "We couldn't add your show."
+
 ### Feed query speed
 
 `20261228120000_discover_feed_speed.sql` adds `wristbands_created_idx` and rewrites `discover_feed` to
