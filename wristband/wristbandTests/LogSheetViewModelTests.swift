@@ -219,18 +219,4 @@ struct LogSheetViewModelTests {
         let vm = LogSheetViewModel(prefill: prefill)
         #expect(vm.score == 0)
     }
-
-    @Test("init(prefill:) serial is not stored on the view model (hero preview only)")
-    func initPrefillSerialIsNotStoredOnVM() {
-        // The serial is used only by LogSheetView for the hero preview.
-        // LogSheetViewModel has no serial property — confirm it still builds and
-        // that makeDraft does not include serial.
-        let prefill = LogDraftPrefill(score: 8, note: "Nice", visibility: .friends, serial: 99)
-        let vm = LogSheetViewModel(prefill: prefill)
-        let draft = vm.makeDraft(for: stubEvent)
-        // If this compiles and score/note/visibility are correct, serial is not leaking.
-        #expect(draft.score == 8)
-        #expect(draft.note == "Nice")
-        #expect(draft.visibility == .friends)
-    }
 }

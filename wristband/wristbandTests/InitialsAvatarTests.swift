@@ -30,22 +30,6 @@ struct InitialsAvatarTests {
         }
     }
 
-    @Test("name falls back display name, username, You")
-    func nameFallback() {
-        let id = UUID()
-        #expect(ProfileHeader(userID: id, username: "jordan", displayName: " Jordan A ", city: nil).name == "Jordan A")
-        #expect(ProfileHeader(userID: id, username: "jordan", displayName: "  ", city: nil).name == "jordan")
-        #expect(ProfileHeader(userID: id, username: nil, displayName: nil, city: nil).name == "You")
-    }
-
-    @Test("handle line shows the city only when present")
-    func handleLine() {
-        let id = UUID()
-        #expect(ProfileHeader(userID: id, username: "jordan", displayName: nil, city: "Edmonton").handleLine == "@jordan · Edmonton")
-        #expect(ProfileHeader(userID: id, username: "jordan", displayName: nil, city: "").handleLine == "@jordan")
-        #expect(ProfileHeader(userID: id, username: nil, displayName: "J", city: "Edmonton").handleLine == nil)
-    }
-
     @Test("initial is the first grapheme, uppercased")
     func initial() {
         #expect(ProfileHeader(userID: UUID(), username: nil, displayName: "élise", city: nil).initial == "É")

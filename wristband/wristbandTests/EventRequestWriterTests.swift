@@ -51,30 +51,4 @@ struct EventRequestWriterTests {
             try await writer.create(query: "test")
         }
     }
-
-    @Test("StubEventRequestWriter records the call with the given query")
-    func stubRecordsCall() async throws {
-        let stub = StubEventRequestWriter()
-        try await stub.create(query: "night fever")
-        #expect(stub.calls.count == 1)
-        #expect(stub.calls.first?.query == "night fever")
-    }
-
-    @Test("StubEventRequestWriter records a nil-query call (CantFindCard path)")
-    func stubRecordsNilQuery() async throws {
-        let stub = StubEventRequestWriter()
-        try await stub.create(query: nil)
-        #expect(stub.calls.count == 1)
-        #expect(stub.calls.first?.query == nil)
-    }
-
-    @Test("StubEventRequestWriter propagates stubbedError")
-    func stubPropagatesError() async {
-        struct TestError: Error {}
-        let stub = StubEventRequestWriter()
-        stub.stubbedError = TestError()
-        await #expect(throws: TestError.self) {
-            try await stub.create(query: "test")
-        }
-    }
 }

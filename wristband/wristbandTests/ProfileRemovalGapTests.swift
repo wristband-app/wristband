@@ -153,7 +153,6 @@ struct ProfileRemovalGapTests {
         let task = model.commitTask
         model.undo()
         await task?.value
-        try? await Task.sleep(for: .milliseconds(120))
         #expect(deleter.deletedIDs.isEmpty)
         #expect(model.wristbands.contains { $0.id == id })
     }
@@ -231,40 +230,13 @@ struct ProfileRemovalGapTests {
     }
 }
 
-@Suite("F4-04 toast duration and swipe metrics")
-struct ToastDurationAndMetricsTests {
-
-    @Test("duration defaults to nil so each variant keeps its own dismiss time")
-    func defaultDurationNil() {
-        for variant in [WBToastContent.Variant.success, .error, .undo] {
-            let c = WBToastContent(message: "m", variant: variant)
-            #expect(c.duration == nil)
-        }
-        #expect(WBToastContent.Variant.success.dismissDuration == 4.0)
-        #expect(WBToastContent.Variant.error.dismissDuration == 6.0)
-        #expect(WBToastContent.Variant.undo.dismissDuration == 5.0)
-    }
-
-    @Test("duration override is stored and not part of equality")
-    func durationOverride() {
-        let a = WBToastContent(message: "m", variant: .undo, actionTitle: "Undo", duration: 10)
-        #expect(a.duration == 10)
-        var b = a
-        #expect(a == b)
-        b = WBToastContent(message: "m", variant: .undo, actionTitle: "Undo", duration: 5)
-        #expect(b.duration == 5)
-    }
+@Suite("Swipe metrics")
+struct SwipeMetricsGapTests {
 
     private let rowWidth: CGFloat = 350
     private let reveal: CGFloat = 88
     private func outcome(_ o: CGFloat, _ v: CGFloat = 0, row: CGFloat = 350, reveal r: CGFloat = 88) -> SwipeOutcome {
         SwipeToDeleteMetrics.outcome(offset: o, velocity: v, rowWidth: row, revealWidth: r)
-    }
-
-    @Test("constants match the spec")
-    func constants() {
-        #expect(SwipeToDeleteMetrics.decelerationRate == 0.998)
-        #expect(SwipeToDeleteMetrics.fullSwipeFraction == 0.6)
     }
 
     @Test("open threshold is inclusive at half the reveal width")

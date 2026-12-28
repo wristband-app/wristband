@@ -181,7 +181,7 @@ struct PeopleSearchStoreTests {
         stub.searchResult = [makePerson("old")]
         let store = makeStore(stub)
         let first = Task { await store.search("slow") }
-        try? await Task.sleep(for: .milliseconds(30))
+        while stub.searchTerms.isEmpty { await Task.yield() }
         stub.searchResult = [makePerson("new")]
         await store.search("fast")
         await first.value

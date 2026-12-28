@@ -466,46 +466,6 @@ enum WBType: CaseIterable {
         }
     }
 
-    /// CSS/UIFont weight name, e.g. "ExtraBold".
-    var weightName: String {
-        switch self {
-        case .display, .largeTitle, .rowScore, .heroScore, .displayBig, .logScore, .profileName, .statValue,
-             .emptyTitle, .shareScore, .posterTitle, .bigStat, .revealTitle:
-            return "ExtraBold"
-        case .title, .overline, .rowTitle,
-             .stubMonth, .stubDay, .tileDay, .heroName,
-             .serial,
-             .profileCount, .groupTitle,  // F5-01
-             .avatarSmall,  // F7-02
-             .avatarMedium,  // F7-04
-             .metaStrong,    // F7-05
-             .artistMonogram,  // F9-03
-             .pinLabel, .clusterCount,
-             .exploreCardTitle:
-            return "ExtraBold"
-        case .headline,
-             .buttonLabel, .pillLabel,
-             .importTitle, .controlLabel,  // F5-01
-             .navTitle,  // F5-02
-             .activityName,  // F7-04
-             .wideButtonLabel,  // F7-05
-             .artistLabel:  // F9-03
-            return "Bold"
-        case .meta, .heroVenue, .rowVenue, .fieldInput,
-             .statLabel,  // F5-01
-             .detailNames, .linkRow,  // F5-02
-             .shareAction,  // F8-01
-             .exploreSort, .exploreRow:
-            return "SemiBold"
-        case .body, .caption,
-             .introBody, .finePrint,  // F1-02
-             .profileHandle,          // F5-01
-             .noteBody,               // F5-02
-             .activityText:           // F7-04
-            return "Medium"
-        }
-    }
-
 }
 
 // MARK: - Font statics

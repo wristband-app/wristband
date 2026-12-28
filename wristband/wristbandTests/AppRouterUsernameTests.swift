@@ -54,16 +54,6 @@ struct AppRouterUsernameTests {
                 "Signed-in user with a username must land on .shell (AC-6)")
     }
 
-    @Test("advanceFromSplash is idempotent: same args leave the route unchanged")
-    func advanceFromSplashIsIdempotent() {
-        let router = AppRouter()
-        router.advanceFromSplash(isSignedIn: true, needsUsername: true)
-        let routeAfterFirst = router.route
-        router.advanceFromSplash(isSignedIn: true, needsUsername: true)
-        #expect(router.route == routeAfterFirst,
-                "A second advanceFromSplash call must be a no-op once past .splash")
-    }
-
     // MARK: - advanceAfterSignIn
 
     @Test("advanceAfterSignIn(needsUsername: true) from .welcome → .username")

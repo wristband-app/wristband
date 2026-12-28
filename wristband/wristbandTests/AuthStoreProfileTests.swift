@@ -56,14 +56,6 @@ struct AuthStoreProfileTests {
                 "needsUsername requires isSignedIn; a nil-client store is never signed in")
     }
 
-    @Test("AuthStore(client: nil).needsUsername is false when currentUser is nil")
-    func needsUsernameIsFalseWhenCurrentUserIsNil() {
-        let store = AuthStore(client: nil)
-        #expect(store.currentUser == nil)
-        #expect(store.needsUsername == false,
-                "needsUsername must be false when currentUser is nil (AC-10)")
-    }
-
     // MARK: - ensureProfileLoaded with no client
 
     @Test("ensureProfileLoaded with nil client sets isProfileLoaded = true")
@@ -82,13 +74,5 @@ struct AuthStoreProfileTests {
         await store.ensureProfileLoaded()
         #expect(store.lastError == nil,
                 "ensureProfileLoaded with no client must not set lastError (no network attempt)")
-    }
-
-    @Test("needsUsername is false after ensureProfileLoaded with nil client")
-    func needsUsernameIsFalseAfterLoadWithNoClient() async {
-        let store = AuthStore(client: nil)
-        await store.ensureProfileLoaded()
-        #expect(store.needsUsername == false,
-                "needsUsername must be false after a nil-client profile load (no current user)")
     }
 }

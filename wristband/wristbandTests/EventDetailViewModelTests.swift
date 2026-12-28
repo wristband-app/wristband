@@ -351,7 +351,7 @@ struct EventDetailViewModelTests {
         #expect(vm.isSaved == true)
 
         // Let the toggle Task complete so cleanup runs before the test exits.
-        try? await Task.sleep(for: .milliseconds(50))
+        while vm.savedToggleInFlight { await Task.yield() }
     }
 
     @Test("toggleSaved() calls setSaved on the client")
@@ -362,7 +362,7 @@ struct EventDetailViewModelTests {
 
         vm.toggleSaved()
         // Allow the Task to complete.
-        try? await Task.sleep(for: .milliseconds(50))
+        while vm.savedToggleInFlight { await Task.yield() }
 
         #expect(savedClient.setSavedCalls.count == 1)
         #expect(savedClient.setSavedCalls[0].saved == true)
@@ -379,7 +379,7 @@ struct EventDetailViewModelTests {
 
         vm.toggleSaved()
         // Allow the Task to complete and revert.
-        try? await Task.sleep(for: .milliseconds(100))
+        while vm.savedToggleInFlight { await Task.yield() }
 
         #expect(vm.isSaved == false) // Reverted back to original
         #expect(vm.saveError != nil)
@@ -394,7 +394,7 @@ struct EventDetailViewModelTests {
 
         vm.toggleSaved()
         vm.toggleSaved() // Second tap should be ignored
-        try? await Task.sleep(for: .milliseconds(50))
+        while vm.savedToggleInFlight { await Task.yield() }
 
         // Only one call should have been made.
         #expect(savedClient.setSavedCalls.count == 1)

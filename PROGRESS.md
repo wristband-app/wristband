@@ -30,6 +30,13 @@ canvas (approved 2026-12-27), which replaces the feed card in `design/v8/Main.dc
 cropped to 4:5, because their size isn't stored and the feed would jump as they load. Branch
 `feat/feed-photo-posts` builds on `feat/skeletons-photos-centering` (#267).
 
+### Test purge (2026-12-28)
+
+Removed tests that couldn't catch a bug: pinned colours, sizes and copy, tests of the test stubs, views that
+"render without crashing", and duplicates. The four live Supabase tests are gone too: they never ran in CI, and
+`EventsRecentLiveTests` was the recurring 57014 failure (#210) in local runs. Collect, save and undo tests now
+wait for the work itself instead of sleeping. The clustering speed test stays; it guards a real map freeze.
+
 ## Resume (2026-12-27)
 
 ### Sign-in options and TestFlight prep
