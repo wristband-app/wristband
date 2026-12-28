@@ -37,12 +37,13 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphonesimulator --show-sdk-version
 
-      - name: Detect iOS Simulator
-        id: sim
+      # Start booting now so the simulator warms up during the build instead of after it.
+      - name: Detect and boot iOS Simulator
         run: |
           DEST=$(scripts/xc.sh dest)
           echo "DEST=$DEST" >> "$GITHUB_ENV"
           echo "Using destination: $DEST"
+          xcrun simctl boot "${DEST##*id=}"
 
       # Compile the app and both test targets once; the test steps reuse these products.
       - name: Build for testing (Debug, no signing)
@@ -58,30 +59,22 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             | tee build.log
 
+      # One xcodebuild for both: a second test session costs ~2 min of simulator start and stop.
+      # testExample is the launch smoke test: the app starts and shows its first screen. The template's
+      # per-configuration screenshots and launch-time measurement add runtime but no signal.
       # -parallel-testing-enabled NO: test on the booted simulator, not a fresh clone. A clone
       # boots inside the UI test's ~60 s launch budget (passing runs took 40-52 s; #163 timed out).
       # Same flag as scripts/xc.sh. Swift Testing still runs tests in parallel in-process.
-      - name: Unit tests
+      - name: Unit tests and UI launch smoke test
         run: |
           xcodebuild test-without-building \
             -project wristband/wristband.xcodeproj \
             -scheme wristband \
             -destination "$DEST" \
             -only-testing:wristbandTests \
-            -parallel-testing-enabled NO \
-            | tee tests.log
-
-      # Launch smoke test: the app starts and shows its first screen. The template's
-      # per-configuration screenshots and launch-time measurement add runtime but no signal.
-      - name: UI launch smoke test
-        run: |
-          xcodebuild test-without-building \
-            -project wristband/wristband.xcodeproj \
-            -scheme wristband \
-            -destination "$DEST" \
             -only-testing:wristbandUITests/wristbandUITests/testExample \
             -parallel-testing-enabled NO \
-            | tee ui-tests.log
+            | tee tests.log
 
       # What ships: device SDK, arm64 only, optimized, no DEBUG. Catches #Preview / #if DEBUG breakage.
       - name: Release build (device SDK, no signing)
