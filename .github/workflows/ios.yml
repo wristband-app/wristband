@@ -37,13 +37,12 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphonesimulator --show-sdk-version
 
-      # Start booting now so the simulator warms up during the build instead of after it.
-      - name: Detect and boot iOS Simulator
+      # Don't boot it here: booting during the build took the build from ~2.5 to ~14.5 min (#276).
+      - name: Detect iOS Simulator
         run: |
           DEST=$(scripts/xc.sh dest)
           echo "DEST=$DEST" >> "$GITHUB_ENV"
           echo "Using destination: $DEST"
-          xcrun simctl boot "${DEST##*id=}"
 
       # Compile the app and both test targets once; the test steps reuse these products.
       - name: Build for testing (Debug, no signing)
