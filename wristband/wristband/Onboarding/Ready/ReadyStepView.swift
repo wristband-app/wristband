@@ -4,6 +4,7 @@
 //
 //  The last step: tap the shows you were at and watch them stack (design/v8/Ready.dc.html).
 //  They are collected without a score; you rate them later from your stack.
+//  The getting started steps on Stack open it again the next day with more shows.
 //
 
 import SwiftUI
@@ -18,13 +19,22 @@ struct ReadyStepView: View {
     private let onBack: () -> Void
     /// Passes how many wristbands were collected.
     private let onDone: (Int) -> Void
-    private let onSearch: () -> Void
+    /// Nil outside onboarding, where Back becomes Close and there is no search.
+    private let onSearch: (() -> Void)?
 
     init(onBack: @escaping () -> Void, onDone: @escaping (Int) -> Void, onSearch: @escaping () -> Void) {
         _viewModel = State(initialValue: ReadyStepViewModel(reader: SupabaseReadyEventsReader.live))
         self.onBack = onBack
         self.onDone = onDone
         self.onSearch = onSearch
+    }
+
+    /// Outside onboarding, with shows that are already loaded.
+    init(events: [Event], onClose: @escaping () -> Void, onDone: @escaping (Int) -> Void) {
+        _viewModel = State(initialValue: ReadyStepViewModel(reader: SupabaseReadyEventsReader.live, events: events))
+        onBack = onClose
+        self.onDone = onDone
+        onSearch = nil
     }
 
 #if DEBUG
@@ -40,7 +50,14 @@ struct ReadyStepView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            OnboardingTopBar(current: OnboardingStep.ready.progressPosition, isLocked: viewModel.isCollecting, onBack: onBack)
+            if onSearch != nil {
+                OnboardingTopBar(current: OnboardingStep.ready.progressPosition, isLocked: viewModel.isCollecting, onBack: onBack)
+            } else {
+                WBCircleButton("Close", systemImage: "xmark", action: onBack)
+                    .disabled(viewModel.isCollecting)
+                    .frame(maxWidth: .infinity, minHeight: Spacing.topBar, alignment: .leading)
+                    .padding(.horizontal, Spacing.lg)
+            }
             ScrollView {
                 VStack(spacing: Spacing.md) {
                     OnboardingTitle(
@@ -50,10 +67,15 @@ struct ReadyStepView: View {
                     )
                     tower
                     list
-                    Button("Search for a different show", systemImage: "magnifyingglass", action: onSearch)
+                    if let onSearch {
+                        Button("Search for a different show", systemImage: "magnifyingglass") {
+                            viewModel.startChecklist()
+                            onSearch()
+                        }
                         .buttonStyle(.wbTextInk)
                         .disabled(viewModel.isCollecting)
                         .accessibilityHint("Finishes setup and opens search")
+                    }
                 }
                 .padding(.horizontal, Spacing.lg)
                 .padding(.vertical, Spacing.sm)
@@ -66,7 +88,7 @@ struct ReadyStepView: View {
         .sensoryFeedback(Haptics.land(), trigger: viewModel.picked.count) { old, new in new > old }
         .task {
             viewModel.pendingStore = pendingStore
-            await viewModel.load()
+            if viewModel.phase == .loading { await viewModel.load() }
         }
     }
 
@@ -124,7 +146,11 @@ struct ReadyStepView: View {
 
     private var bottomBar: some View {
         Button {
-            Task { if let count = await viewModel.collect() { onDone(count) } }
+            Task {
+                guard let count = await viewModel.collect() else { return }
+                if onSearch != nil { viewModel.startChecklist() }
+                onDone(count)
+            }
         } label: {
             Text(viewModel.isCollecting ? "Collecting\u{2026}" : isEmpty ? "Explore first" : ReadyModel.ctaTitle(picked: viewModel.picked.count))
                 .contentTransition(.numericText())
@@ -155,6 +181,9 @@ private func previewEvents() -> [Event] {
 
 #Preview("ReadyStepView") {
     ReadyStepView(viewModel: ReadyStepViewModel(reader: PreviewReadyEventsReader(events: previewEvents())))
+}
+#Preview("ReadyStepView, from Stack") {
+    ReadyStepView(events: previewEvents(), onClose: {}, onDone: { _ in })
 }
 #Preview("ReadyStepView, empty") {
     ReadyStepView(viewModel: ReadyStepViewModel(reader: PreviewReadyEventsReader(fails: true)))

@@ -49,7 +49,8 @@ struct WristbandRing: View {
 
 /// A single looped band used as a list thumbnail.
 struct WristbandThumbnail: View {
-    let style: BandStyle
+    /// `nil` draws a plain grey ring, as in `WristbandRing`.
+    let style: BandStyle?
     var size: CGFloat = 44
     var pageColor: Color = .wbPaper
 

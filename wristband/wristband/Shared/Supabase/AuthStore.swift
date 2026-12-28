@@ -749,6 +749,11 @@ final class AuthStore {
         // bubbling out of the method.
         // Stop pushes to this phone for the account leaving (needs the session, so first).
         await PushRegistrar.shared.removeForSignOut()
+        ChecklistReminder.cancel()
+        if let userID = currentUserID, var checklist = ChecklistStore().load(for: userID), checklist.isReminderSet {
+            checklist.isReminderSet = false
+            ChecklistStore().save(checklist, for: userID)
+        }
 
         if let client {
             do {

@@ -55,7 +55,7 @@ struct OnboardingTopBar: View {
         }
         .disabled(isLocked)
         .padding(.horizontal, Spacing.lg)
-        .frame(minHeight: 52)
+        .frame(minHeight: Spacing.topBar)
         .onAppear { filled = current }
     }
 

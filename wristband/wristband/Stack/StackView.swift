@@ -22,7 +22,9 @@ enum StackSection: String, CaseIterable, Identifiable {
 struct StackView: View {
 
     @State private var viewModel: LineupViewModel
+    @State private var checklist: ChecklistViewModel
     @State private var section: StackSection
+    @State private var isLooking = false
     @State private var showSettings = false
     @State private var selected: ProfileWristband?
     @State private var connectionsTab: ProfileConnectionsTab?
@@ -34,6 +36,7 @@ struct StackView: View {
     @Environment(AppShell.self) private var shell: AppShell?
     @Environment(PendingWristbandWritesStore.self) private var pendingStore: PendingWristbandWritesStore?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -42,7 +45,8 @@ struct StackView: View {
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
     private var profile: ProfileViewModel { viewModel.source }
 
-    init(viewModel: LineupViewModel? = nil, section: StackSection = .ranked) {
+    init(viewModel: LineupViewModel? = nil, checklist: ChecklistViewModel? = nil, section: StackSection = .ranked) {
+        _checklist = State(initialValue: checklist ?? ChecklistViewModel())
         _viewModel = State(initialValue: viewModel ?? LineupViewModel())
         _section = State(initialValue: section)
     }
@@ -71,21 +75,22 @@ struct StackView: View {
             ProfileConnectionsView(userID: profile.header?.userID, initialTab: tab)
         }
         .wbToast(Bindable(profile).toast)
-        .refreshable { await viewModel.refresh() }
+        .refreshable { await refresh() }
         .task {
             profile.pendingWrites = pendingStore
             profile.backgroundActivity = Self.runInBackground
             await viewModel.load()
+            await loadChecklist()
         }
         .onChange(of: voiceOverEnabled, initial: true) { _, enabled in
             profile.isVoiceOverRunning = enabled
         }
         .onChange(of: shell?.selectedTab) { _, tab in
-            if tab == .stack { Task { await viewModel.refresh() } }
+            if tab == .stack { Task { await refresh() } }
         }
         .onChange(of: shell?.isSearchPresented) { wasOpen, isOpen in
             if wasOpen == true, isOpen == false, shell?.selectedTab == .stack {
-                Task { await viewModel.refresh() }
+                Task { await refresh() }
             }
             if isOpen == true { commitPendingRemoval() }
         }
@@ -94,16 +99,35 @@ struct StackView: View {
         }
         .onChange(of: connectionsTab) { old, new in
             if new != nil { commitPendingRemoval() }
-            if old != nil, new == nil { Task { await viewModel.refresh() } }
+            if old != nil, new == nil { Task { await refresh() } }
         }
         .onChange(of: showSettings) { _, isShown in
             if isShown { commitPendingRemoval() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { commitPendingRemoval() }
+            // Left open overnight, the last getting started step opens when you come back.
+            if phase == .active { Task { await loadChecklist() } }
         }
         .onDisappear { commitPendingRemoval() }
-        .onChange(of: profile.wristbands) { viewModel.recompute() }
+        .onChange(of: profile.wristbands) {
+            viewModel.recompute()
+            checklist.endIfDone(profile.wristbands)
+        }
+        .onChange(of: checklist.toast) { _, toast in
+            if let toast { profile.toast = toast }
+        }
+        .fullScreenCover(isPresented: $isLooking) {
+            ReadyStepView(
+                events: checklist.available(profile.wristbands) ?? [],
+                onClose: { isLooking = false },
+                onDone: { _ in
+                    isLooking = false
+                    checklist.finishLooking(profile.wristbands)
+                    Task { await refresh() }
+                }
+            )
+        }
         .sheet(isPresented: $showSettings) {
             SettingsSheet(wristbandCount: viewModel.state == .loaded ? profile.wristbands.count : nil)
         }
@@ -136,6 +160,38 @@ struct StackView: View {
         )
     }
 
+    // MARK: Getting started
+
+    private func refresh() async {
+        await viewModel.refresh()
+        await loadChecklist()
+    }
+
+    private func loadChecklist() async {
+        await checklist.load(for: profile.header?.userID, wristbands: profile.wristbands)
+    }
+
+    private var checklistSteps: some View {
+        ChecklistView(model: checklist, wristbands: profile.wristbands, onAction: start) {
+            Task {
+                guard await !checklist.remind() else { return }
+                profile.toast = WBToastContent(message: "Notifications are off for Wristband.", variant: .error, actionTitle: "Settings") {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                }
+            }
+        }
+        .transition(.opacity)
+    }
+
+    private func start(_ step: ChecklistStep) {
+        switch step {
+        case .collect: shell?.isSearchPresented = true
+        case .rate: selected = profile.wristbands.first { $0.score == nil }
+        case .plan: shell?.selectedTab = .explore
+        case .look: commitPendingRemoval(); isLooking = true
+        }
+    }
+
     /// Ends the Undo window early (Search, Settings, another tab) so the server agrees with the screen.
     private func commitPendingRemoval() {
         Task { await profile.commitPendingRemoval() }
@@ -153,10 +209,17 @@ struct StackView: View {
             errorState
         case .loaded:
             header(profile.header)
+            let hasChecklist = checklist.checklist != nil
             if viewModel.hasNoWristbands {
-                emptyState
+                if hasChecklist {
+                    EmptyTower().frame(maxWidth: .infinity)
+                    checklistSteps
+                } else {
+                    emptyState
+                }
             } else {
                 towerAndStats
+                if hasChecklist { checklistSteps }
                 if let recap = viewModel.recap { recapRow(recap) }
                 sectionPicker
                 Group {
@@ -390,6 +453,7 @@ private struct StackPreview: View {
     var section: StackSection = .ranked
     var scope: LineupScope = .allTime
     var query = ""
+    var checklist: ChecklistViewModel?
 
     var body: some View {
         let calendar = Calendar(identifier: .gregorian)
@@ -399,7 +463,7 @@ private struct StackPreview: View {
             ),
             calendar: calendar
         )
-        NavigationStack { StackView(viewModel: model, section: section) }
+        NavigationStack { StackView(viewModel: model, checklist: checklist, section: section) }
             .task {
                 model.scope = scope
                 model.query = query
@@ -415,6 +479,8 @@ private struct StackPreview: View {
 #Preview("Stack · no matches") { StackPreview(section: .ranked, query: "Winter Garden") }
 #Preview("Stack · no festivals") { StackPreview(section: .ranked, scope: .festivals) }
 #Preview("Stack · empty") { StackPreview(mode: .empty) }
+#Preview("Stack · getting started") { StackPreview(checklist: .preview(day: 2)) }
+#Preview("Stack · getting started, empty") { StackPreview(mode: .empty, checklist: .preview()) }
 #Preview("Stack · loading") { StackPreview(mode: .loading) }
 #Preview("Stack · error") { StackPreview(mode: .failing) }
 #Preview("Stack · AX5") { StackPreview().environment(\.dynamicTypeSize, .accessibility5) }

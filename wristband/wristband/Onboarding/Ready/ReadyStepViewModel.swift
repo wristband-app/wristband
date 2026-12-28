@@ -31,12 +31,17 @@ final class ReadyStepViewModel {
     private let reader: any ReadyEventsReader
     private let writer: any WristbandWriter
     private let currentUserID: () -> UUID?
+    private let checklists: ChecklistStore
 
     init(
         reader: any ReadyEventsReader,
         writer: any WristbandWriter = SupabaseWristbandWriter(client: SupabaseClientProvider.shared),
-        currentUserID: @escaping () -> UUID? = { SupabaseClientProvider.shared?.auth.currentUser?.id }
+        currentUserID: @escaping () -> UUID? = { SupabaseClientProvider.shared?.auth.currentUser?.id },
+        checklists: ChecklistStore = ChecklistStore(),
+        events: [Event]? = nil
     ) {
+        if let events { phase = .loaded(events) }
+        self.checklists = checklists
         self.reader = reader
         self.writer = writer
         self.currentUserID = currentUserID
@@ -76,28 +81,19 @@ final class ReadyStepViewModel {
     }
 
     func load(now: Date = .now) async {
-        let profile: ReadyProfile
-        do { profile = try await reader.profile() } catch {
-            logger.error("profile read failed: \(error.localizedDescription, privacy: .public)")
-            profile = ReadyProfile()
-        }
-
-        let start = Calendar.current.date(byAdding: .day, value: -ReadyModel.lookbackDays, to: now)
-            ?? now.addingTimeInterval(-Double(ReadyModel.lookbackDays) * 86_400)
-        let city = profile.city?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let limit = ReadyModel.queryLimit
-        let reader = reader
-
         do {
-            async let local: [Event] = (city?.isEmpty == false)
-                ? reader.pastEvents(from: start, to: now, city: city, limit: limit) : []
-            async let anywhere = reader.pastEvents(from: start, to: now, city: nil, limit: limit)
-            // Must succeed: collecting a show you already have would blank its rating and note.
-            async let logged = reader.myLoggedEventIDs()
-            phase = .loaded(ReadyModel.pick(local: try await local, anywhere: try await anywhere, logged: try await logged))
+            phase = .loaded(try await reader.offer(now: now))
         } catch {
             logger.error("shows read failed: \(error.localizedDescription, privacy: .public)")
             phase = .loaded([])
         }
+    }
+
+    /// Onboarding is done: Stack shows the getting started steps, whose last one skips these shows.
+    func startChecklist(now: Date = .now) {
+        guard let userID = currentUserID() else { return }
+        var offered: [UUID] = []
+        if case .loaded(let events) = phase { offered = events.map(\.id) }
+        checklists.save(Checklist(startedAt: now, offered: offered), for: userID)
     }
 }

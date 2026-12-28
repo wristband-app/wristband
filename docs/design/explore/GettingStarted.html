@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Getting started checklist</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:28px 24px;align-items:start}
+figure{margin:0}figcaption{font-size:14px;font-weight:600;margin:0 0 10px;color:var(--foreground)}
+.s{background:#fff;color:#141418;border:1px solid #E9E9EE;border-radius:28px;padding:20px;height:640px;box-sizing:border-box;font-family:'Plus Jakarta Sans',sans-serif;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;overflow:hidden}
+.big{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;letter-spacing:-.035em}
+.me{display:flex;align-items:center;gap:12px;font-size:26px;line-height:30px}
+.av{width:44px;height:44px;border-radius:50%;background:#E3E8FF;display:grid;place-items:center;font:800 15px 'Plus Jakarta Sans'}
+.tower{height:150px;display:grid;place-items:center;margin:8px 0}
+.head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.head b{font-size:20px;line-height:24px;font-weight:800;letter-spacing:-.4px}
+.c{font-size:13px;line-height:18px;font-weight:500;color:#6E6E7A}
+.row{display:flex;gap:12px;align-items:center;min-height:68px;padding:10px 0;box-sizing:border-box;border-top:1px solid #E9E9EE}
+.row:first-of-type{border-top:0}
+.row .t{flex:1;min-width:0}.t div:first-child{font-size:16px;line-height:22px;font-weight:700}
+.done .t div:first-child{color:#6E6E7A}
+.n{width:28px;height:28px;border-radius:50%;box-sizing:border-box;border:2px solid #141418;display:grid;place-items:center;font-size:13px;font-weight:800;flex-shrink:0}
+.done .n{background:#141418;color:#fff}.wait .n{border-color:#E9E9EE;color:#6E6E7A}
+.pill{height:36px;padding:0 16px;border-radius:18px;background:#141418;color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;white-space:nowrap}
+.pill.q{background:#F4F4F7;color:#141418}
+.five{display:flex;margin:4px 0 0 32px}.five svg{margin-right:-6px}
+.band{height:64px;border-radius:32px;display:flex;align-items:center;gap:12px;padding:0 8px;box-sizing:border-box;margin-bottom:8px;overflow:hidden}
+.disc{width:48px;height:48px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:20px;line-height:20px;flex-shrink:0}
+.disc i{font:800 9px/12px 'Plus Jakarta Sans';letter-spacing:1.2px}
+.band .x{flex:1;min-width:0;font-size:14px;line-height:18px;font-weight:800;text-transform:uppercase;letter-spacing:.3px}
+.band small{display:block;font-size:11px;line-height:14px;font-weight:600;text-transform:none;letter-spacing:0}
+.p{width:76px;height:64px;margin-right:-8px}
+.off{background:#F4F4F7}.off .p{display:none}
+.cta{margin-top:auto;height:54px;flex-shrink:0;border-radius:27px;background:#E4410A;color:#fff;font-size:17px;font-weight:800;display:grid;place-items:center}
+</style></head><body><div class="grid" id="g"></div>
+<script>
+const K='#141418',C={pink:'#FF8FBF',blue:'#3D8BFF',violet:'#9478FF',mint:'#19B88F',yellow:'#F2C230',coral:'#FF5A3C',ghost:'#E9E9EE'};
+const D={stripes:'5 13',dots:'.1 13',check:'3 7',bars:'4 6'};
+const el=(c,p,y=0,w=15)=>`<ellipse cy="${y}" rx="36" ry="18" fill="none" stroke="${C[c]}" stroke-width="${w}"/>`+(p?`<ellipse cy="${y}" rx="36" ry="18" fill="none" stroke="${K}" stroke-width="${p=='dots'?5:w}" stroke-dasharray="${D[p]}" ${p=='dots'?'stroke-linecap="round"':''}/>`:'');
+const ring=(c,p)=>`<svg width="46" height="34" viewBox="-46 -30 92 60" aria-hidden="true">${el(c,p)}</svg>`;
+const tower=b=>`<div class="tower"><svg width="190" height="150" viewBox="-50 -40 100 79" aria-hidden="true">${b.map(([c,p],i)=>el(c,p,(b.length-1)*7-i*14,12)).join('')}</svg></div>`;
+const FIVE=[['violet','check'],['mint','stripes'],['coral','bars'],['yellow','dots'],['blue','stripes']];
+const row=(n,st,t,s,b='')=>`<div class="row ${st}"><span class="n">${st=='done'?'✓':n}</span><div class="t"><div>${t}</div><div class="c">${s}</div></div>${b}</div>`;
+const pill=(t,q='')=>`<span class="pill ${q}">${t}</span>`;
+const five=on=>`<div class="five">${FIVE.map(([c,p])=>on?ring(c,p):ring('ghost')).join('')}</div>`;
+const stack=(b,n,rows)=>`<div class="me big"><span class="av">MC</span>Maya Chen</div>${tower(b)}<div class="head"><b>Start your stack</b><span class="c">${n} of 4 done</span></div>${rows}`;
+const two=[['blue','dots'],['pink','stripes']];
+const d1=row(1,'done','Collect a wristband','2 in your stack');
+const band=(c,p,m,d,n,v,on)=>`<div class="band ${on?'':'off'}" style="${on?'background:'+C[c]:''}"><span class="disc"><i>${m}</i>${d}</span><span class="x">${n}<small>${v}</small></span><span class="p" style="background:${p}"></span></div>`;
+const st=`repeating-linear-gradient(115deg,${K} 0 5px,transparent 5px 14px)`,ck=`conic-gradient(${K} 25%,transparent 0 50%,${K} 0 75%,transparent 0) 0 0/18px 18px`;
+const S=[
+['Day 1: straight after onboarding',stack(two,1,d1+row(2,'','Rate one of them','Scores put your shows in order.',pill('Rate'))+row(3,'wait',"Say you're going to a show","We'll ask if you made it.")+row(4,'wait','Look through five more shows','Ready tomorrow.')+five(0))],
+['Day 1: nothing left but tomorrow',stack(two,3,d1+row(2,'done','Rate one of them','Harbor Lights, 9')+row(3,'done',"Say you're going to a show",'Night Fever, Jan 16')+row(4,'','Look through five more shows','Ready tomorrow.',pill('Remind me','q'))+five(0))],
+['Day 2: the five are in',stack(two,3,d1+row(2,'done','Rate one of them','Harbor Lights, 9')+row(3,'done',"Say you're going to a show",'Night Fever, Jan 16')+row(4,'','Look through five more shows','Were you at any of them?',pill('Look'))+five(1))],
+['Day 2: after tapping Look',`<div class="big" style="font-size:36px;line-height:38px;margin:12px 0 8px">Been to any of these?</div><div class="c" style="font-size:15px;line-height:22px;margin-bottom:20px">Tap the ones you saw. You can rate them later.</div>`+band('violet',ck,'DEC',12,'Velvet Hours','Jubilee Auditorium',1)+band('mint',st,'DEC',5,'Paper Tigers','The Starlite Room',1)+band('coral',st,'NOV',28,'Glass Parade','Midway',0)+band('yellow',st,'NOV',22,'Low Tide','Midway',0)+band('blue',st,'NOV',14,'Winter Light','Churchill Square',0)+'<div class="cta">Collect 2 wristbands</div>']];
+g.innerHTML=S.map(([c,h])=>`<figure><figcaption>${c}</figcaption><div class="s">${h}</div></figure>`).join('');
+</script></body></html>

@@ -35,6 +35,7 @@ private final class StubReadyReader: ReadyEventsReader, @unchecked Sendable {
     }
 
     func myLoggedEventIDs() async throws -> Set<UUID> { try loggedResult.get() }
+    func hasPlans() async throws -> Bool { false }
 }
 
 @MainActor
@@ -139,6 +140,19 @@ struct ReadyStepViewModelTests {
         writer.failing = []
         #expect(await viewModel.collect() == 1)
         #expect(writer.saved.map(\.eventID) == [b.id, a.id])
+    }
+
+    @Test("finishing onboarding starts the checklist and remembers the shows it offered")
+    func startsChecklist() async throws {
+        let (userID, a) = (UUID(), event("a"))
+        let store = ChecklistStore(defaults: try #require(UserDefaults(suiteName: "ReadyStep-\(UUID().uuidString)")))
+        let reader = StubReadyReader(profile: .success(ReadyProfile()))
+        reader.configure(anywhere: [a])
+        let viewModel = ReadyStepViewModel(reader: reader, writer: StubWriter(), currentUserID: { userID }, checklists: store)
+        await viewModel.load()
+        #expect(store.load(for: userID) == nil)
+        viewModel.startChecklist()
+        #expect(store.load(for: userID)?.offered == [a.id])
     }
 
     @Test("picking nothing collects nothing")

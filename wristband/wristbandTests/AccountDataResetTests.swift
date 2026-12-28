@@ -50,6 +50,7 @@ struct AccountDataResetTests {
         defaults.set("keep", forKey: "other")
         let userID = UUID()
         OnboardingProgressStore(defaults: defaults).begin(for: userID)
+        ChecklistStore(defaults: defaults).save(Checklist(startedAt: .now, offered: []), for: userID)
         let queue = StubQueue()
 
         AccountDataReset(defaults: defaults, pendingQueue: queue, urlCache: privateCache()).run(for: userID)
@@ -59,6 +60,7 @@ struct AccountDataResetTests {
         #expect(defaults.object(forKey: ActivityViewModel.bannerDismissedKey) == nil)
         #expect(defaults.string(forKey: "other") == "keep")
         #expect(OnboardingProgressStore(defaults: defaults).pendingStep(for: userID) == nil)
+        #expect(ChecklistStore(defaults: defaults).load(for: userID) == nil)
         #expect(queue.discarded == [userID])
     }
 

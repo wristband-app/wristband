@@ -74,6 +74,7 @@ struct wristbandApp: App {
             .environment(auth)
             .environment(router)
             .environment(appShell)
+            .onAppear { appDelegate.openStack = { [appShell] in appShell.selectedTab = .stack } }
             .onOpenURL { url in
                 auth.handleIncomingURL(url)
             }
