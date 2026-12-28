@@ -147,6 +147,9 @@ final class SearchResultsViewModel {
         await refreshLogged()
     }
 
+    /// Runs the same search again after a failure.
+    func retry() async { await onQueryChange(query) }
+
     /// Also run when a show pops back, so a new score shows up on its row.
     func refreshLogged() async {
         guard !eventsStore.results.isEmpty else { return }

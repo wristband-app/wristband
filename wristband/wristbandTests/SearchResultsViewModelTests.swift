@@ -79,6 +79,23 @@ private func makeVM(
 @Suite("SearchResultsViewModel")
 struct SearchResultsViewModelTests {
 
+    @Test("retry runs the same search again and clears the error")
+    func retryAfterFailure() async {
+        struct Offline: Error {}
+        let show = makeSampleEvent(name: "Night Fever")
+        let (vm, reader, _) = makeVM(events: [show])
+        vm.query = "night"
+        reader.stubbedError = Offline()
+        await vm.onQueryChange("night")
+        #expect(vm.eventsStore.lastError != nil)
+
+        reader.stubbedError = nil
+        await vm.retry()
+
+        #expect(vm.eventsStore.lastError == nil)
+        #expect(vm.eventsStore.results == [show])
+    }
+
     // MARK: - hasQuery
 
     @Test("hasQuery is false for empty query")
