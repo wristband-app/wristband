@@ -23,7 +23,7 @@ import Observation
 @Observable
 final class AppShell {
 
-    /// The currently visible tab.
+    /// The currently visible tab. Never `.log`.
     var selectedTab: AppTab = .feed
 
     /// Whether the Search sheet (SearchStartView), where shows are found and logged, is presented.
@@ -33,5 +33,10 @@ final class AppShell {
     func resetForNewSession() {
         selectedTab = .feed
         isSearchPresented = false
+    }
+
+    /// The + is an action, not a destination: it opens the sheet and leaves the tab alone.
+    func select(_ tab: AppTab) {
+        if tab == .log { isSearchPresented = true } else { selectedTab = tab }
     }
 }

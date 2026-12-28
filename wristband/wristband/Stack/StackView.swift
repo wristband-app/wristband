@@ -2,8 +2,8 @@
 //  StackView.swift
 //  wristband
 //
-//  The Stack tab: you, your tower of wristbands, and every show you've been to, by year or
-//  ranked. Design: design/v8/Stack.dc.html and Ranked.dc.html. Replaces My Shows and Profile.
+//  The Stack tab: you, your tower of wristbands, and every show you've been to, ranked or by
+//  year. Design: design/v8/Stack.dc.html and Ranked.dc.html. Replaces My Shows and Profile.
 //
 //  Refresh triggers: first appearance, Stack becoming the selected tab, the Search sheet
 //  closing while Stack is selected, and pull-to-refresh. The tab view keeps tabs alive, so
@@ -14,8 +14,8 @@ import SwiftUI
 import UIKit
 
 enum StackSection: String, CaseIterable, Identifiable {
-    case shows = "Shows"
     case ranked = "Ranked"
+    case shows = "Shows"
     var id: Self { self }
 }
 
@@ -42,7 +42,7 @@ struct StackView: View {
     private var reduceMotion: Bool { systemReduceMotion || reduceMotionOverride }
     private var profile: ProfileViewModel { viewModel.source }
 
-    init(viewModel: LineupViewModel? = nil, section: StackSection = .shows) {
+    init(viewModel: LineupViewModel? = nil, section: StackSection = .ranked) {
         _viewModel = State(initialValue: viewModel ?? LineupViewModel())
         _section = State(initialValue: section)
     }
@@ -220,9 +220,12 @@ struct StackView: View {
     // MARK: Tower
 
     private var towerAndStats: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        // Beside the tower the numbers line up on the right margin; stacked under it, on the left.
+        let isStacked = dynamicTypeSize.isAccessibilitySize
+        let layout = isStacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.md))
             : AnyLayout(HStackLayout(spacing: Spacing.md))
+        let side: HorizontalAlignment = isStacked ? .leading : .trailing
         let stats = profile.stats
         return layout {
             WristbandTower(
@@ -230,18 +233,18 @@ struct StackView: View {
                 radiusX: 88,
                 label: "Your stack of \(ProfileInsights.showsText(stats.shows))"
             )
-            .padding(.leading, -Spacing.md)
-            VStack(alignment: .leading, spacing: Spacing.lg) {
-                stat("\(stats.shows)", stats.shows == 1 ? "show" : "shows")
-                stat(stats.averageText, "average")
+            .padding(.leading, -Spacing.xs) // the band's edge meets the left margin
+            VStack(alignment: side, spacing: Spacing.lg) {
+                stat("\(stats.shows)", stats.shows == 1 ? "show" : "shows", side)
+                stat(stats.averageText, "average", side)
                     .accessibilityLabel(stats.averageText == "–" ? "No average yet" : "Average score \(stats.averageText)")
                 Button { connectionsTab = .artists } label: {
-                    stat("\(stats.artists)", stats.artists == 1 ? "artist" : "artists")
+                    stat("\(stats.artists)", stats.artists == 1 ? "artist" : "artists", side)
                 }
                 .buttonStyle(.wbPress)
                 .accessibilityHint("Opens followed artists")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: Alignment(horizontal: side, vertical: .center))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -268,8 +271,8 @@ struct StackView: View {
         .buttonStyle(.wbPress)
     }
 
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private func stat(_ value: String, _ label: String, _ side: HorizontalAlignment) -> some View {
+        VStack(alignment: side, spacing: 0) {
             Text(value)
                 .wbType(.bigStat)
                 .foregroundStyle(Color.wbInk)
@@ -385,7 +388,7 @@ struct StackView: View {
 #if DEBUG
 private struct StackPreview: View {
     var mode: PreviewProfileReader.Mode = .loaded
-    var section: StackSection = .shows
+    var section: StackSection = .ranked
     var scope: LineupScope = .allTime
     var query = ""
 
@@ -408,8 +411,8 @@ private struct StackPreview: View {
     }
 }
 
-#Preview("Stack · shows") { StackPreview() }
-#Preview("Stack · ranked") { StackPreview(section: .ranked) }
+#Preview("Stack · ranked") { StackPreview() }
+#Preview("Stack · shows") { StackPreview(section: .shows) }
 #Preview("Stack · no matches") { StackPreview(section: .ranked, query: "Winter Garden") }
 #Preview("Stack · no festivals") { StackPreview(section: .ranked, scope: .festivals) }
 #Preview("Stack · empty") { StackPreview(mode: .empty) }
