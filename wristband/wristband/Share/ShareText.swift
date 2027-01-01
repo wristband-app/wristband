@@ -15,6 +15,12 @@ nonisolated enum ShareText {
         return "\(event.name) at \(event.venueName), \(event.startsAt.formatted(style)). On Wristband."
     }
 
+    /// For someone who was there and isn't on Wristband.
+    /// shortcut: no link, and joining doesn't confirm them; add both once there is an App Store page or a domain.
+    static func invite(_ event: Event, locale: Locale = .autoupdatingCurrent, timeZone: TimeZone = .autoupdatingCurrent) -> String {
+        "You were there with me: \(Self.event(event, locale: locale, timeZone: timeZone)) Get the app and collect your wristband too."
+    }
+
     /// "Maya Lee (@maya) on Wristband.", dropping whichever part is missing.
     static func person(_ header: FriendHeader) -> String {
         let displayName = header.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)

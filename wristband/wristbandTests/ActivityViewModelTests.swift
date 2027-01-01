@@ -39,6 +39,14 @@ final class StubActivityReader: ActivityReader, @unchecked Sendable {
         try markReadResult.get()
     }
 
+    var answerResult: Result<Void, Error> = .success(())
+    private(set) var answers: [Bool] = []
+
+    func answerInvite(wristbandID: UUID, accept: Bool) async throws {
+        answers.append(accept)
+        try answerResult.get()
+    }
+
     func release() {
         continuation?.resume()
         continuation = nil
@@ -291,6 +299,7 @@ extension ActivityViewModelTests {
             }
             func unreadCount() async throws -> Int { 0 }
             func markRead(ids: [UUID], olderThan: Date?) async throws {}
+            func answerInvite(wristbandID: UUID, accept: Bool) async throws {}
         }
         let probe = Probe()
         let model = ActivityViewModel(
@@ -303,5 +312,37 @@ extension ActivityViewModelTests {
         await model.start()
         #expect(seen.banner == true)
         #expect(model.state == .loaded)
+    }
+}
+
+@MainActor
+@Suite("Show invites")
+struct ShowInviteTests {
+    private func loaded(_ reader: StubActivityReader) async -> ActivityViewModel {
+        reader.recentResult = .success([ActivityFixtures.invite()])
+        let model = ActivityViewModel(reader: reader, permission: StubPermission(denied: false))
+        await model.load()
+        return model
+    }
+
+    @Test("accepting keeps the row as accepted, declining removes it")
+    func answers() async throws {
+        let reader = StubActivityReader()
+        let model = await loaded(reader)
+        await model.answer(try #require(model.items.first), accept: true)
+        #expect(model.items.first?.invite?.accepted == true)
+        await model.answer(try #require(model.items.first), accept: false)
+        #expect(model.items.isEmpty)
+        #expect(reader.answers == [true, false])
+    }
+
+    @Test("a failed answer changes nothing and says so")
+    func failure() async throws {
+        let reader = StubActivityReader()
+        reader.answerResult = .failure(StubActivityReader.StubError())
+        let model = await loaded(reader)
+        await model.answer(try #require(model.items.first), accept: true)
+        #expect(model.items.first?.invite?.accepted == false)
+        #expect(model.toast?.variant == .error)
     }
 }

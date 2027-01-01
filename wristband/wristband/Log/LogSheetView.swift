@@ -94,10 +94,8 @@ struct LogSheetView: View {
                         onAdjust: { vm.adjustScore($0) }
                     )
 
-                    if !vm.people.isEmpty {
-                        CompanionPicker(people: vm.people, picked: vm.companions ?? [], onToggle: vm.toggleCompanion)
-                            .transition(.opacity)
-                    }
+                    CompanionPicker(event: event, people: vm.people, picked: vm.companions ?? [],
+                                    isPrivate: vm.visibility == .onlyMe, onToggle: vm.toggleCompanion)
 
                     VStack(alignment: .leading, spacing: Spacing.sm) {
                         TextField("Best moment?", text: $vm.note, axis: .vertical)
@@ -220,9 +218,17 @@ private struct BigScore: View {
 
 private struct CompanionPicker: View {
 
+    let event: Event
     let people: [PersonResult]
     let picked: Set<UUID>
+    let isPrivate: Bool
     let onToggle: (UUID) -> Void
+
+    private var note: String {
+        if people.isEmpty { return "Share the show with whoever was there." }
+        if isPrivate { return "Only you can see this, so nobody gets an invite." }
+        return "They get an invite, and show on your wristband once they accept or collect theirs."
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -231,16 +237,37 @@ private struct CompanionPicker: View {
                     .wbType(.groupTitle)
                     .foregroundStyle(Color.wbInk)
                     .accessibilityAddTraits(.isHeader)
-                Text("Only you can see this.").wbType(.meta).foregroundStyle(Color.wbSecondary)
+                Text(note)
+                    .wbType(.meta)
+                    .foregroundStyle(Color.wbSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, Spacing.lg)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: Spacing.xs) { ForEach(people, content: chip) }
+                LazyHStack(spacing: Spacing.xs) {
+                    ForEach(people, content: chip)
+                    inviteChip
+                }
             }
             .contentMargins(.horizontal, Spacing.lg, for: .scrollContent)
             .fixedSize(horizontal: false, vertical: true)
         }
         .sensoryFeedback(Haptics.selection(), trigger: picked)
+    }
+
+    /// For friends who aren't on Wristband.
+    private var inviteChip: some View {
+        ShareLink(item: ShareText.invite(event)) {
+            Label("Invite a friend", systemImage: "square.and.arrow.up")
+                .wbType(.pillLabel)
+                .foregroundStyle(Color.wbInk)
+                .lineLimit(1)
+                .padding(.horizontal, Spacing.md)
+                .frame(minHeight: 48)
+                .background(Color.wbFill, in: .capsule)
+        }
+        .buttonStyle(.wbPress)
+        .accessibilityHint("Sends a message to someone who isn't on Wristband")
     }
 
     private func chip(_ person: PersonResult) -> some View {

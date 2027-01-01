@@ -14,7 +14,7 @@ import Foundation
 struct ActivityModelTests {
 
     @Test func knownKindFilterMatchesTheEnum() {
-        #expect(Set(ActivityKind.knownRawValues) == ["follow", "same_show", "first_wristband"])
+        #expect(Set(ActivityKind.knownRawValues) == ["follow", "same_show", "first_wristband", "show_invite"])
     }
 
     private static let utc: Calendar = {
@@ -153,6 +153,25 @@ struct ActivityModelTests {
         #expect(try url("\"\(path)\"") == URL(string: "https://proj.supabase.co/storage/v1/object/public/avatars/\(path)"))
         #expect(try url("null") == nil)
         #expect(try url("\"https://evil.example/a.jpg\"") == nil)
+    }
+
+    @Test("an invite takes its show from events when the wristband isn't readable, and needs a standing invite")
+    func decodesInvite() throws {
+        let band = UUID(uuidString: "00000000-0000-0000-0000-0000000000B9")!
+        let json = """
+        [{"id":"00000000-0000-0000-0000-000000000009","kind":"show_invite","read_at":null,"created_at":"2026-11-18T10:00:00Z",
+          "actor_id":"00000000-0000-0000-0000-0000000000A1","actor":{"username":"maya","display_name":"Maya"},
+          "wristband_id":"\(band.uuidString)","wristband":null}]
+        """
+        let row = try #require(try decode(json).first)
+        let show = ProfileFixtures.wristbands()[0].event
+        func text(collected: Bool) -> String? {
+            let invite = ShowInvite(wristbandID: band, eventID: show.id, accepted: false, collected: collected)
+            return row.item(avatarBase: nil, invites: [invite], events: [show])?.spokenText
+        }
+        #expect(text(collected: false) == "Maya invited you as going to \(show.name) with them. Post your wristband too")
+        #expect(text(collected: true) == "Maya invited you as going to \(show.name) with them")
+        #expect(row.item(avatarBase: nil, invites: [], events: [show]) == nil)
     }
 
     @Test("unknown kinds and wristband kinds without a visible event are dropped")

@@ -45,7 +45,7 @@ export function firstName(profile: { display_name?: string | null; username?: st
 }
 
 /** Same sentences as ActivityModel.swift, with the actor's name in front. */
-export function alertBody(kind: string, actor: string, showName: string | null, score: number | null): string | null {
+export function alertBody(kind: string, actor: string, showName: string | null, score: number | null, answered = false): string | null {
   switch (kind) {
     case "follow":
       return `${actor} started following you`;
@@ -53,6 +53,10 @@ export function alertBody(kind: string, actor: string, showName: string | null, 
       return showName ? `${actor} was at ${showName} too${score === null ? "" : ` and gave it a ${score}`}` : null;
     case "first_wristband":
       return showName ? `${actor} logged their first wristband: ${showName}` : null;
+    case "show_invite":
+      return showName
+        ? `${actor} invited you as going to ${showName} with them${answered ? "" : ". Post your wristband too"}`
+        : null;
     default:
       return null;
   }
@@ -150,7 +154,17 @@ export function makeHandler(deps: HandlerDeps): (request: Request) => Promise<Re
           }
         }
       }
-      const body = alertBody(record.kind as string, actorName, showName, score);
+      let answered = false;
+      if (record.kind === "show_invite") {
+        // Already accepted when it is sent means they collected the show before being invited.
+        const [invite] = await rows(
+          `wristband_companions?select=accepted_at&wristband_id=eq.${record.wristband_id}&companion_id=eq.${recipient}`,
+        );
+        if (!invite) return json(200, { sent: 0, skipped: "withdrawn" });
+        if (!nullableString(invite.accepted_at)) throw new Error("Invalid invite");
+        answered = invite.accepted_at !== null;
+      }
+      const body = alertBody(record.kind as string, actorName, showName, score, answered);
       if (!body) return json(200, { sent: 0, skipped: "unknown_kind" });
 
       const token = await providerToken(apns);
