@@ -55,9 +55,9 @@ struct ActivityRow: View {
     @ViewBuilder
     private func answers(_ invite: ShowInvite) -> some View {
         if !invite.collected {
-            Button("Add wristband", action: onAddWristband)
+            Button("Add yours", action: onAddWristband)
                 .buttonStyle(WBPillButtonStyle(.orange))
-                .accessibilityHint("Opens the show so you can collect it")
+                .accessibilityHint("Opens the show so you can collect your wristband")
         }
         if !invite.accepted {
             Button("Accept") { onAnswer(true) }
