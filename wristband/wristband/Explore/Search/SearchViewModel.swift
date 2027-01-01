@@ -81,7 +81,7 @@ final class SearchViewModel {
         }
     }
 
-    var scope: SearchScope = .all {
+    var scope: SearchScope = .artists {
         didSet {
             guard oldValue != scope else { return }
             // The full search survives a scope change: the card stays up and fetches the new scope's 20 rows.
@@ -118,6 +118,9 @@ final class SearchViewModel {
     var extraShows: (@MainActor (String) async throws -> [SearchHit]?)?
 
     private let repository: any SearchRepository
+    /// The user's city and country, for the groups in an artist's results.
+    var locateHome: () async -> HomePlace? = { nil }
+
     private let debounce: Duration
     private let nearPoint: () -> CLLocationCoordinate2D?
     private let now: () -> Date
@@ -148,6 +151,9 @@ final class SearchViewModel {
     var showsSuggestCard: Bool { mode == .suggest }
     /// A pan or pin tap unfocuses the field and hides the card; tapping the field brings it back.
     var showsTypeaheadCard: Bool { mode == .typing && (isFieldFocused || isExpanded) }
+    var showsCard: Bool { showsSuggestCard || showsTypeaheadCard }
+    /// The suggestions stay until there is enough text to search, so the first letter doesn't empty the card.
+    var showsSuggestions: Bool { !isLongEnough }
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var queryIsEmpty: Bool { trimmedQuery.isEmpty }
@@ -158,7 +164,7 @@ final class SearchViewModel {
     var visibleHits: [SearchHit] {
         let scoped = hits.filter(scope.matches)
         guard isExpanded else { return Array(scoped.prefix(SearchConstants.suggestLimit)) }
-        let ordered = scoped.filter { $0.kind != .show } + scoped.filter { $0.kind == .show }
+        let ordered = scoped.filter { $0.kind != .show || $0.isUnderArtist } + scoped.filter { $0.kind == .show && !$0.isUnderArtist }
         return Array(ordered.prefix(SearchConstants.expandedLimit))
     }
 
@@ -181,7 +187,7 @@ final class SearchViewModel {
         query = ""
         isFieldFocused = false
         resetTypeahead()
-        scope = .all
+        scope = .artists
     }
 
     func clear() {
@@ -195,7 +201,9 @@ final class SearchViewModel {
         resetTypeahead()
         isFieldFocused = false
         recents.add(artist.name)
-        artistResults = ArtistResultsViewModel(artist: artist, repository: repository, nearPoint: nearPoint, now: now, calendar: calendar)
+        artistResults = ArtistResultsViewModel(
+            artist: artist, repository: repository, nearPoint: nearPoint, locateHome: locateHome, now: now, calendar: calendar
+        )
     }
 
     /// A recent row: refills the field and keeps the keyboard up.
@@ -246,9 +254,11 @@ final class SearchViewModel {
         expandFullSearch()
     }
 
+    /// No artist answers the text, so the full search also looks through shows and venues.
     private func expandFullSearch() {
         isExpanded = true
         isFieldFocused = false
+        if scope == .artists { scope = .all }
         refreshTypeahead(debounce: false)
     }
 
@@ -347,11 +357,38 @@ final class SearchViewModel {
             exploreLogger.error("Search suggestions failed: \(suggestError)")
             return
         }
-        let known = Set(found.map(\.id))
-        let merged = found + (extra ?? []).filter { !known.contains($0.id) }
+        let cityHits = await artistInCity(key, found: found)
+        guard !Task.isCancelled else { return }
+        var known = Set<String>()
+        let merged = (cityHits + found + (extra ?? [])).filter { known.insert($0.id).inserted }
         if key != hitsKey { hitsAnnouncementTrigger += 1 }
         hits = merged
         hitsKey = key
         typeaheadState = .loaded
+    }
+
+    /// "daniel caesar edmonton": the artist, then their shows in that city. Empty when the text isn't an artist
+    /// and a city; a failure only drops these rows.
+    private func artistInCity(_ key: TypeaheadKey, found: [SearchHit]) async -> [SearchHit] {
+        // Still typing an artist's own name: "the w" is The Weeknd, not The in Winnipeg.
+        guard key.text.contains(" "),
+              !found.contains(where: { $0.kind == .artist && ArtistCity.isPrefix(key.text, of: $0.title) }) else { return [] }
+        let point = nearPoint()
+        do {
+            guard let artist = try await repository.artist(leading: key.text),
+                  let city = ArtistCity.remainder(of: key.text, after: artist.name) else { return [] }
+            // shortcut: `artist_shows` stops at the newest 500 dates; filter by city in SQL if older ones go missing.
+            let shows = ArtistCity.shows(
+                try await repository.artistShows(ArtistShowsQuery(
+                    artistID: artist.id, nearLatitude: point?.latitude, nearLongitude: point?.longitude
+                )), in: city
+            )
+            guard !shows.isEmpty else { return [] }
+            let limit = (key.expanded ? SearchConstants.expandedLimit : SearchConstants.suggestLimit) - 1
+            return [ArtistCity.hit(for: artist)] + shows.prefix(limit).map { ArtistCity.hit(for: $0, artist: artist) }
+        } catch {
+            if !Task.isCancelled { exploreLogger.error("Artist and city search failed: \(error)") }
+            return []
+        }
     }
 }

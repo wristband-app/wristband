@@ -28,6 +28,7 @@ struct SearchReferenceStatesTests {
 
     @Test func typingDan() async throws {
         let search = SearchFixtures.exploreTyping().search
+        search.scope = .all
         search.isFieldFocused = true
         await search.typeaheadTask?.value
         #expect(search.mode == .typing)

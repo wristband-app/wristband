@@ -1,5 +1,20 @@
 # Progress
 
+## Resume (2027-01-01)
+
+### Explore and search hierarchy
+
+Owner feedback, branch `feat/explore-search-hierarchy`, on top of #278. Search opens on Artists, and the picker
+is Artists / Shows / All; venues are found under All. Suggestions and matches share one card and one row
+style. "daniel caesar edmonton" lists the artist, then their Edmonton shows under them. Explore cards lead with
+the artist, then the place, without the "matches your interest" line. The date sits in a strip under the photo,
+and a show without a photo gets its pattern and a microphone.
+
+Artist results start on the artist and are grouped: within 300 km of your city, your country, then
+international. Rows are titled by city, with "Artist - Tour" or "Artist at Festival" under it. Tour and festival
+names need `20270101120000_artist_shows_billing.sql` on the hosted project (owner `db push`); until then
+the row names the artist only.
+
 ## Resume (2026-12-27, redesign)
 
 ### v8 redesign

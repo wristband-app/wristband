@@ -2,10 +2,10 @@
 //  SearchTypeaheadCard.swift
 //  wristband
 //
-//  What the search field shows once there are two characters (design/v7/search/V7SearchType.dc.html): the
-//  All / Artists / Shows / Venues picker, up to five rows from `search_suggest` with the match in ExtraBold,
-//  and a "Search “q”" row. After that row (or Return) it lists up to twenty. First-load, empty and error
-//  states live here too.
+//  The card under the focused search field (design/v7/search/V7SearchType.dc.html): the Artists / Shows / All
+//  picker over one list. Before there are two characters the list is `SearchSuggestions`; after, up to five rows
+//  from `search_suggest` with the match in ExtraBold and a "Search “q”" row. After that row (or Return) it lists
+//  up to twenty. First-load, empty and error states live here too.
 //
 
 import SwiftUI
@@ -14,6 +14,8 @@ struct SearchTypeaheadCard: View {
 
     @Bindable var search: SearchViewModel
     let maxHeight: CGFloat
+    let weekendAvailable: Bool
+    let onChip: (SearchQuickFilter) -> Void
     let onPick: (SearchHit) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -33,19 +35,23 @@ struct SearchTypeaheadCard: View {
                     .padding(.top, Spacing.sm)
                     .padding(.bottom, Spacing.xxs)
                     .sensoryFeedback(Haptics.selection(), trigger: search.scope)
-                rows
-                    .padding(.horizontal, Spacing.md)
-                    .padding(.bottom, Spacing.xxs)
+                if search.showsSuggestions {
+                    SearchSuggestions(search: search, weekendAvailable: weekendAvailable, onChip: onChip, onPick: onPick)
+                } else {
+                    rows
+                        .padding(.horizontal, Spacing.md)
+                        .padding(.bottom, Spacing.xxs)
+                }
             }
         }
-        .accessibilityLabel("Search matches")
+        .accessibilityLabel(search.showsSuggestions ? "Search suggestions" : "Search matches")
         .onChange(of: search.hitsAnnouncementTrigger) {
             let count = search.visibleHits.count
             AccessibilityNotification.Announcement(count == 0 ? "No matches" : count == 1 ? "1 match" : "\(count) matches").post()
         }
     }
 
-    /// The four-segment control stacks into four tall rows at accessibility sizes and leaves room for about one
+    /// The segmented control stacks into tall rows at accessibility sizes and leaves room for about one
     /// hit, so there it is one line: a menu that reads "Search in: Artists".
     @ViewBuilder
     private var scopeControl: some View {
@@ -81,7 +87,13 @@ struct SearchTypeaheadCard: View {
                 }
             } else if search.showsNoMatches {
                 message("No matches for “\(text)”") {
-                    Text("Try another spelling or another tab.").wbType(.caption).foregroundStyle(Color.wbSecondary)
+                    Text("Check the spelling and try again.").wbType(.caption).foregroundStyle(Color.wbSecondary)
+                    if search.scope != .all {
+                        Button("Search everything") { search.scope = .all }
+                            .wbType(.controlLabel)
+                            .foregroundStyle(Color.wbOrangeText)
+                            .frame(minHeight: Spacing.touchTarget)
+                    }
                 }
             } else {
                 if search.isFirstLoad {
@@ -153,7 +165,7 @@ private struct TypeaheadCardPreviewHost: View {
     let search: SearchViewModel
 
     var body: some View {
-        SearchTypeaheadCard(search: search, maxHeight: SearchCardLayout.cap, onPick: { _ in })
+        SearchTypeaheadCard(search: search, maxHeight: SearchCardLayout.cap, weekendAvailable: true, onChip: { _ in }, onPick: { _ in })
             .padding(.horizontal, SearchCardLayout.sideInset)
             .padding(.top, Spacing.xl)
             .frame(maxHeight: .infinity, alignment: .top)
@@ -162,11 +174,15 @@ private struct TypeaheadCardPreviewHost: View {
 }
 
 #Preview("Typeahead card · “dan” All") {
-    TypeaheadCardPreviewHost(search: SearchFixtures.previewSearch(focused: true, query: "dan"))
+    TypeaheadCardPreviewHost(search: SearchFixtures.previewSearch(focused: true, query: "dan", scope: .all))
 }
 
 #Preview("Typeahead card · Artists") {
-    TypeaheadCardPreviewHost(search: SearchFixtures.previewSearch(focused: true, query: "dan", scope: .artists))
+    TypeaheadCardPreviewHost(search: SearchFixtures.previewSearch(focused: true, query: "dan"))
+}
+
+#Preview("Typeahead card · artist and city") {
+    TypeaheadCardPreviewHost(search: SearchFixtures.previewSearch(focused: true, query: "daniel caesar edm"))
 }
 
 #Preview("Typeahead card · full search") {

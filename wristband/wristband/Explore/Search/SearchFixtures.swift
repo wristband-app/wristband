@@ -60,7 +60,7 @@ enum SearchFixtures {
     /// A search view model on canned data with no debounce, in the state a preview asks for.
     @MainActor
     static func previewSearch(
-        focused: Bool = false, query: String = "", scope: SearchScope = .all, expanded: Bool = false,
+        focused: Bool = false, query: String = "", scope: SearchScope = .artists, expanded: Bool = false,
         repository: any SearchRepository = PreviewSearchRepository(), recents seeded: Bool = true
     ) -> SearchViewModel {
         let search = SearchViewModel(repository: repository, recents: previewRecents(seeded: seeded), debounce: .zero)
@@ -132,7 +132,7 @@ enum SearchFixtures {
     ) -> ArtistShow {
         ArtistShow(
             id: UUID(uuidString: "dc100000-0000-4000-8000-00000000000\(number)")!,
-            name: "Daniel Caesar", venueName: venue, city: city, region: region,
+            name: "Daniel Caesar", venueName: venue, city: city, region: region, country: "CA", tourName: "Son of Spergy Tour",
             startsAt: ISO8601DateFormatter().date(from: start) ?? .distantPast,
             day: ShowDay(isoDate: day) ?? ShowDay(isoDate: "2026-08-01")!, isPast: true,
             latitude: latitude, longitude: longitude, distanceMeters: distance, myScore: score,
@@ -153,6 +153,7 @@ struct FixedShowsSearchRepository: SearchRepository {
         try await base.suggestedArtists(limit: limit, nearLatitude: nearLatitude, nearLongitude: nearLongitude)
     }
     func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
+    func artist(leading text: String) async throws -> ArtistRef? { nil }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { shows }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { following }
     func event(id: UUID) async throws -> Event { try await base.event(id: id) }
@@ -165,6 +166,7 @@ struct HangingSearchRepository: SearchRepository {
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { try await hang() }
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { try await hang() }
     func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
+    func artist(leading text: String) async throws -> ArtistRef? { nil }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { try await hang() }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { try await hang() }
     func event(id: UUID) async throws -> Event { try await hang() }
@@ -182,6 +184,7 @@ struct FailingSearchRepository: SearchRepository {
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] { throw Failure() }
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] { throw Failure() }
     func artistPhoto(id: UUID) async throws -> ArtistPhoto? { nil }
+    func artist(leading text: String) async throws -> ArtistRef? { throw Failure() }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] { throw Failure() }
     func setFollowing(_ following: Bool, artistID: UUID) async throws -> Bool { throw Failure() }
     func event(id: UUID) async throws -> Event { throw Failure() }

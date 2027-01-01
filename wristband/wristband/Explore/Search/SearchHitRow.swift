@@ -15,11 +15,12 @@ struct SearchHitRow: View {
     var showsSeparator = true
     let onPick: (SearchHit) -> Void
 
-    @ScaledMetric(relativeTo: .body) private var thumbnailSide: CGFloat = 44
+    @ScaledMetric(relativeTo: .body) private var thumbnailSide: CGFloat = SearchHitRow.thumbnailSide
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     // V7SearchType hit row: min-height 60.
     static let minHeight: CGFloat = 60
+    static let thumbnailSide: CGFloat = 44
 
     var body: some View {
         Button { onPick(hit) } label: {
@@ -42,6 +43,8 @@ struct SearchHitRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.vertical, Spacing.xs)
+            // Lines up with the artist's name above it.
+            .padding(.leading, hit.isUnderArtist ? Self.thumbnailSide + Spacing.sm : 0)
             .frame(minHeight: Self.minHeight)
             .contentShape(Rectangle())
         }
@@ -56,7 +59,7 @@ struct SearchHitRow: View {
     /// The plain runs inherit the row's type; the matched runs are set in ExtraBold.
     private var title: AttributedString {
         var result = AttributedString()
-        for segment in SearchHighlight.segments(of: hit.title, matching: query) {
+        for segment in SearchHighlight.segments(of: hit.rowTitle, matching: query) {
             var run = AttributedString(segment.text)
             if segment.isMatch { run.font = WBType.tileDay.font }
             result += run

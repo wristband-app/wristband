@@ -3,7 +3,7 @@
 //  wristband
 //
 //  One date in an artist's results (design/v7/search/V7SearchResults.dc.html, `shows`): a 48x56 date stub, the city,
-//  "Venue · Thu", an orange friends line, then a score ring (logged) or an "I was there" pill (past, not logged).
+//  the artist with their tour or festival, "Venue · Thu", an orange friends line, then a score ring (logged) or an "I was there" pill (past, not logged).
 //  The whole row is one VoiceOver element; the pill is its custom action.
 //
 
@@ -12,6 +12,7 @@ import SwiftUI
 struct ArtistShowRow: View {
 
     let show: ArtistShow
+    let artistName: String
     let isOpening: Bool
     let onOpen: () -> Void
     let onLog: () -> Void
@@ -49,7 +50,7 @@ struct ArtistShowRow: View {
         .frame(minHeight: Self.minimumHeight)
         .overlay(alignment: .bottom) { if !show.isLogged { Rectangle().fill(Color.wbHairline).frame(height: 1) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(show.accessibilityLabel())
+        .accessibilityLabel(show.accessibilityLabel(artist: artistName))
         .accessibilityHint("Opens the show")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onOpen() }
@@ -61,6 +62,7 @@ struct ArtistShowRow: View {
             ShowTile(style: BandStyle(eventID: show.id), month: show.day.monthAbbreviation(), day: show.day.dayText, side: 56)
             VStack(alignment: .leading, spacing: 0) {
                 Text(show.title).wbType(.headline).foregroundStyle(Color.wbInk)
+                Text(show.billing(artist: artistName)).wbType(.detailNames).foregroundStyle(Color.wbInkMuted)
                 Text(show.meta()).wbType(.profileHandle).foregroundStyle(Color.wbSecondary).lineLimit(2)
                 if let friends = show.friendsText {
                     Text(friends).wbType(.controlLabel).foregroundStyle(Color.wbInk)
@@ -70,6 +72,7 @@ struct ArtistShowRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if isOpening { ProgressView() }
         }
+        .padding(.vertical, Spacing.sm)
         .contentShape(Rectangle())
     }
 }
@@ -101,10 +104,10 @@ struct ArtistShowRowSkeleton: View {
 #Preview("Rows") {
     let shows = SearchFixtures.danielCaesarShows
     VStack(spacing: 0) {
-        ArtistShowRow(show: shows[1], isOpening: false, onOpen: {}, onLog: {})
-        ArtistShowRow(show: shows[3], isOpening: false, onOpen: {}, onLog: {})
-        ArtistShowRow(show: shows[0], isOpening: false, onOpen: {}, onLog: {})
-        ArtistShowRow(show: shows[2], isOpening: true, onOpen: {}, onLog: {})
+        ArtistShowRow(show: shows[1], artistName: "Daniel Caesar", isOpening: false, onOpen: {}, onLog: {})
+        ArtistShowRow(show: shows[3], artistName: "Daniel Caesar", isOpening: false, onOpen: {}, onLog: {})
+        ArtistShowRow(show: shows[0], artistName: "Daniel Caesar", isOpening: false, onOpen: {}, onLog: {})
+        ArtistShowRow(show: shows[2], artistName: "Daniel Caesar", isOpening: true, onOpen: {}, onLog: {})
         ArtistShowRowSkeleton()
     }
     .padding(.horizontal, Spacing.md)
@@ -113,8 +116,8 @@ struct ArtistShowRowSkeleton: View {
 
 #Preview("Rows · AX5") {
     VStack(spacing: 0) {
-        ArtistShowRow(show: SearchFixtures.danielCaesarShows[1], isOpening: false, onOpen: {}, onLog: {})
-        ArtistShowRow(show: SearchFixtures.danielCaesarShows[0], isOpening: false, onOpen: {}, onLog: {})
+        ArtistShowRow(show: SearchFixtures.danielCaesarShows[1], artistName: "Daniel Caesar", isOpening: false, onOpen: {}, onLog: {})
+        ArtistShowRow(show: SearchFixtures.danielCaesarShows[0], artistName: "Daniel Caesar", isOpening: false, onOpen: {}, onLog: {})
     }
     .padding(.horizontal, Spacing.md)
     .background(Color.wbPaper)
@@ -123,8 +126,8 @@ struct ArtistShowRowSkeleton: View {
 
 #Preview("Rows · AX3") {
     VStack(spacing: 0) {
-        ArtistShowRow(show: SearchFixtures.danielCaesarShows[1], isOpening: false, onOpen: {}, onLog: {})
-        ArtistShowRow(show: SearchFixtures.danielCaesarShows[0], isOpening: false, onOpen: {}, onLog: {})
+        ArtistShowRow(show: SearchFixtures.danielCaesarShows[1], artistName: "Daniel Caesar", isOpening: false, onOpen: {}, onLog: {})
+        ArtistShowRow(show: SearchFixtures.danielCaesarShows[0], artistName: "Daniel Caesar", isOpening: false, onOpen: {}, onLog: {})
     }
     .padding(.horizontal, Spacing.md)
     .background(Color.wbPaper)

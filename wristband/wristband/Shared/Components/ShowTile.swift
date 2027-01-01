@@ -2,8 +2,9 @@
 //  ShowTile.swift
 //  wristband
 //
-//  A square of a show's colour and pattern with the date in a white disc. With a photo, the photo
-//  fills the square and the date moves to a corner disc in the show's colour.
+//  A show as a square. The large tile is the artist's photo, or the show's pattern behind a microphone
+//  when there is no photo, over a strip in the show's colour with the date, so the date always sits in
+//  the same place and never covers a face. The small tile has no photo: the date in a white disc.
 //  Design: design/v8/Explore.dc.html (92pt list tile). The surrounding row speaks for it.
 //
 
@@ -61,21 +62,48 @@ struct ShowTile: View {
 
     @ViewBuilder
     private func tile(_ image: Image?, shown: CGFloat) -> some View {
-        if let image {
-            image.resizable().scaledToFill()
-                .frame(width: shown, height: shown, alignment: .top) // faces sit high in a portrait
-                .overlay(alignment: .bottomTrailing) {
-                    date(diameter: shown * 0.48, fill: style.color).padding(shown * 0.05)
-                }
-        } else {
-            date(diameter: shown * (base > 60 ? 0.57 : 0.72), fill: .white)
+        if base <= 60 {
+            date(diameter: shown * 0.72)
                 .frame(width: shown, height: shown)
-                .background(BandPattern(pattern: style.pattern, scale: base > 60 ? 1.7 : 1))
+                .background(BandPattern(pattern: style.pattern))
                 .background(style.color)
+        } else {
+            let strip = shown * 0.28
+            VStack(spacing: 0) {
+                Group {
+                    if let image {
+                        image.resizable().scaledToFill()
+                            .frame(width: shown, height: shown - strip, alignment: .top) // faces sit high in a portrait
+                    } else {
+                        placeholder(diameter: shown * 0.44)
+                            .frame(width: shown, height: shown - strip)
+                            .background(BandPattern(pattern: style.pattern, scale: 1.7))
+                            .background(style.color)
+                    }
+                }
+                .clipped()
+                Text("\(month) \(day)")
+                    .wbType(.controlLabel)
+                    .foregroundStyle(Color.wbInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.horizontal, Spacing.xs)
+                    .frame(width: shown, height: strip)
+                    .background(style.color)
+            }
         }
     }
 
-    private func date(diameter: CGFloat, fill: Color) -> some View {
+    private func placeholder(diameter: CGFloat) -> some View {
+        Image(systemName: "music.microphone")
+            .resizable().scaledToFit()
+            .foregroundStyle(Color.wbInk)
+            .padding(diameter * 0.26)
+            .frame(width: diameter, height: diameter)
+            .background(.white, in: .circle)
+    }
+
+    private func date(diameter: CGFloat) -> some View {
         VStack(spacing: 0) {
             Text(month).wbType(.stubMonth)
             Text(day).wbType(.stubDay)
@@ -85,7 +113,7 @@ struct ShowTile: View {
         .foregroundStyle(Color.wbInk)
         .padding(Spacing.xxs)
         .frame(width: diameter, height: diameter)
-        .background(fill, in: .circle)
+        .background(.white, in: .circle)
     }
 }
 

@@ -120,9 +120,9 @@ struct ArtistResultsFilterTests {
         #expect((try fixtureShow(1)).pinLabel(locale: locale) == "Aug 13 · You were there")
         #expect((try fixtureShow(0)).pinLabel(locale: locale) == "Aug 3")
         #expect((try fixtureShow(1)).meta(locale: locale) == "Rogers Place · Thu")
-        #expect((try fixtureShow(1)).accessibilityLabel(locale: locale)
-            == "Edmonton, Rogers Place, Thursday, August 13, 2026, you rated 9, Maya + 1 friend were there")
-        #expect((try fixtureShow(0)).accessibilityLabel(locale: locale) == "Toronto, Scotiabank Arena, Monday, August 3, 2026")
+        #expect((try fixtureShow(1)).accessibilityLabel(artist: "Daniel Caesar", locale: locale)
+            == "Edmonton, Daniel Caesar, Son of Spergy Tour, Rogers Place, Thursday, August 13, 2026, you rated 9, Maya + 1 friend were there")
+        #expect((try fixtureShow(0)).accessibilityLabel(artist: "Daniel Caesar", locale: locale) == "Toronto, Daniel Caesar, Son of Spergy Tour, Scotiabank Arena, Monday, August 3, 2026")
     }
 
     @Test func titleFallsBackToVenue() throws {
