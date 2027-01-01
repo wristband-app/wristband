@@ -21,6 +21,7 @@ async function makeKey() {
 async function setup(options: {
   lookup?: { table: string; status: number; body: unknown };
   blocked?: boolean;
+  invite?: Record<string, unknown>[];
   tokens?: { token: string; environment: string }[];
   apnsStatus?: (token: string) => { status: number; reason?: string };
   env?: Record<string, string | undefined>;
@@ -52,6 +53,7 @@ async function setup(options: {
     if (url.startsWith(`${BASE}/rest/v1/push_tokens?token`)) return respond(204);
     if (url.startsWith(`${BASE}/rest/v1/profiles`)) return respond(200, [{ display_name: "Maya Chen", username: "maya" }]);
     if (url.startsWith(`${BASE}/rest/v1/wristbands`)) return respond(200, [{ score: 9, events: { name: "Night Fever" } }]);
+    if (url.startsWith(`${BASE}/rest/v1/wristband_companions`)) return respond(200, options.invite ?? [{ accepted_at: null }]);
     if (url.includes("push.apple.com/3/device/")) {
       const token = url.split("/").pop()!;
       const { status, reason } = options.apnsStatus?.(token) ?? { status: 200 };
@@ -127,6 +129,19 @@ Deno.test("follow needs no wristband lookup", async () => {
   assert(!calls.some((c) => c.url.includes("/rest/v1/wristbands")));
   const push = calls.find((c) => c.url.includes("/3/device/"))!;
   assertEquals(JSON.parse(String(push.init?.body)).aps.alert.body, "Maya started following you");
+});
+
+Deno.test("show_invite asks for a wristband unless they have one, and a withdrawn invite sends nothing", async () => {
+  const invite = { ...sameShow, kind: "show_invite" };
+  const sentBody = async (rows?: Record<string, unknown>[]) => {
+    const { handler, calls } = await setup({ invite: rows });
+    await handler(hook(invite));
+    const push = calls.find((c) => c.url.includes("/3/device/"));
+    return push && JSON.parse(String(push.init?.body)).aps.alert.body;
+  };
+  assertEquals(await sentBody(), "Maya invited you as going to Night Fever with them. Post your wristband too");
+  assertEquals(await sentBody([{ accepted_at: "2027-01-01T00:00:00Z" }]), "Maya invited you as going to Night Fever with them");
+  assertEquals(await sentBody([]), undefined);
 });
 
 Deno.test("rejects wrong secret, bad records and other events; missing APNs config is a no-op", async () => {

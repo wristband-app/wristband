@@ -31,6 +31,7 @@ final class ActivityViewModel {
     private let now: () -> Date
     let calendar: Calendar
     private var isLoading = false
+    private var answering: Set<UUID> = []
 
     private static let logger = Logger(subsystem: "com.wristband.wristband", category: "activity")
 
@@ -103,6 +104,24 @@ final class ActivityViewModel {
     func dismissBanner() {
         defaults.set(true, forKey: Self.bannerDismissedKey)
         showsPermissionBanner = false
+    }
+
+    func answer(_ item: ActivityItem, accept: Bool) async {
+        guard let invite = item.invite, answering.insert(item.id).inserted else { return }
+        defer { answering.remove(item.id) }
+        do {
+            try await reader.answerInvite(wristbandID: invite.wristbandID, accept: accept)
+            if accept {
+                if let index = items.firstIndex(where: { $0.id == item.id }) { items[index].invite?.accepted = true }
+                toast = WBToastContent(message: "You now show on \(item.actorName)'s wristband.", variant: .success)
+            } else {
+                items.removeAll { $0.id == item.id }
+                toast = WBToastContent(message: "You won't show on \(item.actorName)'s wristband.", variant: .success)
+            }
+        } catch {
+            Self.logger.error("Invite answer failed: \(error.localizedDescription)")
+            toast = WBToastContent(message: "We couldn't send your answer.", variant: .error)
+        }
     }
 
     private func fetch() async -> Bool {

@@ -20,6 +20,8 @@ protocol ActivityReader: Sendable {
     func unreadCount() async throws -> Int
     /// Sets `read_at = now()` on `ids`, and on every unread row older than `olderThan` when given.
     func markRead(ids: [UUID], olderThan: Date?) async throws
+    /// Yes confirms the viewer went. No takes them off the inviter's wristband.
+    func answerInvite(wristbandID: UUID, accept: Bool) async throws
 }
 
 /// Thrown when there is no Supabase client or no signed-in session.
@@ -53,14 +55,25 @@ struct SupabaseActivityReader: ActivityReader {
         // The FK hint is required: notifications has two foreign keys to profiles.
         let rows: [ActivityNotificationRow] = try await client
             .from("notifications")
-            .select("id,kind,read_at,created_at,actor_id,actor:profiles!notifications_actor_id_fkey(id,username,display_name,avatar_url),wristband:wristbands(id,score,event:events(\(Event.selectColumns)))")
+            .select("id,kind,read_at,created_at,actor_id,wristband_id,actor:profiles!notifications_actor_id_fkey(id,username,display_name,avatar_url),wristband:wristbands(id,score,event:events(\(Event.selectColumns)))")
             .eq("user_id", value: userID.uuidString)
             .in("kind", values: ActivityKind.knownRawValues)
             .order("created_at", ascending: false)
             .limit(limit)
             .execute()
             .value
-        return rows.compactMap { $0.item(avatarBase: SupabaseClientProvider.projectURL) }
+        var invites: [ShowInvite] = []
+        var events: [Event] = []
+        if rows.contains(where: { $0.kind == ActivityKind.showInvite.rawValue }) {
+            let shown = Set(rows.compactMap(\.wristbandID))
+            let all: [ShowInvite] = try await client.rpc("show_invites").execute().value
+            invites = all.filter { shown.contains($0.wristbandID) }
+            events = try await client.from("events").select(Event.selectColumns)
+                .in("id", values: Set(invites.map(\.eventID.uuidString)).sorted()).execute().value
+        }
+        return rows.compactMap {
+            $0.item(avatarBase: SupabaseClientProvider.projectURL, invites: invites, events: events)
+        }
     }
 
     func unreadCount() async throws -> Int {
@@ -98,6 +111,12 @@ struct SupabaseActivityReader: ActivityReader {
         }
     }
 
+    func answerInvite(wristbandID: UUID, accept: Bool) async throws {
+        struct Params: Encodable { let p_wristband_id: UUID; let p_accept: Bool }
+        let (client, _) = try session()
+        try await client.rpc("answer_show_invite", params: Params(p_wristband_id: wristbandID, p_accept: accept)).execute()
+    }
+
     private func session() throws -> (SupabaseClient, UUID) {
         guard let client, let userID = client.auth.currentUser?.id else {
             throw ActivityReaderError.notConfigured
@@ -117,7 +136,7 @@ struct PreviewActivityReader: ActivityReader {
     func recent(limit: Int) async throws -> [ActivityItem] {
         try await gate()
         if case .empty = mode { return [] }
-        return ActivityFixtures.items()
+        return [ActivityFixtures.invite()] + ActivityFixtures.items()
     }
 
     func unreadCount() async throws -> Int {
@@ -127,6 +146,8 @@ struct PreviewActivityReader: ActivityReader {
     }
 
     func markRead(ids: [UUID], olderThan: Date?) async throws {}
+
+    func answerInvite(wristbandID: UUID, accept: Bool) async throws { try await gate() }
 
     private func gate() async throws {
         switch mode {

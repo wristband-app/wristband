@@ -13,6 +13,7 @@ struct ActivityView: View {
 
     @State private var viewModel: ActivityViewModel
     @State private var pushedFriend: FriendRef?
+    @State private var pushedEvent: Event?
 
     @Environment(FriendsStore.self) private var friends
     @Environment(\.openURL) private var openURL
@@ -46,6 +47,11 @@ struct ActivityView: View {
         .background(Color.wbPaper)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $pushedFriend) { FriendProfileView(friend: $0) }
+        .navigationDestination(item: $pushedEvent) { EventDetailView(event: $0, openLogOnLoad: true) }
+        // Collecting the show answers the invite.
+        .onChange(of: pushedEvent) { _, event in
+            if event == nil { Task { await viewModel.refresh() } }
+        }
         .wbToast(Bindable(viewModel).toast)
         .wbToast($friends.toast)
         .task { await viewModel.start() }
@@ -78,10 +84,14 @@ struct ActivityView: View {
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(group.items) { item in
-                    ActivityRow(item: item, now: now, calendar: viewModel.calendar) {
+                    ActivityRow(item: item, now: now, calendar: viewModel.calendar, onOpenProfile: {
                         guard pushedFriend == nil else { return }
                         pushedFriend = FriendRef(id: item.actorID, displayName: item.actorDisplayName, username: item.actorUsername, avatarURL: item.actorAvatarURL)
-                    }
+                    }, onAddWristband: {
+                        pushedEvent = item.event
+                    }, onAnswer: { accept in
+                        Task { await viewModel.answer(item, accept: accept) }
+                    })
                 }
             }
             .padding(.top, Spacing.xxs)

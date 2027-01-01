@@ -4,6 +4,7 @@
 //
 //  One notification row (F7-04). Design: design/v8/Activity.dc.html.
 //  Avatar, sentence with the time, the Follow back pill for follows or the show's ring, the unread dot.
+//  An invite adds its answers underneath.
 //
 
 import SwiftUI
@@ -14,6 +15,8 @@ struct ActivityRow: View {
     let now: Date
     let calendar: Calendar
     let onOpenProfile: () -> Void
+    var onAddWristband: () -> Void = {}
+    var onAnswer: (Bool) -> Void = { _ in }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -21,7 +24,7 @@ struct ActivityRow: View {
     private static let dotDiameter: CGFloat = 8
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
             if dynamicTypeSize.isAccessibilitySize {
                 // Accessibility sizes: the pill drops under the text so nothing is squeezed.
                 VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -38,8 +41,33 @@ struct ActivityRow: View {
                     dot
                 }
             }
+            if let invite = item.invite {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Spacing.xs) { answers(invite) }
+                    VStack(alignment: .leading, spacing: Spacing.xs) { answers(invite) }
+                }
+                .padding(.leading, dynamicTypeSize.isAccessibilitySize ? 0 : Self.avatarDiameter + Spacing.sm)
+            }
         }
         .padding(.vertical, Spacing.sm)
+    }
+
+    @ViewBuilder
+    private func answers(_ invite: ShowInvite) -> some View {
+        if !invite.collected {
+            Button("Add yours", action: onAddWristband)
+                .buttonStyle(WBPillButtonStyle(.ink))
+                .accessibilityHint("Opens the show so you can collect your wristband")
+        }
+        if !invite.accepted {
+            Button("Accept") { onAnswer(true) }
+                .buttonStyle(.wbPill)
+                .accessibilityLabel("Accept \(item.actorName)'s invite")
+        }
+        // Stays after accepting: collecting the show accepts for you, and you may not have gone together.
+        Button("Not me") { onAnswer(false) }
+            .buttonStyle(.wbPill)
+            .accessibilityHint("Takes you off \(item.actorName)'s wristband")
     }
 
     /// Avatar and sentence: one VoiceOver element that opens the actor's profile.
@@ -108,7 +136,7 @@ private struct ActivityRowPreview: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(ActivityFixtures.items(now: now)) {
+            ForEach([ActivityFixtures.invite(now: now)] + ActivityFixtures.items(now: now)) {
                 ActivityRow(item: $0, now: now, calendar: .current, onOpenProfile: {})
             }
         }

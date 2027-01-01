@@ -70,7 +70,7 @@ final class LogSheetViewModel {
 
     // MARK: - Who were you with?
 
-    /// People you follow. Empty hides the picker (not loaded, offline, or nobody followed yet).
+    /// People you follow. Empty when not loaded, offline, or nobody is followed yet; only the share button shows then.
     private(set) var people: [PersonResult] = []
     private(set) var companions: Set<UUID>?
 

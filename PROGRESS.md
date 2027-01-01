@@ -15,6 +15,16 @@ international. Rows are titled by city, with "Artist - Tour" or "Artist at Festi
 names need `20270101120000_artist_shows_billing.sql` on the hosted project (owner `db push`); until then
 the row names the artist only.
 
+### "Who were you with?" invites
+
+Branch `feat/went-with-invites`, on top of the search branch. Saving someone under "Who were you with?" sends
+them an Activity row and a push. They show under "With" once they accept or collect the show; "Not me" takes them
+off. A private wristband invites nobody and answers nothing. Still visible only to the wristband's owner.
+Needs `20270101130000_went_with_invites.sql` (owner `db push`) before the app, and `send-push` redeployed.
+
+"Invite a friend" on the log sheet shares a message with people who aren't on the app. It carries no link and
+joining doesn't confirm them: that needs an App Store page or a domain with universal links.
+
 ## Resume (2026-12-27, redesign)
 
 ### v8 redesign

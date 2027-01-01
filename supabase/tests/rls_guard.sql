@@ -4429,3 +4429,163 @@ exception when others then
   raise;
 end
 $$;
+
+-- Went-with invites (20270101130000): the person named is told, shows as accepted only once they say
+-- so or collect the show, and learns nothing about a private wristband.
+do $$
+declare
+  v_owner uuid := gen_random_uuid();
+  v_friend uuid := gen_random_uuid();
+  v_other uuid := gen_random_uuid();
+  v_event uuid;
+  v_event2 uuid;
+  v_band uuid;
+  v_band2 uuid;
+  v_count int;
+  v_row record;
+  v_blocked boolean := false;
+begin
+  insert into auth.users (id, aud, role, email)
+    values (v_owner, 'authenticated', 'authenticated', 'rls-probe-invite-owner@example.invalid'),
+           (v_friend, 'authenticated', 'authenticated', 'rls-probe-invite-friend@example.invalid'),
+           (v_other, 'authenticated', 'authenticated', 'rls-probe-invite-other@example.invalid');
+  -- The friend doesn't follow back, so a friends-only wristband stays unreadable to them.
+  insert into public.follows (follower_id, followee_id) values (v_owner, v_friend), (v_owner, v_other);
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe invite', 'Probe Venue', '2026-01-01 00:00:00+00', 'rls-probe', 'probe-event-invite')
+  returning id into v_event;
+  insert into public.events (name, venue_name, starts_at, source, source_id)
+    values ('RLS Probe invite 2', 'Probe Venue', '2026-01-02 00:00:00+00', 'rls-probe', 'probe-event-invite-2')
+  returning id into v_event2;
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_owner, v_event, 9, 'friends') returning id into v_band;
+  insert into public.wristbands (user_id, event_id, score, visibility)
+    values (v_owner, v_event2, 9, 'private') returning id into v_band2;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  begin
+    insert into public.wristband_companions (wristband_id, companion_id, accepted_at) values (v_band, v_friend, now());
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'invites: the owner accepted for someone else';
+  end if;
+  insert into public.wristband_companions (wristband_id, companion_id)
+    values (v_band, v_friend), (v_band, v_other), (v_band2, v_friend);
+  select count(*) into v_count from public.wristband_companions where accepted_at is not null;
+  if v_count <> 0 then
+    raise exception 'invites: accepted before anyone answered';
+  end if;
+
+  -- The friend sees one invite, not the private one, and not the wristband.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_friend), true);
+  select count(*) into v_count from public.notifications where kind = 'show_invite';
+  if v_count <> 1 then
+    raise exception 'invites: friend sees % invites (expected 1)', v_count;
+  end if;
+  if exists (select 1 from public.wristbands where id = v_band) then
+    raise exception 'invites: an invite opened a friends-only wristband';
+  end if;
+  select * into strict v_row from public.show_invites();
+  if v_row.wristband_id <> v_band or v_row.event_id <> v_event or v_row.accepted or v_row.collected then
+    raise exception 'invites: wrong invite: %', v_row;
+  end if;
+  v_blocked := false;
+  begin
+    perform public.answer_show_invite(v_band2, true);
+  exception when sqlstate 'P0002' then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'invites: answered an invite to a private wristband';
+  end if;
+  perform public.answer_show_invite(v_band, true);
+
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  select count(*) into v_count from public.wristband_companions
+    where companion_id = v_friend and wristband_id = v_band and accepted_at is not null;
+  if v_count <> 1 then
+    raise exception 'invites: accepting did not reach the owner';
+  end if;
+  -- Making the private wristband visible sends the invite it held back.
+  update public.wristbands set visibility = 'everyone' where id = v_band2;
+
+  -- A private wristband answers nothing. Making it visible does.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_friend), true);
+  select count(*) into v_count from public.show_invites();
+  if v_count <> 2 then
+    raise exception 'invites: friend has % invites after the wristband was shown (expected 2)', v_count;
+  end if;
+  insert into public.wristbands (user_id, event_id, score, visibility) values (v_friend, v_event2, 7, 'private');
+  select * into strict v_row from public.show_invites() i where i.wristband_id = v_band2;
+  if v_row.accepted or not v_row.collected then
+    raise exception 'invites: a private wristband answered: %', v_row;
+  end if;
+  update public.wristbands set visibility = 'friends' where user_id = v_friend and event_id = v_event2;
+  select * into strict v_row from public.show_invites() i where i.wristband_id = v_band2;
+  if not v_row.accepted then
+    raise exception 'invites: collecting the show did not accept';
+  end if;
+
+  -- No takes them off and hides the invite. Being added again does not notify twice.
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_other), true);
+  perform public.answer_show_invite(v_band, false);
+  if exists (select 1 from public.notifications where kind = 'show_invite') then
+    raise exception 'invites: a declined invite still shows';
+  end if;
+  perform set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', v_owner), true);
+  if exists (select 1 from public.wristband_companions where companion_id = v_other) then
+    raise exception 'invites: declining left them on the wristband';
+  end if;
+  insert into public.wristband_companions (wristband_id, companion_id) values (v_band, v_other);
+  -- Someone who already has the show is accepted straight away.
+  delete from public.wristband_companions where wristband_id = v_band2;
+  insert into public.wristband_companions (wristband_id, companion_id) values (v_band2, v_friend);
+  select count(*) into v_count from public.wristband_companions where wristband_id = v_band2 and accepted_at is not null;
+  if v_count <> 1 then
+    raise exception 'invites: someone who collected the show was not accepted';
+  end if;
+  reset role;
+  select count(*) into v_count from public.notifications where user_id = v_other and kind = 'show_invite';
+  if v_count <> 1 then
+    raise exception 'invites: notified % times (expected 1)', v_count;
+  end if;
+
+  -- Invites already sent count toward the hourly limit after the people are taken off.
+  insert into auth.users (id, aud, role, email)
+    select gen_random_uuid(), 'authenticated', 'authenticated', 'rls-probe-invite-many-' || i || '@example.invalid'
+    from generate_series(1, 100) i;
+  insert into public.notifications (user_id, actor_id, kind, wristband_id)
+    select id, v_owner, 'show_invite', v_band from auth.users where email like 'rls-probe-invite-many-%';
+  delete from public.wristband_companions where companion_id = v_other;
+  set local role authenticated;
+  v_blocked := false;
+  begin
+    insert into public.wristband_companions (wristband_id, companion_id) values (v_band, v_other);
+  exception when sqlstate '53400' then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'invites: removing people made room for more invites';
+  end if;
+  reset role;
+  delete from public.profiles where id in (select id from auth.users where email like 'rls-probe-invite-many-%');
+  delete from auth.users where email like 'rls-probe-invite-many-%';
+
+  delete from public.wristbands where event_id in (v_event, v_event2);
+  delete from public.events where id in (v_event, v_event2);
+  delete from public.profiles where id in (v_owner, v_friend, v_other);
+  delete from auth.users where id in (v_owner, v_friend, v_other);
+exception when others then
+  reset role;
+  delete from public.wristbands where user_id in (v_owner, v_friend, v_other);
+  delete from public.events where source_id in ('probe-event-invite', 'probe-event-invite-2');
+  delete from public.profiles where id in (select id from auth.users where email like 'rls-probe-invite-many-%');
+  delete from auth.users where email like 'rls-probe-invite-many-%';
+  delete from public.profiles where id in (v_owner, v_friend, v_other);
+  delete from auth.users where id in (v_owner, v_friend, v_other);
+  raise;
+end
+$$;
