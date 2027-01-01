@@ -35,6 +35,15 @@ struct ArtistResultsHeader: View {
             } else {
                 artistRow
             }
+            if let genres = results.genreSummary {
+                Text(genres)
+                    .wbType(.profileHandle)
+                    .foregroundStyle(Color.wbSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Spacing.lg)
+                    .padding(.top, Spacing.xs)
+                    .accessibilityLabel("Genres: \(genres)")
+            }
             if results.loadState == .loaded {
                 filters
                 countRow
@@ -259,20 +268,12 @@ struct ArtistResultsList: View {
             ScrollView {
                 ArtistResultsHeader(results: results)
                 LazyVStack(spacing: 0) {
-                    if let genres = results.genreSummary {
-                        Text(genres)
-                            .wbType(.profileHandle)
-                            .foregroundStyle(Color.wbSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, Spacing.xs)
-                            .accessibilityLabel("Genres: \(genres)")
-                    }
                     content
                 }
                 .padding(.horizontal, Spacing.lg)
                 .padding(.bottom, Spacing.md)
             }
+            .task(id: ObjectIdentifier(results)) { await results.loadHome() }
             .task(id: ObjectIdentifier(results)) { await results.loadGenres() }
             .task(id: ObjectIdentifier(results)) { await results.loadRecommendations() }
             .scrollDisabled(isScrollDisabled)
@@ -301,27 +302,34 @@ struct ArtistResultsList: View {
             if let empty = results.emptyState {
                 emptyBlock(empty)
             } else {
-                ForEach(results.visibleShows) { show in
-                    ArtistShowRow(
-                        show: show, isOpening: results.openingShowID == show.id,
-                        onOpen: { results.open(show, log: false) }, onLog: { results.open(show, log: true) }
-                    )
-                    .id(show.id)
+                ForEach(results.sections) { section in
+                    sectionTitle(section.area.title(home: results.home))
+                    ForEach(section.shows) { show in
+                        ArtistShowRow(
+                            show: show, artistName: results.artist.name, isOpening: results.openingShowID == show.id,
+                            onOpen: { results.open(show, log: false) }, onLog: { results.open(show, log: true) }
+                        )
+                        .id(show.id)
+                    }
                 }
             }
             recommendations
         }
     }
 
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .wbType(.groupTitle)
+            .foregroundStyle(Color.wbInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Spacing.lg)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder
     private var recommendations: some View {
         if !results.recommendations.isEmpty {
-            Text("You might also like")
-                .wbType(.groupTitle)
-                .foregroundStyle(Color.wbInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, Spacing.lg)
-                .accessibilityAddTraits(.isHeader)
+            sectionTitle("You might also like")
             ForEach(results.recommendations) { show in
                 Button {
                     results.openRecommendation(show)
@@ -376,7 +384,10 @@ struct ArtistResultsList: View {
 #if DEBUG
 @MainActor
 private func previewResults(repository: (any SearchRepository)? = nil) -> ArtistResultsViewModel {
-    ArtistResultsViewModel(artist: SearchFixtures.danielCaesar, repository: repository ?? PreviewSearchRepository(), now: { ExploreFixtures.reference })
+    ArtistResultsViewModel(
+        artist: SearchFixtures.danielCaesar, repository: repository ?? PreviewSearchRepository(),
+        locateHome: { HomePlace(city: "Edmonton", countryCode: "CA") }, now: { ExploreFixtures.reference }
+    )
 }
 
 private struct ResultsPanelPreview: View {

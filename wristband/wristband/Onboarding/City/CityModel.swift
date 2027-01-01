@@ -14,6 +14,7 @@ struct City: Hashable, Identifiable, Sendable {
 
     var id: String { "\(name)|\(region)" }
     var subtitle: String { "\(region), \(country)" }
+    var countryCode: String { country == "Canada" ? "CA" : "US" }
 }
 
 enum CityCatalog {

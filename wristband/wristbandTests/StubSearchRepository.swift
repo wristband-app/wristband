@@ -44,6 +44,14 @@ final class StubSearchRepository: SearchRepository, @unchecked Sendable {
         return try similarResult.get()
     }
 
+    var leadingArtist: ArtistRef?
+    private(set) var leadingTexts: [String] = []
+
+    func artist(leading text: String) async throws -> ArtistRef? {
+        leadingTexts.append(text)
+        return leadingArtist
+    }
+
     var genreResult: Result<[String], Error> = .success([])
     private(set) var genreRequests: [UUID] = []
 

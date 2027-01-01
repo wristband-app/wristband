@@ -22,6 +22,40 @@ enum ArtistResultsEmpty: Equatable, Sendable {
     case noUpcoming, nothingNear, noPast, noneInYear, nothingNearInYear
 }
 
+// MARK: - Sections
+
+/// Where the user is, for "Shows close to Edmonton" and "Shows in Canada".
+struct HomePlace: Equatable, Sendable {
+    var city: String?
+    /// ISO 3166-1 alpha-2, "CA".
+    var countryCode: String?
+}
+
+/// The groups an artist's shows are listed in, in order.
+enum ShowArea: Hashable, CaseIterable, Sendable {
+    /// `other` holds what can't be placed: the show's country, or the user's, isn't known.
+    case nearby, country, international, other
+
+    func title(home: HomePlace?, locale: Locale = .current) -> String {
+        switch self {
+        case .nearby: return "Shows close to \(home?.city ?? "you")"
+        case .country:
+            guard let code = home?.countryCode, let name = locale.localizedString(forRegionCode: code) else { return "Shows in your country" }
+            return "Shows in \(Self.articled.contains(code) ? "the " : "")\(name)"
+        case .international: return "International shows"
+        case .other: return "More shows"
+        }
+    }
+
+    private static let articled: Set<String> = ["US", "GB", "NL", "AE", "PH", "CZ", "DO"]
+}
+
+struct ArtistShowSection: Identifiable, Equatable, Sendable {
+    let area: ShowArea
+    let shows: [ArtistShow]
+    var id: ShowArea { area }
+}
+
 // MARK: - Filters
 
 enum ArtistResults {
@@ -69,6 +103,16 @@ enum ArtistResults {
         }
     }
 
+    /// Close to home, then the rest of the country, then abroad. Keeps the order the shows came in; empty groups are left out.
+    static func sections(_ shows: [ArtistShow], home: HomePlace?) -> [ArtistShowSection] {
+        let groups = Dictionary(grouping: shows) { show -> ShowArea in
+            if let distance = show.distanceMeters, distance <= nearRadiusMeters { return .nearby }
+            guard let country = show.country, let mine = home?.countryCode else { return .other }
+            return country == mine ? .country : .international
+        }
+        return ShowArea.allCases.compactMap { area in groups[area].map { ArtistShowSection(area: area, shows: $0) } }
+    }
+
     static func counts(_ shows: [ArtistShow], year: Int?, nearMe: Bool) -> (all: Int, upcoming: Int, past: Int) {
         let scoped = scoped(shows, year: year, nearMe: nearMe)
         let past = scoped.filter(\.isPast).count
@@ -110,6 +154,13 @@ extension ArtistShow {
         return title == venueName ? weekday : "\(venueName) · \(weekday)"
     }
 
+    /// "Daniel Caesar - Son of Spergy Tour", "Daniel Caesar at Osheaga", or just the artist.
+    func billing(artist: String) -> String {
+        if isFestival, name.caseInsensitiveCompare(artist) != .orderedSame { return "\(artist) at \(name)" }
+        if let tourName, !tourName.isEmpty { return "\(artist) - \(tourName)" }
+        return artist
+    }
+
     /// "Dev was there", "Maya + 1 friend were there", "Maya + 3 friends were there". Nil with no friends.
     var friendsText: String? {
         guard friendsThereCount > 0 else { return nil }
@@ -126,9 +177,9 @@ extension ArtistShow {
         return isLogged ? "\(text) · You were there" : text
     }
 
-    /// "Edmonton, Rogers Place, Thursday, August 13, 2026, you rated 9, Maya + 1 friend were there".
-    func accessibilityLabel(locale: Locale = .current) -> String {
-        var parts = [title]
+    /// "Edmonton, Daniel Caesar, Son of Spergy Tour, Rogers Place, Thursday, August 13, 2026, you rated 9, Maya + 1 friend were there".
+    func accessibilityLabel(artist: String, locale: Locale = .current) -> String {
+        var parts = [title, billing(artist: artist).replacingOccurrences(of: " - ", with: ", ")]
         if title != venueName { parts.append(venueName) }
         parts.append(day.spokenText(locale: locale))
         if let myScore {

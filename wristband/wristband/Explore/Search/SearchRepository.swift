@@ -36,6 +36,8 @@ protocol SearchRepository: Sendable {
     func artistPhoto(id: UUID) async throws -> ArtistPhoto?
     func artistGenres(artistID: UUID) async throws -> [String]
     func similarShows(_ query: SimilarShowsQuery) async throws -> [SimilarShow]
+    /// The artist whose whole name starts the text: "daniel caesar edmonton" gives Daniel Caesar. The longest name wins.
+    func artist(leading text: String) async throws -> ArtistRef?
     /// One row per date for the artist.
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow]
     /// Idempotent; returns the new state. Callers update optimistically and roll back on throw.
@@ -76,11 +78,13 @@ struct SupabaseSearchRepository: SearchRepository, EventArtistClient {
         nonisolated struct Row: Decodable {
             let id: UUID
             let name: String
+            let image_url: String?
+            let thumb_url: String?
         }
         nonisolated struct Pick: Decodable { let artist_name: String }
         let key = name.lowercased()
         let row: Row = try await client.from("artists")
-            .select("id,name")
+            .select("id,name,image_url,thumb_url")
             .eq("name_key", value: key)
             .single().execute().value
         let picks: [Pick] = try await client.from("favourite_artists")
@@ -88,7 +92,20 @@ struct SupabaseSearchRepository: SearchRepository, EventArtistClient {
             .eq("user_id", value: userID.uuidString)
             .ilike("artist_name", pattern: name.escapedForLike)
             .execute().value
-        return ArtistRef(id: row.id, name: row.name, isFollowing: picks.contains { $0.artist_name.lowercased() == key })
+        return ArtistRef(
+            id: row.id, name: row.name, imageURL: SearchRPCDecoding.httpsURL(row.image_url),
+            thumbURL: SearchRPCDecoding.httpsURL(row.thumb_url), isFollowing: picks.contains { $0.artist_name.lowercased() == key }
+        )
+    }
+
+    func artist(leading text: String) async throws -> ArtistRef? {
+        let names = ArtistCity.candidateNames(in: text)
+        guard !names.isEmpty else { return nil }
+        guard let client else { throw SearchRepositoryError.notConfigured }
+        nonisolated struct Row: Decodable { let name_key: String }
+        let rows: [Row] = try await client.from("artists").select("name_key").in("name_key", values: names).execute().value
+        guard let longest = rows.map(\.name_key).max(by: { $0.count < $1.count }) else { return nil }
+        return try await artist(named: longest)
     }
 
     func suggest(_ query: SearchSuggestQuery) async throws -> [SearchHit] {
@@ -270,6 +287,10 @@ private nonisolated struct ShowRow: Decodable {
     let venueName: String
     let city: String?
     let region: String?
+    let country: String?
+    // Absent until `20270101120000_artist_shows_billing.sql` is on the database.
+    let tourName: String?
+    let category: String?
     let startsAt: Date
     let day: String?
     let isPast: Bool
@@ -391,6 +412,7 @@ enum SearchRPCDecoding {
         guard let day = row.day.flatMap(ShowDay.init(isoDate:)) else { return nil }
         return ArtistShow(
             id: row.eventId, name: row.name, venueName: row.venueName, city: row.city, region: row.region,
+            country: row.country, tourName: row.tourName, isFestival: row.category == EventCategory.festival.rawValue,
             startsAt: row.startsAt, day: day, isPast: row.isPast, latitude: row.lat, longitude: row.lng,
             distanceMeters: row.distanceM, myScore: row.myScore, myWristbandID: row.myWristbandId,
             friendsThere: row.friendsThere.map { friend in
@@ -403,7 +425,7 @@ enum SearchRPCDecoding {
         )
     }
 
-    private static func httpsURL(_ string: String?) -> URL? {
+    static func httpsURL(_ string: String?) -> URL? {
         guard let string, let url = URL(string: string), url.scheme == "https" else { return nil }
         return url
     }
@@ -440,6 +462,9 @@ struct PreviewSearchRepository: SearchRepository {
     }
     func suggestedArtists(limit: Int, nearLatitude: Double?, nearLongitude: Double?) async throws -> [SuggestedArtist] {
         Array(SearchFixtures.suggestedArtists.prefix(limit))
+    }
+    func artist(leading text: String) async throws -> ArtistRef? {
+        ArtistCity.remainder(of: text, after: SearchFixtures.danielCaesar.name) == nil ? nil : SearchFixtures.danielCaesar
     }
     func artistShows(_ query: ArtistShowsQuery) async throws -> [ArtistShow] {
         SearchFixtures.danielCaesarShows.filter { show in

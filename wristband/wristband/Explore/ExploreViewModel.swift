@@ -30,6 +30,23 @@ enum ExploreGeocoder {
         guard let request = MKGeocodingRequest(addressString: city) else { return nil }
         return try? await request.mapItems.first?.location.coordinate
     }
+
+    /// The city and country at `point`, else the profile city and its country.
+    static func home(near point: CLLocationCoordinate2D?, profileCity: String?) async -> HomePlace? {
+        if let point, let request = MKReverseGeocodingRequest(location: CLLocation(latitude: point.latitude, longitude: point.longitude)),
+           let address = try? await request.mapItems.first?.addressRepresentations {
+            return HomePlace(city: address.cityName, countryCode: address.region?.identifier)
+        }
+        // A point that couldn't be named still anchors "close to you", so it mustn't be called the profile city.
+        let city = point == nil ? profileCity : nil
+        guard let profileCity else { return nil }
+        // The picker stores only the name, so its own list decides which London this is.
+        if let known = CityCatalog.all.first(where: { $0.name.caseInsensitiveCompare(profileCity) == .orderedSame }) {
+            return HomePlace(city: city, countryCode: known.countryCode)
+        }
+        let item = try? await MKGeocodingRequest(addressString: profileCity)?.mapItems.first
+        return HomePlace(city: city, countryCode: item?.addressRepresentations?.region?.identifier)
+    }
 }
 
 // MARK: - ExploreViewModel
@@ -298,6 +315,12 @@ final class ExploreViewModel {
             nearPoint: { readAccess() == .allowed ? resolvedLocation() : nil }, now: now, calendar: calendar
         )
         search.extraShows = { [weak self] text in try await self?.fullSearchShows(text) }
+        search.locateHome = {
+            let city = try? await repository.myCity()?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return await ExploreGeocoder.home(
+                near: readAccess() == .allowed ? resolvedLocation() : nil, profileCity: city.flatMap { $0.isEmpty ? nil : $0 }
+            )
+        }
         search.onResultsChange = { [weak self] in self?.resultsDidChange() }
     }
 
@@ -577,7 +600,7 @@ final class ExploreViewModel {
     /// map and no search card is up.
     var showsAreaCapsule: Bool {
         guard let results = search.artistResults, results.loadState == .loaded else { return false }
-        return outsideAreaCount > 0 && panelDetent != .full && !search.showsSuggestCard && !search.showsTypeaheadCard
+        return outsideAreaCount > 0 && panelDetent != .full && !search.showsCard
     }
 
     /// The capsule: fits every filtered date that has a place.

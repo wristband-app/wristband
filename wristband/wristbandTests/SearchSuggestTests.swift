@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import SwiftUI
 import Testing
 @testable import wristband
 
@@ -53,25 +52,21 @@ struct SearchSuggestTests {
         #expect(SuggestedArtist(artist: SearchFixtures.danielCaesar, reason: .onTour).reasonText == "On tour")
     }
 
-    @Test func suggestedArtistAccessibilityLabel() {
-        let onTour = SuggestedArtist(artist: ArtistRef(id: UUID(), name: "Daniel Caesar", onTour: true), reason: .onTour)
-        #expect(onTour.accessibilityLabel == "Daniel Caesar, On tour, playing live soon")
-        let near = SuggestedArtist(artist: ArtistRef(id: UUID(), name: "Dijon"), reason: .nearYou)
-        #expect(near.accessibilityLabel == "Dijon, Near you")
+    @Test func aSuggestedArtistGetsTheSameRowAsAMatch() {
+        let onTour = SuggestedArtist(artist: ArtistRef(id: UUID(), name: "Dijon", onTour: true, isFollowing: true), reason: .nearYou).hit
+        #expect(onTour.meta == "Near you · On tour")
+        #expect(onTour.artistRef?.name == "Dijon" && onTour.artistRef?.isFollowing == true)
+        #expect(SuggestedArtist(artist: ArtistRef(id: UUID(), name: "Dijon", onTour: true), reason: .onTour).hit.meta == "On tour")
     }
 
-    @Test func liveBadgeStopsGrowingAtTheCap() {
-        func height(of view: some View, _ size: DynamicTypeSize) -> CGFloat {
-            let host = UIHostingController(rootView: view.environment(\.dynamicTypeSize, size))
-            host.view.layoutIfNeeded()
-            return host.sizeThatFits(in: CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude)).height
-        }
-        let badge = SuggestedArtistLiveBadge()
-        #expect(height(of: badge, .accessibility3) == height(of: badge, SuggestedArtistLiveBadge.largestTextSize))
-        // The same label without the cap does grow, so the equality above is the cap's doing.
-        let unclamped = Text("LIVE").wbType(.clusterCount)
-        #expect(height(of: unclamped, .accessibility3) > height(of: unclamped, SuggestedArtistLiveBadge.largestTextSize))
-        #expect(height(of: badge, .large) > 0)
+    @Test func suggestionsStayUntilThereIsEnoughTextToSearch() {
+        let search = make()
+        search.isFieldFocused = true
+        #expect(search.showsCard && search.showsSuggestions)
+        search.query = "d"
+        #expect(search.showsCard && search.showsSuggestions)
+        search.query = "da"
+        #expect(search.showsCard && !search.showsSuggestions)
     }
 
     @Test func pickArtistSavesTheNameToRecentsWithoutDuplicates() {

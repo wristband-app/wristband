@@ -33,6 +33,7 @@ final class ArtistResultsViewModel {
     }
 
     private(set) var genreSummary: String?
+    private(set) var home: HomePlace?
     private(set) var recommendations: [SimilarShow] = []
     private(set) var isFollowing: Bool
     private(set) var loadState: LoadState = .idle
@@ -69,6 +70,7 @@ final class ArtistResultsViewModel {
 
     private let repository: any SearchRepository
     private let nearPoint: () -> CLLocationCoordinate2D?
+    private let locateHome: () async -> HomePlace?
     private let now: () -> Date
     private let calendar: Calendar
     private var yearCache: [Int: [ArtistShow]] = [:]
@@ -77,12 +79,13 @@ final class ArtistResultsViewModel {
 
     init(
         artist: ArtistRef, repository: any SearchRepository,
-        nearPoint: @escaping () -> CLLocationCoordinate2D? = { nil }, now: @escaping () -> Date = { Date() },
-        calendar: Calendar = .current
+        nearPoint: @escaping () -> CLLocationCoordinate2D? = { nil }, locateHome: @escaping () async -> HomePlace? = { nil },
+        now: @escaping () -> Date = { Date() }, calendar: Calendar = .current
     ) {
         self.artist = artist
         self.repository = repository
         self.nearPoint = nearPoint
+        self.locateHome = locateHome
         self.now = now
         self.calendar = calendar
         isFollowing = artist.isFollowing
@@ -97,6 +100,7 @@ final class ArtistResultsViewModel {
     private var filter: ArtistShowFilter { ArtistShowFilter(year: year, period: period, nearMe: nearMe, sort: sort) }
     var counts: (all: Int, upcoming: Int, past: Int) { ArtistResults.counts(shows, year: year, nearMe: nearMe) }
     var hasAnchor: Bool { ArtistResults.hasAnchor(shows) }
+    var sections: [ArtistShowSection] { ArtistResults.sections(visibleShows, home: home) }
     var mappedShows: [ArtistShow] { visibleShows.filter { $0.latitude != nil && $0.longitude != nil } }
     var onTour: Bool { artist.onTour || shows.contains { !$0.isPast } }
     /// nil is "All years", which a capped artist doesn't offer.
@@ -172,6 +176,11 @@ final class ArtistResultsViewModel {
         let matches = try? await repository.similarShows(query)
         guard !Task.isCancelled else { return }
         recommendations = matches ?? []
+    }
+
+    func loadHome() async {
+        guard home == nil else { return }
+        home = await locateHome()
     }
 
     func loadGenres() async {

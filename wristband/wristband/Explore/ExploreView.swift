@@ -257,11 +257,7 @@ struct ExploreView: View {
 
     // MARK: Search cards
 
-    private var searchCardKind: Int {
-        viewModel.search.showsSuggestCard ? 1 : viewModel.search.showsTypeaheadCard ? 2 : 0
-    }
-
-    /// The suggest or typeahead card, under the bar. An overlay, so it never changes the band's height.
+    /// One card for suggestions and matches, under the bar, so typing changes its rows and never swaps it. An overlay, so it never changes the band's height.
     private var searchCard: some View {
         let top = SearchCardLayout.top(barHeight: searchBarHeight)
         let maxHeight = SearchCardLayout.maxHeight(
@@ -269,21 +265,18 @@ struct ExploreView: View {
             isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
         )
         return ZStack(alignment: .top) {
-            if viewModel.search.showsSuggestCard {
-                SearchSuggestCard(
-                    search: viewModel.search, weekendAvailable: viewModel.weekendRange != nil, maxHeight: maxHeight,
-                    onChip: { applyQuickFilter($0) }, onPickArtist: { pickArtist($0) }
+            if viewModel.search.showsCard {
+                SearchTypeaheadCard(
+                    search: viewModel.search, maxHeight: maxHeight, weekendAvailable: viewModel.weekendRange != nil,
+                    onChip: { applyQuickFilter($0) }, onPick: { pickHit($0) }
                 )
                 .transition(.opacity)
-            } else if viewModel.search.showsTypeaheadCard {
-                SearchTypeaheadCard(search: viewModel.search, maxHeight: maxHeight, onPick: { pickHit($0) })
-                    .transition(.opacity)
             }
         }
         .padding(.horizontal, SearchCardLayout.sideInset)
         .padding(.top, top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion), value: searchCardKind)
+        .animation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion), value: viewModel.search.showsCard)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { searchRegion = $0 }
     }
 
@@ -292,12 +285,6 @@ struct ExploreView: View {
         isSearchFocused = false
         withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
             viewModel.applyQuickFilter(chip)
-        }
-    }
-
-    private func pickArtist(_ artist: ArtistRef) {
-        withAnimation(Motion.resolved(Motion.standard, reduceMotion: reduceMotion)) {
-            viewModel.search.pickArtist(artist)
         }
     }
 

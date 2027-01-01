@@ -75,7 +75,8 @@ struct ExplorePanel: View {
                         }
                         .scrollBounceBehavior(.basedOnSize)
                     } else {
-                        ArtistResultsList(results: results, isScrollDisabled: isPeek)
+                        // A new artist starts at the top, on the artist.
+                        ArtistResultsList(results: results, isScrollDisabled: isPeek).id(ObjectIdentifier(results))
                     }
                 } else if let event = viewModel.selectedEvent {
                     ExploreEventDetailBody(event: event, now: viewModel.currentDate, viewModel: viewModel).id(event.id)
@@ -295,7 +296,7 @@ struct ExplorePanel: View {
                 if !viewModel.isFilteringForYou { sectionTitle("For you") }
                 ForEach(featured) { pick in
                     if let event = events.first(where: { $0.id == pick.id }) {
-                        card(event, reason: pick.reason)
+                        card(event)
                     }
                 }
                 if viewModel.isFilteringForYou {
@@ -332,13 +333,12 @@ struct ExplorePanel: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func card(_ event: ExploreEvent, reason: String? = nil) -> some View {
+    private func card(_ event: ExploreEvent) -> some View {
         ExploreEventCard(
             event: event, now: viewModel.currentDate,
             onSelect: { onSelectEvent(event.id) },
             onToggleSaved: { viewModel.toggleSaved(event.id) },
-            onToggleInterested: { viewModel.toggleInterested(event.id) },
-            reason: reason
+            onToggleInterested: { viewModel.toggleInterested(event.id) }
         )
     }
 

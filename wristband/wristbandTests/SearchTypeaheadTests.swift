@@ -41,7 +41,8 @@ struct SearchTypeaheadTests {
         await search.typeaheadTask?.value
         #expect(repository.queries.map(\.text) == ["dan"])
         #expect(repository.queries.first?.limit == 5)
-        #expect(repository.queries.first?.kinds == [])
+        // Search opens on Artists.
+        #expect(repository.queries.first?.kinds == [.artist])
     }
 
     @Test func anEditCancelsTheInFlightRequestAndItsLateResultNeverApplies() async {
@@ -89,11 +90,12 @@ struct SearchTypeaheadTests {
     @Test func serverOrderIsPassedThroughAndAtMostFiveAreShown() async {
         let rows = [hit(.venue, "Z venue"), hit(.artist, "A artist"), hit(.show, "M show")] + (0..<4).map { hit(.artist, "Dan \($0)") }
         let search = make(StubSearchRepository([.success(rows)]))
+        search.scope = .all
         await type(search, "dan")
         #expect(search.visibleHits.map(\.title) == rows.prefix(5).map(\.title))
     }
 
-    @Test(arguments: [SearchScope.artists, .shows, .venues])
+    @Test(arguments: [SearchScope.artists, .shows])
     func scopeSendsKindsWithoutDebounceAndFiltersAtOnce(scope: SearchScope) async {
         let rows = [hit(.venue, "V"), hit(.artist, "A"), hit(.show, "S")]
         let repository = StubSearchRepository([.success(rows)])
@@ -179,6 +181,37 @@ struct SearchTypeaheadTests {
         #expect(!search.showsSearchRow)
     }
 
+    @Test func returnWithNoArtistLooksThroughEverything() async {
+        let repository = StubSearchRepository([.success([])])
+        let search = make(repository)
+        await type(search, "folk fest")
+        #expect(search.showsNoMatches)
+        search.submit()
+        await search.typeaheadTask?.value
+        #expect(search.scope == .all)
+        #expect(repository.queries.last?.kinds == [] && repository.queries.last?.limit == 20)
+    }
+
+    @Test func anArtistAndACityListsTheArtistThenTheirShowsThere() async {
+        let repository = StubSearchRepository([.success([])])
+        repository.leadingArtist = SearchFixtures.danielCaesar
+        repository.artistShowsResults = [.success(SearchFixtures.danielCaesarShows)]
+        let search = make(repository)
+        await type(search, "daniel caesar edm")
+        #expect(search.visibleHits.map(\.rowTitle) == ["Daniel Caesar", "Edmonton"])
+        #expect(search.visibleHits.map(\.kind) == [.artist, .show])
+        // No show there: the ordinary matches only.
+        await type(search, "daniel caesar paris")
+        #expect(search.visibleHits.isEmpty)
+    }
+
+    @Test func typingAnArtistsOwnNameNeverLooksForACity() async {
+        let repository = StubSearchRepository([.success([hit(.artist, "Daniel Caesar")])])
+        let search = make(repository)
+        await type(search, "daniel cae")
+        #expect(repository.leadingTexts.isEmpty)
+    }
+
     @Test func theFullSearchAddsExtraShowsWithoutDuplicatesAndSurvivesASuggestFailure() async {
         let shared = hit(.show, "Shared")
         let extra = hit(.show, "Extra")
@@ -232,11 +265,11 @@ struct SearchTypeaheadTests {
 
     @Test func cancelClearsTheTypeahead() async {
         let search = make(StubSearchRepository([.success(SearchFixtures.hits)]))
-        search.scope = .artists
+        search.scope = .shows
         await type(search, "dan")
         search.cancel()
         #expect(search.hits.isEmpty)
-        #expect(search.scope == .all)
+        #expect(search.scope == .artists)
         #expect(search.typeaheadState == .idle)
         #expect(search.mode == .idle)
     }

@@ -2,7 +2,7 @@
 //  ExploreEventCard.swift
 //  wristband
 //
-//  A show in the Explore panel: patterned date tile, name, where, and who's going.
+//  A show in the Explore panel: the artist's photo with the date, the artist, where, when, and who's going.
 //  Design: design/v8/Explore.dc.html. The row opens the show; Save sits beside it (a button inside
 //  a button's label swallows taps) and Interested is in the long-press menu and on the show itself.
 //
@@ -19,7 +19,6 @@ struct ExploreEventCard: View {
     let onSelect: () -> Void
     let onToggleSaved: () -> Void
     let onToggleInterested: () -> Void
-    var reason: String? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -30,7 +29,7 @@ struct ExploreEventCard: View {
             Button(action: onSelect) { row }
                 .buttonStyle(.wbPress)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel([event.cardAccessibilityLabel(now: now), reason].compactMap { $0 }.joined(separator: ". "))
+                .accessibilityLabel(event.cardAccessibilityLabel(now: now))
                 .accessibilityHint("Shows details")
                 .accessibilityAddTraits(.isButton)
             Button(action: onToggleSaved) {
@@ -65,9 +64,12 @@ struct ExploreEventCard: View {
             ShowTile(style: BandStyle(eventID: event.id), month: event.dateChipMonth(), day: event.dateChipDay(),
                      photo: event.pinImageURL, fallbackPhoto: event.pinImageURL.flatMap(event.alternateImageURL))
             VStack(alignment: .leading, spacing: 3) {
-                Text(event.name)
+                Text(event.cardTitle)
                     .wbType(.exploreCardTitle)
                     .foregroundStyle(Color.wbInk)
+                Text(event.placeText)
+                    .wbType(.detailNames)
+                    .foregroundStyle(Color.wbInkMuted)
                 Text(detail)
                     .wbType(.caption)
                     .foregroundStyle(Color.wbSecondary)
@@ -76,8 +78,6 @@ struct ExploreEventCard: View {
                         AvatarStack(friends: event.friendsGoing)
                         note(friends)
                     }
-                } else if let reason {
-                    note(reason)
                 } else if let status = event.myStatus {
                     note(status == .going ? "You're going" : "You're interested")
                 }
@@ -93,9 +93,9 @@ struct ExploreEventCard: View {
         Text(text).wbType(.controlLabel).foregroundStyle(Color.wbInk)
     }
 
-    /// "Rogers Place · 8 PM · 1.2 km · From $79"; a show that's over has no price.
+    /// "8 PM · 1.2 km · From $79"; a show that's over has no price.
     private var detail: String {
-        [event.venueName, event.isPast(now: now) ? "Past" : event.pinTimeText(), event.distanceText(),
+        [event.isPast(now: now) ? "Past" : event.pinTimeText(), event.distanceText(),
          event.isPast(now: now) ? nil : event.priceLabel]
             .compactMap { $0 }.joined(separator: " · ")
     }
@@ -122,8 +122,8 @@ struct ExploreEventCardSkeleton: View {
 // MARK: - Previews
 
 #if DEBUG
-private func previewCard(_ event: ExploreEvent, reason: String? = nil) -> some View {
-    ExploreEventCard(event: event, now: ExploreFixtures.reference, onSelect: {}, onToggleSaved: {}, onToggleInterested: {}, reason: reason)
+private func previewCard(_ event: ExploreEvent) -> some View {
+    ExploreEventCard(event: event, now: ExploreFixtures.reference, onSelect: {}, onToggleSaved: {}, onToggleInterested: {})
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.md)
         .background(Color.wbPaper)
@@ -154,7 +154,7 @@ private var previewBareEvent: ExploreEvent {
 }
 
 #Preview("Card · AX5") {
-    ScrollView { previewCard(ExploreFixtures.nightFever, reason: "You follow Night Fever") }
+    ScrollView { previewCard(ExploreFixtures.nightFever) }
         .environment(\.dynamicTypeSize, .accessibility5)
 }
 

@@ -18,16 +18,16 @@ enum SearchConstants {
     static let minimumQueryLength = 2
     /// The most rows the full search shows (the RPC's cap).
     static let expandedLimit = 20
-    static let suggestedArtistsLimit = 10
+    static let suggestedArtistsLimit = 5
 }
 
 enum LoadState: Equatable, Sendable {
     case idle, loading, loaded, failed
 }
 
-/// The typeahead card's All / Artists / Shows / Venues picker.
+/// The search card's Artists / Shows / All picker. Search opens on Artists; venues are found under All.
 enum SearchScope: String, CaseIterable, Identifiable, Sendable {
-    case all, artists, shows, venues
+    case artists, shows, all
 
     var id: String { rawValue }
 
@@ -36,7 +36,6 @@ enum SearchScope: String, CaseIterable, Identifiable, Sendable {
         case .all: "All"
         case .artists: "Artists"
         case .shows: "Shows"
-        case .venues: "Venues"
         }
     }
 
@@ -46,11 +45,10 @@ enum SearchScope: String, CaseIterable, Identifiable, Sendable {
         case .all: []
         case .artists: [.artist]
         case .shows: [.show]
-        case .venues: [.venue]
         }
     }
 
-    func matches(_ hit: SearchHit) -> Bool { kinds.isEmpty || kinds.contains(hit.kind) }
+    func matches(_ hit: SearchHit) -> Bool { kinds.isEmpty || kinds.contains(hit.kind) || hit.isUnderArtist }
 }
 
 /// The quick chips on the suggest card. Each changes one Explore filter dimension.
@@ -163,9 +161,17 @@ struct SearchHit: Identifiable, Equatable, Sendable {
     var onTour = false
     var isFollowing = false
     var myScore: Int? = nil
+    /// A show found by typing an artist and a city. Listed under its artist in every scope.
+    var isUnderArtist = false
 }
 
 extension SearchHit {
+
+    /// Under its artist a show is named by its city; on its own it names the artist too.
+    var rowTitle: String {
+        guard isUnderArtist else { return title }
+        return city ?? venueName ?? title
+    }
 
     /// The artist this hit opens: the artist itself, or the artist behind a show. A venue has none.
     var artistRef: ArtistRef? {
@@ -198,6 +204,16 @@ extension SearchHit {
 
 extension SuggestedArtist {
 
+    /// The same row a typed match gets, so the list looks alike before and after typing.
+    var hit: SearchHit {
+        SearchHit(
+            id: "artist:\(artist.id.uuidString.lowercased())", kind: .artist, entityID: artist.id, title: artist.name,
+            meta: reasonText + (artist.onTour && reason != .onTour ? " · On tour" : ""),
+            artistID: artist.id, imageURL: artist.thumbURL ?? artist.imageURL,
+            onTour: artist.onTour, isFollowing: artist.isFollowing
+        )
+    }
+
     /// "Maya loves", "Near you" or "On tour".
     var reasonText: String {
         switch reason {
@@ -207,11 +223,6 @@ extension SuggestedArtist {
         case .nearYou: return "Near you"
         case .onTour: return "On tour"
         }
-    }
-
-    /// "Daniel Caesar, On tour, playing live soon".
-    var accessibilityLabel: String {
-        "\(artist.name), \(reasonText)" + (artist.onTour ? ", playing live soon" : "")
     }
 }
 
@@ -293,6 +304,10 @@ struct ArtistShow: Identifiable, Hashable, Sendable {
     let venueName: String
     var city: String? = nil
     var region: String? = nil
+    /// ISO 3166-1 alpha-2, "CA".
+    var country: String? = nil
+    var tourName: String? = nil
+    var isFestival = false
     let startsAt: Date
     let day: ShowDay
     var isPast = false

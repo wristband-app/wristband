@@ -212,6 +212,15 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
 
     // MARK: Card text
 
+    /// The artist for a concert. A festival keeps its own name, and so does a game or a play.
+    var cardTitle: String {
+        guard category == .concert || category == .club, let artistName, !artistName.isEmpty else { return name }
+        return artistName
+    }
+
+    /// "Rogers Place, Edmonton".
+    var placeText: String { [venueName, venueCity].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ") }
+
     private func calendarFormat(_ locale: Locale, _ timeZone: TimeZone) -> Date.FormatStyle {
         Date.FormatStyle(locale: locale, timeZone: timeZone)
     }
@@ -275,7 +284,7 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
         let past = isPast(now: now)
         let wide = calendarFormat(locale, timeZone).weekday(.wide).month(.wide).day()
         let day = startsAt.formatted(past ? wide.year() : wide)
-        var parts = [name, venueName]
+        var parts = [cardTitle, placeText]
         if let distance = distanceText(locale: locale, spoken: true) { parts.append(distance) }
         parts += [category.title, day, pinTimeText(locale: locale, timeZone: timeZone)]
         if let friends = friendsGoingText { parts.append(friends.replacingOccurrences(of: " + ", with: " and ")) }
@@ -314,7 +323,7 @@ struct ExploreEvent: Identifiable, Hashable, Sendable {
     }
 
     /// "Rogers Place, Edmonton" for the calendar.
-    var calendarLocation: String { [venueName, venueCity].compactMap { $0 }.joined(separator: ", ") }
+    var calendarLocation: String { placeText }
 
     /// The listed end, or three hours after the start.
     var calendarEndDate: Date { endsAt ?? startsAt.addingTimeInterval(3 * 60 * 60) }
