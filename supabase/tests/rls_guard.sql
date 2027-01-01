@@ -4553,6 +4553,27 @@ begin
     raise exception 'invites: notified % times (expected 1)', v_count;
   end if;
 
+  -- Invites already sent count toward the hourly limit after the people are taken off.
+  insert into auth.users (id, aud, role, email)
+    select gen_random_uuid(), 'authenticated', 'authenticated', 'rls-probe-invite-many-' || i || '@example.invalid'
+    from generate_series(1, 100) i;
+  insert into public.notifications (user_id, actor_id, kind, wristband_id)
+    select id, v_owner, 'show_invite', v_band from auth.users where email like 'rls-probe-invite-many-%';
+  delete from public.wristband_companions where companion_id = v_other;
+  set local role authenticated;
+  v_blocked := false;
+  begin
+    insert into public.wristband_companions (wristband_id, companion_id) values (v_band, v_other);
+  exception when sqlstate '53400' then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'invites: removing people made room for more invites';
+  end if;
+  reset role;
+  delete from public.profiles where id in (select id from auth.users where email like 'rls-probe-invite-many-%');
+  delete from auth.users where email like 'rls-probe-invite-many-%';
+
   delete from public.wristbands where event_id in (v_event, v_event2);
   delete from public.events where id in (v_event, v_event2);
   delete from public.profiles where id in (v_owner, v_friend, v_other);
@@ -4561,6 +4582,8 @@ exception when others then
   reset role;
   delete from public.wristbands where user_id in (v_owner, v_friend, v_other);
   delete from public.events where source_id in ('probe-event-invite', 'probe-event-invite-2');
+  delete from public.profiles where id in (select id from auth.users where email like 'rls-probe-invite-many-%');
+  delete from auth.users where email like 'rls-probe-invite-many-%';
   delete from public.profiles where id in (v_owner, v_friend, v_other);
   delete from auth.users where id in (v_owner, v_friend, v_other);
   raise;

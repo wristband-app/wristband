@@ -41,7 +41,7 @@ struct ActivityRow: View {
                     dot
                 }
             }
-            if let invite = item.invite, !(invite.accepted && invite.collected) {
+            if let invite = item.invite {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Spacing.xs) { answers(invite) }
                     VStack(alignment: .leading, spacing: Spacing.xs) { answers(invite) }
@@ -56,17 +56,18 @@ struct ActivityRow: View {
     private func answers(_ invite: ShowInvite) -> some View {
         if !invite.collected {
             Button("Add yours", action: onAddWristband)
-                .buttonStyle(WBPillButtonStyle(.orange))
+                .buttonStyle(WBPillButtonStyle(.ink))
                 .accessibilityHint("Opens the show so you can collect your wristband")
         }
         if !invite.accepted {
             Button("Accept") { onAnswer(true) }
                 .buttonStyle(.wbPill)
                 .accessibilityLabel("Accept \(item.actorName)'s invite")
-            Button("Not me") { onAnswer(false) }
-                .buttonStyle(.wbPill)
-                .accessibilityHint("Takes you off \(item.actorName)'s wristband")
         }
+        // Stays after accepting: collecting the show accepts for you, and you may not have gone together.
+        Button("Not me") { onAnswer(false) }
+            .buttonStyle(.wbPill)
+            .accessibilityHint("Takes you off \(item.actorName)'s wristband")
     }
 
     /// Avatar and sentence: one VoiceOver element that opens the actor's profile.

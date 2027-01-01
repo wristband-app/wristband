@@ -263,7 +263,7 @@ private struct CompanionPicker: View {
                 .foregroundStyle(Color.wbInk)
                 .lineLimit(1)
                 .padding(.horizontal, Spacing.md)
-                .frame(minHeight: 48)
+                .frame(minHeight: Spacing.chipHeight)
                 .background(Color.wbFill, in: .capsule)
         }
         .buttonStyle(.wbPress)
@@ -285,7 +285,7 @@ private struct CompanionPicker: View {
             }
             .padding(.leading, 6)
             .padding(.trailing, Spacing.md)
-            .frame(minHeight: 48)
+            .frame(minHeight: Spacing.chipHeight)
             .background(isOn ? Color.wbInk : Color.wbFill, in: .capsule)
             .wbAnimation(Motion.flick, value: isOn)
         }

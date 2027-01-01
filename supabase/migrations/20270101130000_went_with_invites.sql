@@ -19,20 +19,32 @@ alter table public.notifications add constraint notifications_kind_check
 -- Kept after the invite is withdrawn or declined, so adding someone again never pushes twice.
 create unique index notifications_show_invite_once
   on public.notifications (user_id, wristband_id) where kind = 'show_invite';
+-- For the hourly limit below.
+create index notifications_show_invite_actor
+  on public.notifications (actor_id, created_at) where kind = 'show_invite';
 
 -- Already collected means already answered. Each invite can push to someone's phone, so an owner gets
--- 100 an hour across all their wristbands (limit_rows() needs the author on the row itself).
+-- 100 an hour across all their wristbands (limit_rows() needs the author on the row itself). Sent
+-- notifications count too, so taking people off doesn't make room for more.
+-- shortcut: deleting the wristband deletes its notifications, add a log table if someone abuses that.
 create or replace function public.accept_if_collected()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_owner uuid;
 begin
-  if (select count(*) from public.wristband_companions c
-      join public.wristbands w on w.id = c.wristband_id
-      where c.created_at > now() - interval '1 hour'
-        and w.user_id = (select o.user_id from public.wristbands o where o.id = new.wristband_id)) >= 100 then
+  select o.user_id into v_owner from public.wristbands o where o.id = new.wristband_id;
+  if (select count(*) from (
+        select c.wristband_id, c.companion_id from public.wristband_companions c
+        join public.wristbands w on w.id = c.wristband_id
+        where w.user_id = v_owner and c.created_at > now() - interval '1 hour'
+        union
+        select n.wristband_id, n.user_id from public.notifications n
+        where n.actor_id = v_owner and n.kind = 'show_invite'
+          and n.created_at > now() - interval '1 hour') sent) >= 100 then
     raise exception 'rate_limit' using errcode = '53400';
   end if;
   if exists (
